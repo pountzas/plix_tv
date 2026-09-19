@@ -38,6 +38,19 @@ fn parses_show_season_episode() {
 }
 
 #[test]
+fn skips_unparsable_sxxexx_and_uses_later_match() {
+    let name = parse_media_file_name("Show.S99999E01.S02E04.mkv");
+    assert_eq!(
+        name,
+        ParsedMediaName::Episode(ParsedEpisode {
+            show_title: "Show".to_string(),
+            season: 2,
+            episode: 4,
+        }),
+    );
+}
+
+#[test]
 fn returns_unrecognized_for_random_file() {
     let name = parse_media_file_name("vacation_photos_2023.zip");
     assert_eq!(name, ParsedMediaName::Unrecognized);

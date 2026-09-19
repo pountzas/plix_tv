@@ -61,12 +61,16 @@ fn parse_sxxexx_episode(stem: &str) -> Option<ParsedEpisode> {
         if idx == episode_start {
             continue;
         }
-        let season = stem[season_start..episode_start - 1].parse::<u16>().ok()?;
-        let episode = stem[episode_start..idx].parse::<u16>().ok()?;
+        let Ok(season) = stem[season_start..episode_start - 1].parse::<u16>() else {
+            continue;
+        };
+        let Ok(episode) = stem[episode_start..idx].parse::<u16>() else {
+            continue;
+        };
         let show_part = stem[..start].trim_end_matches(|c: char| c == '.' || c == ' ' || c == '_');
         let show_title = show_part
             .split('.')
-            .filter(|p| !p.is_empty())
+            .filter(|p| !p.is_empty() && !segment_is_sxxexx_shaped(p))
             .collect::<Vec<_>>()
             .join(" ");
         if show_title.is_empty() {
@@ -79,6 +83,27 @@ fn parse_sxxexx_episode(stem: &str) -> Option<ParsedEpisode> {
         });
     }
     None
+}
+
+fn segment_is_sxxexx_shaped(part: &str) -> bool {
+    let bytes = part.as_bytes();
+    let len = part.len();
+    if len < 4 || !bytes[0].eq_ignore_ascii_case(&b's') {
+        return false;
+    }
+    let mut idx = 1;
+    while idx < len && bytes[idx].is_ascii_digit() {
+        idx += 1;
+    }
+    if idx == 1 || idx >= len || !bytes[idx].eq_ignore_ascii_case(&b'e') {
+        return false;
+    }
+    idx += 1;
+    let episode_start = idx;
+    while idx < len && bytes[idx].is_ascii_digit() {
+        idx += 1;
+    }
+    idx == len && idx > episode_start
 }
 
 fn file_stem(file_name: &str) -> &str {
