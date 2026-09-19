@@ -1,1 +1,7 @@
-//! SQLite repositories for libraries and catalog. Empty in Task 0.
+//! SQLite repositories for libraries and catalog.
+
+pub mod error;
+pub mod libraries;
+
+pub use error::DbError;
+pub use libraries::{insert_library, list_libraries, LibraryRecord};
