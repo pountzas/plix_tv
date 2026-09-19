@@ -65,6 +65,24 @@ pub async fn get_movie(pool: &SqlitePool, id: &str) -> Result<Option<MovieRecord
     }))
 }
 
+pub async fn list_movies(pool: &SqlitePool) -> Result<Vec<MovieRecord>, DbError> {
+    let rows: Vec<(String, String, String, Option<i32>)> = sqlx::query_as(
+        "SELECT id, library_id, title, year FROM movies ORDER BY title",
+    )
+    .fetch_all(pool)
+    .await?;
+
+    Ok(rows
+        .into_iter()
+        .map(|(id, library_id, title, year)| MovieRecord {
+            id,
+            library_id,
+            title,
+            year,
+        })
+        .collect())
+}
+
 pub async fn upsert_show_tree(
     pool: &SqlitePool,
     show: &ShowRecord,
