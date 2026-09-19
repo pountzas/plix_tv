@@ -83,6 +83,23 @@
   - Nested docs-researcher (axum 0.8.9): `fbb9a349-af02-4c3e-a85d-622550e7406f`.
   - Committed SHA: `b71c14d07932520a50f4fcf70c2f6836e10b96bf` — `feat(media-server): Axum health, libraries, and movies catalog with TDD`. Not pushed.
   - `media_db::list_movies` added for `GET /api/movies`. No `media_files` writer. No stream/playback.
+  - Nested explore (verify-gate): `ec1d5662-9fb9-4911-bc05-ee6534114b29`.
+  - Verify-gate: **GATE PASSED** (2026-09-19). Log: `.superpowers/sdd/verify-gate-task-7.log`. Tauri dev skipped (desktop unchanged vs `107cf48`).
+  - Review package: `.superpowers/sdd/review-package-task-7.diff` (BASE `107cf48`..HEAD; media-server + media-db + lock).
+  - **Task 7 review Approved** (2026-09-19).
+- Task 8: **complete** — Range `GET /stream/:id` (1 TDD cycle RED→GREEN). Report: `.superpowers/sdd/task-8-report.md`.
+  - Nested explore (implement): `5f9f6d78-35df-4ce9-884e-6ef049127ed9`.
+  - Committed SHA: `375ecd8de7d96d4500bc47eaf18bcb1d700b5005` — `feat(media-server): serve Range GET /stream/:id with TDD`. Not pushed.
+  - Manual `media_files` insert in test; no scan→`media_files` writer. No playback session.
+  - Nested explore (verify-gate): `1912670b-f818-451e-b54b-35c95fd7e57b`.
+  - Verify-gate: **GATE PASSED** (2026-09-19). Log: `.superpowers/sdd/verify-gate-task-8.log`. Tauri dev skipped (desktop unchanged vs `0992889`).
+  - Review package: `.superpowers/sdd/review-package-task-8.diff` (BASE `0992889`..`375ecd8`; media-server only).
+  - **Task 8 review Approved** (2026-09-19).
+  - Note for Task 11: Task 8 Range stream loads the selected byte range into RAM (`Vec<u8>`) — replace with streaming/mmap before desktop play if needed.
+- Task 9: **complete** — playback session DirectPlay | Unavailable + `POST /api/playback/session` (3 TDD cycles RED→GREEN). Report: `.superpowers/sdd/task-9-report.md`.
+  - Nested explore (implement): `3e1b56d1-b721-4392-9b3b-3ec04688fe09`.
+  - Committed SHA: `TASK9_SHA_PLACEHOLDER` — `feat: decide direct play and return stream URL with TDD`. Not pushed.
+  - No desktop UI. Stream URL `/stream/{id}`; oneshot tests (no bind).
 
 ---
 
@@ -103,4 +120,6 @@
 | Task 5 catalog+progress | `4460eff` | feat(media-db): upsert catalog and playback progress with TDD |
 | Task 5 review fix | `964b46e` | fix(media-db): run show-tree upsert in one SQLite transaction |
 | Task 6 scan_library | `107cf48` | feat(media-core): scan movie and TV libraries with TDD |
-| Task 7 Axum catalog | `PLACEHOLDER_SHA` | feat(media-server): Axum health, libraries, and movies catalog with TDD |
+| Task 7 Axum catalog | `b71c14d` | feat(media-server): Axum health, libraries, and movies catalog with TDD |
+| Task 8 Range stream | `375ecd8` | feat(media-server): serve Range GET /stream/:id with TDD |
+| Task 9 playback session | `TASK9_SHA_PLACEHOLDER` | feat: decide direct play and return stream URL with TDD |
