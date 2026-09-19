@@ -98,7 +98,7 @@
   - Note for Task 11: Task 8 Range stream loads the selected byte range into RAM (`Vec<u8>`) — replace with streaming/mmap before desktop play if needed.
 - Task 9: **complete** — playback session DirectPlay | Unavailable + `POST /api/playback/session` (3 TDD cycles RED→GREEN). Report: `.superpowers/sdd/task-9-report.md`.
   - Nested explore (implement): `3e1b56d1-b721-4392-9b3b-3ec04688fe09`.
-  - Committed SHA: `TASK9_SHA_PLACEHOLDER` — `feat: decide direct play and return stream URL with TDD`. Not pushed.
+  - Committed SHA: `cb13c9253f87ff9828ece92baa0989210be439b3` — `feat: decide direct play and return stream URL with TDD`. Not pushed.
   - No desktop UI. Stream URL `/stream/{id}`; oneshot tests (no bind).
 
 ---
@@ -122,4 +122,4 @@
 | Task 6 scan_library | `107cf48` | feat(media-core): scan movie and TV libraries with TDD |
 | Task 7 Axum catalog | `b71c14d` | feat(media-server): Axum health, libraries, and movies catalog with TDD |
 | Task 8 Range stream | `375ecd8` | feat(media-server): serve Range GET /stream/:id with TDD |
-| Task 9 playback session | `TASK9_SHA_PLACEHOLDER` | feat: decide direct play and return stream URL with TDD |
+| Task 9 playback session | `cb13c92` | feat: decide direct play and return stream URL with TDD |

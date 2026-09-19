@@ -43,4 +43,4 @@ No desktop UI (Tasks 10–12). Did not touch Task 8 RAM buffering.
 
 ## Commit
 
-SHA: *(filled after commit)* (not pushed).
+SHA: `cb13c9253f87ff9828ece92baa0989210be439b3` (not pushed).
