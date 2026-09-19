@@ -1,121 +1,190 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
-import heroImg from './assets/hero.png'
-import reactLogo from './assets/react.svg'
-import viteLogo from './assets/vite.svg'
+import { createClient } from './api/client'
+import type {
+  LibraryKindDto,
+  MovieDto,
+  PlaybackModeDto,
+  PlaybackSessionResponse,
+  PlixClient,
+} from './api/types'
+import { MEDIA_SERVER_BASE_URL } from './config/mediaServer'
+import { usePlayerChromeStore } from './stores/playerChromeStore'
 import './App.css'
 
-function App() {
-  const [count, setCount] = useState(0)
+export type AppProps = {
+  client?: PlixClient
+  onPlay?: (streamUrl: string) => void
+  baseUrl?: string
+}
+
+function isLibraryKind(value: string): value is LibraryKindDto {
+  return value === 'movies' || value === 'tv'
+}
+
+function joinStreamUrl(baseUrl: string, path: string): string {
+  return `${baseUrl.replace(/\/$/, '')}${path.startsWith('/') ? path : `/${path}`}`
+}
+
+function resolvePlayableUrl(
+  baseUrl: string,
+  session: PlaybackSessionResponse,
+): string | null {
+  const mode: PlaybackModeDto = session.mode
+  switch (mode) {
+    case 'direct_play':
+      return session.url == null ? null : joinStreamUrl(baseUrl, session.url)
+    case 'unavailable':
+      return null
+    default: {
+      const _exhaustive: never = mode
+      return _exhaustive
+    }
+  }
+}
+
+export function App({
+  client,
+  onPlay,
+  baseUrl = MEDIA_SERVER_BASE_URL,
+}: AppProps) {
+  const plixClient = client ?? createClient(baseUrl)
+  const queryClient = useQueryClient()
+  const streamUrl = usePlayerChromeStore((state) => state.streamUrl)
+  const setStreamUrl = usePlayerChromeStore((state) => state.setStreamUrl)
+  const [name, setName] = useState('')
+  const [path, setPath] = useState('')
+  const [kind, setKind] = useState<LibraryKindDto>('movies')
+
+  const librariesQuery = useQuery({
+    queryKey: ['libraries'],
+    queryFn: () => plixClient.listLibraries(),
+  })
+
+  const moviesQuery = useQuery({
+    queryKey: ['movies'],
+    queryFn: () => plixClient.listMovies(),
+  })
+
+  const createLibraryMutation = useMutation({
+    mutationFn: () =>
+      plixClient.createLibrary({
+        name,
+        kind,
+        path,
+      }),
+    onSuccess: async () => {
+      setName('')
+      setPath('')
+      setKind('movies')
+      await queryClient.invalidateQueries({ queryKey: ['libraries'] })
+    },
+  })
+
+  const playMutation = useMutation({
+    mutationFn: async (movie: MovieDto) => {
+      const session = await plixClient.createPlaybackSession({
+        mediaId: movie.id,
+        mediaKind: 'movie',
+      })
+      return session
+    },
+    onSuccess: (session) => {
+      const absoluteUrl = resolvePlayableUrl(baseUrl, session)
+      if (absoluteUrl == null) {
+        setStreamUrl(null)
+        return
+      }
+      setStreamUrl(absoluteUrl)
+      onPlay?.(absoluteUrl)
+    },
+  })
 
   return (
-    <>
-      <section id="center">
-        <div className="hero">
-          <img src={heroImg} className="base" width="170" height="179" alt="" />
-          <img src={reactLogo} className="framework" alt="React logo" />
-          <img src={viteLogo} className="vite" alt="Vite logo" />
-        </div>
-        <div>
-          <h1>Get started</h1>
-          <p>
-            Edit <code>src/App.tsx</code> and save to test <code>HMR</code>
-          </p>
-        </div>
-        <button
-          type="button"
-          className="counter"
-          onClick={() => setCount((count) => count + 1)}
+    <main className="browse">
+      <h1>Plix TV</h1>
+
+      <section aria-label="Libraries">
+        <h2>Libraries</h2>
+        <form
+          className="library-form"
+          onSubmit={(event) => {
+            event.preventDefault()
+            createLibraryMutation.mutate()
+          }}
         >
-          Count is {count}
-        </button>
+          <label>
+            Name
+            <input
+              value={name}
+              onChange={(event) => setName(event.target.value)}
+              required
+            />
+          </label>
+          <label>
+            Path
+            <input
+              value={path}
+              onChange={(event) => setPath(event.target.value)}
+              required
+            />
+          </label>
+          <label>
+            Kind
+            <select
+              value={kind}
+              onChange={(event) => {
+                const next = event.target.value
+                if (isLibraryKind(next)) {
+                  setKind(next)
+                }
+              }}
+            >
+              <option value="movies">movies</option>
+              <option value="tv">tv</option>
+            </select>
+          </label>
+          <button type="submit">Add library</button>
+        </form>
+        <ul className="library-list">
+          {(librariesQuery.data ?? []).map((library) => (
+            <li key={library.id}>
+              <span>{library.name}</span>
+              <span>{library.path}</span>
+            </li>
+          ))}
+        </ul>
       </section>
 
-      <div className="ticks"></div>
-
-      <section id="next-steps">
-        <div id="docs">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#documentation-icon"></use>
-          </svg>
-          <h2>Documentation</h2>
-          <p>Your questions, answered</p>
-          <ul>
-            <li>
-              <a href="https://vite.dev/" target="_blank">
-                <img className="logo" src={viteLogo} alt="" />
-                Explore Vite
-              </a>
+      <section aria-label="Movies">
+        <h2>Movies</h2>
+        {moviesQuery.isPending ? <p>Loading movies…</p> : null}
+        {moviesQuery.isError ? <p>Failed to load movies</p> : null}
+        <ul className="movie-grid">
+          {(moviesQuery.data ?? []).map((movie) => (
+            <li key={movie.id}>
+              <span>{movie.title}</span>
+              {movie.year != null ? <span> ({movie.year})</span> : null}
+              <button
+                type="button"
+                onClick={() => playMutation.mutate(movie)}
+              >
+                Play {movie.title}
+              </button>
             </li>
-            <li>
-              <a href="https://react.dev/" target="_blank">
-                <img className="button-icon" src={reactLogo} alt="" />
-                Learn more
-              </a>
-            </li>
-          </ul>
-        </div>
-        <div id="social">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#social-icon"></use>
-          </svg>
-          <h2>Connect with us</h2>
-          <p>Join the Vite community</p>
-          <ul>
-            <li>
-              <a href="https://github.com/vitejs/vite" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#github-icon"></use>
-                </svg>
-                GitHub
-              </a>
-            </li>
-            <li>
-              <a href="https://chat.vite.dev/" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#discord-icon"></use>
-                </svg>
-                Discord
-              </a>
-            </li>
-            <li>
-              <a href="https://x.com/vite_js" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#x-icon"></use>
-                </svg>
-                X.com
-              </a>
-            </li>
-            <li>
-              <a href="https://bsky.app/profile/vite.dev" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#bluesky-icon"></use>
-                </svg>
-                Bluesky
-              </a>
-            </li>
-          </ul>
-        </div>
+          ))}
+        </ul>
       </section>
 
-      <div className="ticks"></div>
-      <section id="spacer"></section>
-    </>
+      <section aria-label="Player">
+        <h2>Player</h2>
+        {streamUrl == null ? (
+          <p>No stream selected</p>
+        ) : (
+          <p>Playing: {streamUrl}</p>
+        )}
+      </section>
+    </main>
   )
 }
 
