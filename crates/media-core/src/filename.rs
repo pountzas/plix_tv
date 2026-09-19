@@ -26,6 +26,9 @@ pub enum ParsedMediaName {
 
 pub fn parse_media_file_name(file_name: &str) -> ParsedMediaName {
     let stem = file_stem(file_name);
+    if let Some(episode) = parse_sxxexx_episode(stem) {
+        return ParsedMediaName::Episode(episode);
+    }
     if let Some(movie) = parse_paren_year_movie(stem) {
         return ParsedMediaName::Movie(movie);
     }
@@ -33,6 +36,49 @@ pub fn parse_media_file_name(file_name: &str) -> ParsedMediaName {
         return ParsedMediaName::Movie(movie);
     }
     ParsedMediaName::Unrecognized
+}
+
+fn parse_sxxexx_episode(stem: &str) -> Option<ParsedEpisode> {
+    let bytes = stem.as_bytes();
+    let len = stem.len();
+    for start in 0..len {
+        if !bytes[start].eq_ignore_ascii_case(&b's') {
+            continue;
+        }
+        let mut idx = start + 1;
+        let season_start = idx;
+        while idx < len && bytes[idx].is_ascii_digit() {
+            idx += 1;
+        }
+        if idx == season_start || idx >= len || !bytes[idx].eq_ignore_ascii_case(&b'e') {
+            continue;
+        }
+        idx += 1;
+        let episode_start = idx;
+        while idx < len && bytes[idx].is_ascii_digit() {
+            idx += 1;
+        }
+        if idx == episode_start {
+            continue;
+        }
+        let season = stem[season_start..episode_start - 1].parse::<u16>().ok()?;
+        let episode = stem[episode_start..idx].parse::<u16>().ok()?;
+        let show_part = stem[..start].trim_end_matches(|c: char| c == '.' || c == ' ' || c == '_');
+        let show_title = show_part
+            .split('.')
+            .filter(|p| !p.is_empty())
+            .collect::<Vec<_>>()
+            .join(" ");
+        if show_title.is_empty() {
+            continue;
+        }
+        return Some(ParsedEpisode {
+            show_title,
+            season,
+            episode,
+        });
+    }
+    None
 }
 
 fn file_stem(file_name: &str) -> &str {

@@ -1,4 +1,4 @@
-use media_core::{parse_media_file_name, ParsedMediaName, ParsedMovie};
+use media_core::{parse_media_file_name, ParsedEpisode, ParsedMediaName, ParsedMovie};
 
 #[test]
 fn parses_movie_title_and_year() {
@@ -22,4 +22,23 @@ fn parses_movie_folder_style_name() {
             year: Some(2024),
         }),
     );
+}
+
+#[test]
+fn parses_show_season_episode() {
+    let name = parse_media_file_name("The.Bear.S02E04.mkv");
+    assert_eq!(
+        name,
+        ParsedMediaName::Episode(ParsedEpisode {
+            show_title: "The Bear".to_string(),
+            season: 2,
+            episode: 4,
+        }),
+    );
+}
+
+#[test]
+fn returns_unrecognized_for_random_file() {
+    let name = parse_media_file_name("vacation_photos_2023.zip");
+    assert_eq!(name, ParsedMediaName::Unrecognized);
 }
