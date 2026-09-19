@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Default desktop capabilities (sidecar stub for later tasks)",
+  "description": "Default desktop capabilities including media-server sidecar",
   "windows": ["main"],
   "permissions": [
     "core:default",

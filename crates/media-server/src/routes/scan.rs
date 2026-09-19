@@ -1,0 +1,84 @@
+use std::path::Path;
+
+use axum::extract::{Path as AxumPath, State};
+use axum::http::StatusCode;
+use axum::Json;
+use media_core::{scan_library, Probe, ProbeError, ProbeResult, ScanLibrary, ScanSummary};
+use media_db::get_library;
+use serde::Serialize;
+
+use crate::db_catalog::DbCatalog;
+use crate::AppState;
+
+#[derive(Debug, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct ScanSummaryDto {
+    pub files_seen: u32,
+    pub movies_upserted: u32,
+    pub episodes_upserted: u32,
+}
+
+impl From<ScanSummary> for ScanSummaryDto {
+    fn from(summary: ScanSummary) -> Self {
+        Self {
+            files_seen: summary.files_seen,
+            movies_upserted: summary.movies_upserted,
+            episodes_upserted: summary.episodes_upserted,
+        }
+    }
+}
+
+struct SkipProbe;
+
+impl Probe for SkipProbe {
+    fn probe(&self, _path: &Path) -> Result<ProbeResult, ProbeError> {
+        Ok(ProbeResult {
+            container: String::new(),
+            duration_ms: None,
+            video: vec![],
+            audio: vec![],
+            subtitles: vec![],
+        })
+    }
+}
+
+pub async fn scan_library_handler(
+    State(state): State<AppState>,
+    AxumPath(library_id): AxumPath<String>,
+) -> Result<Json<ScanSummaryDto>, StatusCode> {
+    let Some(library) = get_library(&state.pool, &library_id)
+        .await
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
+    else {
+        return Err(StatusCode::NOT_FOUND);
+    };
+
+    let scan_lib = ScanLibrary {
+        id: library.id.clone(),
+        kind: library.kind,
+        path: library.path.clone(),
+    };
+    let catalog = DbCatalog::new(&state.pool);
+    let summary = scan_library(&catalog, &scan_lib, &SkipProbe)
+        .await
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+
+    Ok(Json(summary.into()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn scan_summary_dto_serializes_camel_case() {
+        let dto = ScanSummaryDto {
+            files_seen: 2,
+            movies_upserted: 1,
+            episodes_upserted: 0,
+        };
+        let json = serde_json::to_value(dto).expect("json");
+        assert_eq!(json["filesSeen"], 2);
+        assert_eq!(json["moviesUpserted"], 1);
+    }
+}

@@ -32,6 +32,34 @@ pub struct EpisodeRecord {
     pub title: Option<String>,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MediaFileRecord {
+    pub id: String,
+    pub library_id: String,
+    pub path: String,
+    pub movie_id: Option<String>,
+    pub episode_id: Option<String>,
+}
+
+pub async fn upsert_media_file(pool: &SqlitePool, file: &MediaFileRecord) -> Result<(), DbError> {
+    sqlx::query(
+        "INSERT INTO media_files (id, library_id, path, movie_id, episode_id) VALUES ($1, $2, $3, $4, $5)
+         ON CONFLICT(id) DO UPDATE SET
+           library_id = excluded.library_id,
+           path = excluded.path,
+           movie_id = excluded.movie_id,
+           episode_id = excluded.episode_id",
+    )
+    .bind(&file.id)
+    .bind(&file.library_id)
+    .bind(&file.path)
+    .bind(&file.movie_id)
+    .bind(&file.episode_id)
+    .execute(pool)
+    .await?;
+    Ok(())
+}
+
 pub async fn upsert_movie(pool: &SqlitePool, movie: &MovieRecord) -> Result<(), DbError> {
     sqlx::query(
         "INSERT INTO movies (id, library_id, title, year) VALUES ($1, $2, $3, $4)

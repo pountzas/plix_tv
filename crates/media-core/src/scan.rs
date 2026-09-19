@@ -47,6 +47,15 @@ pub struct CatalogEpisode {
     pub title: Option<String>,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CatalogMediaFile {
+    pub id: String,
+    pub library_id: String,
+    pub path: String,
+    pub movie_id: Option<String>,
+    pub episode_id: Option<String>,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ScanSummary {
     pub files_seen: u32,
@@ -90,6 +99,11 @@ pub trait Catalog: Send + Sync {
         show: &CatalogShow,
         season: &CatalogSeason,
         episode: &CatalogEpisode,
+    ) -> impl Future<Output = Result<(), CatalogError>> + Send;
+
+    fn upsert_media_file(
+        &self,
+        file: &CatalogMediaFile,
     ) -> impl Future<Output = Result<(), CatalogError>> + Send;
 }
 
@@ -136,6 +150,17 @@ pub async fn scan_library<P: Probe, C: Catalog>(
                     .upsert_movie(&record)
                     .await
                     .map_err(|e| ScanError::Catalog(e.to_string()))?;
+                let media_file = CatalogMediaFile {
+                    id: record.id.clone(),
+                    library_id: library.id.clone(),
+                    path: path_str,
+                    movie_id: Some(record.id.clone()),
+                    episode_id: None,
+                };
+                catalog
+                    .upsert_media_file(&media_file)
+                    .await
+                    .map_err(|e| ScanError::Catalog(e.to_string()))?;
                 summary.movies_upserted += 1;
             }
             (LibraryKind::Tv, ParsedMediaName::Episode(ep)) => {
@@ -162,6 +187,17 @@ pub async fn scan_library<P: Probe, C: Catalog>(
                 };
                 catalog
                     .upsert_show_tree(&show, &season, &episode)
+                    .await
+                    .map_err(|e| ScanError::Catalog(e.to_string()))?;
+                let media_file = CatalogMediaFile {
+                    id: episode.id.clone(),
+                    library_id: library.id.clone(),
+                    path: path_str,
+                    movie_id: None,
+                    episode_id: Some(episode.id.clone()),
+                };
+                catalog
+                    .upsert_media_file(&media_file)
                     .await
                     .map_err(|e| ScanError::Catalog(e.to_string()))?;
                 summary.episodes_upserted += 1;

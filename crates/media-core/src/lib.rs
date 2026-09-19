@@ -15,6 +15,6 @@ pub use probe::{
 };
 pub use scan::{
     scan_library, stable_episode_id, stable_movie_id, stable_season_id, stable_show_id, Catalog,
-    CatalogEpisode, CatalogError, CatalogMovie, CatalogSeason, CatalogShow, ScanError, ScanLibrary,
-    ScanSummary,
+    CatalogEpisode, CatalogError, CatalogMediaFile, CatalogMovie, CatalogSeason, CatalogShow,
+    ScanError, ScanLibrary, ScanSummary,
 };

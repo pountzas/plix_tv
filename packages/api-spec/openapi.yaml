@@ -61,6 +61,28 @@ paths:
         '500':
           $ref: '#/components/responses/InternalError'
 
+  /api/libraries/{id}/scan:
+    post:
+      operationId: scanLibrary
+      summary: Scan a library folder and upsert catalog + media_files
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Scan summary
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ScanSummaryDto'
+        '404':
+          description: Unknown library id
+        '500':
+          $ref: '#/components/responses/InternalError'
+
   /api/movies:
     get:
       operationId: listMovies
@@ -107,7 +129,7 @@ paths:
           required: true
           schema:
             type: string
-          description: media_files.id (Slice 1 lookup key)
+          description: media_files.id (Slice 1 uses the same id as catalog movie/episode for the primary file)
         - name: Range
           in: header
           required: false
@@ -193,6 +215,17 @@ components:
           $ref: '#/components/schemas/LibraryKind'
         path:
           type: string
+
+    ScanSummaryDto:
+      type: object
+      required: [filesSeen, moviesUpserted, episodesUpserted]
+      properties:
+        filesSeen:
+          type: integer
+        moviesUpserted:
+          type: integer
+        episodesUpserted:
+          type: integer
 
     MovieDto:
       type: object

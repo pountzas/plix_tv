@@ -11,6 +11,7 @@ const specPath = join(here, 'openapi.yaml')
 const SLICE1_PATHS = new Set([
   '/health',
   '/api/libraries',
+  '/api/libraries/{id}/scan',
   '/api/movies',
   '/api/playback/session',
   '/stream/{id}',
@@ -20,6 +21,7 @@ const REQUIRED_SCHEMAS = new Set([
   'HealthResponse',
   'LibraryDto',
   'CreateLibraryRequest',
+  'ScanSummaryDto',
   'MovieDto',
   'PlaybackSessionRequest',
   'PlaybackSessionResponse',

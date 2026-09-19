@@ -32,6 +32,7 @@ function createFakeClient(overrides: Partial<PlixClient> = {}): PlixClient {
     createLibrary: vi.fn(),
     listMovies: vi.fn().mockResolvedValue([]),
     createPlaybackSession: vi.fn(),
+    scanLibrary: vi.fn(),
     ...overrides,
   }
 }
@@ -90,6 +91,32 @@ describe('browse and play UI', () => {
 
     expect(await screen.findByText('Films')).toBeTruthy()
     expect(screen.getByText('C:/Movies')).toBeTruthy()
+  })
+
+  it('scan library triggers scan API and refreshes movies', async () => {
+    const scanLibrary = vi.fn().mockResolvedValue({
+      filesSeen: 1,
+      moviesUpserted: 1,
+      episodesUpserted: 0,
+    })
+    const client = createFakeClient({
+      listLibraries: vi.fn().mockResolvedValue([
+        {
+          id: 'lib-1',
+          name: 'Films',
+          kind: 'movies',
+          path: 'C:/Movies',
+        },
+      ]),
+      scanLibrary,
+    })
+
+    renderApp(client)
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Scan Films' }))
+    await waitFor(() => {
+      expect(scanLibrary).toHaveBeenCalledWith('lib-1')
+    })
   })
 
   it('play invokes a callback with stream URL', async () => {

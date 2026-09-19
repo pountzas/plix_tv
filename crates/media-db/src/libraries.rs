@@ -39,6 +39,25 @@ pub async fn insert_library(pool: &SqlitePool, rec: &LibraryRecord) -> Result<()
     Ok(())
 }
 
+pub async fn get_library(pool: &SqlitePool, id: &str) -> Result<Option<LibraryRecord>, DbError> {
+    let row: Option<(String, String, String, String)> = sqlx::query_as(
+        "SELECT id, name, kind, path FROM libraries WHERE id = $1",
+    )
+    .bind(id)
+    .fetch_optional(pool)
+    .await?;
+
+    Ok(match row {
+        Some((id, name, kind, path)) => Some(LibraryRecord {
+            id,
+            name,
+            kind: kind_from_db(&kind)?,
+            path,
+        }),
+        None => None,
+    })
+}
+
 pub async fn list_libraries(pool: &SqlitePool) -> Result<Vec<LibraryRecord>, DbError> {
     let rows: Vec<(String, String, String, String)> = sqlx::query_as(
         "SELECT id, name, kind, path FROM libraries ORDER BY name",

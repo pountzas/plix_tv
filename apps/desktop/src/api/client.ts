@@ -5,6 +5,7 @@ import type {
   PlaybackSessionRequest,
   PlaybackSessionResponse,
   PlixClient,
+  ScanSummaryDto,
 } from './types'
 
 function joinUrl(baseUrl: string, path: string): string {
@@ -57,6 +58,16 @@ export function createClient(baseUrl: string): PlixClient {
         throw new Error(`createPlaybackSession failed: ${response.status}`)
       }
       return (await response.json()) as PlaybackSessionResponse
+    },
+    scanLibrary: async (libraryId: string): Promise<ScanSummaryDto> => {
+      const response = await fetch(
+        joinUrl(baseUrl, `/api/libraries/${encodeURIComponent(libraryId)}/scan`),
+        { method: 'POST' },
+      )
+      if (!response.ok) {
+        throw new Error(`scanLibrary failed: ${response.status}`)
+      }
+      return (await response.json()) as ScanSummaryDto
     },
   }
 }

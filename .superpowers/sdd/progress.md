@@ -127,6 +127,11 @@
   - Nested docs-researcher: `69705614-0a2f-467a-98ae-2da282d833ba`.
   - `packages/api-spec` contract test 1/1; desktop vitest 8/8 unchanged.
   - Committed SHA: `76d54bcb55e141fac3471ef52463ed34095bf6a1` — `docs(api-spec): publish Slice 1 OpenAPI and future client stubs`. Not pushed.
+  - Verify-gate HEAD: `51d2ef80afe074b38f821c8bc11c16f7b6224301` (amended tip vs report `76d54bc`).
+  - Nested explore (verify-gate): `5b8bfc3d-233f-428b-9886-12510449e562`.
+  - Verify-gate: **GATE PASSED** (2026-09-20). Log: `.superpowers/sdd/verify-gate-task-12.log`. Tauri dev skipped (src-tauri unchanged vs `5910864`).
+  - Review package: `.superpowers/sdd/review-package-task-12.diff` (BASE `5910864`..`51d2ef8`; api-spec + README stubs + SDD).
+  - **Task 12 review Approved** (2026-09-20). Review: `.superpowers/sdd/task-12-review.md`. Nested explore (review): `411fb56c-dda7-4888-bd63-d59fb4be2720`. Important: 0. FakePlayer/sidecar **out of Task 12 spec** (ledger only).
 
 ---
 
@@ -152,4 +157,37 @@
 | Task 9 playback session | `cb13c92` | feat: decide direct play and return stream URL with TDD |
 | Task 10 desktop API client | `b1d57d8` | feat(desktop): add typed media-server API client with TDD |
 | Task 11 browse + play UI | `5910864` | feat(desktop): browse libraries and start playback from the API client |
-| Task 12 OpenAPI + stubs | `76d54bc` | docs(api-spec): publish Slice 1 OpenAPI and future client stubs |
+| Task 12 OpenAPI + stubs | `51d2ef8` (`76d54bc` amended) | docs(api-spec): publish Slice 1 OpenAPI and future client stubs |
+
+---
+
+## Slice 1 whole-branch closeout (2026-09-20)
+
+**Reviewer:** SDD final spec+quality (read-only; review markdown only).  
+**HEAD:** `51d2ef80afe074b38f821c8bc11c16f7b6224301` on `feat/slice-1-windows-desktop`.  
+**Merge-base `dev`:** `a3442757f1626a1b1336cc15936170fb61f386c6`.  
+**Review:** `.superpowers/sdd/slice-1-final-review.md`.  
+**Nested explore:** tree [`f35118a4-aae9-4949-a7cf-88a1e3d4ab1b`](f35118a4-aae9-4949-a7cf-88a1e3d4ab1b); API/stream [`44fff0cf-f5ad-4d96-95ff-c00969cb18be`](44fff0cf-f5ad-4d96-95ff-c00969cb18be).
+
+**Verdict: Changes requested** (Important findings block Approved). Tasks 0–12 per-task reviews remain Approved; slice as shipped is not.
+
+**Important (5):**
+1. FakePlayer / MpvPlayer / sidecar lifecycle missing (`sidecar.rs` / `player.rs`)
+2. `media-server` binary does not bind `127.0.0.1:32400` (empty `main`)
+3. Scan never writes `media_files`; Play uses catalog `movie.id` as stream id
+4. `GET /stream/:id` RAM-buffers the response body
+5. No scan HTTP route or desktop Scan action
+
+**Shippable without FakePlayer/sidecar?** No.
+
+**Next:** Slice 1 fixes above — do **not** start Slices 2–7. No commit/push from this closeout.
+
+---
+
+## Slice 1 Important fixes (2026-09-20)
+
+**Status:** DONE (product commit on branch; not pushed).  
+**Report:** `.superpowers/sdd/slice-1-important-fix-report.md`.  
+**Nested:** explore ids above; Context7 Tauri 2.11 sidecar (implementer session).
+
+All five Important findings addressed: loopback `media-server` bind, scan→`media_files` (id = catalog id), ranged stream without full-body buffer, `POST /api/libraries/{id}/scan` + desktop Scan, `FakePlayer` + sidecar spawn + `player_load` wire.

@@ -29,6 +29,12 @@ export type PlaybackSessionResponse = {
   reason: string | null
 }
 
+export type ScanSummaryDto = {
+  filesSeen: number
+  moviesUpserted: number
+  episodesUpserted: number
+}
+
 export type PlixClient = {
   listLibraries: () => Promise<LibraryDto[]>
   createLibrary: (input: {
@@ -40,4 +46,5 @@ export type PlixClient = {
   createPlaybackSession: (
     input: PlaybackSessionRequest,
   ) => Promise<PlaybackSessionResponse>
+  scanLibrary: (libraryId: string) => Promise<ScanSummaryDto>
 }

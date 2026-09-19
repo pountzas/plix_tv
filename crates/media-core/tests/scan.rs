@@ -2,8 +2,8 @@ use std::path::PathBuf;
 
 use media_core::{
     scan_library, stable_episode_id, stable_movie_id, stable_season_id, stable_show_id, Catalog,
-    CatalogEpisode, CatalogError, CatalogMovie, CatalogSeason, CatalogShow, FakeProbe, LibraryKind,
-    ProbeResult, ScanLibrary,
+    CatalogEpisode, CatalogError, CatalogMediaFile, CatalogMovie, CatalogSeason, CatalogShow,
+    FakeProbe, LibraryKind, ProbeResult, ScanLibrary,
 };
 use media_db::{
     get_episode, get_movie, get_season, get_show, insert_library, EpisodeRecord, LibraryRecord,
@@ -80,6 +80,21 @@ impl Catalog for DbCatalog<'_> {
         .await
         .map_err(|e| CatalogError::Message(e.to_string()))
     }
+
+    async fn upsert_media_file(&self, file: &CatalogMediaFile) -> Result<(), CatalogError> {
+        media_db::upsert_media_file(
+            self.pool,
+            &media_db::MediaFileRecord {
+                id: file.id.clone(),
+                library_id: file.library_id.clone(),
+                path: file.path.clone(),
+                movie_id: file.movie_id.clone(),
+                episode_id: file.episode_id.clone(),
+            },
+        )
+        .await
+        .map_err(|e| CatalogError::Message(e.to_string()))
+    }
 }
 
 fn empty_probe() -> FakeProbe {
@@ -120,11 +135,21 @@ async fn scan_movies_library_upserts_heat() {
     assert_eq!(
         got,
         Some(MovieRecord {
-            id: movie_id,
+            id: movie_id.clone(),
             library_id: library.id,
             title: "Heat".to_string(),
             year: Some(1995),
         })
+    );
+
+    let file_path: String = sqlx::query_scalar("SELECT path FROM media_files WHERE id = ?")
+        .bind(&movie_id)
+        .fetch_one(&pool)
+        .await
+        .expect("media_files row");
+    assert!(
+        file_path.ends_with("Heat (1995).mkv"),
+        "unexpected path: {file_path}"
     );
 }
 

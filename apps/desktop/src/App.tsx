@@ -66,6 +66,13 @@ export function App({
     queryFn: () => plixClient.listMovies(),
   })
 
+  const scanLibraryMutation = useMutation({
+    mutationFn: (libraryId: string) => plixClient.scanLibrary(libraryId),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ['movies'] })
+    },
+  })
+
   const createLibraryMutation = useMutation({
     mutationFn: () =>
       plixClient.createLibrary({
@@ -151,6 +158,12 @@ export function App({
             <li key={library.id}>
               <span>{library.name}</span>
               <span>{library.path}</span>
+              <button
+                type="button"
+                onClick={() => scanLibraryMutation.mutate(library.id)}
+              >
+                Scan {library.name}
+              </button>
             </li>
           ))}
         </ul>

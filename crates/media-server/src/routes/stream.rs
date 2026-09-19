@@ -1,11 +1,10 @@
-use std::fs::File;
-use std::io::{Read, Seek, SeekFrom};
-
 use axum::body::Body;
 use axum::extract::{Path, State};
 use axum::http::{header, HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
 use sqlx::Row;
+use tokio::io::{AsyncReadExt, AsyncSeekExt, SeekFrom};
+use tokio_util::io::ReaderStream;
 
 use crate::AppState;
 
@@ -38,9 +37,13 @@ async fn stream_media_inner(
         .try_get("path")
         .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
 
-    let mut file = File::open(&path).map_err(|_| StatusCode::NOT_FOUND)?;
+    let mut file = tokio::fs::File::open(&path)
+        .await
+        .map_err(|_| StatusCode::NOT_FOUND)?;
+
     let file_len = file
         .metadata()
+        .await
         .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
         .len();
 
@@ -50,13 +53,14 @@ async fn stream_media_inner(
 
     match range_header {
         None => {
-            let mut buf = Vec::new();
-            file.read_to_end(&mut buf)
-                .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+            let stream = ReaderStream::new(file);
             Ok((
                 StatusCode::OK,
-                [(header::CONTENT_LENGTH, file_len.to_string())],
-                Body::from(buf),
+                [
+                    (header::CONTENT_LENGTH, file_len.to_string()),
+                    (header::ACCEPT_RANGES, "bytes".to_string()),
+                ],
+                Body::from_stream(stream),
             )
                 .into_response())
         }
@@ -64,10 +68,10 @@ async fn stream_media_inner(
             let (start, end) = parse_bytes_range(range_value, file_len)?;
             let len = end - start + 1;
             file.seek(SeekFrom::Start(start))
+                .await
                 .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
-            let mut buf = vec![0u8; len as usize];
-            file.read_exact(&mut buf)
-                .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+            let limited = file.take(len);
+            let stream = ReaderStream::new(limited);
 
             let content_range = format!("bytes {start}-{end}/{file_len}");
             Ok((
@@ -77,7 +81,7 @@ async fn stream_media_inner(
                     (header::CONTENT_LENGTH, len.to_string()),
                     (header::ACCEPT_RANGES, "bytes".to_string()),
                 ],
-                Body::from(buf),
+                Body::from_stream(stream),
             )
                 .into_response())
         }

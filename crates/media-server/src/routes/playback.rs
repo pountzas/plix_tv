@@ -76,7 +76,9 @@ async fn resolve_playback_plan(
             let path: String = row
                 .try_get("path")
                 .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
-            Path::new(&path).is_file()
+            tokio::task::spawn_blocking(move || Path::new(&path).is_file())
+                .await
+                .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
         }
         None => false,
     };
