@@ -51,4 +51,4 @@ No Range `/stream` (Task 8). No playback session (Task 9). No `media_files` writ
 
 ## Commit
 
-See progress.md for SHA after commit.
+SHA: `b71c14d07932520a50f4fcf70c2f6836e10b96bf` (not pushed).

@@ -81,7 +81,7 @@
 - Task 7: **complete** — Axum health + libraries + movies catalog (3 TDD cycles RED→GREEN). Report: `.superpowers/sdd/task-7-report.md`.
   - Nested explore (implement): `cf66fbc4-b2e2-4ad9-bf37-6799f55204c3`.
   - Nested docs-researcher (axum 0.8.9): `fbb9a349-af02-4c3e-a85d-622550e7406f`.
-  - Committed SHA: `PLACEHOLDER_SHA` — `feat(media-server): Axum health, libraries, and movies catalog with TDD`. Not pushed.
+  - Committed SHA: `b71c14d07932520a50f4fcf70c2f6836e10b96bf` — `feat(media-server): Axum health, libraries, and movies catalog with TDD`. Not pushed.
   - `media_db::list_movies` added for `GET /api/movies`. No `media_files` writer. No stream/playback.
 
 ---
@@ -103,3 +103,4 @@
 | Task 5 catalog+progress | `4460eff` | feat(media-db): upsert catalog and playback progress with TDD |
 | Task 5 review fix | `964b46e` | fix(media-db): run show-tree upsert in one SQLite transaction |
 | Task 6 scan_library | `107cf48` | feat(media-core): scan movie and TV libraries with TDD |
+| Task 7 Axum catalog | `PLACEHOLDER_SHA` | feat(media-server): Axum health, libraries, and movies catalog with TDD |
