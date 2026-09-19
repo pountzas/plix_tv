@@ -100,6 +100,33 @@
   - Nested explore (implement): `3e1b56d1-b721-4392-9b3b-3ec04688fe09`.
   - Committed SHA: `cb13c9253f87ff9828ece92baa0989210be439b3` — `feat: decide direct play and return stream URL with TDD`. Not pushed.
   - No desktop UI. Stream URL `/stream/{id}`; oneshot tests (no bind).
+  - Nested explore (verify-gate): `0247775c-20db-4f21-8941-2f703083ca13`.
+  - Verify-gate: **GATE PASSED** (2026-09-19). Log: `.superpowers/sdd/verify-gate-task-9.log`. Tauri dev skipped (desktop unchanged vs `375ecd8`).
+  - Review package: `.superpowers/sdd/review-package-task-9.diff` (BASE `375ecd8`..`cb13c92`; media-core + media-server + SDD).
+  - **Task 9 review Approved** (2026-09-19).
+- Task 10: **complete** — typed desktop media-server API client (4 TDD cycles RED→GREEN). Report: `.superpowers/sdd/task-10-report.md`.
+  - Nested explore (implement): `a86e5b15-f17c-4cb7-a1ff-457c803bd553`.
+  - Committed SHA: `b1d57d8e49bd4bddbedd34481127c52e8c502120` — `feat(desktop): add typed media-server API client with TDD`. Not pushed.
+  - `createClient` → list/create libraries, list movies, create playback session; Vitest mocks global `fetch` only. No browse UI / FakePlayer.
+  - Nested explore (verify-gate): `0c5044c5-2728-42eb-83ff-305d16af1714`.
+  - Verify-gate: **GATE PASSED** (2026-09-19). Log: `.superpowers/sdd/verify-gate-task-10.log`. Tauri dev skipped (src-tauri unchanged vs `24e76d66`).
+  - Review package: `.superpowers/sdd/review-package-task-10.diff` (BASE `24e76d66`..`b1d57d8`; apps/desktop API client only).
+  - **Task 10 review Approved** (2026-09-19).
+- Task 11: **complete** — desktop browse + play UI (3 TDD cycles RED→GREEN). Report: `.superpowers/sdd/task-11-report.md`.
+  - Nested explore (implement): `28bc614e-267a-43c2-8b15-da43995ced31`.
+  - Nested docs-researcher (React): `a780ee9f-ebe0-4961-9242-5d2612a80903`.
+  - Committed SHA: `5910864692f1e1a5a3d08bdee32566ef9308ad29` — `feat(desktop): browse libraries and start playback from the API client`. Not pushed.
+  - Query lists + Zustand player chrome; `onPlay` with absolute stream URL. No FakePlayer/mpv/sidecar.
+  - `npm test` 8/8; `tsc -b` pass.
+  - Nested explore (verify-gate): `3f4b8d21-3bd3-4285-885b-52c13d912b1f`.
+  - Verify-gate: **GATE PASSED** (2026-09-19). Log: `.superpowers/sdd/verify-gate-task-11.log`. Tauri dev skipped (src-tauri unchanged vs `b1d57d8`).
+  - Review package: `.superpowers/sdd/review-package-task-11.diff` (BASE `b1d57d8`..`5910864`; apps/desktop UI only).
+  - **Task 11 review Approved** (2026-09-19). Review: `.superpowers/sdd/task-11-review.md`. Nested explore (review): `33f5e246-8c30-436c-8ddd-ada2e05f8fe0`. Important: 0. No Task 12 leakage.
+- Task 12: **complete** — OpenAPI Slice 1 routes + mobile/android-tv README stubs (1 TDD cycle RED→GREEN). Report: `.superpowers/sdd/task-12-report.md`.
+  - Nested explore: `5a806a93-1229-4271-a876-d29920bda955`.
+  - Nested docs-researcher: `69705614-0a2f-467a-98ae-2da282d833ba`.
+  - `packages/api-spec` contract test 1/1; desktop vitest 8/8 unchanged.
+  - Committed SHA: `76d54bcb55e141fac3471ef52463ed34095bf6a1` — `docs(api-spec): publish Slice 1 OpenAPI and future client stubs`. Not pushed.
 
 ---
 
@@ -123,3 +150,6 @@
 | Task 7 Axum catalog | `b71c14d` | feat(media-server): Axum health, libraries, and movies catalog with TDD |
 | Task 8 Range stream | `375ecd8` | feat(media-server): serve Range GET /stream/:id with TDD |
 | Task 9 playback session | `cb13c92` | feat: decide direct play and return stream URL with TDD |
+| Task 10 desktop API client | `b1d57d8` | feat(desktop): add typed media-server API client with TDD |
+| Task 11 browse + play UI | `5910864` | feat(desktop): browse libraries and start playback from the API client |
+| Task 12 OpenAPI + stubs | `76d54bc` | docs(api-spec): publish Slice 1 OpenAPI and future client stubs |
