@@ -1,0 +1,159 @@
+use sqlx::SqlitePool;
+
+use crate::error::DbError;
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MovieRecord {
+    pub id: String,
+    pub library_id: String,
+    pub title: String,
+    pub year: Option<i32>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ShowRecord {
+    pub id: String,
+    pub library_id: String,
+    pub title: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SeasonRecord {
+    pub id: String,
+    pub show_id: String,
+    pub season_number: i32,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EpisodeRecord {
+    pub id: String,
+    pub season_id: String,
+    pub episode_number: i32,
+    pub title: Option<String>,
+}
+
+pub async fn upsert_movie(pool: &SqlitePool, movie: &MovieRecord) -> Result<(), DbError> {
+    sqlx::query(
+        "INSERT INTO movies (id, library_id, title, year) VALUES ($1, $2, $3, $4)
+         ON CONFLICT(id) DO UPDATE SET
+           library_id = excluded.library_id,
+           title = excluded.title,
+           year = excluded.year",
+    )
+    .bind(&movie.id)
+    .bind(&movie.library_id)
+    .bind(&movie.title)
+    .bind(movie.year)
+    .execute(pool)
+    .await?;
+    Ok(())
+}
+
+pub async fn get_movie(pool: &SqlitePool, id: &str) -> Result<Option<MovieRecord>, DbError> {
+    let row: Option<(String, String, String, Option<i32>)> = sqlx::query_as(
+        "SELECT id, library_id, title, year FROM movies WHERE id = $1",
+    )
+    .bind(id)
+    .fetch_optional(pool)
+    .await?;
+
+    Ok(row.map(|(id, library_id, title, year)| MovieRecord {
+        id,
+        library_id,
+        title,
+        year,
+    }))
+}
+
+pub async fn upsert_show_tree(
+    pool: &SqlitePool,
+    show: &ShowRecord,
+    season: &SeasonRecord,
+    episode: &EpisodeRecord,
+) -> Result<(), DbError> {
+    sqlx::query(
+        "INSERT INTO shows (id, library_id, title) VALUES ($1, $2, $3)
+         ON CONFLICT(id) DO UPDATE SET
+           library_id = excluded.library_id,
+           title = excluded.title",
+    )
+    .bind(&show.id)
+    .bind(&show.library_id)
+    .bind(&show.title)
+    .execute(pool)
+    .await?;
+
+    sqlx::query(
+        "INSERT INTO seasons (id, show_id, season_number) VALUES ($1, $2, $3)
+         ON CONFLICT(id) DO UPDATE SET
+           show_id = excluded.show_id,
+           season_number = excluded.season_number",
+    )
+    .bind(&season.id)
+    .bind(&season.show_id)
+    .bind(season.season_number)
+    .execute(pool)
+    .await?;
+
+    sqlx::query(
+        "INSERT INTO episodes (id, season_id, episode_number, title) VALUES ($1, $2, $3, $4)
+         ON CONFLICT(id) DO UPDATE SET
+           season_id = excluded.season_id,
+           episode_number = excluded.episode_number,
+           title = excluded.title",
+    )
+    .bind(&episode.id)
+    .bind(&episode.season_id)
+    .bind(episode.episode_number)
+    .bind(&episode.title)
+    .execute(pool)
+    .await?;
+
+    Ok(())
+}
+
+pub async fn get_show(pool: &SqlitePool, id: &str) -> Result<Option<ShowRecord>, DbError> {
+    let row: Option<(String, String, String)> = sqlx::query_as(
+        "SELECT id, library_id, title FROM shows WHERE id = $1",
+    )
+    .bind(id)
+    .fetch_optional(pool)
+    .await?;
+
+    Ok(row.map(|(id, library_id, title)| ShowRecord {
+        id,
+        library_id,
+        title,
+    }))
+}
+
+pub async fn get_season(pool: &SqlitePool, id: &str) -> Result<Option<SeasonRecord>, DbError> {
+    let row: Option<(String, String, i32)> = sqlx::query_as(
+        "SELECT id, show_id, season_number FROM seasons WHERE id = $1",
+    )
+    .bind(id)
+    .fetch_optional(pool)
+    .await?;
+
+    Ok(row.map(|(id, show_id, season_number)| SeasonRecord {
+        id,
+        show_id,
+        season_number,
+    }))
+}
+
+pub async fn get_episode(pool: &SqlitePool, id: &str) -> Result<Option<EpisodeRecord>, DbError> {
+    let row: Option<(String, String, i32, Option<String>)> = sqlx::query_as(
+        "SELECT id, season_id, episode_number, title FROM episodes WHERE id = $1",
+    )
+    .bind(id)
+    .fetch_optional(pool)
+    .await?;
+
+    Ok(row.map(|(id, season_id, episode_number, title)| EpisodeRecord {
+        id,
+        season_id,
+        episode_number,
+        title,
+    }))
+}
