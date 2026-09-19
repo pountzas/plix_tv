@@ -110,6 +110,46 @@ async fn upsert_show_tree_lands_show_season_episode() {
 }
 
 #[tokio::test]
+async fn upsert_show_tree_rolls_back_when_episode_insert_fails() {
+    let pool = temp_pool().await;
+    let library = LibraryRecord {
+        id: "lib-tv-rollback".to_string(),
+        name: "TV".to_string(),
+        kind: LibraryKind::Tv,
+        path: r"C:\Media\Shows".to_string(),
+    };
+    insert_library(&pool, &library).await.expect("insert library");
+
+    let show = ShowRecord {
+        id: "show-rollback".to_string(),
+        library_id: library.id.clone(),
+        title: "Rollback Test".to_string(),
+    };
+    let season = SeasonRecord {
+        id: "season-rollback-1".to_string(),
+        show_id: show.id.clone(),
+        season_number: 1,
+    };
+    let episode = EpisodeRecord {
+        id: "ep-rollback-bad-fk".to_string(),
+        season_id: "missing-season-id".to_string(),
+        episode_number: 1,
+        title: None,
+    };
+
+    let err = upsert_show_tree(&pool, &show, &season, &episode)
+        .await
+        .expect_err("episode FK must fail");
+    assert!(!err.to_string().is_empty());
+
+    assert_eq!(
+        get_show(&pool, &show.id).await.expect("get show"),
+        None,
+        "failed upsert must not leave a show row"
+    );
+}
+
+#[tokio::test]
 async fn put_then_get_progress_12345_ms() {
     let pool = temp_pool().await;
     put_progress(&pool, "movie-heat", 12345)

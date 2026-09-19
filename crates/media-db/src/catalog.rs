@@ -71,6 +71,8 @@ pub async fn upsert_show_tree(
     season: &SeasonRecord,
     episode: &EpisodeRecord,
 ) -> Result<(), DbError> {
+    let mut tx = pool.begin().await?;
+
     sqlx::query(
         "INSERT INTO shows (id, library_id, title) VALUES ($1, $2, $3)
          ON CONFLICT(id) DO UPDATE SET
@@ -80,7 +82,7 @@ pub async fn upsert_show_tree(
     .bind(&show.id)
     .bind(&show.library_id)
     .bind(&show.title)
-    .execute(pool)
+    .execute(&mut *tx)
     .await?;
 
     sqlx::query(
@@ -92,7 +94,7 @@ pub async fn upsert_show_tree(
     .bind(&season.id)
     .bind(&season.show_id)
     .bind(season.season_number)
-    .execute(pool)
+    .execute(&mut *tx)
     .await?;
 
     sqlx::query(
@@ -106,9 +108,10 @@ pub async fn upsert_show_tree(
     .bind(&episode.season_id)
     .bind(episode.episode_number)
     .bind(&episode.title)
-    .execute(pool)
+    .execute(&mut *tx)
     .await?;
 
+    tx.commit().await?;
     Ok(())
 }
 
