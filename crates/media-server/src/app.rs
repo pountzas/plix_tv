@@ -1,7 +1,7 @@
 use axum::routing::get;
 use axum::Router;
 
-use crate::routes::{catalog, health, libraries};
+use crate::routes::{catalog, health, libraries, stream};
 use crate::AppState;
 
 pub fn app(state: AppState) -> Router {
@@ -12,5 +12,6 @@ pub fn app(state: AppState) -> Router {
             get(libraries::list_libraries_handler).post(libraries::create_library),
         )
         .route("/api/movies", get(catalog::list_movies_handler))
+        .route("/stream/{id}", get(stream::stream_media))
         .with_state(state)
 }
