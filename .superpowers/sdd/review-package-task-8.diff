@@ -1,0 +1,269 @@
+﻿diff --git a/crates/media-server/src/app.rs b/crates/media-server/src/app.rs
+index ee00e45..24a03f9 100644
+--- a/crates/media-server/src/app.rs
++++ b/crates/media-server/src/app.rs
+@@ -1,7 +1,7 @@
+ use axum::routing::get;
+ use axum::Router;
+ 
+-use crate::routes::{catalog, health, libraries};
++use crate::routes::{catalog, health, libraries, stream};
+ use crate::AppState;
+ 
+ pub fn app(state: AppState) -> Router {
+@@ -12,5 +12,6 @@ pub fn app(state: AppState) -> Router {
+             get(libraries::list_libraries_handler).post(libraries::create_library),
+         )
+         .route("/api/movies", get(catalog::list_movies_handler))
++        .route("/stream/{id}", get(stream::stream_media))
+         .with_state(state)
+ }
+diff --git a/crates/media-server/src/routes/mod.rs b/crates/media-server/src/routes/mod.rs
+index 56fec2f..f1d398a 100644
+--- a/crates/media-server/src/routes/mod.rs
++++ b/crates/media-server/src/routes/mod.rs
+@@ -1,3 +1,4 @@
+ pub mod catalog;
+ pub mod health;
+ pub mod libraries;
++pub mod stream;
+diff --git a/crates/media-server/src/routes/stream.rs b/crates/media-server/src/routes/stream.rs
+new file mode 100644
+index 0000000..867d64b
+--- /dev/null
++++ b/crates/media-server/src/routes/stream.rs
+@@ -0,0 +1,136 @@
++use std::fs::File;
++use std::io::{Read, Seek, SeekFrom};
++
++use axum::body::Body;
++use axum::extract::{Path, State};
++use axum::http::{header, HeaderMap, StatusCode};
++use axum::response::{IntoResponse, Response};
++use sqlx::Row;
++
++use crate::AppState;
++
++pub async fn stream_media(
++    State(state): State<AppState>,
++    Path(id): Path<String>,
++    headers: HeaderMap,
++) -> Response {
++    match stream_media_inner(&state, &id, &headers).await {
++        Ok(response) => response,
++        Err(status) => status.into_response(),
++    }
++}
++
++async fn stream_media_inner(
++    state: &AppState,
++    id: &str,
++    headers: &HeaderMap,
++) -> Result<Response, StatusCode> {
++    let row = sqlx::query("SELECT path FROM media_files WHERE id = ?")
++        .bind(id)
++        .fetch_optional(&state.pool)
++        .await
++        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
++
++    let Some(row) = row else {
++        return Err(StatusCode::NOT_FOUND);
++    };
++    let path: String = row
++        .try_get("path")
++        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
++
++    let mut file = File::open(&path).map_err(|_| StatusCode::NOT_FOUND)?;
++    let file_len = file
++        .metadata()
++        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
++        .len();
++
++    let range_header = headers
++        .get(header::RANGE)
++        .and_then(|v| v.to_str().ok());
++
++    match range_header {
++        None => {
++            let mut buf = Vec::new();
++            file.read_to_end(&mut buf)
++                .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
++            Ok((
++                StatusCode::OK,
++                [(header::CONTENT_LENGTH, file_len.to_string())],
++                Body::from(buf),
++            )
++                .into_response())
++        }
++        Some(range_value) => {
++            let (start, end) = parse_bytes_range(range_value, file_len)?;
++            let len = end - start + 1;
++            file.seek(SeekFrom::Start(start))
++                .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
++            let mut buf = vec![0u8; len as usize];
++            file.read_exact(&mut buf)
++                .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
++
++            let content_range = format!("bytes {start}-{end}/{file_len}");
++            Ok((
++                StatusCode::PARTIAL_CONTENT,
++                [
++                    (header::CONTENT_RANGE, content_range),
++                    (header::CONTENT_LENGTH, len.to_string()),
++                    (header::ACCEPT_RANGES, "bytes".to_string()),
++                ],
++                Body::from(buf),
++            )
++                .into_response())
++        }
++    }
++}
++
++/// Parse `bytes=start-end` (inclusive). Returns 416 when unsatisfiable.
++fn parse_bytes_range(value: &str, file_len: u64) -> Result<(u64, u64), StatusCode> {
++    let Some(spec) = value.strip_prefix("bytes=") else {
++        return Err(StatusCode::RANGE_NOT_SATISFIABLE);
++    };
++    // Only first range unit (no multipart).
++    let spec = spec.split(',').next().unwrap_or(spec).trim();
++
++    if file_len == 0 {
++        return Err(StatusCode::RANGE_NOT_SATISFIABLE);
++    }
++
++    let (start_s, end_s) = spec
++        .split_once('-')
++        .ok_or(StatusCode::RANGE_NOT_SATISFIABLE)?;
++
++    if start_s.is_empty() {
++        // suffix: bytes=-N
++        let suffix: u64 = end_s
++            .parse()
++            .map_err(|_| StatusCode::RANGE_NOT_SATISFIABLE)?;
++        if suffix == 0 {
++            return Err(StatusCode::RANGE_NOT_SATISFIABLE);
++        }
++        let start = file_len.saturating_sub(suffix);
++        return Ok((start, file_len - 1));
++    }
++
++    let start: u64 = start_s
++        .parse()
++        .map_err(|_| StatusCode::RANGE_NOT_SATISFIABLE)?;
++    if start >= file_len {
++        return Err(StatusCode::RANGE_NOT_SATISFIABLE);
++    }
++
++    let end = if end_s.is_empty() {
++        file_len - 1
++    } else {
++        let end: u64 = end_s
++            .parse()
++            .map_err(|_| StatusCode::RANGE_NOT_SATISFIABLE)?;
++        end.min(file_len - 1)
++    };
++
++    if end < start {
++        return Err(StatusCode::RANGE_NOT_SATISFIABLE);
++    }
++
++    Ok((start, end))
++}
+diff --git a/crates/media-server/tests/fixtures/tiny.bin b/crates/media-server/tests/fixtures/tiny.bin
+new file mode 100644
+index 0000000..e85d5b4
+--- /dev/null
++++ b/crates/media-server/tests/fixtures/tiny.bin
+@@ -0,0 +1 @@
++abcdefghijklmnopqrstuvwxyz
+\ No newline at end of file
+diff --git a/crates/media-server/tests/stream.rs b/crates/media-server/tests/stream.rs
+new file mode 100644
+index 0000000..33d9e0f
+--- /dev/null
++++ b/crates/media-server/tests/stream.rs
+@@ -0,0 +1,84 @@
++use axum::body::Body;
++use axum::http::{Request, StatusCode};
++use http_body_util::BodyExt;
++use media_core::LibraryKind;
++use media_db::{insert_library, LibraryRecord};
++use media_server::{app, AppState};
++use sqlx::sqlite::{SqliteConnectOptions, SqlitePool};
++use tower::ServiceExt;
++
++async fn test_state() -> AppState {
++    let dir = tempfile::tempdir().expect("tempdir");
++    let db_path = dir.path().join("media.db");
++    std::mem::forget(dir);
++
++    let options = SqliteConnectOptions::new()
++        .filename(&db_path)
++        .create_if_missing(true);
++    let pool = SqlitePool::connect_with(options)
++        .await
++        .expect("connect sqlite");
++    sqlx::migrate!("../media-db/migrations")
++        .run(&pool)
++        .await
++        .expect("migrate");
++    AppState { pool }
++}
++
++fn fixture_path() -> std::path::PathBuf {
++    std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
++        .join("tests/fixtures/tiny.bin")
++}
++
++#[tokio::test]
++async fn stream_range_first_five_bytes() {
++    let state = test_state().await;
++    insert_library(
++        &state.pool,
++        &LibraryRecord {
++            id: "lib-1".to_string(),
++            name: "Films".to_string(),
++            kind: LibraryKind::Movies,
++            path: r"C:\Media\Movies".to_string(),
++        },
++    )
++    .await
++    .expect("insert library");
++
++    let path = fixture_path();
++    assert!(path.is_file(), "fixture missing: {}", path.display());
++    let path_str = path.to_str().expect("utf8 path");
++
++    sqlx::query(
++        "INSERT INTO media_files (id, library_id, path, movie_id, episode_id) VALUES (?, ?, ?, NULL, NULL)",
++    )
++    .bind("file1")
++    .bind("lib-1")
++    .bind(path_str)
++    .execute(&state.pool)
++    .await
++    .expect("insert media_files");
++
++    let app = app(state);
++    let response = app
++        .oneshot(
++            Request::builder()
++                .uri("/stream/file1")
++                .header("range", "bytes=0-4")
++                .body(Body::empty())
++                .unwrap(),
++        )
++        .await
++        .unwrap();
++
++    assert_eq!(response.status(), StatusCode::PARTIAL_CONTENT);
++    let content_range = response
++        .headers()
++        .get("content-range")
++        .expect("content-range")
++        .to_str()
++        .expect("content-range utf8");
++    assert_eq!(content_range, "bytes 0-4/26");
++    let body = response.into_body().collect().await.unwrap().to_bytes();
++    assert_eq!(&body[..], b"abcde");
++}

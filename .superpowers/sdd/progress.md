@@ -191,3 +191,24 @@
 **Nested:** explore ids above; Context7 Tauri 2.11 sidecar (implementer session).
 
 All five Important findings addressed: loopback `media-server` bind, scan→`media_files` (id = catalog id), ranged stream without full-body buffer, `POST /api/libraries/{id}/scan` + desktop Scan, `FakePlayer` + sidecar spawn + `player_load` wire.
+
+- **Commit:** `454cda75c481020dcfc6ae2217b66004b5b91f5d` — `fix(slice-1): complete loopback play path with scan, stream, and sidecar`. Not pushed.
+- **Verify-gate (Important-fix):** **GATE PASSED** (2026-09-20). Log: `.superpowers/sdd/verify-gate-slice-1-important-fix.log`. Nested explore: `d667c75d-ccef-49aa-826f-4276c57bc457`.
+- **Tests:** workspace Rust 26/26; src-tauri 2/2; desktop vitest 9/9; api-spec 1/1. Tauri dev smoke: UI + `127.0.0.1:32400/health` 200 after local release `media-server` copy (0-byte repo stub fails bind os 193).
+- **Review package:** `.superpowers/sdd/review-package-slice-1-important-fix.diff` (BASE `51d2ef8`..`454cda7`).
+
+---
+
+## Slice 1 Important-fix re-review (2026-09-20)
+
+**Reviewer:** read-only re-review (review markdown only; no product edits; no commit/push).  
+**HEAD:** `454cda75c481020dcfc6ae2217b66004b5b91f5d` on `feat/slice-1-windows-desktop`.  
+**BASE:** `51d2ef80afe074b38f821c8bc11c16f7b6224301`.  
+**Review:** `.superpowers/sdd/slice-1-important-fix-review.md`.  
+**Nested explore (new leaf):** [`15dd5fba-c19c-4905-856c-00f6b8647713`](15dd5fba-c19c-4905-856c-00f6b8647713).
+
+**Verdict: Approved.** Original Important 1–5 **closed**. Remaining Important: **0**.
+
+**Shippable for Windows desktop loopback play?** **Yes** (local gitignored sidecar copy; FakePlayer load, not mpv window).
+
+**Not started:** Slices 2–7.

@@ -2,7 +2,7 @@
 
 **Status:** DONE  
 **Branch:** `feat/slice-1-windows-desktop`  
-**Commit:** _(filled after commit)_  
+**Commit:** `454cda7` (`fix(slice-1): complete loopback play path with scan, stream, and sidecar`)  
 **Nested explore:** `f35118a4-aae9-4949-a7cf-88a1e3d4ab1b`, `44fff0cf-f5ad-4d96-95ff-c00969cb18be` (parent session; this worker inlined explore + Context7 `/tauri-apps/tauri-docs` 2.11 sidecar)
 
 ## Finding 1 — FakePlayer / sidecar

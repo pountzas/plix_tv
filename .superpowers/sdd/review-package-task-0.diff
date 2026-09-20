@@ -1,0 +1,1437 @@
+=== REVIEW PACKAGE Task 0 ===
+BASE: a344275 (dev tip when branch created) vs working tree
+Generated: 2026-09-19T18:07:36.8321746+03:00
+
+=== git status ===
+On branch feat/slice-1-windows-desktop Untracked files:   (use "git add <file>..." to include in what will be committed) 	.gitignore 	.superpowers/ 	Cargo.lock 	Cargo.toml 	apps/ 	crates/ 	third_party/  nothing added to commit but untracked files present (use "git add" to track)
+
+=== git log -5 --oneline ===
+a344275 Add slice and CI implementation plans.
+
+=== git diff (tracked) ===
+(empty — no tracked modifications; all Task 0 work is untracked)
+
+=== git diff a344275 --stat (informational; untracked not included by git) ===
+
+
+=== LOCKFILES / GENERATED (existence only; bodies omitted if large) ===
+EXISTS: Cargo.lock (256 bytes)
+EXISTS: apps/desktop/package-lock.json (92073 bytes)
+EXISTS: apps/desktop/src-tauri/Cargo.lock (115782 bytes)
+
+=== BINARY / ASSET PATHS (contents omitted) ===
+ASSET: apps/desktop/public/favicon.svg
+ASSET: apps/desktop/public/icons.svg
+ASSET: apps/desktop/src-tauri/icons/128x128.png
+ASSET: apps/desktop/src-tauri/icons/128x128@2x.png
+ASSET: apps/desktop/src-tauri/icons/32x32.png
+ASSET: apps/desktop/src-tauri/icons/Square107x107Logo.png
+ASSET: apps/desktop/src-tauri/icons/Square142x142Logo.png
+ASSET: apps/desktop/src-tauri/icons/Square150x150Logo.png
+ASSET: apps/desktop/src-tauri/icons/Square284x284Logo.png
+ASSET: apps/desktop/src-tauri/icons/Square30x30Logo.png
+ASSET: apps/desktop/src-tauri/icons/Square310x310Logo.png
+ASSET: apps/desktop/src-tauri/icons/Square44x44Logo.png
+ASSET: apps/desktop/src-tauri/icons/Square71x71Logo.png
+ASSET: apps/desktop/src-tauri/icons/Square89x89Logo.png
+ASSET: apps/desktop/src-tauri/icons/StoreLogo.png
+ASSET: apps/desktop/src-tauri/icons/icon.icns
+ASSET: apps/desktop/src-tauri/icons/icon.ico
+ASSET: apps/desktop/src-tauri/icons/icon.png
+ASSET: apps/desktop/src/assets/hero.png
+ASSET: apps/desktop/src/assets/react.svg
+ASSET: apps/desktop/src/assets/vite.svg
+GITIGNORED STUB: apps/desktop/src-tauri/binaries/media-server-x86_64-pc-windows-msvc.exe (0 bytes)
+
+=== UNTRACKED SOURCE/CONFIG CONTENTS (Task 0; exclude target/node_modules/binaries/icons) ===
+
+--- FILE: .gitignore ---
+# Rust
+/target/
+**/target/
+
+# Node / Vite
+node_modules/
+dist/
+dist-ssr/
+*.local
+.npm
+.pnpm-store/
+
+# Tauri
+apps/desktop/src-tauri/target/
+apps/desktop/src-tauri/gen/
+apps/desktop/src-tauri/WixTools/
+# Tauri sidecar placeholders (host-triple names are local-only; do not vendor real bins)
+apps/desktop/src-tauri/binaries/*
+!apps/desktop/src-tauri/binaries/.gitkeep
+!apps/desktop/src-tauri/binaries/README.md
+
+# Env / secrets
+.env
+.env.*
+!.env.example
+
+# IDE / OS
+.idea/
+.vscode/
+*.swp
+*.swo
+.DS_Store
+Thumbs.db
+Desktop.ini
+
+# Test / coverage
+coverage/
+*.lcov
+.nyc_output/
+
+# Logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# Third-party binaries (document only; do not commit)
+third_party/*.exe
+third_party/ffprobe*
+third_party/mpv*
+third_party/ffmpeg*
+!third_party/README.md
+
+
+--- FILE: .superpowers/sdd/context7-task-0.md ---
+# Context7 pin — Plix TV Slice 1 Task 0
+
+**Date:** 2026-09-19  
+**Fetched for:** workspace scaffold only (no domain logic). Re-fetch Context7 before Tasks 7+ if crate/npm versions drift.
+
+## Context7 library IDs used
+
+| Topic | Library ID |
+|--------|------------|
+| Tauri 2 config, sidecars, capabilities | `/tauri-apps/tauri-docs` (v2 branch) |
+| Cargo workspaces, resolver, editions | `/websites/doc_rust-lang_cargo` |
+| Vite CLI / config | `/vitejs/vite`, `/websites/vite_dev` |
+| Vitest + Vite integration | `/vitest-dev/vitest` |
+| React stable APIs, `Activity` | `/websites/react_dev`, `/reactjs/react.dev`, `/react/react` (v19.2.7 in index) |
+| Axum (version note only) | `/tokio-rs/axum` |
+
+**Official URLs (primary):**
+
+- Sidecar: https://v2.tauri.app/develop/sidecar/
+- Tauri config: https://v2.tauri.app/reference/config/
+- Cargo workspaces: https://doc.rust-lang.org/cargo/reference/workspaces.html
+- Vite guide: https://vite.dev/guide/
+- Vitest guide: https://vitest.dev/guide/
+- React `Activity`: https://react.dev/reference/react/Activity
+
+---
+
+## Tauri 2 — `bundle.externalBin` / sidecar (pin for Task 0 config)
+
+**Doc baseline:** Tauri **v2** (`tauri.conf.json` uses top-level `productName`, `version`, `identifier`, `build`, `app`, `bundle`).
+
+1. **`bundle.externalBin`** — array of **strings**. Each path is **relative to `src-tauri/`** (e.g. `apps/desktop/src-tauri/` in this repo), **not** the monorepo root.
+
+   ```json
+   {
+     "bundle": {
+       "externalBin": ["binaries/media-server"]
+     }
+   }
+   ```
+
+2. **On-disk binary naming (bundler requirement):** place the built artifact at  
+   `src-tauri/binaries/<basename>-<target-triple>`  
+   On Windows add **`.exe`**. Example: `binaries/media-server-x86_64-pc-windows-msvc.exe`.  
+   Host triple: `rustc --print host-tuple` (Rust **1.84+**); older: parse `host:` from `rustc -vV`.
+
+3. **Runtime API:** use **`@tauri-apps/plugin-shell`**, not v1 process APIs. JS sidecar spawn uses the **same string as config** (no triple suffix in the API call), e.g. `Command.sidecar('binaries/media-server')`.
+
+4. **Capabilities:** grant shell execute/spawn in `src-tauri/capabilities/*.json`, e.g. `shell:allow-execute` with `"name": "binaries/media-server"`, `"sidecar": true`, and `"args": true` if needed. v2 uses **capabilities**, not v1 allowlists.
+
+5. **Install layout (bundler):** Windows NSIS copies sidecars next to the main `.exe` with the **target triple stripped** from the filename; resolve via `current_exe().parent()`. Linux packages install under `/usr/bin` with suffix stripped.
+
+6. **Task 0 scope:** Task 0 may declare `externalBin` and folder layout **stub only**; wiring `media-server.exe` build + spawn is later. Do **not** document or sample **LAN** bind addresses—server listen address for later tasks is **`127.0.0.1` only**.
+
+---
+
+## Cargo workspace skeleton (virtual root)
+
+**Pattern:** **Virtual workspace** at repo root—**no `[package]`** on root. **`apps/desktop/src-tauri`** is **not** a workspace member (Tauri crate stays nested under the Vite app).
+
+```toml
+# Cargo.toml (repo root)
+[workspace]
+resolver = "2"   # use "3" if all members use edition = "2024" (Rust 1.84+ MSRV for 2024)
+members = [
+  "crates/media-core",
+  "crates/media-db",
+  "crates/media-server",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"   # or "2024" with resolver = "3" per current Cargo book
+# rust-version = "..."  # set after toolchain pin
+
+[workspace.dependencies]
+# shared deps added in later tasks — keep empty for Task 0 if possible
+
+[profile.release]
+# optional; omit or minimal for Task 0
+```
+
+**Per-member minimal crate (repeat for each `crates/*`):**
+
+```toml
+[package]
+name = "media-core"   # or media-db, media-server
+version.workspace = true
+edition.workspace = true
+
+[lib]
+path = "src/lib.rs"
+# media-server only, for Task 0 empty main if desired:
+# [[bin]] name = "media-server" path = "src/main.rs"
+```
+
+```rust
+// src/lib.rs — empty public surface OK for Task 0
+pub fn workspace_smoke() {}
+```
+
+```rust
+// crates/media-server/src/main.rs — optional stub for `cargo test --workspace`
+fn main() {}
+```
+
+**Cargo book rules (pin):**
+
+| Layout | Root `[package]` | `resolver` |
+|--------|------------------|------------|
+| Virtual | Absent | **Must** set `"2"` or `"3"` explicitly |
+| Real root package | Present in same file | Inferred from root `edition` if omitted |
+| `edition = "2021"` | — | **`resolver = "2"`** (default pairing) |
+| `edition = "2024"` | — | **`resolver = "3"`** |
+
+**Task 0 verify:** `cargo test --workspace` passes with empty libs (and empty `main` if present). **Do not** add Axum, SQLx, Tokio, or domain deps in Task 0 unless required for that empty compile—plan stack is **Axum 0.8.x** when added in later tasks (see below).
+
+---
+
+## `apps/desktop` — Vite + React + TypeScript + Vitest
+
+**Order:** scaffold Vite first, then add Tauri 2 to the same directory.
+
+### 1) Vite React TS
+
+```powershell
+cd "E:\c backup 4 10 25\code\12. win-mac apps\plix_tv"
+npm create vite@latest apps/desktop -- --template react-ts
+cd apps/desktop
+npm install
+```
+
+Alternatives: `pnpm create vite apps/desktop --template react-ts`, `yarn create vite apps/desktop --template react-ts`.
+
+### 2) Tauri 2 (on existing Vite app)
+
+Follow current Tauri v2 guide: from `apps/desktop`, use **`npm create tauri-app@latest`** only if creating fresh; for existing Vite tree use **`npm install --save-dev @tauri-apps/cli@latest`** then **`npm run tauri init`** (accept defaults aligned with Vite `dev`/`build` scripts). Pin **`@tauri-apps/api`** and plugins per CLI output. Context7: `/tauri-apps/tauri-docs` — “Integrate into existing project” / configuration files.
+
+### 3) Planned frontend deps (install in Task 0; no feature usage yet)
+
+After scaffold, add current stable versions (re-check npm on install day):
+
+```powershell
+npm install @tanstack/react-query zustand
+npm install -D vitest jsdom @testing-library/react @testing-library/jest-dom
+```
+
+### 4) Vitest — placeholder test that passes
+
+`vite.config.ts`:
+
+```ts
+/// <reference types="vitest/config" />
+import { defineConfig } from 'vite'
+import react from '@vitejs/plugin-react'
+
+export default defineConfig({
+  plugins: [react()],
+  test: {
+    environment: 'jsdom',
+    globals: true,
+  },
+})
+```
+
+`package.json` script: `"test": "vitest run"`.
+
+`src/placeholder.test.ts`:
+
+```ts
+import { describe, it, expect } from 'vitest'
+
+describe('workspace placeholder', () => {
+  it('passes', () => {
+    expect(true).toBe(true)
+  })
+})
+```
+
+Optional `tsconfig`: include `"types": ["vite/client", "vitest/globals"]` if using globals.
+
+**Vitest docs note:** current Vitest expects recent **Vite** and **Node** (check Vitest guide at install—e.g. Vite ≥ 6.4, Node ≥ 22.12 per recent docs). Adjust only if `npm install` resolves newer constraints.
+
+**Task 0 verify:** `npm run test` exits 0. **`npm run build`** should succeed once Tauri + Vite configs are consistent.
+
+---
+
+## React API notes (match installed `react` version)
+
+- **Stable channel:** npm `latest` for `react` / `react-dom`. Context7 index cites **19.2.x** as current stable line (e.g. **19.2.7** in `/react/react`).
+- **`Activity`:** exported from **`react`** only in **React 19.2+**. Modes: `"visible"` | `"hidden"` (preserves state vs unmount). **Do not** use in Task 0 UI unless `package.json` pins **≥ 19.2**; otherwise omit.
+- **`React.FC`:** **Do not** recommend or use. Prefer plain functions with explicit props types (`function Component(props: Props) { ... }`).
+- **Other 19.x APIs** (for later tasks): `useActionState` (not legacy `useFormState`), `use()` for promises/context where appropriate—confirm against installed version via `/reactjs/react.dev`.
+
+---
+
+## Axum (later tasks — do not implement in Task 0)
+
+**`/tokio-rs/axum`:** **0.8.x** is the **released** line on crates.io; **`main` is breaking toward 0.9**. Plan targets **Axum 0.8.x** at first `cargo add` unless the user explicitly moves to 0.9 pre-release. MSRV **1.80** per Axum README.
+
+---
+
+## Task 0 implementer MUST NOT add
+
+- Pairing, LAN discovery, or non-loopback server bind samples
+- Transcode, ffmpeg pipeline logic, or Slice 6 playback decisions
+- TMDB / metadata clients (Slice 7)
+- Music libraries or non–movie/TV domain
+- Domain logic: **`parse_media_file_name`**, **`Probe`**, **`scan_library`**, SQLite repos, Axum routes, stream/Range, OpenAPI, mpv player, sidecar spawn implementation
+- README plan edits or commits (unless user asks)
+
+**Allowed in Task 0:** manifests, empty crates, Vite/Tauri/Vitest scaffold, stub `externalBin` paths, capabilities shell entries **as config stubs**, SQL migration **files only** if plan lists them as schema stubs without repo logic—prefer **no migrations** until Task 3+ unless the slice plan explicitly requires empty `001_init.sql` in Task 0 (Slice 1 plan lists migration in tree but Task 0 description says workspace + pin only; **defer migrations** to scan/DB tasks unless implementer plan says otherwise).
+
+---
+
+## Version re-check command (implementer, after install)
+
+```powershell
+cargo --version
+rustc --print host-tuple
+cd apps/desktop && npm ls react react-dom vite vitest @tauri-apps/api
+```
+
+Re-query Context7 with the same library IDs if major versions differ from this pin.
+
+
+--- FILE: .superpowers/sdd/progress.md ---
+# SDD Progress Ledger — Plix TV
+
+**Date:** 2026-09-19
+
+**Session start:** fetch OK; on `dev` (normal checkout, not linked worktree); `origin/dev` and `origin/main` identical at `a344275`; no merge needed. Baseline: **PRE-WORKSPACE EMPTY — expected; Task 0 will establish baseline** (no root `package.json` / `Cargo.toml`).
+
+**Branch:** `feat/slice-1-windows-desktop` (created from `dev` @ `a344275`, 2026-09-19)
+
+**Wave 0:** session-start complete; Context7 pin pending (disjoint: git/ledger vs docs file)
+
+---
+
+## Tasks
+
+- Task 0: *(not started — baseline establishment pending)*
+
+
+--- FILE: .superpowers/sdd/session-start-report.md ---
+# SDD Session Start Report — Plix TV
+
+**Date:** 2026-09-19  
+**Status:** DONE  
+**Controller:** SDD session-start worker (Slice 1 product code not implemented)
+
+## Nested explore agent
+
+- **Type:** `explore` (model: `composer-2.5-fast`)
+- **Agent ID:** [Plix TV repo explore](02724ecc-22aa-452e-b106-5cd0479091b3)
+
+## Git / workspace
+
+| Item | Value |
+|------|--------|
+| Current branch | `dev` |
+| Checkout type | Normal checkout (not linked worktree; not submodule) |
+| `git fetch --all --prune` | Succeeded |
+| `origin/dev..origin/main` | Empty |
+| `origin/main..origin/dev` | Empty |
+| Local vs remote | `dev...origin/dev` (in sync) |
+
+**Branch actions:** HEAD was already `dev` (not `main`/`master`); did **not** create `feat/slice-1-windows-desktop` per session-start rule (only when on main/master).
+
+**Merge:** Not required — integration branches aligned.
+
+**Merged branch cleanup:** Skipped (no `gh` merged-PR audit run; single-commit docs-only repo; conservative skip).
+
+## Baseline
+
+**PRE-WORKSPACE EMPTY — expected; Task 0 will establish baseline**
+
+- No root `package.json`
+- No `Cargo.toml` or `src-tauri/Cargo.toml`
+- Top level: `.git`, `docs/` (plans only)
+
+Baseline verification commands (`tsc`, `npm test`, `cargo test`, `tauri dev`) deferred until Task 0 scaffolds the workspace.
+
+## Ledger
+
+- Path: `.superpowers/sdd/progress.md`
+- Task 0: **not** marked complete
+
+## Wave 0
+
+`session-start || context7-pin` (disjoint: git/ledger vs docs file)
+
+## Concerns
+
+- Product tree is empty; Slice 1 work must start from Task 0 baseline/scaffold.
+- Working in main repo checkout (user did not consent to new worktree).
+- Feature branch `feat/slice-1-windows-desktop` not created yet; still on `dev` — create before Task 1 if plan requires feature branch off updated `dev`.
+
+---
+
+## Follow-up (2026-09-19)
+
+- **Nested explore:** [Branch state explore](15d76128-a9b3-40aa-bb11-97c6a38c2a25) — was on `dev`; dirty untracked `.superpowers/` only; feature branch absent locally and on origin.
+- **Action:** Created and checked out `feat/slice-1-windows-desktop` from `dev` (no reset/force/push/commit).
+- **Current branch:** `feat/slice-1-windows-desktop`
+- **Wave 0:** session-start complete; Context7 pin still pending.
+- **Task 0:** not started.
+
+
+--- FILE: .superpowers/sdd/task-0-report.md ---
+# Task 0 Report — Workspace + Context7 pin
+
+**Date:** 2026-09-19  
+**Status:** DONE_WITH_CONCERNS  
+**Branch (observed, not switched):** `feat/slice-1-windows-desktop`  
+**Commit:** none (user did not request)
+
+## Nested agents
+
+| Role | Type | Model | Agent ID |
+|------|------|-------|----------|
+| Pre-implement explore | `explore` | `composer-2.5-fast` | `a1877c18-4a2b-4702-887d-f4d6a4febaf0` |
+| Post-install docs | `docs-researcher` | `composer-2.5-fast` | `be2f11d5-705c-45b2-aade-f7a10af22148` |
+
+Explore confirmed greenfield repo + toolchain. Docs-researcher confirmed non-interactive `tauri init`, `externalBin` / capability shell sidecar stubs, and React 19.2+ `Activity` availability (unused in Task 0).
+
+## Installed versions (after npm/cargo)
+
+| Package | Resolved |
+|---------|----------|
+| react / react-dom | **19.3.0** (range `^19.2.8`) |
+| vite | 8.3.0 |
+| vitest | 5.0.1 |
+| @tauri-apps/api | 2.11.1 |
+| @tauri-apps/cli | 2.11.4 |
+| @tauri-apps/plugin-shell | 2.3.6 |
+| tauri (Rust, src-tauri) | 2.11.5 |
+| cargo / rustc | 1.96.0 |
+| host triple | `x86_64-pc-windows-msvc` |
+| node / npm | v22.20.0 / 11.17.0 |
+
+Context7 pin applied: virtual Cargo workspace (`resolver = "2"`, edition 2021); Tauri 2 `bundle.externalBin: ["binaries/media-server"]`; shell capability stubs; Vite + Vitest placeholder; no `React.FC`; no `Activity` usage; no domain logic.
+
+## Files changed / created
+
+### Workspace / Rust
+- `Cargo.toml` — virtual workspace; members `crates/media-*`; **exclude** `apps/desktop/src-tauri`
+- `crates/media-core/Cargo.toml`, `crates/media-core/src/lib.rs`
+- `crates/media-db/Cargo.toml`, `crates/media-db/src/lib.rs`
+- `crates/media-server/Cargo.toml`, `crates/media-server/src/lib.rs`, `crates/media-server/src/main.rs` (`fn main() {}`)
+- `Cargo.lock` (root workspace, generated)
+
+### Desktop (Vite + React + Tauri)
+- `apps/desktop/` — Vite `react-ts` scaffold + deps
+- `apps/desktop/package.json` — scripts `test`, `tauri`; deps Query/Zustand/Tauri/Vitest
+- `apps/desktop/vite.config.ts` — Vitest `jsdom` + globals
+- `apps/desktop/src/placeholder.test.ts`
+- `apps/desktop/src-tauri/` — Tauri 2 init
+- `apps/desktop/src-tauri/tauri.conf.json` — identifier `com.plixtv.desktop`, `externalBin`
+- `apps/desktop/src-tauri/capabilities/default.json` — shell sidecar allow stubs
+- `apps/desktop/src-tauri/Cargo.toml` — `tauri-plugin-shell`
+- `apps/desktop/src-tauri/src/lib.rs` — registers shell plugin
+- `apps/desktop/src-tauri/binaries/.gitkeep`, `binaries/README.md`
+- Local-only (gitignored): `binaries/media-server-x86_64-pc-windows-msvc.exe` empty placeholder for bundler path check
+- `apps/desktop/src-tauri/Cargo.lock`, `target/` (build artifacts)
+
+### Repo hygiene
+- `.gitignore` — Rust/Node/Tauri/third_party bins
+- `third_party/README.md` — documents `ffprobe.exe`, `mpv.exe`, optional `ffmpeg.exe`
+
+### Explicitly not created (later tasks)
+- No `parse_media_file_name`, Probe, scan, SQLite migrations (`001_init.sql`), Axum routes, API client, UI playback, LAN/pairing
+
+## Verification
+
+### `cargo test --workspace` (repo root)
+
+```
+Finished `test` profile [unoptimized + debuginfo] target(s) in 0.02s
+… media-core / media-db / media-server unit + doc tests: 0 passed each
+exit: 0
+```
+
+### `npm test` (`apps/desktop`)
+
+```
+> vitest run
+Test Files  1 passed (1)
+Tests  1 passed (1)
+Duration  ~2.08s
+exit: 0
+```
+
+### `npx --no-install tsc -b` (`apps/desktop`)
+
+```
+exit: 0 (no emit errors)
+```
+
+### Extra: `cargo check` in `apps/desktop/src-tauri`
+
+Succeeded after workspace `exclude` + empty host-triple sidecar placeholder.
+
+## Concerns
+
+1. **Sidecar placeholder required:** Declaring `bundle.externalBin` causes Tauri’s build script to require `binaries/media-server-<triple>.exe` on disk. Task 0 uses a **zero-byte gitignored** placeholder so `cargo check` works; real binary wiring is later.
+2. **React 19.3.0:** npm resolved newer than pin’s 19.2.x example; still ≥ 19.2 so `Activity` would be available — unused in Task 0.
+3. **Workspace exclude:** Pin said `src-tauri` is not a member; Cargo requires `workspace.exclude` (or nested `[workspace]`) so the nested Tauri crate can build independently.
+4. **No commit / no push** per instructions.
+
+## Acceptance checklist
+
+- [x] Virtual Cargo workspace + empty crates
+- [x] Tauri 2 + Vite React TS under `apps/desktop`
+- [x] Placeholder Vitest so `npm test` passes
+- [x] `.gitignore` for Rust + Node + Tauri
+- [x] `third_party/README.md` for ffprobe/mpv
+- [x] `cargo test --workspace` OK
+- [x] `npm test` OK
+- [x] No domain logic / no LAN samples
+- [x] Nested explore (+ docs-researcher after install)
+
+
+--- FILE: Cargo.toml ---
+[workspace]
+resolver = "2"
+members = [
+  "crates/media-core",
+  "crates/media-db",
+  "crates/media-server",
+]
+exclude = [
+  "apps/desktop/src-tauri",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+
+[workspace.dependencies]
+
+
+--- FILE: apps/desktop/.gitignore ---
+# Logs
+logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+lerna-debug.log*
+
+node_modules
+dist
+dist-ssr
+*.local
+
+# Editor directories and files
+.vscode/*
+!.vscode/extensions.json
+.idea
+.DS_Store
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
+
+
+--- FILE: apps/desktop/.oxlintrc.json ---
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": ["react", "typescript", "oxc"],
+  "rules": {
+    "react/rules-of-hooks": "error",
+    "react/only-export-components": ["warn", { "allowConstantExport": true }]
+  }
+}
+
+
+--- FILE: apps/desktop/README.md ---
+# React + TypeScript + Vite
+
+This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+
+Currently, two official plugins are available:
+
+- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
+- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+
+## React Compiler
+
+The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+
+## Expanding the Oxlint configuration
+
+If you are developing a production application, we recommend enabling type-aware lint rules by installing `oxlint-tsgolint` and editing `.oxlintrc.json`:
+
+```json
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": ["react", "typescript", "oxc"],
+  "options": {
+    "typeAware": true
+  },
+  "rules": {
+    "react/rules-of-hooks": "error",
+    "react/only-export-components": ["warn", { "allowConstantExport": true }]
+  }
+}
+```
+
+See the [Oxlint rules documentation](https://oxc.rs/docs/guide/usage/linter/rules) for the full list of rules and categories.
+
+
+--- FILE: apps/desktop/index.html ---
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>desktop</title>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
+
+
+--- FILE: apps/desktop/package.json ---
+{
+  "name": "desktop",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc -b && vite build",
+    "lint": "oxlint",
+    "preview": "vite preview",
+    "tauri": "tauri",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@tanstack/react-query": "^5.103.1",
+    "@tauri-apps/api": "^2.11.1",
+    "@tauri-apps/plugin-shell": "^2.3.6",
+    "react": "^19.2.8",
+    "react-dom": "^19.2.8",
+    "zustand": "^5.0.15"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.11.4",
+    "@testing-library/jest-dom": "^7.0.1",
+    "@testing-library/react": "^16.3.3",
+    "@types/node": "^24.13.3",
+    "@types/react": "^19.2.18",
+    "@types/react-dom": "^19.2.7",
+    "@vitejs/plugin-react": "^6.1.1",
+    "jsdom": "^29.1.1",
+    "oxlint": "^1.81.0",
+    "typescript": "~6.0.2",
+    "vite": "^8.3.0",
+    "vitest": "^5.0.1"
+  }
+}
+
+
+--- FILE: apps/desktop/src-tauri/.gitignore ---
+# Generated by Cargo
+# will have compiled files and executables
+/target/
+/gen/schemas
+
+
+--- FILE: apps/desktop/src-tauri/Cargo.toml ---
+[package]
+name = "app"
+version = "0.1.0"
+description = "A Tauri App"
+authors = ["you"]
+license = ""
+repository = ""
+edition = "2021"
+rust-version = "1.77.2"
+
+# See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
+
+[lib]
+name = "app_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2.6.3", features = [] }
+
+[dependencies]
+serde_json = "1.0"
+serde = { version = "1.0", features = ["derive"] }
+log = "0.4"
+tauri = { version = "2.11.3", features = [] }
+tauri-plugin-log = "2"
+tauri-plugin-shell = "2"
+
+
+--- FILE: apps/desktop/src-tauri/binaries/.gitkeep ---
+
+
+--- FILE: apps/desktop/src-tauri/binaries/README.md ---
+# Sidecar binaries (Task 0 stub)
+
+Tauri `bundle.externalBin` expects on-disk names:
+
+`media-server-<target-triple>.exe` on Windows (e.g. `media-server-x86_64-pc-windows-msvc.exe`).
+
+Host triple: `rustc --print host-tuple`.
+
+Place a built `media-server` here in later tasks. Empty placeholders satisfy `cargo check` / bundler path checks only — do not commit real binaries.
+
+
+--- FILE: apps/desktop/src-tauri/build.rs ---
+fn main() {
+  tauri_build::build()
+}
+
+
+--- FILE: apps/desktop/src-tauri/capabilities/default.json ---
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "Default desktop capabilities (sidecar stub for later tasks)",
+  "windows": ["main"],
+  "permissions": [
+    "core:default",
+    {
+      "identifier": "shell:allow-execute",
+      "allow": [
+        {
+          "name": "binaries/media-server",
+          "sidecar": true,
+          "args": true
+        }
+      ]
+    },
+    {
+      "identifier": "shell:allow-spawn",
+      "allow": [
+        {
+          "name": "binaries/media-server",
+          "sidecar": true,
+          "args": true
+        }
+      ]
+    }
+  ]
+}
+
+
+--- FILE: apps/desktop/src-tauri/src/lib.rs ---
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
+pub fn run() {
+  tauri::Builder::default()
+    .plugin(tauri_plugin_shell::init())
+    .setup(|app| {
+      if cfg!(debug_assertions) {
+        app.handle().plugin(
+          tauri_plugin_log::Builder::default()
+            .level(log::LevelFilter::Info)
+            .build(),
+        )?;
+      }
+      Ok(())
+    })
+    .run(tauri::generate_context!())
+    .expect("error while running tauri application");
+}
+
+
+--- FILE: apps/desktop/src-tauri/src/main.rs ---
+// Prevents additional console window on Windows in release, DO NOT REMOVE!!
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+fn main() {
+  app_lib::run();
+}
+
+
+--- FILE: apps/desktop/src-tauri/tauri.conf.json ---
+{
+  "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
+  "productName": "Plix TV",
+  "version": "0.1.0",
+  "identifier": "com.plixtv.desktop",
+  "build": {
+    "frontendDist": "../dist",
+    "devUrl": "http://localhost:5173",
+    "beforeDevCommand": "npm run dev",
+    "beforeBuildCommand": "npm run build"
+  },
+  "app": {
+    "windows": [
+      {
+        "title": "Plix TV",
+        "width": 800,
+        "height": 600,
+        "resizable": true,
+        "fullscreen": false
+      }
+    ],
+    "security": {
+      "csp": null
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": "all",
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ],
+    "externalBin": ["binaries/media-server"],
+    "android": {
+      "debugApplicationIdSuffix": ".debug"
+    }
+  }
+}
+
+
+--- FILE: apps/desktop/src/App.css ---
+.counter {
+  font-size: 16px;
+  padding: 5px 10px;
+  border-radius: 5px;
+  color: var(--accent);
+  background: var(--accent-bg);
+  border: 2px solid transparent;
+  transition: border-color 0.3s;
+  margin-bottom: 24px;
+
+  &:hover {
+    border-color: var(--accent-border);
+  }
+  &:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+}
+
+.hero {
+  position: relative;
+
+  .base,
+  .framework,
+  .vite {
+    inset-inline: 0;
+    margin: 0 auto;
+  }
+
+  .base {
+    width: 170px;
+    position: relative;
+    z-index: 0;
+  }
+
+  .framework,
+  .vite {
+    position: absolute;
+  }
+
+  .framework {
+    z-index: 1;
+    top: 34px;
+    height: 28px;
+    transform: perspective(2000px) rotateZ(300deg) rotateX(44deg) rotateY(39deg)
+      scale(1.4);
+  }
+
+  .vite {
+    z-index: 0;
+    top: 107px;
+    height: 26px;
+    width: auto;
+    transform: perspective(2000px) rotateZ(300deg) rotateX(40deg) rotateY(39deg)
+      scale(0.8);
+  }
+}
+
+#center {
+  display: flex;
+  flex-direction: column;
+  gap: 25px;
+  place-content: center;
+  place-items: center;
+  flex-grow: 1;
+
+  @media (max-width: 1024px) {
+    padding: 32px 20px 24px;
+    gap: 18px;
+  }
+}
+
+#next-steps {
+  display: flex;
+  border-top: 1px solid var(--border);
+  text-align: left;
+
+  & > div {
+    flex: 1 1 0;
+    padding: 32px;
+    @media (max-width: 1024px) {
+      padding: 24px 20px;
+    }
+  }
+
+  .icon {
+    margin-bottom: 16px;
+    width: 22px;
+    height: 22px;
+  }
+
+  @media (max-width: 1024px) {
+    flex-direction: column;
+    text-align: center;
+  }
+}
+
+#docs {
+  border-right: 1px solid var(--border);
+
+  @media (max-width: 1024px) {
+    border-right: none;
+    border-bottom: 1px solid var(--border);
+  }
+}
+
+#next-steps ul {
+  list-style: none;
+  padding: 0;
+  display: flex;
+  gap: 8px;
+  margin: 32px 0 0;
+
+  .logo {
+    height: 18px;
+  }
+
+  a {
+    color: var(--text-h);
+    font-size: 16px;
+    border-radius: 6px;
+    background: var(--social-bg);
+    display: flex;
+    padding: 6px 12px;
+    align-items: center;
+    gap: 8px;
+    text-decoration: none;
+    transition: box-shadow 0.3s;
+
+    &:hover {
+      box-shadow: var(--shadow);
+    }
+    .button-icon {
+      height: 18px;
+      width: 18px;
+    }
+  }
+
+  @media (max-width: 1024px) {
+    margin-top: 20px;
+    flex-wrap: wrap;
+    justify-content: center;
+
+    li {
+      flex: 1 1 calc(50% - 8px);
+    }
+
+    a {
+      width: 100%;
+      justify-content: center;
+      box-sizing: border-box;
+    }
+  }
+}
+
+#spacer {
+  height: 88px;
+  border-top: 1px solid var(--border);
+  @media (max-width: 1024px) {
+    height: 48px;
+  }
+}
+
+.ticks {
+  position: relative;
+  width: 100%;
+
+  &::before,
+  &::after {
+    content: '';
+    position: absolute;
+    top: -4.5px;
+    border: 5px solid transparent;
+  }
+
+  &::before {
+    left: 0;
+    border-left-color: var(--border);
+  }
+  &::after {
+    right: 0;
+    border-right-color: var(--border);
+  }
+}
+
+
+--- FILE: apps/desktop/src/App.tsx ---
+import { useState } from 'react'
+import heroImg from './assets/hero.png'
+import reactLogo from './assets/react.svg'
+import viteLogo from './assets/vite.svg'
+import './App.css'
+
+function App() {
+  const [count, setCount] = useState(0)
+
+  return (
+    <>
+      <section id="center">
+        <div className="hero">
+          <img src={heroImg} className="base" width="170" height="179" alt="" />
+          <img src={reactLogo} className="framework" alt="React logo" />
+          <img src={viteLogo} className="vite" alt="Vite logo" />
+        </div>
+        <div>
+          <h1>Get started</h1>
+          <p>
+            Edit <code>src/App.tsx</code> and save to test <code>HMR</code>
+          </p>
+        </div>
+        <button
+          type="button"
+          className="counter"
+          onClick={() => setCount((count) => count + 1)}
+        >
+          Count is {count}
+        </button>
+      </section>
+
+      <div className="ticks"></div>
+
+      <section id="next-steps">
+        <div id="docs">
+          <svg className="icon" role="presentation" aria-hidden="true">
+            <use href="/icons.svg#documentation-icon"></use>
+          </svg>
+          <h2>Documentation</h2>
+          <p>Your questions, answered</p>
+          <ul>
+            <li>
+              <a href="https://vite.dev/" target="_blank">
+                <img className="logo" src={viteLogo} alt="" />
+                Explore Vite
+              </a>
+            </li>
+            <li>
+              <a href="https://react.dev/" target="_blank">
+                <img className="button-icon" src={reactLogo} alt="" />
+                Learn more
+              </a>
+            </li>
+          </ul>
+        </div>
+        <div id="social">
+          <svg className="icon" role="presentation" aria-hidden="true">
+            <use href="/icons.svg#social-icon"></use>
+          </svg>
+          <h2>Connect with us</h2>
+          <p>Join the Vite community</p>
+          <ul>
+            <li>
+              <a href="https://github.com/vitejs/vite" target="_blank">
+                <svg
+                  className="button-icon"
+                  role="presentation"
+                  aria-hidden="true"
+                >
+                  <use href="/icons.svg#github-icon"></use>
+                </svg>
+                GitHub
+              </a>
+            </li>
+            <li>
+              <a href="https://chat.vite.dev/" target="_blank">
+                <svg
+                  className="button-icon"
+                  role="presentation"
+                  aria-hidden="true"
+                >
+                  <use href="/icons.svg#discord-icon"></use>
+                </svg>
+                Discord
+              </a>
+            </li>
+            <li>
+              <a href="https://x.com/vite_js" target="_blank">
+                <svg
+                  className="button-icon"
+                  role="presentation"
+                  aria-hidden="true"
+                >
+                  <use href="/icons.svg#x-icon"></use>
+                </svg>
+                X.com
+              </a>
+            </li>
+            <li>
+              <a href="https://bsky.app/profile/vite.dev" target="_blank">
+                <svg
+                  className="button-icon"
+                  role="presentation"
+                  aria-hidden="true"
+                >
+                  <use href="/icons.svg#bluesky-icon"></use>
+                </svg>
+                Bluesky
+              </a>
+            </li>
+          </ul>
+        </div>
+      </section>
+
+      <div className="ticks"></div>
+      <section id="spacer"></section>
+    </>
+  )
+}
+
+export default App
+
+
+--- FILE: apps/desktop/src/index.css ---
+:root {
+  --text: #6b6375;
+  --text-h: #08060d;
+  --bg: #fff;
+  --border: #e5e4e7;
+  --code-bg: #f4f3ec;
+  --accent: #aa3bff;
+  --accent-bg: rgba(170, 59, 255, 0.1);
+  --accent-border: rgba(170, 59, 255, 0.5);
+  --social-bg: rgba(244, 243, 236, 0.5);
+  --shadow:
+    rgba(0, 0, 0, 0.1) 0 10px 15px -3px, rgba(0, 0, 0, 0.05) 0 4px 6px -2px;
+
+  --sans: system-ui, 'Segoe UI', Roboto, sans-serif;
+  --heading: system-ui, 'Segoe UI', Roboto, sans-serif;
+  --mono: ui-monospace, Consolas, monospace;
+
+  font: 18px/145% var(--sans);
+  letter-spacing: 0.18px;
+  color-scheme: light dark;
+  color: var(--text);
+  background: var(--bg);
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+
+  @media (max-width: 1024px) {
+    font-size: 16px;
+  }
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --text: #9ca3af;
+    --text-h: #f3f4f6;
+    --bg: #16171d;
+    --border: #2e303a;
+    --code-bg: #1f2028;
+    --accent: #c084fc;
+    --accent-bg: rgba(192, 132, 252, 0.15);
+    --accent-border: rgba(192, 132, 252, 0.5);
+    --social-bg: rgba(47, 48, 58, 0.5);
+    --shadow:
+      rgba(0, 0, 0, 0.4) 0 10px 15px -3px, rgba(0, 0, 0, 0.25) 0 4px 6px -2px;
+  }
+
+  #social .button-icon {
+    filter: invert(1) brightness(2);
+  }
+}
+
+#root {
+  width: 1126px;
+  max-width: 100%;
+  margin: 0 auto;
+  text-align: center;
+  border-inline: 1px solid var(--border);
+  min-height: 100svh;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+}
+
+h1,
+h2 {
+  font-family: var(--heading);
+  font-weight: 500;
+  color: var(--text-h);
+}
+
+h1 {
+  font-size: 56px;
+  letter-spacing: -1.68px;
+  margin: 32px 0;
+  @media (max-width: 1024px) {
+    font-size: 36px;
+    margin: 20px 0;
+  }
+}
+h2 {
+  font-size: 24px;
+  line-height: 118%;
+  letter-spacing: -0.24px;
+  margin: 0 0 8px;
+  @media (max-width: 1024px) {
+    font-size: 20px;
+  }
+}
+p {
+  margin: 0;
+}
+
+code,
+.counter {
+  font-family: var(--mono);
+  display: inline-flex;
+  border-radius: 4px;
+  color: var(--text-h);
+}
+
+code {
+  font-size: 15px;
+  line-height: 135%;
+  padding: 4px 8px;
+  background: var(--code-bg);
+}
+
+
+--- FILE: apps/desktop/src/main.tsx ---
+import { StrictMode } from "react";
+import { createRoot } from "react-dom/client";
+import "./index.css";
+import App from "./App.tsx";
+
+createRoot(document.getElementById("root")!).render(
+  <StrictMode>
+    <App />
+  </StrictMode>,
+);
+
+
+--- FILE: apps/desktop/src/placeholder.test.ts ---
+import { describe, expect, it } from 'vitest'
+
+describe('workspace placeholder', () => {
+  it('passes', () => {
+    expect(true).toBe(true)
+  })
+})
+
+
+--- FILE: apps/desktop/tsconfig.app.json ---
+{
+  "compilerOptions": {
+    "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.app.tsbuildinfo",
+    "target": "es2023",
+    "lib": ["ES2023", "DOM"],
+    "module": "esnext",
+    "types": ["vite/client"],
+    "allowArbitraryExtensions": true,
+    "skipLibCheck": true,
+
+    /* Bundler mode */
+    "moduleResolution": "bundler",
+    "allowImportingTsExtensions": true,
+    "verbatimModuleSyntax": true,
+    "moduleDetection": "force",
+    "noEmit": true,
+    "jsx": "react-jsx",
+
+    /* Linting */
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "erasableSyntaxOnly": true,
+    "noFallthroughCasesInSwitch": true
+  },
+  "include": ["src"]
+}
+
+
+--- FILE: apps/desktop/tsconfig.json ---
+{
+  "files": [],
+  "references": [
+    { "path": "./tsconfig.app.json" },
+    { "path": "./tsconfig.node.json" }
+  ]
+}
+
+
+--- FILE: apps/desktop/tsconfig.node.json ---
+{
+  "compilerOptions": {
+    "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.node.tsbuildinfo",
+    "target": "es2023",
+    "lib": ["ES2023"],
+    "types": ["node"],
+    "skipLibCheck": true,
+
+    /* Bundler mode */
+    "module": "nodenext",
+    "allowImportingTsExtensions": true,
+    "verbatimModuleSyntax": true,
+    "moduleDetection": "force",
+    "noEmit": true,
+
+    /* Linting */
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "erasableSyntaxOnly": true,
+    "noFallthroughCasesInSwitch": true
+  },
+  "include": ["vite.config.ts"]
+}
+
+
+--- FILE: apps/desktop/vite.config.ts ---
+/// <reference types="vitest/config" />
+import react from '@vitejs/plugin-react'
+import { defineConfig } from 'vite'
+
+// https://vite.dev/config/
+export default defineConfig({
+  plugins: [react()],
+  test: {
+    environment: 'jsdom',
+    globals: true,
+  },
+})
+
+
+--- FILE: crates/media-core/Cargo.toml ---
+[package]
+name = "media-core"
+version.workspace = true
+edition.workspace = true
+
+[lib]
+path = "src/lib.rs"
+
+
+--- FILE: crates/media-core/src/lib.rs ---
+//! Media domain library (filename parse, probe, scan). Empty in Task 0.
+
+
+--- FILE: crates/media-db/Cargo.toml ---
+[package]
+name = "media-db"
+version.workspace = true
+edition.workspace = true
+
+[lib]
+path = "src/lib.rs"
+
+
+--- FILE: crates/media-db/src/lib.rs ---
+//! SQLite repositories for libraries and catalog. Empty in Task 0.
+
+
+--- FILE: crates/media-server/Cargo.toml ---
+[package]
+name = "media-server"
+version.workspace = true
+edition.workspace = true
+
+[lib]
+path = "src/lib.rs"
+
+[[bin]]
+name = "media-server"
+path = "src/main.rs"
+
+
+--- FILE: crates/media-server/src/lib.rs ---
+//! HTTP media server library surface. Empty in Task 0.
+
+
+--- FILE: crates/media-server/src/main.rs ---
+fn main() {}
+
+
+--- FILE: third_party/README.md ---
+# Third-party binaries (Windows)
+
+Place host binaries here for local development. **Do not commit** the executables.
+
+| Binary | Required for | Notes |
+|--------|----------------|-------|
+| `ffprobe.exe` | Slice 1 media probe | Bundled/copied into the app layout in later tasks |
+| `mpv.exe` | Slice 1 desktop playback | Player loads stream URL, not file paths |
+| `ffmpeg.exe` | Slice 6+ | Optional until transcode work |
+
+## Naming
+
+Use exactly:
+
+- `ffprobe.exe`
+- `mpv.exe`
+- `ffmpeg.exe` (optional until Slice 6)
+
+## Source
+
+Obtain official builds from upstream projects (FFmpeg / mpv). This folder is documentation and a drop zone only — binaries are not vendored in git.
+

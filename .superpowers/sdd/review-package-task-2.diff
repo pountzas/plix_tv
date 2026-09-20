@@ -1,0 +1,144 @@
+﻿=== Review Package Task 2 ===
+BASE: b311c4c (Task 1 tip)
+HEAD: bcf82b6c380a9e0788d7434a056ab5c2c011dbbc
+Range: b311c4c..HEAD
+
+=== git log --oneline b311c4c..HEAD ===
+
+bcf82b6 feat(media-core): parse SxxExx episode names with TDD
+
+=== git diff --stat b311c4c..HEAD ===
+
+ crates/media-core/src/filename.rs   | 46 +++++++++++++++++++++++++++++++++++++
+ crates/media-core/tests/filename.rs | 21 ++++++++++++++++-
+ 2 files changed, 66 insertions(+), 1 deletion(-)
+
+=== git diff -U10 b311c4c..HEAD ===
+
+diff --git a/crates/media-core/src/filename.rs b/crates/media-core/src/filename.rs
+index f137020..479cf59 100644
+--- a/crates/media-core/src/filename.rs
++++ b/crates/media-core/src/filename.rs
+@@ -19,29 +19,75 @@ pub struct ParsedEpisode {
+ 
+ #[derive(Debug, Clone, PartialEq, Eq)]
+ pub enum ParsedMediaName {
+     Movie(ParsedMovie),
+     Episode(ParsedEpisode),
+     Unrecognized,
+ }
+ 
+ pub fn parse_media_file_name(file_name: &str) -> ParsedMediaName {
+     let stem = file_stem(file_name);
++    if let Some(episode) = parse_sxxexx_episode(stem) {
++        return ParsedMediaName::Episode(episode);
++    }
+     if let Some(movie) = parse_paren_year_movie(stem) {
+         return ParsedMediaName::Movie(movie);
+     }
+     if let Some(movie) = parse_dot_style_movie(stem) {
+         return ParsedMediaName::Movie(movie);
+     }
+     ParsedMediaName::Unrecognized
+ }
+ 
++fn parse_sxxexx_episode(stem: &str) -> Option<ParsedEpisode> {
++    let bytes = stem.as_bytes();
++    let len = stem.len();
++    for start in 0..len {
++        if !bytes[start].eq_ignore_ascii_case(&b's') {
++            continue;
++        }
++        let mut idx = start + 1;
++        let season_start = idx;
++        while idx < len && bytes[idx].is_ascii_digit() {
++            idx += 1;
++        }
++        if idx == season_start || idx >= len || !bytes[idx].eq_ignore_ascii_case(&b'e') {
++            continue;
++        }
++        idx += 1;
++        let episode_start = idx;
++        while idx < len && bytes[idx].is_ascii_digit() {
++            idx += 1;
++        }
++        if idx == episode_start {
++            continue;
++        }
++        let season = stem[season_start..episode_start - 1].parse::<u16>().ok()?;
++        let episode = stem[episode_start..idx].parse::<u16>().ok()?;
++        let show_part = stem[..start].trim_end_matches(|c: char| c == '.' || c == ' ' || c == '_');
++        let show_title = show_part
++            .split('.')
++            .filter(|p| !p.is_empty())
++            .collect::<Vec<_>>()
++            .join(" ");
++        if show_title.is_empty() {
++            continue;
++        }
++        return Some(ParsedEpisode {
++            show_title,
++            season,
++            episode,
++        });
++    }
++    None
++}
++
+ fn file_stem(file_name: &str) -> &str {
+     match file_name.rsplit_once('.') {
+         Some((stem, _)) => stem,
+         None => file_name,
+     }
+ }
+ 
+ fn parse_paren_year_movie(stem: &str) -> Option<ParsedMovie> {
+     let stem = stem.trim();
+     let open = stem.rfind(" (")?;
+diff --git a/crates/media-core/tests/filename.rs b/crates/media-core/tests/filename.rs
+index a0e3a66..b8e0021 100644
+--- a/crates/media-core/tests/filename.rs
++++ b/crates/media-core/tests/filename.rs
+@@ -1,11 +1,11 @@
+-use media_core::{parse_media_file_name, ParsedMediaName, ParsedMovie};
++use media_core::{parse_media_file_name, ParsedEpisode, ParsedMediaName, ParsedMovie};
+ 
+ #[test]
+ fn parses_movie_title_and_year() {
+     let name = parse_media_file_name("Dune.Part.Two.2024.mkv");
+     assert_eq!(
+         name,
+         ParsedMediaName::Movie(ParsedMovie {
+             title: "Dune Part Two".to_string(),
+             year: Some(2024),
+         }),
+@@ -16,10 +16,29 @@ fn parses_movie_title_and_year() {
+ fn parses_movie_folder_style_name() {
+     let name = parse_media_file_name("Dune Part Two (2024).mkv");
+     assert_eq!(
+         name,
+         ParsedMediaName::Movie(ParsedMovie {
+             title: "Dune Part Two".to_string(),
+             year: Some(2024),
+         }),
+     );
+ }
++
++#[test]
++fn parses_show_season_episode() {
++    let name = parse_media_file_name("The.Bear.S02E04.mkv");
++    assert_eq!(
++        name,
++        ParsedMediaName::Episode(ParsedEpisode {
++            show_title: "The Bear".to_string(),
++            season: 2,
++            episode: 4,
++        }),
++    );
++}
++
++#[test]
++fn returns_unrecognized_for_random_file() {
++    let name = parse_media_file_name("vacation_photos_2023.zip");
++    assert_eq!(name, ParsedMediaName::Unrecognized);
++}
