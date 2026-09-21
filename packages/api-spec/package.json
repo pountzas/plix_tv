@@ -1,0 +1,11 @@
+{
+  "name": "@plix/api-spec",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test openapi.contract.test.mjs"
+  },
+  "devDependencies": {
+    "yaml": "^2.8.1"
+  }
+}

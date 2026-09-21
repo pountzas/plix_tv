@@ -1,0 +1,143 @@
+=== REVIEW PACKAGE Task 1 ===
+HEAD: b311c4c94a31209029c3e17f5aced140e1c14810 feat(media-core): parse movie file names with TDD
+BASE: 345e2454719500dd79d4f4f4b6b64274cec18862 (parent of Task 1 commit; solely Task 1)
+Prior Task 1 commit in history: a7be92d (dropped from tree by Task 0 scaffold commit; restored as b311c4c)
+Date: 2026-09-19T18:42:11.1013661+03:00
+
+=== git log --oneline BASE..TASK1 ===
+b311c4c feat(media-core): parse movie file names with TDD
+
+=== git diff --stat BASE..TASK1 ===
+ crates/media-core/src/filename.rs   | 77 +++++++++++++++++++++++++++++++++++++
+ crates/media-core/src/lib.rs        |  7 ++++
+ crates/media-core/tests/filename.rs | 25 ++++++++++++
+ 3 files changed, 109 insertions(+)
+
+=== git diff -U10 BASE..TASK1 ===
+diff --git a/crates/media-core/src/filename.rs b/crates/media-core/src/filename.rs
+new file mode 100644
+index 0000000..f137020
+--- /dev/null
++++ b/crates/media-core/src/filename.rs
+@@ -0,0 +1,77 @@
++#[derive(Debug, Clone, Copy, PartialEq, Eq)]
++pub enum LibraryKind {
++    Movies,
++    Tv,
++}
++
++#[derive(Debug, Clone, PartialEq, Eq)]
++pub struct ParsedMovie {
++    pub title: String,
++    pub year: Option<u16>,
++}
++
++#[derive(Debug, Clone, PartialEq, Eq)]
++pub struct ParsedEpisode {
++    pub show_title: String,
++    pub season: u16,
++    pub episode: u16,
++}
++
++#[derive(Debug, Clone, PartialEq, Eq)]
++pub enum ParsedMediaName {
++    Movie(ParsedMovie),
++    Episode(ParsedEpisode),
++    Unrecognized,
++}
++
++pub fn parse_media_file_name(file_name: &str) -> ParsedMediaName {
++    let stem = file_stem(file_name);
++    if let Some(movie) = parse_paren_year_movie(stem) {
++        return ParsedMediaName::Movie(movie);
++    }
++    if let Some(movie) = parse_dot_style_movie(stem) {
++        return ParsedMediaName::Movie(movie);
++    }
++    ParsedMediaName::Unrecognized
++}
++
++fn file_stem(file_name: &str) -> &str {
++    match file_name.rsplit_once('.') {
++        Some((stem, _)) => stem,
++        None => file_name,
++    }
++}
++
++fn parse_paren_year_movie(stem: &str) -> Option<ParsedMovie> {
++    let stem = stem.trim();
++    let open = stem.rfind(" (")?;
++    if !stem.ends_with(')') {
++        return None;
++    }
++    let year_str = &stem[open + 2..stem.len() - 1];
++    let year = year_str
++        .parse::<u16>()
++        .ok()
++        .filter(|y| (1900..=2100).contains(y))?;
++    let title = stem[..open].trim();
++    if title.is_empty() {
++        return None;
++    }
++    Some(ParsedMovie {
++        title: title.to_string(),
++        year: Some(year),
++    })
++}
++
++fn parse_dot_style_movie(stem: &str) -> Option<ParsedMovie> {
++    let parts: Vec<&str> = stem.split('.').filter(|p| !p.is_empty()).collect();
++    if parts.len() < 2 {
++        return None;
++    }
++    let year = parts.last()?.parse::<u16>().ok().filter(|y| (1900..=2100).contains(y))?;
++    let title = parts[..parts.len() - 1].join(" ");
++    Some(ParsedMovie {
++        title,
++        year: Some(year),
++    })
++}
+diff --git a/crates/media-core/src/lib.rs b/crates/media-core/src/lib.rs
+new file mode 100644
+index 0000000..a2da4f9
+--- /dev/null
++++ b/crates/media-core/src/lib.rs
+@@ -0,0 +1,7 @@
++//! Media domain library (filename parse, probe, scan).
++
++pub mod filename;
++
++pub use filename::{
++    parse_media_file_name, LibraryKind, ParsedEpisode, ParsedMediaName, ParsedMovie,
++};
+diff --git a/crates/media-core/tests/filename.rs b/crates/media-core/tests/filename.rs
+new file mode 100644
+index 0000000..a0e3a66
+--- /dev/null
++++ b/crates/media-core/tests/filename.rs
+@@ -0,0 +1,25 @@
++use media_core::{parse_media_file_name, ParsedMediaName, ParsedMovie};
++
++#[test]
++fn parses_movie_title_and_year() {
++    let name = parse_media_file_name("Dune.Part.Two.2024.mkv");
++    assert_eq!(
++        name,
++        ParsedMediaName::Movie(ParsedMovie {
++            title: "Dune Part Two".to_string(),
++            year: Some(2024),
++        }),
++    );
++}
++
++#[test]
++fn parses_movie_folder_style_name() {
++    let name = parse_media_file_name("Dune Part Two (2024).mkv");
++    assert_eq!(
++        name,
++        ParsedMediaName::Movie(ParsedMovie {
++            title: "Dune Part Two".to_string(),
++            year: Some(2024),
++        }),
++    );
++}

@@ -1,0 +1,379 @@
+diff --git a/.superpowers/sdd/progress.md b/.superpowers/sdd/progress.md
+index 05c657e..b650304 100644
+--- a/.superpowers/sdd/progress.md
++++ b/.superpowers/sdd/progress.md
+@@ -83,6 +83,23 @@
+   - Nested docs-researcher (axum 0.8.9): `fbb9a349-af02-4c3e-a85d-622550e7406f`.
+   - Committed SHA: `b71c14d07932520a50f4fcf70c2f6836e10b96bf` — `feat(media-server): Axum health, libraries, and movies catalog with TDD`. Not pushed.
+   - `media_db::list_movies` added for `GET /api/movies`. No `media_files` writer. No stream/playback.
++  - Nested explore (verify-gate): `ec1d5662-9fb9-4911-bc05-ee6534114b29`.
++  - Verify-gate: **GATE PASSED** (2026-09-19). Log: `.superpowers/sdd/verify-gate-task-7.log`. Tauri dev skipped (desktop unchanged vs `107cf48`).
++  - Review package: `.superpowers/sdd/review-package-task-7.diff` (BASE `107cf48`..HEAD; media-server + media-db + lock).
++  - **Task 7 review Approved** (2026-09-19).
++- Task 8: **complete** — Range `GET /stream/:id` (1 TDD cycle RED→GREEN). Report: `.superpowers/sdd/task-8-report.md`.
++  - Nested explore (implement): `5f9f6d78-35df-4ce9-884e-6ef049127ed9`.
++  - Committed SHA: `375ecd8de7d96d4500bc47eaf18bcb1d700b5005` — `feat(media-server): serve Range GET /stream/:id with TDD`. Not pushed.
++  - Manual `media_files` insert in test; no scan→`media_files` writer. No playback session.
++  - Nested explore (verify-gate): `1912670b-f818-451e-b54b-35c95fd7e57b`.
++  - Verify-gate: **GATE PASSED** (2026-09-19). Log: `.superpowers/sdd/verify-gate-task-8.log`. Tauri dev skipped (desktop unchanged vs `0992889`).
++  - Review package: `.superpowers/sdd/review-package-task-8.diff` (BASE `0992889`..`375ecd8`; media-server only).
++  - **Task 8 review Approved** (2026-09-19).
++  - Note for Task 11: Task 8 Range stream loads the selected byte range into RAM (`Vec<u8>`) — replace with streaming/mmap before desktop play if needed.
++- Task 9: **complete** — playback session DirectPlay | Unavailable + `POST /api/playback/session` (3 TDD cycles RED→GREEN). Report: `.superpowers/sdd/task-9-report.md`.
++  - Nested explore (implement): `3e1b56d1-b721-4392-9b3b-3ec04688fe09`.
++  - Committed SHA: `TASK9_SHA_PLACEHOLDER` — `feat: decide direct play and return stream URL with TDD`. Not pushed.
++  - No desktop UI. Stream URL `/stream/{id}`; oneshot tests (no bind).
+ 
+ ---
+ 
+@@ -103,4 +120,6 @@
+ | Task 5 catalog+progress | `4460eff` | feat(media-db): upsert catalog and playback progress with TDD |
+ | Task 5 review fix | `964b46e` | fix(media-db): run show-tree upsert in one SQLite transaction |
+ | Task 6 scan_library | `107cf48` | feat(media-core): scan movie and TV libraries with TDD |
+-| Task 7 Axum catalog | `PLACEHOLDER_SHA` | feat(media-server): Axum health, libraries, and movies catalog with TDD |
++| Task 7 Axum catalog | `b71c14d` | feat(media-server): Axum health, libraries, and movies catalog with TDD |
++| Task 8 Range stream | `375ecd8` | feat(media-server): serve Range GET /stream/:id with TDD |
++| Task 9 playback session | `TASK9_SHA_PLACEHOLDER` | feat: decide direct play and return stream URL with TDD |
+diff --git a/.superpowers/sdd/task-9-report.md b/.superpowers/sdd/task-9-report.md
+new file mode 100644
+index 0000000..2b76bc2
+--- /dev/null
++++ b/.superpowers/sdd/task-9-report.md
+@@ -0,0 +1,46 @@
++# Task 9 Report — Playback session (direct play)
++
++**Date:** 2026-09-19  
++**Status:** DONE  
++**Nested explore:** `3e1b56d1-b721-4392-9b3b-3ec04688fe09`
++
++## Scope
++
++- `media_core::decide_direct_play` → `PlaybackPlan` (`DirectPlay` | `Unavailable`)
++- `POST /api/playback/session` JSON: request `{ mediaId, mediaKind }`, response `{ mode, url, reason }`
++- Stream URL shape `/stream/{id}` (oneshot; no bind — `main` still empty)
++
++No desktop UI (Tasks 10–12). Did not touch Task 8 RAM buffering.
++
++## TDD cycles
++
++### `decide_direct_play_when_file_exists`
++
++| Phase | Result |
++|-------|--------|
++| RED | `tdd-run --expect red` → `status: fail` (stub Unavailable) |
++| GREEN | `tdd-run --expect green` → `status: pass` |
++
++### `decide_unavailable_when_missing`
++
++| Phase | Result |
++|-------|--------|
++| RED | `tdd-run --expect red` → `status: fail` (wrong reason) |
++| GREEN | `tdd-run --expect green` → `status: pass` (`reason: file_not_found`) |
++
++### `playback_session_direct_play`
++
++| Phase | Result |
++|-------|--------|
++| RED | `tdd-run --expect red` → `status: fail` (404 vs 200) |
++| GREEN | `tdd-run --expect green` → `status: pass` (`mode: direct_play`, `url: /stream/abc`) |
++
++## Verification
++
++- `cargo test -p media-core` — playback 2/2 + prior green
++- `cargo test -p media-server` — api 3 + stream 1 + playback 1
++- `cargo test --workspace` — all crates green
++
++## Commit
++
++SHA: *(filled after commit)* (not pushed).
+diff --git a/crates/media-core/src/lib.rs b/crates/media-core/src/lib.rs
+index 2c35a02..c995b9e 100644
+--- a/crates/media-core/src/lib.rs
++++ b/crates/media-core/src/lib.rs
+@@ -1,12 +1,14 @@
+-//! Media domain library (filename parse, probe, scan).
++//! Media domain library (filename parse, probe, scan, playback).
+ 
+ pub mod filename;
++pub mod playback;
+ pub mod probe;
+ pub mod scan;
+ 
+ pub use filename::{
+     parse_media_file_name, LibraryKind, ParsedEpisode, ParsedMediaName, ParsedMovie,
+ };
++pub use playback::{decide_direct_play, PlaybackMode, PlaybackPlan};
+ pub use probe::{
+     probe_result_from_ffprobe_json, AudioStream, FakeProbe, Probe, ProbeError, ProbeResult,
+     SubtitleStream, VideoStream,
+diff --git a/crates/media-core/src/playback.rs b/crates/media-core/src/playback.rs
+new file mode 100644
+index 0000000..4753d7f
+--- /dev/null
++++ b/crates/media-core/src/playback.rs
+@@ -0,0 +1,30 @@
++//! Direct-play decision for Slice 1 (transcode comes later).
++
++#[derive(Debug, Clone, PartialEq, Eq)]
++pub enum PlaybackMode {
++    DirectPlay,
++    Unavailable,
++}
++
++#[derive(Debug, Clone, PartialEq, Eq)]
++pub struct PlaybackPlan {
++    pub mode: PlaybackMode,
++    pub url_path: Option<String>,
++    pub reason: Option<String>,
++}
++
++pub fn decide_direct_play(file_exists: bool, media_id: &str) -> PlaybackPlan {
++    if file_exists {
++        PlaybackPlan {
++            mode: PlaybackMode::DirectPlay,
++            url_path: Some(format!("/stream/{media_id}")),
++            reason: None,
++        }
++    } else {
++        PlaybackPlan {
++            mode: PlaybackMode::Unavailable,
++            url_path: None,
++            reason: Some("file_not_found".to_string()),
++        }
++    }
++}
+diff --git a/crates/media-core/tests/playback.rs b/crates/media-core/tests/playback.rs
+new file mode 100644
+index 0000000..fbdf9e1
+--- /dev/null
++++ b/crates/media-core/tests/playback.rs
+@@ -0,0 +1,16 @@
++use media_core::{decide_direct_play, PlaybackMode};
++
++#[test]
++fn decide_direct_play_when_file_exists() {
++    let plan = decide_direct_play(true, "abc");
++    assert_eq!(plan.mode, PlaybackMode::DirectPlay);
++    assert_eq!(plan.url_path.as_deref(), Some("/stream/abc"));
++}
++
++#[test]
++fn decide_unavailable_when_missing() {
++    let plan = decide_direct_play(false, "abc");
++    assert_eq!(plan.mode, PlaybackMode::Unavailable);
++    assert_eq!(plan.url_path, None);
++    assert_eq!(plan.reason.as_deref(), Some("file_not_found"));
++}
+diff --git a/crates/media-server/src/app.rs b/crates/media-server/src/app.rs
+index 24a03f9..86444c1 100644
+--- a/crates/media-server/src/app.rs
++++ b/crates/media-server/src/app.rs
+@@ -1,7 +1,7 @@
+-use axum::routing::get;
++use axum::routing::{get, post};
+ use axum::Router;
+ 
+-use crate::routes::{catalog, health, libraries, stream};
++use crate::routes::{catalog, health, libraries, playback, stream};
+ use crate::AppState;
+ 
+ pub fn app(state: AppState) -> Router {
+@@ -12,6 +12,10 @@ pub fn app(state: AppState) -> Router {
+             get(libraries::list_libraries_handler).post(libraries::create_library),
+         )
+         .route("/api/movies", get(catalog::list_movies_handler))
++        .route(
++            "/api/playback/session",
++            post(playback::create_playback_session),
++        )
+         .route("/stream/{id}", get(stream::stream_media))
+         .with_state(state)
+ }
+diff --git a/crates/media-server/src/routes/mod.rs b/crates/media-server/src/routes/mod.rs
+index f1d398a..774f83a 100644
+--- a/crates/media-server/src/routes/mod.rs
++++ b/crates/media-server/src/routes/mod.rs
+@@ -1,4 +1,5 @@
+ pub mod catalog;
+ pub mod health;
+ pub mod libraries;
++pub mod playback;
+ pub mod stream;
+diff --git a/crates/media-server/src/routes/playback.rs b/crates/media-server/src/routes/playback.rs
+new file mode 100644
+index 0000000..0e31145
+--- /dev/null
++++ b/crates/media-server/src/routes/playback.rs
+@@ -0,0 +1,85 @@
++use std::path::Path;
++
++use axum::extract::State;
++use axum::http::StatusCode;
++use axum::Json;
++use media_core::{decide_direct_play, PlaybackMode, PlaybackPlan};
++use serde::{Deserialize, Serialize};
++use sqlx::Row;
++
++use crate::AppState;
++
++#[derive(Debug, Deserialize)]
++#[serde(rename_all = "camelCase")]
++pub struct PlaybackSessionRequest {
++    pub media_id: String,
++    pub media_kind: MediaKindDto,
++}
++
++#[derive(Debug, Deserialize, PartialEq, Eq, Clone, Copy)]
++#[serde(rename_all = "lowercase")]
++pub enum MediaKindDto {
++    Movie,
++    Episode,
++}
++
++#[derive(Debug, Serialize, PartialEq, Eq)]
++#[serde(rename_all = "camelCase")]
++pub struct PlaybackSessionResponse {
++    pub mode: PlaybackModeDto,
++    pub url: Option<String>,
++    pub reason: Option<String>,
++}
++
++#[derive(Debug, Serialize, PartialEq, Eq)]
++#[serde(rename_all = "snake_case")]
++pub enum PlaybackModeDto {
++    DirectPlay,
++    Unavailable,
++}
++
++impl From<PlaybackPlan> for PlaybackSessionResponse {
++    fn from(plan: PlaybackPlan) -> Self {
++        let mode = match plan.mode {
++            PlaybackMode::DirectPlay => PlaybackModeDto::DirectPlay,
++            PlaybackMode::Unavailable => PlaybackModeDto::Unavailable,
++        };
++        Self {
++            mode,
++            url: plan.url_path,
++            reason: plan.reason,
++        }
++    }
++}
++
++pub async fn create_playback_session(
++    State(state): State<AppState>,
++    Json(body): Json<PlaybackSessionRequest>,
++) -> Result<Json<PlaybackSessionResponse>, StatusCode> {
++    let _kind = body.media_kind;
++    let plan = resolve_playback_plan(&state, &body.media_id).await?;
++    Ok(Json(plan.into()))
++}
++
++async fn resolve_playback_plan(
++    state: &AppState,
++    media_id: &str,
++) -> Result<PlaybackPlan, StatusCode> {
++    let row = sqlx::query("SELECT path FROM media_files WHERE id = ?")
++        .bind(media_id)
++        .fetch_optional(&state.pool)
++        .await
++        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
++
++    let file_exists = match row {
++        Some(row) => {
++            let path: String = row
++                .try_get("path")
++                .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
++            Path::new(&path).is_file()
++        }
++        None => false,
++    };
++
++    Ok(decide_direct_play(file_exists, media_id))
++}
+diff --git a/crates/media-server/tests/playback.rs b/crates/media-server/tests/playback.rs
+new file mode 100644
+index 0000000..d0be7a0
+--- /dev/null
++++ b/crates/media-server/tests/playback.rs
+@@ -0,0 +1,81 @@
++use axum::body::Body;
++use axum::http::{Request, StatusCode};
++use http_body_util::BodyExt;
++use media_core::LibraryKind;
++use media_db::{insert_library, LibraryRecord};
++use media_server::{app, AppState};
++use sqlx::sqlite::{SqliteConnectOptions, SqlitePool};
++use tower::ServiceExt;
++
++async fn test_state() -> AppState {
++    let dir = tempfile::tempdir().expect("tempdir");
++    let db_path = dir.path().join("media.db");
++    std::mem::forget(dir);
++
++    let options = SqliteConnectOptions::new()
++        .filename(&db_path)
++        .create_if_missing(true);
++    let pool = SqlitePool::connect_with(options)
++        .await
++        .expect("connect sqlite");
++    sqlx::migrate!("../media-db/migrations")
++        .run(&pool)
++        .await
++        .expect("migrate");
++    AppState { pool }
++}
++
++fn fixture_path() -> std::path::PathBuf {
++    std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/tiny.bin")
++}
++
++#[tokio::test]
++async fn playback_session_direct_play() {
++    let state = test_state().await;
++    insert_library(
++        &state.pool,
++        &LibraryRecord {
++            id: "lib-1".to_string(),
++            name: "Films".to_string(),
++            kind: LibraryKind::Movies,
++            path: r"C:\Media\Movies".to_string(),
++        },
++    )
++    .await
++    .expect("insert library");
++
++    let path = fixture_path();
++    assert!(path.is_file(), "fixture missing: {}", path.display());
++    let path_str = path.to_str().expect("utf8 path");
++
++    sqlx::query(
++        "INSERT INTO media_files (id, library_id, path, movie_id, episode_id) VALUES (?, ?, ?, NULL, NULL)",
++    )
++    .bind("abc")
++    .bind("lib-1")
++    .bind(path_str)
++    .execute(&state.pool)
++    .await
++    .expect("insert media_files");
++
++    let app = app(state);
++    let response = app
++        .oneshot(
++            Request::builder()
++                .method("POST")
++                .uri("/api/playback/session")
++                .header("content-type", "application/json")
++                .body(Body::from(r#"{"mediaId":"abc","mediaKind":"movie"}"#))
++                .unwrap(),
++        )
++        .await
++        .unwrap();
++
++    assert_eq!(response.status(), StatusCode::OK);
++    let body: serde_json::Value =
++        serde_json::from_slice(&response.into_body().collect().await.unwrap().to_bytes())
++            .expect("session json");
++    assert_eq!(body["mode"], "direct_play");
++    assert_eq!(body["url"], "/stream/abc");
++    assert!(body["reason"].is_null());
++}

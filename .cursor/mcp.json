@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "tauri-mcp": {
+      "command": "C:\\Users\\nik\\.cargo\\bin\\tauri-mcp.exe",
+      "args": ["--config", "tauri-mcp.toml", "serve"]
+    }
+  }
+}

@@ -1,0 +1,219 @@
+﻿diff --git a/apps/desktop/src/api/client.test.ts b/apps/desktop/src/api/client.test.ts
+new file mode 100644
+index 0000000..313b306
+--- /dev/null
++++ b/apps/desktop/src/api/client.test.ts
+@@ -0,0 +1,96 @@
++import { afterEach, describe, expect, it, vi } from 'vitest'
++import { createClient } from './client'
++
++describe('PlixClient', () => {
++  afterEach(() => {
++    vi.unstubAllGlobals()
++    vi.restoreAllMocks()
++  })
++
++  it('listLibraries', async () => {
++    vi.stubGlobal(
++      'fetch',
++      vi.fn().mockResolvedValue({
++        ok: true,
++        json: async () => [
++          { id: '1', name: 'Films', kind: 'movies', path: 'C:/M' },
++        ],
++      }),
++    )
++
++    const client = createClient('http://127.0.0.1:32400')
++    const libraries = await client.listLibraries()
++
++    expect(libraries[0].name).toBe('Films')
++  })
++
++  it('createLibrary', async () => {
++    vi.stubGlobal(
++      'fetch',
++      vi.fn().mockResolvedValue({
++        ok: true,
++        json: async () => ({
++          id: '1',
++          name: 'Films',
++          kind: 'movies',
++          path: 'C:/M',
++        }),
++      }),
++    )
++
++    const client = createClient('http://127.0.0.1:32400')
++    const library = await client.createLibrary({
++      name: 'Films',
++      kind: 'movies',
++      path: 'C:/M',
++    })
++
++    expect(library.name).toBe('Films')
++    expect(library.kind).toBe('movies')
++  })
++
++  it('listMovies', async () => {
++    vi.stubGlobal(
++      'fetch',
++      vi.fn().mockResolvedValue({
++        ok: true,
++        json: async () => [
++          {
++            id: 'movie-heat',
++            title: 'Heat',
++            year: 1995,
++            libraryId: 'lib-1',
++          },
++        ],
++      }),
++    )
++
++    const client = createClient('http://127.0.0.1:32400')
++    const movies = await client.listMovies()
++
++    expect(movies[0].title).toBe('Heat')
++  })
++
++  it('createPlaybackSession', async () => {
++    vi.stubGlobal(
++      'fetch',
++      vi.fn().mockResolvedValue({
++        ok: true,
++        json: async () => ({
++          mode: 'direct_play',
++          url: '/stream/abc',
++          reason: null,
++        }),
++      }),
++    )
++
++    const client = createClient('http://127.0.0.1:32400')
++    const session = await client.createPlaybackSession({
++      mediaId: 'abc',
++      mediaKind: 'movie',
++    })
++
++    expect(session.mode).toBe('direct_play')
++    expect(session.url).toBe('/stream/abc')
++  })
++})
+diff --git a/apps/desktop/src/api/client.ts b/apps/desktop/src/api/client.ts
+new file mode 100644
+index 0000000..baa3931
+--- /dev/null
++++ b/apps/desktop/src/api/client.ts
+@@ -0,0 +1,62 @@
++import type {
++  LibraryDto,
++  LibraryKindDto,
++  MovieDto,
++  PlaybackSessionRequest,
++  PlaybackSessionResponse,
++  PlixClient,
++} from './types'
++
++function joinUrl(baseUrl: string, path: string): string {
++  return `${baseUrl.replace(/\/$/, '')}${path}`
++}
++
++export function createClient(baseUrl: string): PlixClient {
++  return {
++    listLibraries: async (): Promise<LibraryDto[]> => {
++      const response = await fetch(joinUrl(baseUrl, '/api/libraries'))
++      if (!response.ok) {
++        throw new Error(`listLibraries failed: ${response.status}`)
++      }
++      return (await response.json()) as LibraryDto[]
++    },
++    createLibrary: async (input: {
++      name: string
++      kind: LibraryKindDto
++      path: string
++    }): Promise<LibraryDto> => {
++      const response = await fetch(joinUrl(baseUrl, '/api/libraries'), {
++        method: 'POST',
++        headers: { 'content-type': 'application/json' },
++        body: JSON.stringify(input),
++      })
++      if (!response.ok) {
++        throw new Error(`createLibrary failed: ${response.status}`)
++      }
++      return (await response.json()) as LibraryDto
++    },
++    listMovies: async (): Promise<MovieDto[]> => {
++      const response = await fetch(joinUrl(baseUrl, '/api/movies'))
++      if (!response.ok) {
++        throw new Error(`listMovies failed: ${response.status}`)
++      }
++      return (await response.json()) as MovieDto[]
++    },
++    createPlaybackSession: async (
++      input: PlaybackSessionRequest,
++    ): Promise<PlaybackSessionResponse> => {
++      const response = await fetch(
++        joinUrl(baseUrl, '/api/playback/session'),
++        {
++          method: 'POST',
++          headers: { 'content-type': 'application/json' },
++          body: JSON.stringify(input),
++        },
++      )
++      if (!response.ok) {
++        throw new Error(`createPlaybackSession failed: ${response.status}`)
++      }
++      return (await response.json()) as PlaybackSessionResponse
++    },
++  }
++}
+diff --git a/apps/desktop/src/api/types.ts b/apps/desktop/src/api/types.ts
+new file mode 100644
+index 0000000..97a5b02
+--- /dev/null
++++ b/apps/desktop/src/api/types.ts
+@@ -0,0 +1,43 @@
++export type LibraryKindDto = 'movies' | 'tv'
++
++export type LibraryDto = {
++  id: string
++  name: string
++  kind: LibraryKindDto
++  path: string
++}
++
++export type MovieDto = {
++  id: string
++  title: string
++  year: number | null
++  libraryId: string
++}
++
++export type MediaKindDto = 'movie' | 'episode'
++
++export type PlaybackSessionRequest = {
++  mediaId: string
++  mediaKind: MediaKindDto
++}
++
++export type PlaybackModeDto = 'direct_play' | 'unavailable'
++
++export type PlaybackSessionResponse = {
++  mode: PlaybackModeDto
++  url: string | null
++  reason: string | null
++}
++
++export type PlixClient = {
++  listLibraries: () => Promise<LibraryDto[]>
++  createLibrary: (input: {
++    name: string
++    kind: LibraryKindDto
++    path: string
++  }) => Promise<LibraryDto>
++  listMovies: () => Promise<MovieDto[]>
++  createPlaybackSession: (
++    input: PlaybackSessionRequest,
++  ) => Promise<PlaybackSessionResponse>
++}
