@@ -1,0 +1,70 @@
+.browse {
+  padding: 1.5rem;
+  text-align: left;
+}
+
+.browse h1 {
+  color: var(--text-h);
+  margin: 0 0 1rem;
+}
+
+.browse h2 {
+  color: var(--text-h);
+  margin: 1.5rem 0 0.75rem;
+}
+
+.library-form {
+  display: grid;
+  gap: 0.75rem;
+  max-width: 28rem;
+  margin-bottom: 1rem;
+}
+
+.library-form label {
+  display: grid;
+  gap: 0.35rem;
+}
+
+.library-form input,
+.library-form select {
+  padding: 0.4rem 0.55rem;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--text-h);
+}
+
+.library-form button {
+  justify-self: start;
+  padding: 0.45rem 0.9rem;
+  border: 1px solid var(--accent-border);
+  background: var(--accent-bg);
+  color: var(--text-h);
+  cursor: pointer;
+}
+
+.library-list,
+.movie-grid {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  gap: 0.75rem;
+}
+
+.library-list li,
+.movie-grid li {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--border);
+}
+
+.movie-grid button {
+  margin-left: auto;
+  padding: 0.35rem 0.75rem;
+  border: 1px solid var(--accent-border);
+  background: var(--accent-bg);
+  color: var(--text-h);
+  cursor: pointer;
+}

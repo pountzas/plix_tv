@@ -1,0 +1,104 @@
+use std::path::PathBuf;
+
+use axum::body::Body;
+use axum::http::{Request, StatusCode};
+use http_body_util::BodyExt;
+use media_core::{stable_movie_id, LibraryKind};
+use media_db::{insert_library, LibraryRecord};
+use media_server::{app, AppState};
+use sqlx::sqlite::{SqliteConnectOptions, SqlitePool};
+use tower::ServiceExt;
+
+async fn test_state() -> AppState {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let db_path = dir.path().join("media.db");
+    std::mem::forget(dir);
+
+    let options = SqliteConnectOptions::new()
+        .filename(&db_path)
+        .create_if_missing(true);
+    let pool = SqlitePool::connect_with(options)
+        .await
+        .expect("connect sqlite");
+    sqlx::migrate!("../media-db/migrations")
+        .run(&pool)
+        .await
+        .expect("migrate");
+    AppState { pool }
+}
+
+fn movies_fixture_path() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../media-core/tests/fixtures/lib/Movies")
+}
+
+#[tokio::test]
+async fn post_scan_upserts_movies_and_media_files_for_playback() {
+    let state = test_state().await;
+    let library_id = "lib-movies".to_string();
+    insert_library(
+        &state.pool,
+        &LibraryRecord {
+            id: library_id.clone(),
+            name: "Movies".to_string(),
+            kind: LibraryKind::Movies,
+            path: movies_fixture_path().to_string_lossy().into_owned(),
+        },
+    )
+    .await
+    .expect("insert library");
+
+    let scan_response = app(state.clone())
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri(format!("/api/libraries/{library_id}/scan"))
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(scan_response.status(), StatusCode::OK);
+
+    let movie_id = stable_movie_id(&library_id, "Heat", Some(1995));
+    let movies_response = app(state.clone())
+        .oneshot(
+            Request::builder()
+                .uri("/api/movies")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(movies_response.status(), StatusCode::OK);
+    let movies: serde_json::Value =
+        serde_json::from_slice(&movies_response.into_body().collect().await.unwrap().to_bytes())
+            .expect("movies json");
+    assert_eq!(movies[0]["id"], movie_id);
+
+    let session_response = app(state)
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/playback/session")
+                .header("content-type", "application/json")
+                .body(Body::from(format!(
+                    r#"{{"mediaId":"{movie_id}","mediaKind":"movie"}}"#
+                )))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(session_response.status(), StatusCode::OK);
+    let session: serde_json::Value = serde_json::from_slice(
+        &session_response
+            .into_body()
+            .collect()
+            .await
+            .unwrap()
+            .to_bytes(),
+    )
+    .expect("session json");
+    assert_eq!(session["mode"], "direct_play");
+    assert_eq!(session["url"], format!("/stream/{movie_id}"));
+}

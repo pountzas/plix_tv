@@ -1,0 +1,210 @@
+use std::path::PathBuf;
+
+use media_core::{
+    scan_library, stable_episode_id, stable_movie_id, stable_season_id, stable_show_id, Catalog,
+    CatalogEpisode, CatalogError, CatalogMediaFile, CatalogMovie, CatalogSeason, CatalogShow,
+    FakeProbe, LibraryKind, ProbeResult, ScanLibrary,
+};
+use media_db::{
+    get_episode, get_movie, get_season, get_show, insert_library, EpisodeRecord, LibraryRecord,
+    MovieRecord, SeasonRecord, ShowRecord,
+};
+use sqlx::sqlite::{SqliteConnectOptions, SqlitePool};
+
+async fn temp_pool() -> SqlitePool {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let db_path = dir.path().join("media.db");
+    std::mem::forget(dir);
+
+    let options = SqliteConnectOptions::new()
+        .filename(&db_path)
+        .create_if_missing(true);
+    let pool = SqlitePool::connect_with(options)
+        .await
+        .expect("connect sqlite");
+    sqlx::migrate!("../media-db/migrations")
+        .run(&pool)
+        .await
+        .expect("migrate");
+    pool
+}
+
+fn fixtures_lib() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/lib")
+}
+
+struct DbCatalog<'a> {
+    pool: &'a SqlitePool,
+}
+
+impl Catalog for DbCatalog<'_> {
+    async fn upsert_movie(&self, movie: &CatalogMovie) -> Result<(), CatalogError> {
+        media_db::upsert_movie(
+            self.pool,
+            &MovieRecord {
+                id: movie.id.clone(),
+                library_id: movie.library_id.clone(),
+                title: movie.title.clone(),
+                year: movie.year,
+            },
+        )
+        .await
+        .map_err(|e| CatalogError::Message(e.to_string()))
+    }
+
+    async fn upsert_show_tree(
+        &self,
+        show: &CatalogShow,
+        season: &CatalogSeason,
+        episode: &CatalogEpisode,
+    ) -> Result<(), CatalogError> {
+        media_db::upsert_show_tree(
+            self.pool,
+            &ShowRecord {
+                id: show.id.clone(),
+                library_id: show.library_id.clone(),
+                title: show.title.clone(),
+            },
+            &SeasonRecord {
+                id: season.id.clone(),
+                show_id: season.show_id.clone(),
+                season_number: season.season_number,
+            },
+            &EpisodeRecord {
+                id: episode.id.clone(),
+                season_id: episode.season_id.clone(),
+                episode_number: episode.episode_number,
+                title: episode.title.clone(),
+            },
+        )
+        .await
+        .map_err(|e| CatalogError::Message(e.to_string()))
+    }
+
+    async fn upsert_media_file(&self, file: &CatalogMediaFile) -> Result<(), CatalogError> {
+        media_db::upsert_media_file(
+            self.pool,
+            &media_db::MediaFileRecord {
+                id: file.id.clone(),
+                library_id: file.library_id.clone(),
+                path: file.path.clone(),
+                movie_id: file.movie_id.clone(),
+                episode_id: file.episode_id.clone(),
+            },
+        )
+        .await
+        .map_err(|e| CatalogError::Message(e.to_string()))
+    }
+}
+
+fn empty_probe() -> FakeProbe {
+    FakeProbe::new(ProbeResult {
+        container: String::new(),
+        duration_ms: None,
+        video: vec![],
+        audio: vec![],
+        subtitles: vec![],
+    })
+}
+
+#[tokio::test]
+async fn scan_movies_library_upserts_heat() {
+    let pool = temp_pool().await;
+    let movies_path = fixtures_lib().join("Movies");
+    let library = LibraryRecord {
+        id: "lib-movies".to_string(),
+        name: "Movies".to_string(),
+        kind: LibraryKind::Movies,
+        path: movies_path.to_string_lossy().into_owned(),
+    };
+    insert_library(&pool, &library).await.expect("insert library");
+
+    let catalog = DbCatalog { pool: &pool };
+    let scan_lib = ScanLibrary {
+        id: library.id.clone(),
+        kind: library.kind,
+        path: library.path.clone(),
+    };
+    let summary = scan_library(&catalog, &scan_lib, &empty_probe())
+        .await
+        .expect("scan");
+
+    assert_eq!(summary.movies_upserted, 1);
+    let movie_id = stable_movie_id(&library.id, "Heat", Some(1995));
+    let got = get_movie(&pool, &movie_id).await.expect("get movie");
+    assert_eq!(
+        got,
+        Some(MovieRecord {
+            id: movie_id.clone(),
+            library_id: library.id,
+            title: "Heat".to_string(),
+            year: Some(1995),
+        })
+    );
+
+    let file_path: String = sqlx::query_scalar("SELECT path FROM media_files WHERE id = ?")
+        .bind(&movie_id)
+        .fetch_one(&pool)
+        .await
+        .expect("media_files row");
+    assert!(
+        file_path.ends_with("Heat (1995).mkv"),
+        "unexpected path: {file_path}"
+    );
+}
+
+#[tokio::test]
+async fn scan_tv_library_upserts_the_bear_s02e04() {
+    let pool = temp_pool().await;
+    let shows_path = fixtures_lib().join("Shows");
+    let library = LibraryRecord {
+        id: "lib-tv".to_string(),
+        name: "TV".to_string(),
+        kind: LibraryKind::Tv,
+        path: shows_path.to_string_lossy().into_owned(),
+    };
+    insert_library(&pool, &library).await.expect("insert library");
+
+    let catalog = DbCatalog { pool: &pool };
+    let scan_lib = ScanLibrary {
+        id: library.id.clone(),
+        kind: library.kind,
+        path: library.path.clone(),
+    };
+    let summary = scan_library(&catalog, &scan_lib, &empty_probe())
+        .await
+        .expect("scan");
+
+    assert_eq!(summary.episodes_upserted, 1);
+    let show_id = stable_show_id(&library.id, "The Bear");
+    let season_id = stable_season_id(&show_id, 2);
+    let episode_id = stable_episode_id(&season_id, 4);
+
+    assert_eq!(
+        get_show(&pool, &show_id).await.expect("get show"),
+        Some(ShowRecord {
+            id: show_id.clone(),
+            library_id: library.id,
+            title: "The Bear".to_string(),
+        })
+    );
+    assert_eq!(
+        get_season(&pool, &season_id).await.expect("get season"),
+        Some(SeasonRecord {
+            id: season_id.clone(),
+            show_id,
+            season_number: 2,
+        })
+    );
+    assert_eq!(
+        get_episode(&pool, &episode_id)
+            .await
+            .expect("get episode"),
+        Some(EpisodeRecord {
+            id: episode_id,
+            season_id,
+            episode_number: 4,
+            title: None,
+        })
+    );
+}

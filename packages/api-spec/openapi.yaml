@@ -1,0 +1,277 @@
+openapi: 3.1.0
+info:
+  title: Plix TV Media Server
+  version: 0.1.0-slice1
+  description: |
+    Slice 1 HTTP API for the Plix TV media server (Axum + SQLite).
+    Clients MUST use loopback only: `http://127.0.0.1:32400` (desktop sidecar bind).
+
+    **Slice 2** will add LAN bind, CORS, and **pairing** routes (`/api/pairing/*`, device tokens).
+    **Slice 5** will extend `PlaybackSessionRequest` with optional `targetDeviceId` and
+    `clientCapabilities` without renaming existing fields.
+
+servers:
+  - url: http://127.0.0.1:32400
+    description: Desktop sidecar (Slice 1)
+
+paths:
+  /health:
+    get:
+      operationId: getHealth
+      summary: Liveness probe
+      responses:
+        '200':
+          description: Server is up
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthResponse'
+
+  /api/libraries:
+    get:
+      operationId: listLibraries
+      summary: List configured libraries
+      responses:
+        '200':
+          description: Libraries
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/LibraryDto'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    post:
+      operationId: createLibrary
+      summary: Register a folder library
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateLibraryRequest'
+      responses:
+        '200':
+          description: Created library
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LibraryDto'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /api/libraries/{id}/scan:
+    post:
+      operationId: scanLibrary
+      summary: Scan a library folder and upsert catalog + media_files
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Scan summary
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ScanSummaryDto'
+        '404':
+          description: Unknown library id
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /api/movies:
+    get:
+      operationId: listMovies
+      summary: Movie catalog
+      responses:
+        '200':
+          description: Movies
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/MovieDto'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /api/playback/session:
+    post:
+      operationId: createPlaybackSession
+      summary: Resolve direct-play stream URL for media
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PlaybackSessionRequest'
+      responses:
+        '200':
+          description: Playback plan (includes unavailable cases in body)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PlaybackSessionResponse'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /stream/{id}:
+    get:
+      operationId: streamMedia
+      summary: Byte-range media stream for direct play
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+          description: media_files.id (Slice 1 uses the same id as catalog movie/episode for the primary file)
+        - name: Range
+          in: header
+          required: false
+          schema:
+            type: string
+          description: HTTP Range header (mpv uses partial content)
+      responses:
+        '200':
+          description: Full file body
+          headers:
+            Accept-Ranges:
+              schema:
+                type: string
+            Content-Length:
+              schema:
+                type: integer
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+        '206':
+          description: Partial content
+          headers:
+            Accept-Ranges:
+              schema:
+                type: string
+            Content-Range:
+              schema:
+                type: string
+            Content-Length:
+              schema:
+                type: integer
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+        '404':
+          description: Unknown id or missing file on disk
+        '416':
+          description: Range not satisfiable
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+components:
+  responses:
+    InternalError:
+      description: Database or IO failure
+  schemas:
+    HealthResponse:
+      type: object
+      required: [status]
+      properties:
+        status:
+          type: string
+          enum: [ok]
+
+    LibraryKind:
+      type: string
+      enum: [movies, tv]
+
+    LibraryDto:
+      type: object
+      required: [id, name, kind, path]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        kind:
+          $ref: '#/components/schemas/LibraryKind'
+        path:
+          type: string
+
+    CreateLibraryRequest:
+      type: object
+      required: [name, kind, path]
+      properties:
+        name:
+          type: string
+        kind:
+          $ref: '#/components/schemas/LibraryKind'
+        path:
+          type: string
+
+    ScanSummaryDto:
+      type: object
+      required: [filesSeen, moviesUpserted, episodesUpserted]
+      properties:
+        filesSeen:
+          type: integer
+        moviesUpserted:
+          type: integer
+        episodesUpserted:
+          type: integer
+
+    MovieDto:
+      type: object
+      required: [id, title, year, libraryId]
+      properties:
+        id:
+          type: string
+        title:
+          type: string
+        year:
+          type: integer
+          nullable: true
+        libraryId:
+          type: string
+
+    MediaKind:
+      type: string
+      enum: [movie, episode]
+
+    PlaybackSessionRequest:
+      type: object
+      required: [mediaId, mediaKind]
+      properties:
+        mediaId:
+          type: string
+        mediaKind:
+          $ref: '#/components/schemas/MediaKind'
+      description: |
+        Slice 5 will add optional `targetDeviceId` and `clientCapabilities` here
+        without renaming `mediaId` or `mediaKind`.
+
+    PlaybackMode:
+      type: string
+      enum: [direct_play, unavailable]
+
+    PlaybackSessionResponse:
+      type: object
+      required: [mode, url, reason]
+      properties:
+        mode:
+          $ref: '#/components/schemas/PlaybackMode'
+        url:
+          type: string
+          nullable: true
+          description: Relative stream path such as /stream/{mediaId} when direct play
+        reason:
+          type: string
+          nullable: true
+          description: e.g. file_not_found when mode is unavailable
