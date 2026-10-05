@@ -20,6 +20,26 @@
   margin-bottom: 1rem;
 }
 
+.settings-pin {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin-top: 0.75rem;
+}
+
+.settings-pin button {
+  padding: 0.45rem 0.9rem;
+  border: 1px solid var(--accent-border);
+  background: var(--accent-bg);
+  color: var(--text-h);
+  cursor: pointer;
+}
+
+.settings-pin button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
 .library-form label {
   display: grid;
   gap: 0.35rem;

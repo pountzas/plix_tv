@@ -1,12 +1,16 @@
 //! Media domain library (filename parse, probe, scan, playback).
 
 pub mod filename;
+pub mod pairing;
 pub mod playback;
 pub mod probe;
 pub mod scan;
 
 pub use filename::{
     parse_media_file_name, LibraryKind, ParsedEpisode, ParsedMediaName, ParsedMovie,
+};
+pub use pairing::{
+    new_pairing_pin, pin_matches, DeviceKind, PairingError, PairingPin,
 };
 pub use playback::{decide_direct_play, PlaybackMode, PlaybackPlan};
 pub use probe::{
