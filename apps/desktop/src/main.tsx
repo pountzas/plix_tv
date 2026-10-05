@@ -9,8 +9,8 @@ function handlePlay(streamUrl: string) {
   void invoke('player_load', { url: streamUrl })
 }
 
-function handleLanEnabledChange(enabled: boolean) {
-  return invoke('set_lan_enabled', { enabled })
+async function handleLanEnabledChange(enabled: boolean): Promise<void> {
+  await invoke('set_lan_enabled', { enabled })
 }
 
 function Root() {
