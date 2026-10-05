@@ -1,7 +1,7 @@
 # Task 4 Report — Fake MediaPlayer (Slice 4 Android TV)
 
 **Branch:** `feat/slice-4-android-tv`  
-**Commit:** (see git after commit)  
+**Commit:** `ffe3654` — `feat(android-tv): add FakeMediaPlayer with lastUrl seam`  
 **Date:** 2026-10-05  
 **Status:** DONE  
 **Scope:** Task 4 only — `MediaPlayer` interface, `FakeMediaPlayer` with `lastUrl`, thin `Media3Player` stub. No Device events / Compose UI (Task 5). Module remains Kotlin JVM (no AGP).
