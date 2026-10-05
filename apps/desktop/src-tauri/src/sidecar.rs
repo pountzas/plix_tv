@@ -106,17 +106,56 @@ pub fn wait_for_health(timeout: Duration) -> Result<(), SidecarError> {
     )))
 }
 
-pub fn spawn_media_server(app: &AppHandle, db_path: &Path) -> Result<SidecarChild, SidecarError> {
+pub fn lan_pref_path(app_data_dir: &Path) -> std::path::PathBuf {
+    app_data_dir.join("lan_enabled")
+}
+
+pub fn read_lan_enabled(app_data_dir: &Path) -> bool {
+    let path = lan_pref_path(app_data_dir);
+    let Ok(raw) = std::fs::read_to_string(path) else {
+        return false;
+    };
+    matches!(raw.trim().to_ascii_lowercase().as_str(), "1" | "true")
+}
+
+pub fn write_lan_enabled(app_data_dir: &Path, enabled: bool) -> Result<(), SidecarError> {
+    let path = lan_pref_path(app_data_dir);
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent).map_err(|e| SidecarError::Spawn(e.to_string()))?;
+    }
+    let value = if enabled { "1" } else { "0" };
+    std::fs::write(&path, value).map_err(|e| SidecarError::Spawn(e.to_string()))
+}
+
+/// Env vars passed to the media-server sidecar.
+pub fn media_server_env(db_path: &str, lan_enabled: bool) -> Vec<(String, String)> {
+    let mut env = vec![("PLIX_DB_PATH".into(), db_path.to_string())];
+    if lan_enabled {
+        env.push(("PLIX_LAN_ENABLED".into(), "1".into()));
+    }
+    env
+}
+
+pub fn spawn_media_server(
+    app: &AppHandle,
+    db_path: &Path,
+    lan_enabled: bool,
+) -> Result<SidecarChild, SidecarError> {
     let db_path = db_path
         .to_str()
         .ok_or_else(|| SidecarError::Spawn("database path is not UTF-8".into()))?
         .to_string();
 
-    let (_rx, child) = app
+    let mut command = app
         .shell()
         .sidecar(SIDECAR_NAME)
-        .map_err(|e| SidecarError::Spawn(e.to_string()))?
-        .env("PLIX_DB_PATH", db_path)
+        .map_err(|e| SidecarError::Spawn(e.to_string()))?;
+
+    for (key, value) in media_server_env(&db_path, lan_enabled) {
+        command = command.env(key, value);
+    }
+
+    let (_rx, child) = command
         .spawn()
         .map_err(|e| SidecarError::Spawn(e.to_string()))?;
 
@@ -142,6 +181,38 @@ mod tests {
     #[test]
     fn health_host_is_loopback_only() {
         assert_eq!(HEALTH_HOST, "127.0.0.1");
+    }
+
+    #[test]
+    fn media_server_env_omits_lan_when_disabled() {
+        let env = media_server_env(r"C:\data\media.db", false);
+        assert_eq!(
+            env,
+            vec![("PLIX_DB_PATH".into(), r"C:\data\media.db".into())]
+        );
+    }
+
+    #[test]
+    fn media_server_env_sets_lan_when_enabled() {
+        let env = media_server_env(r"C:\data\media.db", true);
+        assert!(env.iter().any(|(k, v)| k == "PLIX_DB_PATH" && v == r"C:\data\media.db"));
+        assert!(env.iter().any(|(k, v)| k == "PLIX_LAN_ENABLED" && v == "1"));
+    }
+
+    #[test]
+    fn lan_pref_round_trip() {
+        let dir = std::env::temp_dir().join(format!(
+            "plix-lan-pref-{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("temp dir");
+        assert!(!read_lan_enabled(&dir));
+        write_lan_enabled(&dir, true).expect("write true");
+        assert!(read_lan_enabled(&dir));
+        write_lan_enabled(&dir, false).expect("write false");
+        assert!(!read_lan_enabled(&dir));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

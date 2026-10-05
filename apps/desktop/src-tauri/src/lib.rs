@@ -5,7 +5,7 @@ use std::path::PathBuf;
 use std::sync::Mutex;
 
 use player::{FakePlayer, MediaPlayer, PlayerError};
-use sidecar::{CloseAction, SidecarChild, SidecarManager};
+use sidecar::{CloseAction, Killable, SidecarChild, SidecarManager};
 use tauri::menu::{MenuBuilder, MenuItemBuilder};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{Manager, WindowEvent};
@@ -22,6 +22,40 @@ fn player_load(state: tauri::State<'_, AppPlayer>, url: String) -> Result<(), St
         .map_err(|_| "player lock poisoned".to_string())?
         .load(&url)
         .map_err(|e: PlayerError| e.to_string())
+}
+
+#[tauri::command]
+fn get_lan_enabled(app: tauri::AppHandle) -> Result<bool, String> {
+    let app_data = app.path().app_data_dir().map_err(|e| e.to_string())?;
+    Ok(sidecar::read_lan_enabled(&app_data))
+}
+
+#[tauri::command]
+fn set_lan_enabled(app: tauri::AppHandle, enabled: bool) -> Result<(), String> {
+    let app_data = app.path().app_data_dir().map_err(|e| e.to_string())?;
+    sidecar::write_lan_enabled(&app_data, enabled).map_err(|e| e.to_string())?;
+
+    let db_path = app_data.join("media.db");
+    {
+        let sidecar_state = app.state::<AppSidecar>();
+        let mut manager = sidecar_state
+            .0
+            .lock()
+            .map_err(|_| "sidecar lock poisoned".to_string())?;
+        if let Some(mut child) = manager.child.take() {
+            child.kill();
+        }
+    }
+
+    let child = sidecar::spawn_media_server(&app, &db_path, enabled).map_err(|e| e.to_string())?;
+    let sidecar_state = app.state::<AppSidecar>();
+    let mut manager = sidecar_state
+        .0
+        .lock()
+        .map_err(|_| "sidecar lock poisoned".to_string())?;
+    manager.set_child(child);
+    manager.keep_alive = true;
+    Ok(())
 }
 
 fn show_main_window(app: &tauri::AppHandle) {
@@ -46,7 +80,11 @@ pub fn run() {
         .plugin(tauri_plugin_shell::init())
         .manage(AppPlayer(Mutex::new(FakePlayer::new())))
         .manage(AppSidecar(Mutex::new(SidecarManager::empty(true))))
-        .invoke_handler(tauri::generate_handler![player_load])
+        .invoke_handler(tauri::generate_handler![
+            player_load,
+            get_lan_enabled,
+            set_lan_enabled
+        ])
         .on_window_event(|window, event| {
             if let WindowEvent::CloseRequested { api, .. } = event {
                 let action = match window.state::<AppSidecar>().0.lock() {
@@ -103,18 +141,14 @@ pub fn run() {
                 })
                 .build(app)?;
 
-            let db_path: PathBuf = app
-                .path()
-                .app_data_dir()
-                .map_err(|e| e.to_string())?
-                .join("media.db");
-            if let Some(parent) = db_path.parent() {
-                std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
-            }
+            let app_data: PathBuf = app.path().app_data_dir().map_err(|e| e.to_string())?;
+            std::fs::create_dir_all(&app_data).map_err(|e| e.to_string())?;
+            let db_path = app_data.join("media.db");
+            let lan_enabled = sidecar::read_lan_enabled(&app_data);
 
             let handle = app.handle().clone();
             tauri::async_runtime::spawn(async move {
-                match sidecar::spawn_media_server(&handle, &db_path) {
+                match sidecar::spawn_media_server(&handle, &db_path, lan_enabled) {
                     Ok(child) => {
                         if let Ok(mut manager) = handle.state::<AppSidecar>().0.lock() {
                             manager.set_child(child);

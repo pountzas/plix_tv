@@ -166,4 +166,30 @@ describe('browse and play UI', () => {
     expect(await screen.findByText('123456')).toBeTruthy()
     expect(startPairing).toHaveBeenCalledTimes(1)
   })
+
+  it('lan_toggle_invokes_set_lan_enabled', async () => {
+    const onLanEnabledChange = vi.fn().mockResolvedValue(undefined)
+    const client = createFakeClient()
+    const queryClient = new QueryClient({
+      defaultOptions: {
+        queries: { retry: false },
+        mutations: { retry: false },
+      },
+    })
+    render(
+      <QueryClientProvider client={queryClient}>
+        <App
+          client={client}
+          baseUrl="http://127.0.0.1:32400"
+          onLanEnabledChange={onLanEnabledChange}
+        />
+      </QueryClientProvider>,
+    )
+
+    fireEvent.click(screen.getByLabelText('LAN access'))
+
+    await waitFor(() => {
+      expect(onLanEnabledChange).toHaveBeenCalledWith(true)
+    })
+  })
 })

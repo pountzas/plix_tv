@@ -3,6 +3,8 @@ use std::sync::{Arc, Mutex};
 use media_core::PairingPin;
 use sqlx::SqlitePool;
 
+use crate::ServerConfig;
+
 #[derive(Clone)]
 pub struct AppState {
     pub pool: SqlitePool,
@@ -15,6 +17,14 @@ impl AppState {
         Self {
             pool,
             lan_enabled: false,
+            pairing_pin: Arc::new(Mutex::new(None)),
+        }
+    }
+
+    pub fn from_config(pool: SqlitePool, cfg: &ServerConfig) -> Self {
+        Self {
+            pool,
+            lan_enabled: cfg.lan_enabled,
             pairing_pin: Arc::new(Mutex::new(None)),
         }
     }

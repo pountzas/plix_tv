@@ -15,6 +15,8 @@ import './App.css'
 export type AppProps = {
   client?: PlixClient
   onPlay?: (streamUrl: string) => void
+  onLanEnabledChange?: (enabled: boolean) => void | Promise<void>
+  initialLanEnabled?: boolean
   baseUrl?: string
 }
 
@@ -46,6 +48,8 @@ function resolvePlayableUrl(
 export function App({
   client,
   onPlay,
+  onLanEnabledChange,
+  initialLanEnabled = false,
   baseUrl = MEDIA_SERVER_BASE_URL,
 }: AppProps) {
   const plixClient = client ?? createClient(baseUrl)
@@ -55,7 +59,7 @@ export function App({
   const [name, setName] = useState('')
   const [path, setPath] = useState('')
   const [kind, setKind] = useState<LibraryKindDto>('movies')
-  const [lanEnabled, setLanEnabled] = useState(false)
+  const [lanEnabled, setLanEnabled] = useState(initialLanEnabled)
   const [pairingPin, setPairingPin] = useState<string | null>(null)
 
   const librariesQuery = useQuery({
@@ -126,7 +130,11 @@ export function App({
           <input
             type="checkbox"
             checked={lanEnabled}
-            onChange={(event) => setLanEnabled(event.target.checked)}
+            onChange={(event) => {
+              const enabled = event.target.checked
+              setLanEnabled(enabled)
+              void onLanEnabledChange?.(enabled)
+            }}
           />{' '}
           LAN access
         </label>
