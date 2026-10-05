@@ -1,82 +1,80 @@
-# Task 2 Report — Parse TV episode names
+# Task 2 Report — Catalog (Slice 4 Android TV)
 
-**Branch:** `feat/slice-1-windows-desktop`  
-**Date:** 2026-09-19  
-**Scope:** Task 2 only (SxxExx episodes + unrecognized regression). No probe/db/api.
+**Branch:** `feat/slice-4-android-tv`  
+**Date:** 2026-10-05  
+**Status:** DONE  
+**Scope:** Task 2 only — `MovieDto` kotlinx.serialization decode + list JSON mapping; `PlixApi.listMovies` + `FakePlixApi` extension. No session mapper / player / UI / events.
 
-## Nested agents
+## What was implemented
 
-| Role | Agent ID |
-|------|----------|
-| explore (filename + tests + HEAD) | `de8f2c95-bf0a-413c-b8ef-4560aab2d0bb` |
-
-## Base SHA (pre-Task 2)
-
-`b311c4c94a31209029c3e17f5aced140e1c14810`
-
-## Commit SHA (Task 2)
-
-`bcf82b6c380a9e0788d7434a056ab5c2c011dbbc`
+- `@Serializable data class MovieDto(id, title, year, libraryId)` with Slice 1 JSON field names.
+- `decodeMovieDto` / `decodeMovieList` via `Json.decodeFromString`.
+- `PlixApi.listMovies(): List<MovieDto>`; `FakePlixApi` accepts optional `movies` list.
+- Gradle: `kotlin("plugin.serialization")` 2.0.21 + `kotlinx-serialization-json:1.7.3` (matches Kotlin 2.0.21).
 
 ## Files changed
 
-- **Modified** `crates/media-core/src/filename.rs` — `parse_sxxexx_episode` (case-insensitive `SxxExx`), tried before movie parsers
-- **Modified** `crates/media-core/tests/filename.rs` — `parses_show_season_episode`, `returns_unrecognized_for_random_file`
+| Path | Action |
+|------|--------|
+| `build.gradle.kts` | Updated — serialization plugin 2.0.21 apply false |
+| `apps/android-tv/build.gradle.kts` | Updated — serialization plugin + json dep |
+| `apps/android-tv/src/main/java/tv/plix/api/Dto.kt` | Created — `MovieDto`, decode helpers |
+| `apps/android-tv/src/main/java/tv/plix/api/PlixApi.kt` | Updated — `listMovies()` |
+| `apps/android-tv/src/test/java/tv/plix/api/MovieDtoTest.kt` | Created |
+| `apps/android-tv/src/test/java/tv/plix/api/PlixApiCatalogTest.kt` | Created |
+| `apps/android-tv/src/test/java/tv/plix/pairing/FakePlixApi.kt` | Updated — `listMovies` |
 
-## TDD evidence
+## TDD evidence (RED → GREEN)
 
-### Cycle A — `parses_show_season_episode`
+Skill: `C:/Users/nik/.cursor/skills/test-driven-development/SKILL.md`  
+Command (repo root): `.\gradlew.bat :android-tv:test --tests <filter>`
 
-**RED:**
+### Cycle 1 — single MovieDto decode
 
-```powershell
-node $env:USERPROFILE\.cursor\skills\test-driven-development\scripts\tdd-run.mjs --cwd "E:\c backup 4 10 25\code\12. win-mac apps\plix_tv" --cmd "cargo test -p media-core parses_show_season_episode -- --nocapture" --expect red
-```
-
-```json
-{ "ok": true, "status": "fail", "expect": "red", "summary": "Tests failed (assertion)." }
-```
-
-**Why expected:** `The.Bear.S02E04.mkv` returned `Unrecognized` before episode parsing.
-
-**GREEN:**
-
-```powershell
-node $env:USERPROFILE\.cursor\skills\test-driven-development\scripts\tdd-run.mjs --cwd "E:\c backup 4 10 25\code\12. win-mac apps\plix_tv" --cmd "cargo test -p media-core parses_show_season_episode -- --nocapture" --expect green
-```
-
-```json
-{ "ok": true, "status": "pass", "expect": "green", "summary": "Tests passed." }
-```
-
-### Cycle B — `returns_unrecognized_for_random_file`
-
-**RED:** Assertion failure — expected `Unrecognized` on `The.Bear.S02E04.mkv` (valid episode; wrong expectation for this test name).
-
-```powershell
-node $env:USERPROFILE\.cursor\skills\test-driven-development\scripts\tdd-run.mjs --cwd "E:\c backup 4 10 25\code\12. win-mac apps\plix_tv" --cmd "cargo test -p media-core returns_unrecognized_for_random_file -- --nocapture" --expect red
-```
-
-```json
-{ "ok": true, "status": "fail", "expect": "red", "summary": "Tests failed (assertion)." }
-```
-
-**GREEN:** Fixture `vacation_photos_2023.zip` (no movie/episode pattern); no production change required.
-
-```powershell
-node $env:USERPROFILE\.cursor\skills\test-driven-development\scripts\tdd-run.mjs --cwd "E:\c backup 4 10 25\code\12. win-mac apps\plix_tv" --cmd "cargo test -p media-core returns_unrecognized_for_random_file -- --nocapture" --expect green
-```
-
-```json
-{ "ok": true, "status": "pass", "expect": "green", "summary": "Tests passed." }
-```
-
-## Full suite
+**RED:** `decodeMovieDto` stub returned empty `MovieDto`; assertion failed on title.
 
 ```text
-cargo test -p media-core — 4/4 integration tests passed (movie + episode + unrecognized)
+MovieDtoTest > decodeMovieDto_mapsSlice1JsonFields() FAILED
+    org.opentest4j.AssertionFailedError at MovieDtoTest.kt:12
+BUILD FAILED
+1 test completed, 1 failed
 ```
 
-## Not pushed
+**GREEN:** `@Serializable` + `Json.decodeFromString`.
 
-Per user policy.
+```text
+BUILD SUCCESSFUL
+```
+
+### Cycle 2 — list JSON mapping + PlixApi.listMovies
+
+**RED:** `decodeMovieList` returned `emptyList()`; size assertion failed.
+
+```text
+MovieDtoTest > decodeMovieList_mapsSlice1JsonArray() FAILED
+    org.opentest4j.AssertionFailedError at MovieDtoTest.kt:23
+BUILD FAILED
+1 test completed, 1 failed
+```
+
+**GREEN:** `Json.decodeFromString<List<MovieDto>>`; `PlixApi.listMovies` + Fake; catalog test passes.
+
+```text
+.\gradlew.bat :android-tv:test
+BUILD SUCCESSFUL
+```
+
+## Pre-commit checks
+
+- `.\gradlew.bat :android-tv:test` — **PASS** (4 tests: pairing + 2 MovieDto + catalog).
+
+## Self-review
+
+- Locked path `Dto.kt` used; JSON names `id`/`title`/`year`/`libraryId` match Slice 1.
+- Extended Task 1 `FakePlixApi` / `PlixApi`; no parallel HTTP stack.
+- Session mapper / player / UI / events left for Tasks 3–5.
+
+## Concerns
+
+- No real HTTP `PlixApi` yet — list mapping is JSON decode + Fake seam (correct for this slice).
+- `kotlinx-serialization-json:1.7.3` chosen for Kotlin 2.0.21 (not latest 1.12 which targets newer Kotlin).

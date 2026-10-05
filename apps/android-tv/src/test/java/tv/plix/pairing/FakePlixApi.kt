@@ -1,10 +1,12 @@
 package tv.plix.pairing
 
+import tv.plix.api.MovieDto
 import tv.plix.api.PairingComplete
 import tv.plix.api.PlixApi
 
 class FakePlixApi(
     private val response: PairingComplete,
+    private val movies: List<MovieDto> = emptyList(),
 ) : PlixApi {
     var lastPin: String? = null
         private set
@@ -23,4 +25,6 @@ class FakePlixApi(
         lastDeviceKind = deviceKind
         return response
     }
+
+    override suspend fun listMovies(): List<MovieDto> = movies
 }
