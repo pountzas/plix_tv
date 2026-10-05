@@ -2,6 +2,7 @@ import type {
   LibraryDto,
   LibraryKindDto,
   MovieDto,
+  PairingStartResponse,
   PlaybackSessionRequest,
   PlaybackSessionResponse,
   PlixClient,
@@ -68,6 +69,15 @@ export function createClient(baseUrl: string): PlixClient {
         throw new Error(`scanLibrary failed: ${response.status}`)
       }
       return (await response.json()) as ScanSummaryDto
+    },
+    startPairing: async (): Promise<PairingStartResponse> => {
+      const response = await fetch(joinUrl(baseUrl, '/api/pairing/start'), {
+        method: 'POST',
+      })
+      if (!response.ok) {
+        throw new Error(`startPairing failed: ${response.status}`)
+      }
+      return (await response.json()) as PairingStartResponse
     },
   }
 }

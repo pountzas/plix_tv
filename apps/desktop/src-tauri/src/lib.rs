@@ -5,9 +5,14 @@ use std::path::PathBuf;
 use std::sync::Mutex;
 
 use player::{FakePlayer, MediaPlayer, PlayerError};
-use tauri::Manager;
+use sidecar::{CloseAction, SidecarChild, SidecarManager};
+use tauri::menu::{MenuBuilder, MenuItemBuilder};
+use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
+use tauri::{Manager, WindowEvent};
 
 struct AppPlayer(Mutex<FakePlayer>);
+
+struct AppSidecar(Mutex<SidecarManager<SidecarChild>>);
 
 #[tauri::command]
 fn player_load(state: tauri::State<'_, AppPlayer>, url: String) -> Result<(), String> {
@@ -19,12 +24,44 @@ fn player_load(state: tauri::State<'_, AppPlayer>, url: String) -> Result<(), St
         .map_err(|e: PlayerError| e.to_string())
 }
 
+fn show_main_window(app: &tauri::AppHandle) {
+    if let Some(window) = app.get_webview_window("main") {
+        let _ = window.unminimize();
+        let _ = window.show();
+        let _ = window.set_focus();
+    }
+}
+
+fn quit_app(app: &tauri::AppHandle) {
+    if let Ok(mut manager) = app.state::<AppSidecar>().0.lock() {
+        manager.keep_alive = false;
+        let _ = manager.handle_close_requested();
+    }
+    app.exit(0);
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_shell::init())
         .manage(AppPlayer(Mutex::new(FakePlayer::new())))
+        .manage(AppSidecar(Mutex::new(SidecarManager::empty(true))))
         .invoke_handler(tauri::generate_handler![player_load])
+        .on_window_event(|window, event| {
+            if let WindowEvent::CloseRequested { api, .. } = event {
+                let action = match window.state::<AppSidecar>().0.lock() {
+                    Ok(mut manager) => manager.handle_close_requested(),
+                    Err(_) => CloseAction::Exit,
+                };
+                match action {
+                    CloseAction::Hide => {
+                        api.prevent_close();
+                        let _ = window.hide();
+                    }
+                    CloseAction::Exit => {}
+                }
+            }
+        })
         .setup(|app| {
             if cfg!(debug_assertions) {
                 app.handle().plugin(
@@ -33,6 +70,38 @@ pub fn run() {
                         .build(),
                 )?;
             }
+
+            let show_item = MenuItemBuilder::with_id("show", "Show Plix TV").build(app)?;
+            let quit_item = MenuItemBuilder::with_id("quit", "Quit").build(app)?;
+            let menu = MenuBuilder::new(app)
+                .items(&[&show_item, &quit_item])
+                .build()?;
+
+            let icon = app
+                .default_window_icon()
+                .cloned()
+                .ok_or_else(|| "missing default window icon for tray".to_string())?;
+
+            let _tray = TrayIconBuilder::with_id("plix-tray")
+                .icon(icon)
+                .menu(&menu)
+                .tooltip("Plix TV")
+                .on_menu_event(|app, event| match event.id().as_ref() {
+                    "show" => show_main_window(app),
+                    "quit" => quit_app(app),
+                    _ => {}
+                })
+                .on_tray_icon_event(|tray, event| {
+                    if let TrayIconEvent::Click {
+                        button: MouseButton::Left,
+                        button_state: MouseButtonState::Up,
+                        ..
+                    } = event
+                    {
+                        show_main_window(tray.app_handle());
+                    }
+                })
+                .build(app)?;
 
             let db_path: PathBuf = app
                 .path()
@@ -45,8 +114,16 @@ pub fn run() {
 
             let handle = app.handle().clone();
             tauri::async_runtime::spawn(async move {
-                if let Err(err) = sidecar::spawn_media_server(&handle, &db_path) {
-                    log::error!("media-server sidecar: {err}");
+                match sidecar::spawn_media_server(&handle, &db_path) {
+                    Ok(child) => {
+                        if let Ok(mut manager) = handle.state::<AppSidecar>().0.lock() {
+                            manager.set_child(child);
+                            manager.keep_alive = true;
+                        }
+                    }
+                    Err(err) => {
+                        log::error!("media-server sidecar: {err}");
+                    }
                 }
             });
 

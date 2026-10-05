@@ -33,6 +33,7 @@ function createFakeClient(overrides: Partial<PlixClient> = {}): PlixClient {
     listMovies: vi.fn().mockResolvedValue([]),
     createPlaybackSession: vi.fn(),
     scanLibrary: vi.fn(),
+    startPairing: vi.fn(),
     ...overrides,
   }
 }
@@ -146,5 +147,23 @@ describe('browse and play UI', () => {
         'http://127.0.0.1:32400/stream/abc',
       )
     })
+  })
+
+  it('settings_shows_pairing_pin_after_show_pin', async () => {
+    const startPairing = vi.fn().mockResolvedValue({
+      pin: '123456',
+      expiresAt: '2026-10-05T12:00:00Z',
+    })
+    const client = createFakeClient({ startPairing })
+
+    renderApp(client)
+
+    const lanToggle = screen.getByLabelText('LAN access')
+    expect(lanToggle).toBeTruthy()
+    fireEvent.click(lanToggle)
+    fireEvent.click(screen.getByRole('button', { name: 'Show PIN' }))
+
+    expect(await screen.findByText('123456')).toBeTruthy()
+    expect(startPairing).toHaveBeenCalledTimes(1)
   })
 })

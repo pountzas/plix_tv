@@ -35,6 +35,11 @@ export type ScanSummaryDto = {
   episodesUpserted: number
 }
 
+export type PairingStartResponse = {
+  pin: string
+  expiresAt: string
+}
+
 export type PlixClient = {
   listLibraries: () => Promise<LibraryDto[]>
   createLibrary: (input: {
@@ -47,4 +52,5 @@ export type PlixClient = {
     input: PlaybackSessionRequest,
   ) => Promise<PlaybackSessionResponse>
   scanLibrary: (libraryId: string) => Promise<ScanSummaryDto>
+  startPairing: () => Promise<PairingStartResponse>
 }

@@ -93,4 +93,24 @@ describe('PlixClient', () => {
     expect(session.mode).toBe('direct_play')
     expect(session.url).toBe('/stream/abc')
   })
+
+  it('startPairing', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        pin: '654321',
+        expiresAt: '2026-10-05T12:00:00Z',
+      }),
+    })
+    vi.stubGlobal('fetch', fetchMock)
+
+    const client = createClient('http://127.0.0.1:32400')
+    const result = await client.startPairing()
+
+    expect(result.pin).toBe('654321')
+    expect(fetchMock).toHaveBeenCalledWith(
+      'http://127.0.0.1:32400/api/pairing/start',
+      { method: 'POST' },
+    )
+  })
 })

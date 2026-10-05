@@ -55,6 +55,8 @@ export function App({
   const [name, setName] = useState('')
   const [path, setPath] = useState('')
   const [kind, setKind] = useState<LibraryKindDto>('movies')
+  const [lanEnabled, setLanEnabled] = useState(false)
+  const [pairingPin, setPairingPin] = useState<string | null>(null)
 
   const librariesQuery = useQuery({
     queryKey: ['libraries'],
@@ -107,9 +109,39 @@ export function App({
     },
   })
 
+  const showPinMutation = useMutation({
+    mutationFn: () => plixClient.startPairing(),
+    onSuccess: (result) => {
+      setPairingPin(result.pin)
+    },
+  })
+
   return (
     <main className="browse">
       <h1>Plix TV</h1>
+
+      <section aria-label="Settings">
+        <h2>Settings</h2>
+        <label>
+          <input
+            type="checkbox"
+            checked={lanEnabled}
+            onChange={(event) => setLanEnabled(event.target.checked)}
+          />{' '}
+          LAN access
+        </label>
+        <div className="settings-pin">
+          <button
+            type="button"
+            onClick={() => showPinMutation.mutate()}
+            disabled={!lanEnabled || showPinMutation.isPending}
+          >
+            Show PIN
+          </button>
+          {pairingPin != null ? <p aria-label="Pairing PIN">{pairingPin}</p> : null}
+          {showPinMutation.isError ? <p>Failed to start pairing</p> : null}
+        </div>
+      </section>
 
       <section aria-label="Libraries">
         <h2>Libraries</h2>
