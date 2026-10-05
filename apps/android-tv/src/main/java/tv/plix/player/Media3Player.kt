@@ -1,34 +1,40 @@
 package tv.plix.player
 
+import android.content.Context
+import androidx.media3.common.MediaItem
+import androidx.media3.common.Player
+import androidx.media3.exoplayer.ExoPlayer
+
 /**
- * Thin production adapter for Jetpack Media3 / ExoPlayer.
+ * Production [MediaPlayer] backed by Media3 ExoPlayer.
  *
- * Real wiring needs an Android `Context` and AGP (not this Kotlin JVM module):
- * ```
- * val player = ExoPlayer.Builder(context).build()
- * player.setMediaItem(MediaItem.fromUri(url))
- * player.prepare()
- * player.play()
- * // pause() / play() / seekTo(positionMs)
- * ```
  * Docs: https://developer.android.com/media/media3/exoplayer/hello-world
- *
- * Convert `:android-tv` to an Android library/application before replacing these stubs.
  */
-class Media3Player : MediaPlayer {
+class Media3Player(context: Context) : MediaPlayer {
+    val exoPlayer: ExoPlayer = ExoPlayer.Builder(context.applicationContext).build()
+
+    val player: Player
+        get() = exoPlayer
+
     override fun load(url: String) {
-        error("Media3Player requires Android runtime (ExoPlayer.Builder + MediaItem.fromUri)")
+        exoPlayer.setMediaItem(MediaItem.fromUri(url))
+        exoPlayer.prepare()
+        exoPlayer.play()
     }
 
     override fun pause() {
-        error("Media3Player requires Android runtime (player.pause)")
+        exoPlayer.pause()
     }
 
     override fun resume() {
-        error("Media3Player requires Android runtime (player.play)")
+        exoPlayer.play()
     }
 
     override fun seekMs(positionMs: Long) {
-        error("Media3Player requires Android runtime (player.seekTo)")
+        exoPlayer.seekTo(positionMs)
+    }
+
+    fun release() {
+        exoPlayer.release()
     }
 }

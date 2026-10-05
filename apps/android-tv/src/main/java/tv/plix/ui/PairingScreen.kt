@@ -1,0 +1,79 @@
+package tv.plix.ui
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.unit.dp
+import androidx.tv.material3.Button
+import androidx.tv.material3.MaterialTheme
+import androidx.tv.material3.Text
+
+@Composable
+fun PairingScreen(
+    pin: String,
+    onPinChange: (String) -> Unit,
+    onSubmit: () -> Unit,
+    error: String?,
+    busy: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val focusRequester = remember { FocusRequester() }
+    LaunchedEffect(Unit) {
+        focusRequester.requestFocus()
+    }
+
+    MaterialTheme {
+        Column(
+            modifier = modifier.fillMaxSize().padding(48.dp),
+            verticalArrangement = Arrangement.spacedBy(24.dp, Alignment.CenterVertically),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Text(text = "Plix TV", style = MaterialTheme.typography.displaySmall)
+            Text(
+                text = "Enter the 6-digit PIN from the desktop app",
+                style = MaterialTheme.typography.bodyLarge,
+            )
+            BasicTextField(
+                value = pin,
+                onValueChange = { value ->
+                    onPinChange(value.filter { it.isDigit() }.take(6))
+                },
+                singleLine = true,
+                cursorBrush = SolidColor(MaterialTheme.colorScheme.onSurface),
+                textStyle = MaterialTheme.typography.headlineMedium.copy(
+                    color = MaterialTheme.colorScheme.onSurface,
+                ),
+                modifier =
+                    Modifier
+                        .width(240.dp)
+                        .focusRequester(focusRequester),
+                decorationBox = { inner ->
+                    Column {
+                        Text(text = "PIN", style = MaterialTheme.typography.labelLarge)
+                        inner()
+                    }
+                },
+            )
+            Button(
+                onClick = onSubmit,
+                enabled = !busy && pin.length == 6,
+            ) {
+                Text(if (busy) "Pairing…" else "Pair")
+            }
+            if (error != null) {
+                Text(text = error, style = MaterialTheme.typography.bodyMedium)
+            }
+        }
+    }
+}

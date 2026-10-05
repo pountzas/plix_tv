@@ -1,5 +1,5 @@
 plugins {
-    id("com.android.library")
+    id("com.android.application")
     kotlin("android")
     kotlin("plugin.serialization")
     kotlin("plugin.compose")
@@ -10,7 +10,13 @@ android {
     compileSdk = 35
 
     defaultConfig {
-        minSdk = 21
+        applicationId = "tv.plix"
+        minSdk = 23
+        targetSdk = 35
+        versionCode = 1
+        versionName = "0.4.0"
+
+        buildConfigField("String", "DEFAULT_BASE_URL", "\"http://10.0.2.2:32400\"")
     }
 
     compileOptions {
@@ -20,11 +26,18 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 
     testOptions {
         unitTests.all {
             it.useJUnitPlatform()
+        }
+    }
+
+    packaging {
+        resources {
+            excludes += "/META-INF/{AL2.0,LGPL2.1}"
         }
     }
 }
@@ -51,6 +64,15 @@ dependencies {
     implementation("androidx.media3:media3-ui-compose:$media3")
     implementation("androidx.media3:media3-common:$media3")
 
+    val okhttp = "4.12.0"
+    implementation("com.squareup.okhttp3:okhttp:$okhttp")
+
+    implementation("androidx.activity:activity-compose:1.9.3")
+    implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")
+    implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.7")
+    implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.7")
+
     testImplementation(kotlin("test"))
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.9.0")
+    testImplementation("com.squareup.okhttp3:mockwebserver:$okhttp")
 }

@@ -6,4 +6,6 @@ interface PlixApi {
     suspend fun completePairing(pin: String, deviceName: String, deviceKind: String): PairingComplete
 
     suspend fun listMovies(): List<MovieDto>
+
+    suspend fun createPlaybackSession(mediaId: String, mediaKind: String): PlaybackSessionDto
 }

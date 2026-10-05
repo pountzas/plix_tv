@@ -8,4 +8,8 @@ class FakeTokenStore : TokenStore {
     }
 
     override fun read(): String? = token
+
+    override fun clear() {
+        token = null
+    }
 }

@@ -1,30 +1,47 @@
 # Plix TV — Android TV
 
-Kotlin **Android TV** library (AGP + Compose for TV + Media3 UI) for **Slice 4**.
+Kotlin **Android TV application** (AGP + Compose for TV + Media3 + OkHttp) for **Slice 4**.
 
-## Status (Slice 4)
+## Status (demoable)
 
-- Gradle module `:android-tv` under this folder (included from the repo root).
-- Pairing repository (`deviceKind = "tv"`), catalog `MovieDto`, session mapper (`direct_play` / `unavailable` / Slice 6 `transcode` stub).
-- `FakeMediaPlayer` for tests; `Media3Player` seam until ExoPlayer is wired with an Android `Context`.
-- Device-event parser seam for Slice 5 (no WebSocket yet).
-- Compose TV `HomeScreen` / `PlayerScreen` (library only — no TV Activity/APK yet).
+`:android-tv` is an installable app (`applicationId` `tv.plix`) with:
+
+- **LEANBACK_LAUNCHER** `MainActivity` — pairing → home browse → direct-play
+- **OkHttp `PlixApi`** — `POST /api/pairing/complete` (`deviceKind = "tv"`), `GET /api/movies`, `POST /api/playback/session`
+- **Prefs token store** wired into the HTTP client
+- **Media3 ExoPlayer** (`Media3Player`) for `direct_play` URLs (typically `GET /stream/{id}`)
+- **D-pad focus** on home cards via TV Material `Card` `onClick` (not mouse-style `clickable`)
 
 Shared REST shapes: [`packages/api-spec/openapi.yaml`](../../packages/api-spec/openapi.yaml).
 
-## Tests
+## Run
 
-From the repo root (set `ANDROID_HOME` or `local.properties` `sdk.dir`):
+Default base URL is `http://10.0.2.2:32400` (emulator → host loopback). On a real TV/device, pass the desktop LAN URL:
+
+```bat
+adb shell am start -n tv.plix/.MainActivity --es baseUrl http://192.168.x.x:32400
+```
+
+Build/install (set `ANDROID_HOME` or `local.properties` `sdk.dir`):
+
+```bat
+gradlew.bat :android-tv:assembleDebug
+gradlew.bat :android-tv:installDebug
+```
+
+## Tests
 
 ```bat
 gradlew.bat :android-tv:test
 ```
 
-## Planned next
+## Remaining limits
 
-- TV app Activity / installable APK
-- OkHttp `PlixApi` against the media server
-- Real Media3 direct play of `GET /stream/{id}`
-- Slice 5 casting over the device-event seam
+- No WebSocket / casting (Slice 5)
+- No transcode / FFmpeg (Slice 6) — `transcode` sessions map to unsupported
+- Pairing PIN entry is a basic text field (no on-screen D-pad number pad)
+- Cleartext HTTP enabled for LAN media server only
+- Banner is a placeholder shape drawable
+- `minSdk` is **23** (required by Media3 ExoPlayer 1.9.4)
 
 The Expo phone client lives under `apps/mobile/` — keep TV and phone apps separate.

@@ -11,6 +11,15 @@ data class MovieDto(
     val libraryId: String,
 )
 
+@Serializable
+data class PlaybackSessionDto(
+    val mode: String,
+    val url: String? = null,
+    val reason: String? = null,
+)
+
 fun decodeMovieDto(json: String): MovieDto = Json.decodeFromString(json)
 
 fun decodeMovieList(json: String): List<MovieDto> = Json.decodeFromString(json)
+
+fun decodePlaybackSession(json: String): PlaybackSessionDto = Json.decodeFromString(json)
