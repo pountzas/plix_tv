@@ -1,98 +1,68 @@
-# Task 5 Report — Pair/Library/Player + expo-video
+# Task 5 Report — Device events stub + Compose TV UI (Slice 4 Android TV)
 
-**Branch:** `feat/slice-3-expo-phone`  
+**Branch:** `feat/slice-4-android-tv`  
+**Commit:** `51ae282` — `feat(android-tv): add DeviceEventParser and Compose TV UI stubs`  
 **Date:** 2026-10-05  
-**Status:** DONE  
-**Scope:** Task 5 only — Pair/Library/Player screens, `expo-video` `MediaPlayer` adapter, disabled `Play on TV`, TanStack Query for movies. Minimal screen-enum navigation in `App.tsx` (YAGNI; no Expo Router / React Navigation).
+**Status:** DONE_WITH_CONCERNS  
+**Scope:** Task 5 only — `DeviceEvent` / `parseDeviceEvent`, Compose TV `HomeScreen` + `PlayerScreen` stubs. No WebSocket. Module remains Kotlin JVM (no AGP; no `ANDROID_HOME` on agent host).
+
+## What was implemented
+
+- `DeviceEvent` sealed hierarchy: `Play` / `Pause` / `Resume` / `Seek` / `Stop`.
+- `parseDeviceEvent(type, body)`: camelCase body fields (`sessionId`, `url`, `startPositionMs`, `positionMs`); unknown type → `null`.
+- `HomeScreen`: JVM seam that builds a Movies row from `MovieDto` list; documents intended Compose for TV (`LazyRow` + `StandardCardContainer`).
+- `PlayerScreen`: JVM seam over `MediaPlayer`; documents Media3 Compose (`PlayerSurface` / `AndroidView` + D-pad key dispatch).
+- Pairing `deviceKind = "tv"` unchanged in `PairingRepository`.
 
 ## Files changed
 
 | Path | Action |
 |------|--------|
-| `apps/mobile/App.tsx` | **Modified** — boot → pair/library/player screen state + `QueryClientProvider` |
-| `apps/mobile/src/screens/PairScreen.tsx` | **Created** — URL + PIN (+ device name), `deviceKind: "phone"`, save pairing |
-| `apps/mobile/src/screens/LibraryScreen.tsx` | **Created** — load pairing, `useQuery` movies, navigate to player, disabled Play on TV |
-| `apps/mobile/src/screens/PlayerScreen.tsx` | **Created** — `startLocalPlayback` + `VideoView`, pause → progress, unavailable errors |
-| `apps/mobile/src/player/ExpoVideoPlayer.ts` | **Created** — `createExpoVideoPlayer` implements `MediaPlayer` via `replaceAsync` / `currentTime` |
-| `apps/mobile/src/player/ExpoVideoPlayer.test.ts` | **Created** — load + getPositionMs (seconds → ms) |
-| `apps/mobile/package.json` / `package-lock.json` | **Modified** — `expo-video` ~57.0.5, `@tanstack/react-query` ^5.104.1 |
-| `apps/mobile/app.json` | **Modified** — `expo-video` config plugin (via `expo install`) |
+| `apps/android-tv/src/main/java/tv/plix/events/DeviceEvent.kt` | Created |
+| `apps/android-tv/src/main/java/tv/plix/events/DeviceEventParser.kt` | Created |
+| `apps/android-tv/src/test/java/tv/plix/events/DeviceEventParserTest.kt` | Created |
+| `apps/android-tv/src/main/java/tv/plix/ui/HomeScreen.kt` | Created |
+| `apps/android-tv/src/main/java/tv/plix/ui/PlayerScreen.kt` | Created |
 
-## Behavior
+## TDD evidence (RED → GREEN)
 
-- **PairScreen:** `completePairing({ pin, deviceName, deviceKind: "phone" })` → `savePairing` → Library; error text on failure.
-- **LibraryScreen:** null pairing → Pair; `listMovies` via Query; tap movie → Player (`mediaKind: "movie"`). Button title exactly `Play on TV`, `disabled={true}`, comment `// Slice 5: cast protocol`.
-- **PlayerScreen:** `createExpoVideoPlayer(useVideoPlayer(null))` → `startLocalPlayback`; `playingChange` (was playing → not) runs `wireProgressOnPause`; `PlaybackUnavailableError` shown (incl. transcode).
-- **Adapter:** `load` → `replaceAsync(url)` + `play()`; `getPositionMs` → `Math.round(currentTime * 1000)`.
+Skill: `C:/Users/nik/.cursor/skills/test-driven-development/SKILL.md`  
+Script: `C:\Users\nik\Projects\cursor-shared-config\skills\test-driven-development\scripts\tdd-run.mjs`
 
-## Docs / deps
+### Cycle — Play `/stream/x` + unknown null
 
-- Context7 `/websites/expo_dev`: `useVideoPlayer` / `VideoView` / `replaceAsync` / `currentTime` / `playingChange`.
-- Context7 `/tanstack/query`: `QueryClient` + `QueryClientProvider` + `useQuery`.
-- Installed with `npx expo install expo-video` (SDK 57) and `npm install @tanstack/react-query`.
-
-## TDD evidence
-
-Skill: `C:\Users\nik\.cursor\skills\test-driven-development\SKILL.md`  
-Screens treated as UI/config exception per brief. Adapter cycle:
-
-**RED** (missing module): `ok: true`, `status: fail`, `expect: red`  
-**GREEN**: `ok: true`, `status: pass`, `expect: green`
+**RED:** `parseDeviceEvent` unresolved; compile failed as missing feature.
 
 ```text
-node .../tdd-run.mjs --cwd apps/mobile --file src/player/ExpoVideoPlayer.test.ts --expect red|green --cmd "npm test -- src/player/ExpoVideoPlayer.test.ts"
+ok: true, status: fail, expect: red
+Unresolved reference 'parseDeviceEvent'
 ```
 
-**Full suite:** 5 files, **12** tests passed.  
-**Typecheck:** `npx tsc --noEmit` clean.
+**GREEN:** parser + sealed events; both tests pass.
+
+```text
+ok: true, status: pass, expect: green
+```
+
+## Pre-commit checks
+
+- `.\gradlew.bat :android-tv:test --tests tv.plix.events.DeviceEventParserTest` — **PASS** (2 tests)
+- `.\gradlew.bat :android-tv:test` — **PASS** (full module; Tasks 1–4 + Task 5)
+
+## Docs consulted
+
+- Context7 `/androidx/androidx` — Compose for TV `StandardCardContainer`, `LazyRow`, `tv-material`
+- Context7 `/websites/developer_android_media_media3` — `PlayerSurface`, `media3-ui-compose`, Android TV `AndroidView` + D-pad
+- Slice 5 event JSON shape: `{ type, sessionId, url, startPositionMs }`
+
+## Self-review
+
+- Acceptance: `type = "Play"` url `/stream/x` → `DeviceEvent.Play`; unknown → `null`.
+- No WebSocket / phone UI / FFmpeg / TMDB.
+- Locked paths respected; `:android-tv:test` still JVM.
 
 ## Concerns
 
-1. **Navigation vs AGENTS.md:** Brief preferred minimal screen state over Expo Router; followed brief.
-2. **Dev client:** `expo-video` needs a development build / Expo Go with matching native module — not validated on device in this task.
-3. **Shows:** Checklist mentioned shows; binding only requires `listMovies` — no TV-shows UI yet.
-
-## Commit
-
-`2ffd768` — `feat(mobile): pair/browse/player screens with expo-video`
-
----
-
-## Follow-up fix: LAN stream bearer headers
-
-**Date:** 2026-10-05  
-**Finding:** Task 5 review Important #1 — with `lan_enabled`, `/stream/{id}` requires bearer; `createExpoVideoPlayer` previously called `replaceAsync(url)` with no headers → native play 401s.  
-**Status:** DONE  
-**Brief:** `.superpowers/sdd/task-5-stream-auth-brief.md`
-
-### Changes
-
-| Path | Action |
-|------|--------|
-| `apps/mobile/src/player/ExpoVideoPlayer.ts` | `opts.authToken` → `VideoSource` `{ uri, headers: { Authorization: Bearer … } }` when token set; bare URL otherwise |
-| `apps/mobile/src/player/ExpoVideoPlayer.test.ts` | Assert headers when `authToken` set; bare-URL case unchanged |
-| `apps/mobile/src/screens/PlayerScreen.tsx` | Pass `pairing.token` into adapter; `useMemo` deps include token |
-
-### TDD
-
-Skill: `C:\Users\nik\.cursor\skills\test-driven-development\SKILL.md`  
-Runner: skill `tdd-run.mjs` (local copy under `.superpowers/sdd` for this run — Windows `isMainModule` path mismatch on the skills install path skips `main()`; same script body + `--cmd`).
-
-**RED:** `ok: true`, `status: fail`, `expect: red` — assertion expected `{ uri, headers.Authorization: Bearer pair-token }`, got bare URL string.  
-**GREEN:** `ok: true`, `status: pass`, `expect: green`
-
-```text
-node .../tdd-run.mjs --cwd apps/mobile --file src/player/ExpoVideoPlayer.test.ts --expect red|green --cmd "npm test -- src/player/ExpoVideoPlayer.test.ts"
-```
-
-**Full suite:** 5 files, **13** tests passed.  
-**Typecheck:** `npx tsc --noEmit` clean.
-
-### Docs
-
-Context7 `/expo/expo`: `VideoSource` / `VideoSourceObject.headers` supported for authenticated requests on Android/iOS.
-
-### Concerns
-
-1. Device/Expo Go LAN playback with bearer not re-validated on hardware in this fix.
-2. Skill `tdd-run.mjs` under `~\.cursor\skills\...` does not execute `main()` on this Windows Node setup (path equality); workaround: run a same-content copy or invoke via `--cmd` after fixing the guard.
+- **Compose is stubbed, not runnable:** No Android SDK / AGP on host; converting `:android-tv` would risk Tasks 1–4 JVM tests. UI files document real Compose TV + Media3 APIs and expose JVM seams (`rows` / `play`) for Slice 5.
+- Real `@Composable` Home/Player needs AGP + `google()` Maven + Compose/TV Material deps.
+- Pause/Resume/Seek/Stop parser branches untested beyond Play + unknown (brief only required those two).
