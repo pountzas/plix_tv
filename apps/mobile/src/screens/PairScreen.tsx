@@ -1,0 +1,115 @@
+import { useState } from 'react'
+import {
+  ActivityIndicator,
+  Button,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from 'react-native'
+import { createClient } from '../api/client'
+import { savePairing, type KeyValueStore } from '../pairing/pairingStore'
+import { createSecureStoreAdapter } from '../pairing/secureStoreAdapter'
+
+type PairScreenProps = {
+  onPaired: () => void
+  store?: KeyValueStore
+}
+
+export function PairScreen({ onPaired, store }: PairScreenProps) {
+  const [baseUrl, setBaseUrl] = useState('http://10.0.2.2:8787')
+  const [pin, setPin] = useState('')
+  const [deviceName, setDeviceName] = useState('Pixel')
+  const [error, setError] = useState<string | null>(null)
+  const [submitting, setSubmitting] = useState(false)
+
+  async function onSubmit() {
+    setError(null)
+    setSubmitting(true)
+    try {
+      const client = createClient({ baseUrl: baseUrl.trim(), token: null })
+      const result = await client.completePairing({
+        pin: pin.trim(),
+        deviceName: deviceName.trim() || 'Pixel',
+        deviceKind: 'phone',
+      })
+      await savePairing(
+        {
+          baseUrl: baseUrl.trim(),
+          token: result.token,
+          deviceId: result.deviceId,
+        },
+        store ?? createSecureStoreAdapter(),
+      )
+      onPaired()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Pairing failed')
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  return (
+    <View style={styles.container}>
+      <Text style={styles.title}>Pair with Plix</Text>
+      <TextInput
+        style={styles.input}
+        value={baseUrl}
+        onChangeText={setBaseUrl}
+        autoCapitalize="none"
+        autoCorrect={false}
+        placeholder="Server URL"
+        accessibilityLabel="Server URL"
+      />
+      <TextInput
+        style={styles.input}
+        value={pin}
+        onChangeText={setPin}
+        autoCapitalize="none"
+        autoCorrect={false}
+        placeholder="PIN"
+        accessibilityLabel="PIN"
+        keyboardType="number-pad"
+      />
+      <TextInput
+        style={styles.input}
+        value={deviceName}
+        onChangeText={setDeviceName}
+        placeholder="Device name"
+        accessibilityLabel="Device name"
+      />
+      {error !== null ? <Text style={styles.error}>{error}</Text> : null}
+      {submitting ? (
+        <ActivityIndicator />
+      ) : (
+        <Button title="Pair" onPress={() => void onSubmit()} />
+      )}
+    </View>
+  )
+}
+
+const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+    padding: 24,
+    justifyContent: 'center',
+    gap: 12,
+    backgroundColor: '#fff',
+  },
+  title: {
+    fontSize: 22,
+    fontWeight: '600',
+    marginBottom: 8,
+  },
+  input: {
+    borderWidth: 1,
+    borderColor: '#ccc',
+    borderRadius: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    fontSize: 16,
+  },
+  error: {
+    color: '#b00020',
+  },
+})

@@ -1,20 +1,101 @@
-import { StatusBar } from 'expo-status-bar';
-import { StyleSheet, Text, View } from 'react-native';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { StatusBar } from 'expo-status-bar'
+import { useCallback, useEffect, useState } from 'react'
+import { ActivityIndicator, StyleSheet, View } from 'react-native'
+import type { MediaKindDto } from './src/api/types'
+import { loadPairing } from './src/pairing/pairingStore'
+import { createSecureStoreAdapter } from './src/pairing/secureStoreAdapter'
+import { LibraryScreen } from './src/screens/LibraryScreen'
+import { PairScreen } from './src/screens/PairScreen'
+import { PlayerScreen } from './src/screens/PlayerScreen'
+
+type AppScreen =
+  | { name: 'boot' }
+  | { name: 'pair' }
+  | { name: 'library' }
+  | { name: 'player'; mediaId: string; mediaKind: MediaKindDto }
+
+const queryClient = new QueryClient()
 
 export default function App() {
+  const [screen, setScreen] = useState<AppScreen>({ name: 'boot' })
+
+  useEffect(() => {
+    let cancelled = false
+    void (async () => {
+      const pairing = await loadPairing(createSecureStoreAdapter())
+      if (cancelled) {
+        return
+      }
+      if (pairing === null) {
+        setScreen({ name: 'pair' })
+      } else {
+        setScreen({ name: 'library' })
+      }
+    })()
+    return () => {
+      cancelled = true
+    }
+  }, [])
+
+  const goPair = useCallback(() => setScreen({ name: 'pair' }), [])
+  const goLibrary = useCallback(() => setScreen({ name: 'library' }), [])
+  const playMovie = useCallback((mediaId: string) => {
+    setScreen({ name: 'player', mediaId, mediaKind: 'movie' })
+  }, [])
+
+  let body
+  switch (screen.name) {
+    case 'boot':
+      body = (
+        <View style={styles.centered}>
+          <ActivityIndicator />
+        </View>
+      )
+      break
+    case 'pair':
+      body = <PairScreen onPaired={goLibrary} />
+      break
+    case 'library':
+      body = (
+        <LibraryScreen onNeedPair={goPair} onPlayMovie={playMovie} />
+      )
+      break
+    case 'player':
+      body = (
+        <PlayerScreen
+          mediaId={screen.mediaId}
+          mediaKind={screen.mediaKind}
+          onBack={goLibrary}
+          onNeedPair={goPair}
+        />
+      )
+      break
+    default: {
+      const _exhaustive: never = screen
+      body = (
+        <View style={styles.centered}>
+          <ActivityIndicator />
+        </View>
+      )
+      void _exhaustive
+      break
+    }
+  }
+
   return (
-    <View style={styles.container}>
-      <Text>Open up App.tsx to start working on your app!</Text>
+    <QueryClientProvider client={queryClient}>
+      {body}
       <StatusBar style="auto" />
-    </View>
-  );
+    </QueryClientProvider>
+  )
 }
 
 const styles = StyleSheet.create({
-  container: {
+  centered: {
     flex: 1,
-    backgroundColor: '#fff',
     alignItems: 'center',
     justifyContent: 'center',
+    backgroundColor: '#fff',
   },
-});
+})
