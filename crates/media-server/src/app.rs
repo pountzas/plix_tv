@@ -1,10 +1,24 @@
+use axum::http::{header, Method};
 use axum::middleware;
 use axum::routing::{delete, get, post};
 use axum::Router;
+use tower_http::cors::{Any, CorsLayer};
 
 use crate::auth;
 use crate::routes::{catalog, health, libraries, pairing, playback, scan, stream};
 use crate::AppState;
+
+fn lan_cors_layer() -> CorsLayer {
+    CorsLayer::new()
+        .allow_origin(Any)
+        .allow_methods([
+            Method::GET,
+            Method::POST,
+            Method::DELETE,
+            Method::OPTIONS,
+        ])
+        .allow_headers([header::AUTHORIZATION, header::CONTENT_TYPE])
+}
 
 pub fn app(state: AppState) -> Router {
     let public = Router::new()
@@ -42,5 +56,11 @@ pub fn app(state: AppState) -> Router {
         protected
     };
 
-    public.merge(protected).with_state(state)
+    let router = public.merge(protected).with_state(state.clone());
+
+    if state.lan_enabled {
+        router.layer(lan_cors_layer())
+    } else {
+        router
+    }
 }

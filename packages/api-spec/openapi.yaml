@@ -1,18 +1,27 @@
 openapi: 3.1.0
 info:
   title: Plix TV Media Server
-  version: 0.1.0-slice1
+  version: 0.2.0-slice2
   description: |
-    Slice 1 HTTP API for the Plix TV media server (Axum + SQLite).
-    Clients MUST use loopback only: `http://127.0.0.1:32400` (desktop sidecar bind).
+    Slice 2 HTTP API for the Plix TV media server (Axum + SQLite).
 
-    **Slice 2** will add LAN bind, CORS, and **pairing** routes (`/api/pairing/*`, device tokens).
+    **Loopback (LAN off):** desktop sidecar binds `http://127.0.0.1:32400`. Bearer auth is not required.
+
+    **LAN on:** server may bind all interfaces. Protected routes require
+    `Authorization: Bearer <device-token>` from pairing. CORS policy when LAN is on:
+    **any origin** (`Access-Control-Allow-Origin: *`), allow `Authorization` and
+    `Content-Type` request headers, methods GET/POST/DELETE/OPTIONS.
+
+    Public without bearer: `GET /health`, `POST /api/pairing/start`, `POST /api/pairing/complete`.
+
     **Slice 5** will extend `PlaybackSessionRequest` with optional `targetDeviceId` and
     `clientCapabilities` without renaming existing fields.
 
 servers:
   - url: http://127.0.0.1:32400
-    description: Desktop sidecar (Slice 1)
+    description: Desktop sidecar (loopback)
+  - url: http://0.0.0.0:32400
+    description: LAN bind when lan_enabled (clients use host LAN IP)
 
 paths:
   /health:
@@ -31,6 +40,8 @@ paths:
     get:
       operationId: listLibraries
       summary: List configured libraries
+      security:
+        - bearerAuth: []
       responses:
         '200':
           description: Libraries
@@ -40,11 +51,15 @@ paths:
                 type: array
                 items:
                   $ref: '#/components/schemas/LibraryDto'
+        '401':
+          description: Missing or invalid bearer (LAN on)
         '500':
           $ref: '#/components/responses/InternalError'
     post:
       operationId: createLibrary
       summary: Register a folder library
+      security:
+        - bearerAuth: []
       requestBody:
         required: true
         content:
@@ -58,6 +73,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/LibraryDto'
+        '401':
+          description: Missing or invalid bearer (LAN on)
         '500':
           $ref: '#/components/responses/InternalError'
 
@@ -65,6 +82,8 @@ paths:
     post:
       operationId: scanLibrary
       summary: Scan a library folder and upsert catalog + media_files
+      security:
+        - bearerAuth: []
       parameters:
         - name: id
           in: path
@@ -78,6 +97,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ScanSummaryDto'
+        '401':
+          description: Missing or invalid bearer (LAN on)
         '404':
           description: Unknown library id
         '500':
@@ -87,6 +108,8 @@ paths:
     get:
       operationId: listMovies
       summary: Movie catalog
+      security:
+        - bearerAuth: []
       responses:
         '200':
           description: Movies
@@ -96,6 +119,8 @@ paths:
                 type: array
                 items:
                   $ref: '#/components/schemas/MovieDto'
+        '401':
+          description: Missing or invalid bearer (LAN on)
         '500':
           $ref: '#/components/responses/InternalError'
 
@@ -103,6 +128,8 @@ paths:
     post:
       operationId: createPlaybackSession
       summary: Resolve direct-play stream URL for media
+      security:
+        - bearerAuth: []
       requestBody:
         required: true
         content:
@@ -116,6 +143,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/PlaybackSessionResponse'
+        '401':
+          description: Missing or invalid bearer (LAN on)
         '500':
           $ref: '#/components/responses/InternalError'
 
@@ -123,6 +152,8 @@ paths:
     get:
       operationId: streamMedia
       summary: Byte-range media stream for direct play
+      security:
+        - bearerAuth: []
       parameters:
         - name: id
           in: path
@@ -168,6 +199,8 @@ paths:
               schema:
                 type: string
                 format: binary
+        '401':
+          description: Missing or invalid bearer (LAN on)
         '404':
           description: Unknown id or missing file on disk
         '416':
@@ -175,7 +208,88 @@ paths:
         '500':
           $ref: '#/components/responses/InternalError'
 
+  /api/pairing/start:
+    post:
+      operationId: startPairing
+      summary: Generate a short-lived 6-digit pairing PIN
+      responses:
+        '200':
+          description: PIN and expiry
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PairingStartResponse'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /api/pairing/complete:
+    post:
+      operationId: completePairing
+      summary: Exchange PIN for a device bearer token (returned once)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PairingCompleteRequest'
+      responses:
+        '200':
+          description: Device id and raw bearer token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PairingCompleteResponse'
+        '401':
+          description: Wrong, missing, or expired PIN
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /api/devices:
+    get:
+      operationId: listDevices
+      summary: List paired devices
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Devices
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/DeviceDto'
+        '401':
+          description: Missing or invalid bearer (LAN on)
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /api/devices/{id}:
+    delete:
+      operationId: deleteDevice
+      summary: Unpair a device by id
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '204':
+          description: Device deleted (or already absent)
+        '401':
+          description: Missing or invalid bearer (LAN on)
+        '500':
+          $ref: '#/components/responses/InternalError'
+
 components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      description: Device token from POST /api/pairing/complete (required when LAN on)
   responses:
     InternalError:
       description: Database or IO failure
@@ -275,3 +389,51 @@ components:
           type: string
           nullable: true
           description: e.g. file_not_found when mode is unavailable
+
+    DeviceKind:
+      type: string
+      enum: [phone, tv, desktop]
+
+    PairingStartResponse:
+      type: object
+      required: [pin, expiresAt]
+      properties:
+        pin:
+          type: string
+          description: Exactly 6 digits
+        expiresAt:
+          type: string
+          format: date-time
+          description: RFC3339 UTC expiry
+
+    PairingCompleteRequest:
+      type: object
+      required: [pin, deviceName, deviceKind]
+      properties:
+        pin:
+          type: string
+        deviceName:
+          type: string
+        deviceKind:
+          $ref: '#/components/schemas/DeviceKind'
+
+    PairingCompleteResponse:
+      type: object
+      required: [deviceId, token]
+      properties:
+        deviceId:
+          type: string
+        token:
+          type: string
+          description: Raw bearer token; returned once; server stores SHA-256 only
+
+    DeviceDto:
+      type: object
+      required: [id, name, kind]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        kind:
+          $ref: '#/components/schemas/DeviceKind'

@@ -17,6 +17,13 @@ const SLICE1_PATHS = new Set([
   '/stream/{id}',
 ])
 
+const SLICE2_PATHS = new Set([
+  '/api/pairing/start',
+  '/api/pairing/complete',
+  '/api/devices',
+  '/api/devices/{id}',
+])
+
 const REQUIRED_SCHEMAS = new Set([
   'HealthResponse',
   'LibraryDto',
@@ -25,6 +32,11 @@ const REQUIRED_SCHEMAS = new Set([
   'MovieDto',
   'PlaybackSessionRequest',
   'PlaybackSessionResponse',
+  'PairingStartResponse',
+  'PairingCompleteRequest',
+  'PairingCompleteResponse',
+  'DeviceDto',
+  'DeviceKind',
 ])
 
 function loadSpec() {
@@ -32,20 +44,30 @@ function loadSpec() {
   return parse(raw)
 }
 
-test('openapi documents every Slice 1 route with shared DTO schemas', () => {
+test('openapi documents Slice 1 and Slice 2 routes with shared DTO schemas', () => {
   const doc = loadSpec()
 
   assert.equal(doc.openapi?.startsWith('3.'), true, 'OpenAPI 3.x required')
   assert.equal(doc.info?.title, 'Plix TV Media Server')
+  assert.match(String(doc.info?.version ?? ''), /slice2/i)
   assert.match(String(doc.info?.description ?? ''), /127\.0\.0\.1/)
-  assert.match(String(doc.info?.description ?? ''), /Slice 2.*pairing/is)
+  assert.match(String(doc.info?.description ?? ''), /CORS/i)
+  assert.match(String(doc.info?.description ?? ''), /any origin/i)
+  assert.match(String(doc.info?.description ?? ''), /Authorization|bearer/i)
   assert.match(String(doc.info?.description ?? ''), /Slice 5.*targetDeviceId/is)
 
   const paths = new Set(Object.keys(doc.paths ?? {}))
   for (const path of SLICE1_PATHS) {
     assert.equal(paths.has(path), true, `missing path ${path}`)
   }
-  assert.equal(paths.size, SLICE1_PATHS.size, 'unexpected extra paths in Slice 1 spec')
+  for (const path of SLICE2_PATHS) {
+    assert.equal(paths.has(path), true, `missing path ${path}`)
+  }
+  assert.equal(
+    paths.size,
+    SLICE1_PATHS.size + SLICE2_PATHS.size,
+    'unexpected path set size',
+  )
 
   const schemas = doc.components?.schemas ?? {}
   for (const name of REQUIRED_SCHEMAS) {
@@ -59,4 +81,5 @@ test('openapi documents every Slice 1 route with shared DTO schemas', () => {
   ])
 
   assert.deepEqual(schemas.LibraryKind?.enum?.sort(), ['movies', 'tv'])
+  assert.deepEqual(schemas.DeviceKind?.enum?.sort(), ['desktop', 'phone', 'tv'])
 })
