@@ -43,8 +43,11 @@ export function PlayerScreen({
 
   const videoPlayer = useVideoPlayer(null)
   const mediaPlayer = useMemo(
-    () => createExpoVideoPlayer(videoPlayer),
-    [videoPlayer],
+    () =>
+      createExpoVideoPlayer(videoPlayer, {
+        authToken: pairing?.token ?? null,
+      }),
+    [pairing?.token, videoPlayer],
   )
 
   useEffect(() => {
