@@ -1,0 +1,43 @@
+import { expect, test } from 'vitest'
+import type { PlixClient } from '../api/types'
+import { FakePlayer } from './FakePlayer'
+import { wireProgressOnPause } from './progressOnPause'
+
+function fakeClient(): PlixClient & {
+  putProgressCalls: Array<[string, number]>
+} {
+  const putProgressCalls: Array<[string, number]> = []
+  return {
+    putProgressCalls,
+    completePairing: async () => {
+      throw new Error('not implemented')
+    },
+    listMovies: async () => {
+      throw new Error('not implemented')
+    },
+    createPlaybackSession: async () => {
+      throw new Error('not implemented')
+    },
+    putProgress: async (mediaId, positionMs) => {
+      putProgressCalls.push([mediaId, positionMs])
+    },
+    getProgress: async () => {
+      throw new Error('not implemented')
+    },
+  }
+}
+
+test('onPause calls putProgress with mediaId and positionMs', async () => {
+  const client = fakeClient()
+  const player = new FakePlayer()
+  player.positionMs = 1500
+
+  const onPause = wireProgressOnPause({
+    client,
+    player,
+    mediaId: 'abc',
+  })
+  await onPause()
+
+  expect(client.putProgressCalls).toEqual([['abc', 1500]])
+})
