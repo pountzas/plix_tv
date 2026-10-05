@@ -10,4 +10,7 @@ pub enum DbError {
 
     #[error("invalid library kind: {0}")]
     InvalidLibraryKind(String),
+
+    #[error("invalid device kind: {0}")]
+    InvalidDeviceKind(String),
 }

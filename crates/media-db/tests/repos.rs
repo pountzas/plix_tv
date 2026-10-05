@@ -1,7 +1,8 @@
-use media_core::LibraryKind;
+use media_core::{DeviceKind, LibraryKind};
 use media_db::{
-    get_episode, get_movie, get_progress, get_season, get_show, insert_library, list_libraries,
-    put_progress, upsert_movie, upsert_show_tree, EpisodeRecord, LibraryRecord, MovieRecord,
+    delete_device, find_device_by_token_hash, get_episode, get_movie, get_progress, get_season,
+    get_show, insert_device, insert_library, list_devices, list_libraries, put_progress,
+    upsert_movie, upsert_show_tree, DeviceRecord, EpisodeRecord, LibraryRecord, MovieRecord,
     SeasonRecord, ShowRecord,
 };
 use sqlx::sqlite::{SqliteConnectOptions, SqlitePool};
@@ -157,4 +158,49 @@ async fn put_then_get_progress_12345_ms() {
         .expect("put progress");
     let got = get_progress(&pool, "movie-heat").await.expect("get progress");
     assert_eq!(got, Some(12345));
+}
+
+#[tokio::test]
+async fn insert_and_find_device_by_token_hash() {
+    let pool = temp_pool().await;
+    let rec = DeviceRecord {
+        id: "dev-pixel".to_string(),
+        name: "Pixel".to_string(),
+        kind: DeviceKind::Phone,
+        token_hash: "abc".to_string(),
+    };
+
+    insert_device(&pool, &rec).await.expect("insert device");
+    let found = find_device_by_token_hash(&pool, "abc")
+        .await
+        .expect("find by token hash");
+
+    assert_eq!(found.map(|d| d.name), Some("Pixel".to_string()));
+}
+
+#[tokio::test]
+async fn list_and_delete_devices() {
+    let pool = temp_pool().await;
+    let phone = DeviceRecord {
+        id: "dev-phone".to_string(),
+        name: "Pixel".to_string(),
+        kind: DeviceKind::Phone,
+        token_hash: "hash-phone".to_string(),
+    };
+    let tv = DeviceRecord {
+        id: "dev-tv".to_string(),
+        name: "Living Room".to_string(),
+        kind: DeviceKind::Tv,
+        token_hash: "hash-tv".to_string(),
+    };
+
+    insert_device(&pool, &phone).await.expect("insert phone");
+    insert_device(&pool, &tv).await.expect("insert tv");
+
+    let listed = list_devices(&pool).await.expect("list devices");
+    assert_eq!(listed, vec![tv.clone(), phone.clone()]);
+
+    delete_device(&pool, "dev-phone").await.expect("delete phone");
+    let after = list_devices(&pool).await.expect("list after delete");
+    assert_eq!(after, vec![tv]);
 }
