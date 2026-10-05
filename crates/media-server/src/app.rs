@@ -5,7 +5,7 @@ use axum::Router;
 use tower_http::cors::{Any, CorsLayer};
 
 use crate::auth;
-use crate::routes::{catalog, health, libraries, pairing, playback, scan, stream};
+use crate::routes::{catalog, health, libraries, pairing, playback, progress, scan, stream};
 use crate::AppState;
 
 fn lan_cors_layer() -> CorsLayer {
@@ -14,6 +14,7 @@ fn lan_cors_layer() -> CorsLayer {
         .allow_methods([
             Method::GET,
             Method::POST,
+            Method::PUT,
             Method::DELETE,
             Method::OPTIONS,
         ])
@@ -39,6 +40,10 @@ pub fn app(state: AppState) -> Router {
         .route(
             "/api/playback/session",
             post(playback::create_playback_session),
+        )
+        .route(
+            "/api/progress/{mediaId}",
+            get(progress::get_progress_handler).put(progress::put_progress_handler),
         )
         .route("/stream/{id}", get(stream::stream_media))
         .route("/api/devices", get(pairing::list_devices_handler))

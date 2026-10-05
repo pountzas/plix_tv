@@ -1,18 +1,20 @@
 openapi: 3.1.0
 info:
   title: Plix TV Media Server
-  version: 0.2.0-slice2
+  version: 0.3.0-slice3
   description: |
-    Slice 2 HTTP API for the Plix TV media server (Axum + SQLite).
+    Slice 3 HTTP API for the Plix TV media server (Axum + SQLite).
 
     **Loopback (LAN off):** desktop sidecar binds `http://127.0.0.1:32400`. Bearer auth is not required.
 
     **LAN on:** server may bind all interfaces. Protected routes require
     `Authorization: Bearer <device-token>` from pairing. CORS policy when LAN is on:
     **any origin** (`Access-Control-Allow-Origin: *`), allow `Authorization` and
-    `Content-Type` request headers, methods GET/POST/DELETE/OPTIONS.
+    `Content-Type` request headers, methods GET/POST/PUT/DELETE/OPTIONS.
 
     Public without bearer: `GET /health`, `POST /api/pairing/start`, `POST /api/pairing/complete`.
+
+    Protected catalog/playback routes include `GET/PUT /api/progress/{mediaId}` for resume position.
 
     **Slice 5** will extend `PlaybackSessionRequest` with optional `targetDeviceId` and
     `clientCapabilities` without renaming existing fields.
@@ -143,6 +145,56 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/PlaybackSessionResponse'
+        '401':
+          description: Missing or invalid bearer (LAN on)
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /api/progress/{mediaId}:
+    get:
+      operationId: getProgress
+      summary: Get saved playback position for media
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: mediaId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Saved progress
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProgressDto'
+        '401':
+          description: Missing or invalid bearer (LAN on)
+        '404':
+          description: No progress row for this media id
+        '500':
+          $ref: '#/components/responses/InternalError'
+    put:
+      operationId: putProgress
+      summary: Save playback position for media
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: mediaId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProgressDto'
+      responses:
+        '204':
+          description: Progress saved
         '401':
           description: Missing or invalid bearer (LAN on)
         '500':
@@ -354,6 +406,15 @@ components:
           nullable: true
         libraryId:
           type: string
+
+    ProgressDto:
+      type: object
+      required: [positionMs]
+      properties:
+        positionMs:
+          type: integer
+          minimum: 0
+          description: Playback position in milliseconds
 
     MediaKind:
       type: string
