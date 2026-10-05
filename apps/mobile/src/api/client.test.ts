@@ -1,0 +1,117 @@
+import { expect, test } from 'vitest'
+import { createClient } from './client'
+
+test('completePairing stores token from JSON', async () => {
+  const fetchImpl = async () =>
+    new Response(JSON.stringify({ deviceId: 'dev1', token: 'tok_abc' }), { status: 200 })
+  const client = createClient({ baseUrl: 'http://192.168.1.5:32400', fetchImpl, token: null })
+  const result = await client.completePairing({
+    pin: '123456',
+    deviceName: 'Pixel',
+    deviceKind: 'phone',
+  })
+  expect(result.token).toBe('tok_abc')
+})
+
+test('listMovies sends Authorization Bearer tok_abc', async () => {
+  let authHeader: string | null = null
+  const fetchImpl: typeof fetch = async (_input, init) => {
+    const headers = new Headers(init?.headers)
+    authHeader = headers.get('Authorization')
+    return new Response(
+      JSON.stringify([
+        { id: 'm1', title: 'Heat', year: 1995, libraryId: 'lib1' },
+      ]),
+      { status: 200 },
+    )
+  }
+  const client = createClient({
+    baseUrl: 'http://192.168.1.5:32400',
+    fetchImpl,
+    token: 'tok_abc',
+  })
+  await client.listMovies()
+  expect(authHeader).toBe('Bearer tok_abc')
+})
+
+test('putProgress PUTs positionMs JSON with bearer', async () => {
+  let method: string | undefined
+  let url = ''
+  let body: unknown = null
+  let authHeader: string | null = null
+  const fetchImpl: typeof fetch = async (input, init) => {
+    method = init?.method
+    url = String(input)
+    body = init?.body ? JSON.parse(String(init.body)) : null
+    authHeader = new Headers(init?.headers).get('Authorization')
+    return new Response(null, { status: 204 })
+  }
+  const client = createClient({
+    baseUrl: 'http://192.168.1.5:32400',
+    fetchImpl,
+    token: 'tok_abc',
+  })
+  await client.putProgress('movie-1', 12000)
+  expect(method).toBe('PUT')
+  expect(url).toBe('http://192.168.1.5:32400/api/progress/movie-1')
+  expect(body).toEqual({ positionMs: 12000 })
+  expect(authHeader).toBe('Bearer tok_abc')
+})
+
+test('getProgress returns positionMs on 200', async () => {
+  const fetchImpl: typeof fetch = async () =>
+    new Response(JSON.stringify({ positionMs: 4500 }), { status: 200 })
+  const client = createClient({
+    baseUrl: 'http://192.168.1.5:32400',
+    fetchImpl,
+    token: 'tok_abc',
+  })
+  const position = await client.getProgress('movie-1')
+  expect(position).toBe(4500)
+})
+
+test('getProgress returns null on 404', async () => {
+  const fetchImpl: typeof fetch = async () => new Response(null, { status: 404 })
+  const client = createClient({
+    baseUrl: 'http://192.168.1.5:32400',
+    fetchImpl,
+    token: 'tok_abc',
+  })
+  const position = await client.getProgress('movie-missing')
+  expect(position).toBeNull()
+})
+
+test('createPlaybackSession POSTs with bearer', async () => {
+  let method: string | undefined
+  let url = ''
+  let body: unknown = null
+  let authHeader: string | null = null
+  const fetchImpl: typeof fetch = async (input, init) => {
+    method = init?.method
+    url = String(input)
+    body = init?.body ? JSON.parse(String(init.body)) : null
+    authHeader = new Headers(init?.headers).get('Authorization')
+    return new Response(
+      JSON.stringify({
+        mode: 'direct_play',
+        url: 'http://192.168.1.5:32400/media/m1',
+        reason: null,
+      }),
+      { status: 200 },
+    )
+  }
+  const client = createClient({
+    baseUrl: 'http://192.168.1.5:32400',
+    fetchImpl,
+    token: 'tok_abc',
+  })
+  const session = await client.createPlaybackSession({
+    mediaId: 'm1',
+    mediaKind: 'movie',
+  })
+  expect(method).toBe('POST')
+  expect(url).toBe('http://192.168.1.5:32400/api/playback/session')
+  expect(body).toEqual({ mediaId: 'm1', mediaKind: 'movie' })
+  expect(authHeader).toBe('Bearer tok_abc')
+  expect(session.mode).toBe('direct_play')
+})

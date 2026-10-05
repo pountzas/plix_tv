@@ -1,22 +1,34 @@
-# Plix TV — Mobile (future)
+# Plix TV — Mobile (Expo)
 
-This folder is a **placeholder** for the Expo Android phone client planned in **Slice 3**.
+Expo TypeScript Android phone client for the Plix TV LAN media server (Slice 3).
 
-## Status (Slice 1)
+## Stack
 
-- No Expo app is scaffolded yet.
-- HTTP contracts live in [`packages/api-spec/openapi.yaml`](../../packages/api-spec/openapi.yaml).
-- Desktop types mirror the spec in [`apps/desktop/src/api/types.ts`](../desktop/src/api/types.ts).
+- **Expo SDK 57** (`blank-typescript` template)
+- **Vitest** for `PlixClient` unit tests (`npm test`)
+- HTTP client in `src/api/` against the desktop sidecar OpenAPI contracts
 
-## Prerequisites (later slices)
+## Scripts
 
-1. Complete **Slice 2** (LAN bind, PIN **pairing**, device tokens).
-2. Implement `apps/mobile` as an HTTP client of the shared OpenAPI spec.
+```bash
+npm start          # Expo dev server
+npm run android    # Open on Android / emulator
+npm test           # Vitest (PlixClient)
+```
 
-## Planned stack
+## PlixClient
 
-- **Expo** (Android phone first)
-- Pairing UI + secure token storage
-- Catalog browse and playback against the desktop sidecar
+`createClient({ baseUrl, fetchImpl?, token })` implements:
 
-Do not add Gradle, Kotlin, or native modules here — Android TV is a separate app under `apps/android-tv/`.
+| Method | HTTP |
+|--------|------|
+| `completePairing` | `POST /api/pairing/complete` (no auth) |
+| `listMovies` | `GET /api/movies` + Bearer token |
+| `createPlaybackSession` | `POST /api/playback/session` + Bearer |
+| `putProgress` | `PUT /api/progress/{mediaId}` + Bearer |
+| `getProgress` | `GET /api/progress/{mediaId}` (404 → `null`) |
+
+## Notes
+
+- Phone client only — Android TV lives under `apps/android-tv/`.
+- Spec: [`packages/api-spec/openapi.yaml`](../../packages/api-spec/openapi.yaml).
