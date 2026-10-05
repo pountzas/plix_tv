@@ -1,0 +1,27 @@
+import { expect, test } from 'vitest'
+import type { KeyValueStore } from './pairingStore'
+import { loadPairing, savePairing } from './pairingStore'
+
+function createMemoryStore(): KeyValueStore {
+  const map = new Map<string, string>()
+  return {
+    getItem: async (key) => map.get(key) ?? null,
+    setItem: async (key, value) => {
+      map.set(key, value)
+    },
+    deleteItem: async (key) => {
+      map.delete(key)
+    },
+  }
+}
+
+test('savePairing then loadPairing returns saved state', async () => {
+  const store = createMemoryStore()
+  const state = {
+    baseUrl: 'http://10.0.0.8:32400',
+    token: 't',
+    deviceId: 'd',
+  }
+  await savePairing(state, store)
+  expect(await loadPairing(store)).toEqual(state)
+})
