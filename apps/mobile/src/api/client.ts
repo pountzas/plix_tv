@@ -1,0 +1,99 @@
+import type {
+  MovieDto,
+  PairingCompleteResponse,
+  PlaybackSessionRequest,
+  PlaybackSessionResponse,
+  PlixClient,
+} from './types'
+
+function joinUrl(baseUrl: string, path: string): string {
+  return `${baseUrl.replace(/\/$/, '')}${path}`
+}
+
+export function createClient(opts: {
+  baseUrl: string
+  fetchImpl?: typeof fetch
+  token: string | null
+}): PlixClient {
+  const fetchFn = opts.fetchImpl ?? fetch
+
+  function authHeaders(): Record<string, string> {
+    if (opts.token === null) {
+      return {}
+    }
+    return { Authorization: `Bearer ${opts.token}` }
+  }
+
+  return {
+    completePairing: async (input): Promise<PairingCompleteResponse> => {
+      const response = await fetchFn(joinUrl(opts.baseUrl, '/api/pairing/complete'), {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          pin: input.pin,
+          deviceName: input.deviceName,
+          deviceKind: input.deviceKind,
+        }),
+      })
+      if (!response.ok) {
+        throw new Error(`completePairing failed: ${response.status}`)
+      }
+      return (await response.json()) as PairingCompleteResponse
+    },
+    listMovies: async (): Promise<MovieDto[]> => {
+      const response = await fetchFn(joinUrl(opts.baseUrl, '/api/movies'), {
+        headers: authHeaders(),
+      })
+      if (!response.ok) {
+        throw new Error(`listMovies failed: ${response.status}`)
+      }
+      return (await response.json()) as MovieDto[]
+    },
+    createPlaybackSession: async (
+      input: PlaybackSessionRequest,
+    ): Promise<PlaybackSessionResponse> => {
+      const response = await fetchFn(joinUrl(opts.baseUrl, '/api/playback/session'), {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          ...authHeaders(),
+        },
+        body: JSON.stringify(input),
+      })
+      if (!response.ok) {
+        throw new Error(`createPlaybackSession failed: ${response.status}`)
+      }
+      return (await response.json()) as PlaybackSessionResponse
+    },
+    putProgress: async (mediaId, positionMs) => {
+      const response = await fetchFn(
+        joinUrl(opts.baseUrl, `/api/progress/${encodeURIComponent(mediaId)}`),
+        {
+          method: 'PUT',
+          headers: {
+            'content-type': 'application/json',
+            ...authHeaders(),
+          },
+          body: JSON.stringify({ positionMs }),
+        },
+      )
+      if (!response.ok) {
+        throw new Error(`putProgress failed: ${response.status}`)
+      }
+    },
+    getProgress: async (mediaId) => {
+      const response = await fetchFn(
+        joinUrl(opts.baseUrl, `/api/progress/${encodeURIComponent(mediaId)}`),
+        { headers: authHeaders() },
+      )
+      if (response.status === 404) {
+        return null
+      }
+      if (!response.ok) {
+        throw new Error(`getProgress failed: ${response.status}`)
+      }
+      const data = (await response.json()) as { positionMs: number }
+      return data.positionMs
+    },
+  }
+}
