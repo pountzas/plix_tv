@@ -3,7 +3,7 @@ use axum::http::{Request, StatusCode};
 use http_body_util::BodyExt;
 use media_core::LibraryKind;
 use media_db::{insert_library, upsert_movie, LibraryRecord, MovieRecord};
-use media_server::{app, AppState};
+use media_server::{app, AppState, ServerConfig};
 use sqlx::sqlite::{SqliteConnectOptions, SqlitePool};
 use tower::Service;
 use tower::ServiceExt;
@@ -143,4 +143,24 @@ async fn list_movies_after_insert() {
     assert_eq!(arr[0]["title"], "Heat");
     assert_eq!(arr[0]["year"], 1995);
     assert_eq!(arr[0]["libraryId"], "lib-1");
+}
+
+#[test]
+fn loopback_when_lan_disabled() {
+    let cfg = ServerConfig {
+        bind_host: "127.0.0.1".into(),
+        port: 32400,
+        lan_enabled: false,
+    };
+    assert_eq!(cfg.listen_addr().to_string(), "127.0.0.1:32400");
+}
+
+#[test]
+fn lan_enabled_listens_all() {
+    let cfg = ServerConfig {
+        bind_host: "127.0.0.1".into(),
+        port: 32400,
+        lan_enabled: true,
+    };
+    assert_eq!(cfg.listen_addr().to_string(), "0.0.0.0:32400");
 }
