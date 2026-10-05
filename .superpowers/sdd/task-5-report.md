@@ -66,3 +66,34 @@ ok: true, status: pass, expect: green
 - **Compose is stubbed, not runnable:** No Android SDK / AGP on host; converting `:android-tv` would risk Tasks 1–4 JVM tests. UI files document real Compose TV + Media3 APIs and expose JVM seams (`rows` / `play`) for Slice 5.
 - Real `@Composable` Home/Player needs AGP + `google()` Maven + Compose/TV Material deps.
 - Pause/Resume/Seek/Stop parser branches untested beyond Play + unknown (brief only required those two).
+
+---
+
+## Fix — AGP + real Compose TV UI (2026-10-05)
+
+**Status:** DONE  
+**SDK:** `C:\Users\nik\AppData\Local\Android\Sdk` via `local.properties` (gitignored) + `$env:ANDROID_HOME` for Gradle.
+
+### Changes
+
+- `:android-tv` converted from `kotlin("jvm")` to `com.android.library` + Compose (`kotlin plugin.compose`).
+- Root: `google()` repos, AGP 8.8.0, `gradle.properties` (`android.useAndroidX=true`).
+- Real `@Composable` **HomeScreen** — `MaterialTheme`, `LazyColumn` / `LazyRow`, `StandardCardContainer` (tv-material 1.0.0).
+- Real `@Composable` **PlayerScreen** — Media3 `PlayerSurface` (media3 **1.9.4**; `media3-ui-compose` requires ≥1.6.0).
+- `AndroidManifest.xml` added for library module.
+
+### Tests
+
+```text
+$env:ANDROID_HOME = 'C:\Users\nik\AppData\Local\Android\Sdk'
+.\gradlew.bat :android-tv:test
+BUILD SUCCESSFUL in 36s
+```
+
+10 JVM unit tests (debug + release variants): pairing, catalog, MovieDto, SessionMapper, FakeMediaPlayer, DeviceEventParser — all PASS.
+
+### Remaining concerns
+
+- No TV application module / Activity yet — library-only; UI composables ready for Slice 5 wiring.
+- `Media3Player` still throws until ExoPlayer + `Context` integration (Task 4 seam unchanged).
+- D-pad `AndroidView` + `dispatchKeyEvent` path not used; `PlayerSurface` only (Media3 docs note custom controls for full D-pad UX).
