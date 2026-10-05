@@ -23,7 +23,7 @@ async fn test_state() -> AppState {
         .run(&pool)
         .await
         .expect("migrate");
-    AppState { pool }
+    AppState::new(pool)
 }
 
 #[tokio::test]

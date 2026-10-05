@@ -1,4 +1,5 @@
 mod app;
+mod auth;
 mod config;
 mod db_catalog;
 mod routes;

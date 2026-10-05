@@ -49,7 +49,7 @@ pub async fn serve(pool: SqlitePool, addr: SocketAddr) -> anyhow::Result<()> {
         anyhow::bail!("listener bound to unexpected address {bound}");
     }
 
-    let state = AppState { pool };
+    let state = AppState::new(pool);
     axum::serve(listener, app(state))
         .await
         .context("serve media-server")?;

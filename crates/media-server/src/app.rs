@@ -1,12 +1,18 @@
-use axum::routing::{get, post};
+use axum::middleware;
+use axum::routing::{delete, get, post};
 use axum::Router;
 
-use crate::routes::{catalog, health, libraries, playback, scan, stream};
+use crate::auth;
+use crate::routes::{catalog, health, libraries, pairing, playback, scan, stream};
 use crate::AppState;
 
 pub fn app(state: AppState) -> Router {
-    Router::new()
+    let public = Router::new()
         .route("/health", get(health::health))
+        .route("/api/pairing/start", post(pairing::start_pairing))
+        .route("/api/pairing/complete", post(pairing::complete_pairing));
+
+    let protected = Router::new()
         .route(
             "/api/libraries",
             get(libraries::list_libraries_handler).post(libraries::create_library),
@@ -21,5 +27,20 @@ pub fn app(state: AppState) -> Router {
             post(playback::create_playback_session),
         )
         .route("/stream/{id}", get(stream::stream_media))
-        .with_state(state)
+        .route("/api/devices", get(pairing::list_devices_handler))
+        .route(
+            "/api/devices/{id}",
+            delete(pairing::delete_device_handler),
+        );
+
+    let protected = if state.lan_enabled {
+        protected.route_layer(middleware::from_fn_with_state(
+            state.clone(),
+            auth::require_bearer,
+        ))
+    } else {
+        protected
+    };
+
+    public.merge(protected).with_state(state)
 }
