@@ -1,21 +1,30 @@
-# Plix TV — Android TV (future)
+# Plix TV — Android TV
 
-This folder is a **placeholder** for the Kotlin **Android TV** client planned in **Slice 4**.
+Kotlin **Android TV** library (AGP + Compose for TV + Media3 UI) for **Slice 4**.
 
-## Status (Slice 1)
+## Status (Slice 4)
 
-- No Gradle project or Media3 player is scaffolded yet.
-- Shared REST shapes are documented in [`packages/api-spec/openapi.yaml`](../../packages/api-spec/openapi.yaml).
+- Gradle module `:android-tv` under this folder (included from the repo root).
+- Pairing repository (`deviceKind = "tv"`), catalog `MovieDto`, session mapper (`direct_play` / `unavailable` / Slice 6 `transcode` stub).
+- `FakeMediaPlayer` for tests; `Media3Player` seam until ExoPlayer is wired with an Android `Context`.
+- Device-event parser seam for Slice 5 (no WebSocket yet).
+- Compose TV `HomeScreen` / `PlayerScreen` (library only — no TV Activity/APK yet).
 
-## Prerequisites (later slices)
+Shared REST shapes: [`packages/api-spec/openapi.yaml`](../../packages/api-spec/openapi.yaml).
 
-1. Complete **Slice 2** (LAN, PIN **pairing**, bearer tokens).
-2. Scaffold the TV app with JUnit tests first, then Media3 playback.
+## Tests
 
-## Planned stack
+From the repo root (set `ANDROID_HOME` or `local.properties` `sdk.dir`):
 
-- **Kotlin** + **Media3** for direct play of `GET /stream/{id}` with HTTP Range
-- Pairing flow aligned with Slice 2 `/api/pairing/*` routes (added to OpenAPI in Slice 2)
-- Phone-to-TV casting hooks arrive in **Slice 5** (`targetDeviceId` on playback session)
+```bat
+gradlew.bat :android-tv:test
+```
+
+## Planned next
+
+- TV app Activity / installable APK
+- OkHttp `PlixApi` against the media server
+- Real Media3 direct play of `GET /stream/{id}`
+- Slice 5 casting over the device-event seam
 
 The Expo phone client lives under `apps/mobile/` — keep TV and phone apps separate.

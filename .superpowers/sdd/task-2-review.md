@@ -1,71 +1,111 @@
-# Task 2 Review — Parse SxxExx episode names
+# Task 2 Review — Catalog (Slice 4 Android TV)
 
-**Reviewer:** SDD review (read-only)  
-**Plan:** `docs/plans/2026-09-19-slice-1-windows-desktop.md` — Task 2  
-**Diff range:** `b311c4c` → `bcf82b6c380a9e0788d7434a056ab5c2c011dbbc`  
-**Sources:** `review-package-task-2.diff`, HEAD `filename.rs` / `tests/filename.rs`, `verify-gate-task-2.log`, `task-2-report.md` (claims cross-checked where possible)
-
----
-
-## Spec Compliance ✅
-
-| Requirement | Status |
-|-------------|--------|
-| Task 1 movie tests retained (`parses_movie_title_and_year`, `parses_movie_folder_style_name`) | ✅ |
-| `parses_show_season_episode` for `The.Bear.S02E04.mkv` → `The Bear`, S2, E4 | ✅ |
-| Separate `returns_unrecognized_for_random_file` | ✅ (`vacation_photos_2023.zip`) |
-| `SxxExx` / case-insensitive `s`/`e` tried **before** movie parsers | ✅ (order in `parse_media_file_name`) |
-| Locked `ParsedEpisode` / `ParsedMediaName::Episode` unchanged | ✅ |
-| Public seam `parse_media_file_name` via `media_core` re-exports | ✅ |
-| No `unwrap` / `expect` in `media-core` | ✅ (grep clean; uses `.ok()?` only) |
-| TDD cycles per plan (episode test, then unrecognized) | ✅ (report + green tests; see ⚠️) |
-
-### ⚠️ Spec-adjacent gaps (non-blocking for Slice 1 Task 2)
-
-- Plan Step 3 calls out **both** `SxxExx` and `sxxexx`; implementation is case-insensitive, but tests only assert uppercase `S02E04`. A one-line lowercase fixture would lock that contract.
-- No explicit regression that a name matching **both** dot-year movie and episode (e.g. `Show.2024.S02E04.mkv`) resolves as **Episode**; behavior follows from branch order but is untested.
-- Task 2 scope is minimal by design; no tests for space/underscore separators in show title beyond dots (implementation trims `.` / space / `_` before title join — reasonable, undocumented by tests).
+**Reviewer role:** task-scoped gate only (spec + quality)  
+**Scope:** `eb5b229` → `fffb24e` (`feat(android-tv): add MovieDto catalog decode and listMovies`)  
+**Brief:** `.superpowers/sdd/task-2-brief.md`  
+**Report:** `.superpowers/sdd/task-2-report.md`  
+**Gate log:** `.superpowers/sdd/verify-gate-task-2.log`  
+**Diff package:** `.superpowers/sdd/review-package-task-2.diff`  
+**Date:** 2026-10-05
 
 ---
 
-## Strengths
+## Verdicts
 
-- **Clear precedence:** Episode branch runs before paren-year and dot-year movie parsers, matching the plan’s conflict rule.
-- **Consistent show title normalization:** Dot-separated show segment uses the same “split on `.`, join with space” idea as dot-style movies.
-- **Focused diff:** Only `filename.rs` and integration tests; no scope creep into probe/db/desktop.
-- **Integration tests at the public API:** Assertions go through `parse_media_file_name`, not private helpers.
-- **Verification gate:** Workspace and `media-core` tests pass at expected HEAD (see below).
+| Gate | Verdict |
+|------|---------|
+| **Spec** | **PASS** |
+| **Quality** | **PASS** |
 
----
-
-## Issues
-
-### Critical
-
-_None._
-
-### Important
-
-1. **`?` inside the scan loop short-circuits the whole parser**  
-   In `parse_sxxexx_episode`, `parse::<u16>().ok()?` returns `None` from the **entire** function when digit parsing fails, instead of `continue` to the next `s` candidate. For typical release names (single trailing `SxxExx`) this is fine; for paths with an earlier accidental `S` + digits + `E` + digits that fail `u16` parse, a valid later `S02E04` would never be considered. Prefer `if let Ok(season) = ...` / `continue` on failure.
-
-2. **TDD Cycle B “red” was not a behavior gap**  
-   `task-2-report.md` documents RED on `returns_unrecognized_for_random_file` while still using `The.Bear.S02E04.mkv` (already an episode). That failure was a **wrong expectation/fixture**, not missing production logic. The final test (`vacation_photos_2023.zip`) is correct; the red→green narrative for Cycle B overstates test-driven discovery for unrecognized paths.
-
-### Minor
-
-- **First-match `SxxExx`:** Left-to-right scan returns the first valid pattern, not necessarily the rightmost (common in scene names). Acceptable for Task 2’s single fixture; document or test if product expects trailing episode token only.
-- **Byte indexing on `stem`:** Loop uses `stem.len()` and byte indices; safe for ASCII filenames in tests, but mixed UTF-8 show titles could make slicing fragile. Slice 1 likely ASCII-only; note for later.
-- **Report claims:** Nested explore agent IDs and per-test `tdd-run` JSON were not re-executed in this review; gate log confirms final test outcomes.
+No blockers. No should-fix items required before Task 3.
 
 ---
 
-## Assessment
+## Spec checklist
 
-Implementation satisfies Task 2 acceptance: the plan’s tests pass, types and API match the locked contract, episode parsing precedes movies, and library code avoids `unwrap`. The verification gate at HEAD is **GATE PASSED** (Rust workspace + `media-core` 4/4, Tauri check, desktop tsc/vitest/smoke after retries). No need to re-run the suite for this review.
+| Requirement | Evidence | Status |
+|-------------|----------|--------|
+| `@Serializable data class MovieDto(id, title, year, libraryId)` | `apps/android-tv/src/main/java/tv/plix/api/Dto.kt` | Met |
+| JSON field names identical to Slice 1 (`id`, `title`, `year`, `libraryId`) | Kotlin property names match `apps/desktop/src/api/types.ts` `MovieDto`; kotlinx.serialization default encoding uses those names | Met |
+| Decode test: `{"id":"m1","title":"Heat","year":1995,"libraryId":"l1"}` → title `Heat`, year `1995` | `MovieDtoTest.decodeMovieDto_mapsSlice1JsonFields` | Met |
+| TDD with fakes | Report RED→GREEN cycles; `FakePlixApi` extended with `movies` | Met |
+| List endpoint mapping | `decodeMovieList` + `PlixApi.listMovies()` + `PlixApiCatalogTest` | Met |
+| No Expo / phone layouts | Diff touches only `apps/android-tv/**`, root Gradle serialization plugin, and task report | Met |
+| MovieDto serializable as in brief | `@Serializable` + `kotlin("plugin.serialization")` 2.0.21 + `kotlinx-serialization-json:1.7.3` | Met |
+| Slice 4 adapted gate ends `GATE PASSED` | `verify-gate-task-2.log`: `:android-tv:test` BUILD SUCCESSFUL; desktop `npm test` 12/12; final line `GATE PASSED` | Met |
 
-Quality is good for a minimal slice, with one robustness nit (`?` in the loop) and thin test coverage around case folding and movie/episode precedence. Neither blocks Task 3 if treated as follow-up hardening.
+### Out of scope (correctly excluded)
 
-**Verification gate:** PASS at `bcf82b6c` — `cargo test --workspace`, `cargo test -p media-core` (4/4 filename tests), `cargo check` (desktop Tauri), desktop `tsc` + `npm test`, Tauri dev smoke (Vite + Rust finished).
+Session mapper, player, UI, events, real HTTP `PlixApi` — left for later tasks per brief/report. Not charged as gaps.
 
-**Task quality:** **Approved**
+---
+
+## Gate evidence
+
+From `verify-gate-task-2.log` (HEAD `fffb24e`, BASE `eb5b229`):
+
+1. `./gradlew :android-tv:test` — **BUILD SUCCESSFUL** (4 actionable tasks up-to-date; suite includes pairing + MovieDto + catalog).
+2. `apps/desktop` `npm test` / vitest — **3 files / 12 tests passed**.
+3. Terminal status: **`GATE PASSED`**.
+
+---
+
+## Diff summary (production + tests)
+
+| Path | Role |
+|------|------|
+| `build.gradle.kts` | Serialization plugin 2.0.21 `apply false` |
+| `apps/android-tv/build.gradle.kts` | Plugin + `kotlinx-serialization-json:1.7.3` |
+| `apps/android-tv/src/main/java/tv/plix/api/Dto.kt` | `MovieDto`, `decodeMovieDto`, `decodeMovieList` |
+| `apps/android-tv/src/main/java/tv/plix/api/PlixApi.kt` | `listMovies(): List<MovieDto>` |
+| `apps/android-tv/src/test/java/tv/plix/api/MovieDtoTest.kt` | Single + list JSON decode |
+| `apps/android-tv/src/test/java/tv/plix/api/PlixApiCatalogTest.kt` | Fake catalog seam |
+| `apps/android-tv/src/test/java/tv/plix/pairing/FakePlixApi.kt` | Optional `movies` list; implements `listMovies` |
+| `.superpowers/sdd/task-2-report.md` | Implementer report (rewritten for this task) |
+
+---
+
+## Quality review
+
+### Strengths
+
+- **Boundary parse:** External JSON is decoded into a named `MovieDto` at the edge (`decodeMovieDto` / `decodeMovieList`), matching type-system discipline for untyped wire data.
+- **Contract lock:** Field names and Heat/1995 fixture match Slice 1 / brief exactly; list decode asserts all four fields.
+- **Seam reuse:** Extended Task 1 `PlixApi` / `FakePlixApi` instead of a parallel HTTP or catalog client.
+- **Scoped change:** No UI, Expo, or desktop feature churn beyond the required sanity gate.
+- **Dependency choice:** Serialization JSON `1.7.3` aligned with Kotlin `2.0.21` (report correctly avoids newer kotlinx.serialization that targets newer Kotlin).
+
+### Findings
+
+**Blockers:** none.
+
+**Should-fix:** none.
+
+**Nits (non-blocking):**
+
+1. **`PlixApiCatalogTest` does not re-decode at the API boundary.** It builds `movies` via `decodeMovieList`, injects them into `FakePlixApi`, and asserts `listMovies()` returns that list. Real list JSON → API mapping is proven by `decodeMovieList_mapsSlice1JsonArray`; the catalog test only proves the Fake seam. Acceptable while there is no HTTP implementation (report already notes this). When a real client lands, map response body through `decodeMovieList` (or equivalent) under test.
+2. **Single-item decode test asserts only `title` / `year`.** Matches the brief literally; list test already covers `id` / `libraryId`. Optional hardening only.
+3. **`FakePlixApi` remains under `tv.plix.pairing` while serving catalog.** Consistent with Task 1 placement; fine for now. Consider `tv.plix.api` (or a shared testfixtures package) if the fake keeps growing past pairing.
+
+### Architecture / maintainability
+
+- `Dto.kt` owns DTO + decode helpers; `PlixApi` owns the catalog port — clear split, no god module.
+- Default `Json` (strict keys) is appropriate for Slice 1 parity; do not turn on `ignoreUnknownKeys` without an explicit contract change.
+- No Expo / phone layout leakage.
+
+### Testing / TDD
+
+- Report documents two RED→GREEN cycles with failing assertion evidence, then full `:android-tv:test` green.
+- Gate re-ran android-tv tests + desktop sanity; both green.
+
+---
+
+## Spec vs report consistency
+
+Report claims match the diff: serialization plugin/deps, `MovieDto` + decode helpers, `listMovies` + Fake extension, tests present, scope excludes session/player/UI. Concerns about “no real HTTP yet” and kotlinx.serialization version pin are accurate and not defects for this task.
+
+---
+
+## Recommendation
+
+**Approve Task 2.** Proceed to Task 3 (session mapper). No required follow-ups before merge of this task’s commit into the slice flow.

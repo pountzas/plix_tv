@@ -1,331 +1,105 @@
-﻿diff --git a/Cargo.lock b/Cargo.lock
-index 59dc2e3..7ff7f3f 100644
---- a/Cargo.lock
-+++ b/Cargo.lock
-@@ -2,9 +2,20 @@
- # It is not intended for manual editing.
- version = 4
- 
-+[[package]]
-+name = "itoa"
-+version = "1.0.18"
-+source = "registry+https://github.com/rust-lang/crates.io-index"
-+checksum = "8f42a60cbdf9a97f5d2305f08a87dc4e09308d1276d28c869c684d7777685682"
-+
- [[package]]
- name = "media-core"
- version = "0.1.0"
-+dependencies = [
-+ "serde",
-+ "serde_json",
-+ "thiserror",
-+]
- 
- [[package]]
- name = "media-db"
-@@ -13,3 +24,113 @@ version = "0.1.0"
- [[package]]
- name = "media-server"
- version = "0.1.0"
-+
-+[[package]]
-+name = "memchr"
-+version = "2.8.3"
-+source = "registry+https://github.com/rust-lang/crates.io-index"
-+checksum = "cf8baf1c55e62ffcace7a9f06f4bd9cd3f0c4beb022d3b367256b91b87513d98"
-+
-+[[package]]
-+name = "proc-macro2"
-+version = "1.0.107"
-+source = "registry+https://github.com/rust-lang/crates.io-index"
-+checksum = "985e7ec9bb745e6ce6535b544d84d6cd6f7ad8bd711c398938ae983b91a766d9"
-+dependencies = [
-+ "unicode-ident",
-+]
-+
-+[[package]]
-+name = "quote"
-+version = "1.0.47"
-+source = "registry+https://github.com/rust-lang/crates.io-index"
-+checksum = "1fbf4db142a473a8d80c26bbf18454ed458bf8d26c8219c331daecfdbd079001"
-+dependencies = [
-+ "proc-macro2",
-+]
-+
-+[[package]]
-+name = "serde"
-+version = "1.0.229"
-+source = "registry+https://github.com/rust-lang/crates.io-index"
-+checksum = "4148590afebada386688f18773da617792bf2ef03ffc1e4cbd2b1d45b023e0ba"
-+dependencies = [
-+ "serde_core",
-+ "serde_derive",
-+]
-+
-+[[package]]
-+name = "serde_core"
-+version = "1.0.229"
-+source = "registry+https://github.com/rust-lang/crates.io-index"
-+checksum = "67dca2c9c51e58a4791a4b1ed58308b39c64224d349a935ab5039aa360942a48"
-+dependencies = [
-+ "serde_derive",
-+]
-+
-+[[package]]
-+name = "serde_derive"
-+version = "1.0.229"
-+source = "registry+https://github.com/rust-lang/crates.io-index"
-+checksum = "e7a5d71263a5a7d47b41f6b3f06ba276f10cc18b0931f1799f710578e2309348"
-+dependencies = [
-+ "proc-macro2",
-+ "quote",
-+ "syn",
-+]
-+
-+[[package]]
-+name = "serde_json"
-+version = "1.0.151"
-+source = "registry+https://github.com/rust-lang/crates.io-index"
-+checksum = "c841b55ecdae098c80dcae9cf767f6f8a0c2cdb3416bbef72181df4d0fe73f14"
-+dependencies = [
-+ "itoa",
-+ "memchr",
-+ "serde",
-+ "serde_core",
-+ "zmij",
-+]
-+
-+[[package]]
-+name = "syn"
-+version = "3.0.6"
-+source = "registry+https://github.com/rust-lang/crates.io-index"
-+checksum = "8593e8e72159ed2257d083c7a454a85cbf854f37a0966d8d483aff8c8a3ebcee"
-+dependencies = [
-+ "proc-macro2",
-+ "quote",
-+ "unicode-ident",
-+]
-+
-+[[package]]
-+name = "thiserror"
-+version = "2.0.20"
-+source = "registry+https://github.com/rust-lang/crates.io-index"
-+checksum = "ec86235f5fcc2a73650310756d2ac5b138a5780bbbdfae3eeccec992c435ba4f"
-+dependencies = [
-+ "thiserror-impl",
-+]
-+
-+[[package]]
-+name = "thiserror-impl"
-+version = "2.0.20"
-+source = "registry+https://github.com/rust-lang/crates.io-index"
-+checksum = "bc04cd3e1236dd4a98afca4569f2deb3f120e5422a4023be2cb683f8486292af"
-+dependencies = [
-+ "proc-macro2",
-+ "quote",
-+ "syn",
-+]
-+
-+[[package]]
-+name = "unicode-ident"
-+version = "1.0.26"
-+source = "registry+https://github.com/rust-lang/crates.io-index"
-+checksum = "d245f478577f809a851594d02313b640fb437e0bb33866753cff937863096954"
-+
-+[[package]]
-+name = "zmij"
-+version = "1.0.23"
-+source = "registry+https://github.com/rust-lang/crates.io-index"
-+checksum = "29666d0abbfad1e3dc4dcf6144730dd3a3ab225bbbdac83319345b1b44ccfc1b"
-diff --git a/crates/media-core/Cargo.toml b/crates/media-core/Cargo.toml
-index 287fb32..d070218 100644
---- a/crates/media-core/Cargo.toml
-+++ b/crates/media-core/Cargo.toml
-@@ -5,3 +5,8 @@ edition.workspace = true
- 
- [lib]
- path = "src/lib.rs"
-+
-+[dependencies]
-+serde = { version = "1.0.229", features = ["derive"] }
-+serde_json = "1.0.151"
-+thiserror = "2.0.20"
-diff --git a/crates/media-core/src/lib.rs b/crates/media-core/src/lib.rs
-index a2da4f9..bcd3e8b 100644
---- a/crates/media-core/src/lib.rs
-+++ b/crates/media-core/src/lib.rs
-@@ -1,7 +1,12 @@
- //! Media domain library (filename parse, probe, scan).
- 
- pub mod filename;
-+pub mod probe;
- 
- pub use filename::{
-     parse_media_file_name, LibraryKind, ParsedEpisode, ParsedMediaName, ParsedMovie,
- };
-+pub use probe::{
-+    probe_result_from_ffprobe_json, AudioStream, FakeProbe, Probe, ProbeError, ProbeResult,
-+    SubtitleStream, VideoStream,
-+};
-diff --git a/crates/media-core/src/probe.rs b/crates/media-core/src/probe.rs
+# Review package: fffb24e..HEAD
+
+## Commits
+04989d7 feat(android-tv): map playback session modes to PlaybackDecision
+
+## Files changed
+ .../src/main/java/tv/plix/playback/PlaybackMode.kt | 26 ++++++++++++++++++++++
+ .../main/java/tv/plix/playback/SessionMapper.kt    | 25 +++++++++++++++++++++
+ .../java/tv/plix/playback/SessionMapperTest.kt     | 24 ++++++++++++++++++++
+ 3 files changed, 75 insertions(+)
+
+## Diff
+diff --git a/apps/android-tv/src/main/java/tv/plix/playback/PlaybackMode.kt b/apps/android-tv/src/main/java/tv/plix/playback/PlaybackMode.kt
 new file mode 100644
-index 0000000..2007a19
+index 0000000..d047ab8
 --- /dev/null
-+++ b/crates/media-core/src/probe.rs
-@@ -0,0 +1,112 @@
-+use std::path::Path;
++++ b/apps/android-tv/src/main/java/tv/plix/playback/PlaybackMode.kt
+@@ -0,0 +1,26 @@
++package tv.plix.playback
 +
-+use serde::Deserialize;
-+use thiserror::Error;
++enum class PlaybackMode {
++    DirectPlay,
++    Unavailable,
++    Transcode,
++    ;
 +
-+#[derive(Debug, Clone, PartialEq, Eq)]
-+pub struct ProbeResult {
-+    pub container: String,
-+    pub duration_ms: Option<u64>,
-+    pub video: Vec<VideoStream>,
-+    pub audio: Vec<AudioStream>,
-+    pub subtitles: Vec<SubtitleStream>,
-+}
-+
-+#[derive(Debug, Clone, PartialEq, Eq)]
-+pub struct VideoStream {
-+    pub index: u32,
-+    pub codec: String,
-+    pub width: Option<u32>,
-+    pub height: Option<u32>,
-+}
-+
-+#[derive(Debug, Clone, PartialEq, Eq)]
-+pub struct AudioStream {
-+    pub index: u32,
-+    pub codec: String,
-+    pub language: Option<String>,
-+}
-+
-+#[derive(Debug, Clone, PartialEq, Eq)]
-+pub struct SubtitleStream {
-+    pub index: u32,
-+    pub codec: String,
-+    pub language: Option<String>,
-+}
-+
-+#[derive(Debug, Error, PartialEq, Eq)]
-+pub enum ProbeError {
-+    #[error("invalid ffprobe json: {0}")]
-+    InvalidJson(String),
-+}
-+
-+pub trait Probe {
-+    fn probe(&self, path: &Path) -> Result<ProbeResult, ProbeError>;
-+}
-+
-+#[derive(Debug, Clone)]
-+pub struct FakeProbe {
-+    result: ProbeResult,
-+}
-+
-+impl FakeProbe {
-+    pub fn new(result: ProbeResult) -> Self {
-+        Self { result }
++    companion object {
++        fun fromJson(jsonMode: String): PlaybackMode =
++            when (jsonMode) {
++                "direct_play" -> DirectPlay
++                "unavailable" -> Unavailable
++                "transcode" -> Transcode
++                else -> error("Unknown playback mode: $jsonMode")
++            }
 +    }
 +}
 +
-+impl Probe for FakeProbe {
-+    fn probe(&self, _path: &Path) -> Result<ProbeResult, ProbeError> {
-+        Ok(self.result.clone())
-+    }
++sealed class PlaybackDecision {
++    data class DirectPlay(val url: String) : PlaybackDecision()
++
++    data class Unavailable(val reason: String) : PlaybackDecision()
++
++    data class Unsupported(val reason: String) : PlaybackDecision()
 +}
+diff --git a/apps/android-tv/src/main/java/tv/plix/playback/SessionMapper.kt b/apps/android-tv/src/main/java/tv/plix/playback/SessionMapper.kt
+new file mode 100644
+index 0000000..3d76b70
+--- /dev/null
++++ b/apps/android-tv/src/main/java/tv/plix/playback/SessionMapper.kt
+@@ -0,0 +1,25 @@
++package tv.plix.playback
 +
-+#[derive(Debug, Deserialize)]
-+struct FfprobeJson {
-+    streams: Vec<FfprobeStream>,
-+}
-+
-+#[derive(Debug, Deserialize)]
-+struct FfprobeStream {
-+    index: u32,
-+    codec_type: String,
-+    codec_name: String,
-+}
-+
-+pub fn probe_result_from_ffprobe_json(json: &str) -> Result<ProbeResult, ProbeError> {
-+    let parsed: FfprobeJson = serde_json::from_str(json).map_err(|e| ProbeError::InvalidJson(e.to_string()))?;
-+
-+    let mut video = Vec::new();
-+    let mut audio = Vec::new();
-+    let mut subtitles = Vec::new();
-+
-+    for stream in parsed.streams {
-+        match stream.codec_type.as_str() {
-+            "video" => video.push(VideoStream {
-+                index: stream.index,
-+                codec: stream.codec_name,
-+                width: None,
-+                height: None,
-+            }),
-+            "audio" => audio.push(AudioStream {
-+                index: stream.index,
-+                codec: stream.codec_name,
-+                language: None,
-+            }),
-+            "subtitle" => subtitles.push(SubtitleStream {
-+                index: stream.index,
-+                codec: stream.codec_name,
-+                language: None,
-+            }),
-+            _ => {}
++fun mapSession(
++    jsonMode: String,
++    url: String?,
++    reason: String?,
++    baseUrl: String,
++): PlaybackDecision {
++    return when (PlaybackMode.fromJson(jsonMode)) {
++        PlaybackMode.DirectPlay -> {
++            require(!url.isNullOrBlank()) { "direct_play requires url" }
++            PlaybackDecision.DirectPlay(resolvePlaybackUrl(baseUrl, url))
 +        }
++        PlaybackMode.Unavailable -> PlaybackDecision.Unavailable(reason ?: "unavailable")
++        PlaybackMode.Transcode -> PlaybackDecision.Unsupported("slice6")
++    }
++}
++
++private fun resolvePlaybackUrl(baseUrl: String, url: String): String {
++    if (url.startsWith("http://") || url.startsWith("https://")) {
++        return url
++    }
++    val base = baseUrl.trimEnd('/')
++    return if (url.startsWith("/")) "$base$url" else "$base/$url"
++}
+diff --git a/apps/android-tv/src/test/java/tv/plix/playback/SessionMapperTest.kt b/apps/android-tv/src/test/java/tv/plix/playback/SessionMapperTest.kt
+new file mode 100644
+index 0000000..ad733cf
+--- /dev/null
++++ b/apps/android-tv/src/test/java/tv/plix/playback/SessionMapperTest.kt
+@@ -0,0 +1,24 @@
++package tv.plix.playback
++
++import kotlin.test.Test
++import kotlin.test.assertEquals
++
++class SessionMapperTest {
++    @Test
++    fun directPlayBuildsAbsoluteUrl() {
++        val d = mapSession("direct_play", "/stream/abc", null, baseUrl = "http://10.0.0.8:32400")
++        assertEquals(PlaybackDecision.DirectPlay("http://10.0.0.8:32400/stream/abc"), d)
 +    }
 +
-+    Ok(ProbeResult {
-+        container: String::new(),
-+        duration_ms: None,
-+        video,
-+        audio,
-+        subtitles,
-+    })
-+}
-diff --git a/crates/media-core/tests/probe.rs b/crates/media-core/tests/probe.rs
-new file mode 100644
-index 0000000..2f6da81
---- /dev/null
-+++ b/crates/media-core/tests/probe.rs
-@@ -0,0 +1,38 @@
-+use std::path::Path;
++    @Test
++    fun unavailableMapsFileNotFoundReason() {
++        val d = mapSession("unavailable", null, "file_not_found", baseUrl = "http://10.0.0.8:32400")
++        assertEquals(PlaybackDecision.Unavailable("file_not_found"), d)
++    }
 +
-+use media_core::{FakeProbe, Probe, ProbeResult, VideoStream};
-+
-+#[test]
-+fn probe_result_from_ffprobe_json_reads_h264_aac() {
-+    let json = r#"{
-+        "streams": [
-+            { "index": 0, "codec_type": "video", "codec_name": "h264" },
-+            { "index": 1, "codec_type": "audio", "codec_name": "aac" }
-+        ]
-+    }"#;
-+
-+    let result = media_core::probe_result_from_ffprobe_json(json).expect("valid ffprobe json");
-+    assert_eq!(result.video.len(), 1);
-+    assert_eq!(result.video[0].codec, "h264");
-+    assert_eq!(result.audio.len(), 1);
-+    assert_eq!(result.audio[0].codec, "aac");
-+}
-+
-+#[test]
-+fn fake_probe_returns_canned_probe_result() {
-+    let canned = ProbeResult {
-+        container: "matroska".to_string(),
-+        duration_ms: Some(120_000),
-+        video: vec![VideoStream {
-+            index: 0,
-+            codec: "h264".to_string(),
-+            width: Some(1920),
-+            height: Some(1080),
-+        }],
-+        audio: vec![],
-+        subtitles: vec![],
-+    };
-+    let probe = FakeProbe::new(canned.clone());
-+    let got = probe.probe(Path::new("ignored.mkv")).expect("fake probe ok");
-+    assert_eq!(got, canned);
++    @Test
++    fun transcodeMapsToUnsupportedSlice6() {
++        val d = mapSession("transcode", "/hls/abc", null, baseUrl = "http://10.0.0.8:32400")
++        assertEquals(PlaybackDecision.Unsupported("slice6"), d)
++    }
 +}
