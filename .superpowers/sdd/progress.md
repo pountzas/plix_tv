@@ -38,3 +38,20 @@
 **HEAD:** `6b807c3` on `feat/slice-4-android-tv`
 **Review:** `.superpowers/sdd/slice-4-final-review.md`
 **Verdict: Ready to merge: Yes.** Shippable for Slice 4 goal: **No** (Important follow-ups: no TV Activity/APK, no OkHttp PlixApi HTTP, Media3Player throws, clickable vs D-pad focus). Critical/Important must-fix before merge: none.
+
+**PR:** https://github.com/pountzas/plix_tv/pull/5 → `dev` (pushed `1d0e878`)
+
+## Slice 4 goal-gap wave (2026-10-05)
+
+**Goal:** Make Slice 4 demoable — pairs / browses / direct-plays.
+
+**Status: complete** (commits `49572c3`..`a0e6506`, already on `origin/feat/slice-4-android-tv` / PR #5).
+
+| Gap | Landed |
+|-----|--------|
+| TV Activity / app | `com.android.application` + `MainActivity` + LEANBACK_LAUNCHER |
+| OkHttp `PlixApi` | `OkHttpPlixApi` + MockWebServer tests |
+| Real Media3 | `Media3Player(Context)` via ExoPlayer |
+| D-pad focus | TV Material `Card` `onClick` + `FocusRequester` (not foundation `clickable`) |
+
+**Verify (2026-10-10):** `:android-tv:test` BUILD SUCCESSFUL.
