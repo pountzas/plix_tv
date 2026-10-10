@@ -44,6 +44,19 @@ npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
 
+# Android / Gradle (SDK path is machine-local; build/ and .gradle/ are outputs)
+.gradle/
+**/build/
+local.properties
+*.apk
+*.aab
+*.ap_
+*.dex
+.cxx/
+.externalNativeBuild/
+captures/
+*.iml
+
 # Third-party binaries (document only; do not commit)
 third_party/*.exe
 third_party/ffprobe*
