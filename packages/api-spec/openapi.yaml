@@ -336,6 +336,38 @@ paths:
         '500':
           $ref: '#/components/responses/InternalError'
 
+  /api/devices/{id}/events:
+    get:
+      operationId: deviceEvents
+      summary: Stream device events as Server-Sent Events
+      description: >
+        Axum 0.8 already exposes axum::response::sse, so this route is
+        text/event-stream rather than a WebSocket. Each SSE data line is one
+        DeviceEvent JSON object. The first event is not required. type is
+        Play, Pause, Resume, Seek, or Stop.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Open event stream for a known device
+          content:
+            text/event-stream:
+              schema:
+                type: string
+                description: SSE data lines of DeviceEvent JSON
+        '401':
+          description: Missing or invalid bearer (LAN on)
+        '404':
+          description: Unknown device id
+        '500':
+          $ref: '#/components/responses/InternalError'
+
 components:
   securitySchemes:
     bearerAuth:

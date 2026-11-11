@@ -26,6 +26,7 @@ import kotlinx.coroutines.launch
 import tv.plix.api.MovieDto
 import tv.plix.api.OkHttpPlixApi
 import tv.plix.api.PlixApi
+import tv.plix.events.DeviceEventClient
 import tv.plix.pairing.PairingRepository
 import tv.plix.pairing.PrefsTokenStore
 import tv.plix.pairing.TokenStore
@@ -33,6 +34,7 @@ import tv.plix.pairing.resolveServerUrl
 import tv.plix.playback.PlaybackDecision
 import tv.plix.playback.mapSession
 import tv.plix.player.Media3Player
+import tv.plix.player.MediaPlayer
 import tv.plix.ui.HomeScreen
 import tv.plix.ui.PairingScreen
 import tv.plix.ui.PlayerScreen
@@ -92,6 +94,32 @@ fun PlixTvApp(
         remember(api, tokenStore, baseUrl) {
             PairingRepository(api = api, tokenStore = tokenStore, baseUrl = baseUrl)
         }
+    val eventClient = remember(baseUrl) { DeviceEventClient(baseUrl) }
+
+    val pairedDeviceId = tokenStore.read()?.deviceId
+    LaunchedEffect(pairedDeviceId) {
+        val stored = tokenStore.read()
+        val deviceId = stored?.deviceId
+        if (deviceId.isNullOrBlank()) {
+            return@LaunchedEffect
+        }
+        eventClient.collect(
+            deviceId = deviceId,
+            token = stored.token,
+            player =
+                object : MediaPlayer {
+                    override fun load(url: String) {
+                        scope.launch { route = AppRoute.Player(url) }
+                    }
+
+                    override fun pause() {}
+
+                    override fun resume() {}
+
+                    override fun seekMs(positionMs: Long) {}
+                },
+        )
+    }
 
     when (val current = route) {
         AppRoute.Pairing -> {

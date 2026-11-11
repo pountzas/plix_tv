@@ -5,7 +5,9 @@ use axum::Router;
 use tower_http::cors::{Any, CorsLayer};
 
 use crate::auth;
-use crate::routes::{catalog, health, libraries, pairing, playback, progress, scan, stream};
+use crate::routes::{
+    catalog, events, health, libraries, pairing, playback, progress, scan, stream,
+};
 use crate::AppState;
 
 fn lan_cors_layer() -> CorsLayer {
@@ -33,10 +35,7 @@ pub fn app(state: AppState) -> Router {
             get(libraries::list_libraries_handler).post(libraries::create_library),
         )
         .route("/api/movies", get(catalog::list_movies_handler))
-        .route(
-            "/api/libraries/{id}/scan",
-            post(scan::scan_library_handler),
-        )
+        .route("/api/libraries/{id}/scan", post(scan::scan_library_handler))
         .route(
             "/api/playback/session",
             post(playback::create_playback_session),
@@ -47,10 +46,8 @@ pub fn app(state: AppState) -> Router {
         )
         .route("/stream/{id}", get(stream::stream_media))
         .route("/api/devices", get(pairing::list_devices_handler))
-        .route(
-            "/api/devices/{id}",
-            delete(pairing::delete_device_handler),
-        );
+        .route("/api/devices/{id}", delete(pairing::delete_device_handler))
+        .route("/api/devices/{id}/events", get(events::device_events));
 
     let protected = if state.lan_enabled {
         protected.route_layer(middleware::from_fn_with_state(
