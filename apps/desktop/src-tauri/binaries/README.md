@@ -8,6 +8,8 @@ Do not commit real binaries. Everything in this folder except `.gitkeep` and thi
 
 Build `media-server` and place the host file here, for example `media-server-x86_64-pc-windows-msvc.exe`. The download script below does not fetch `media-server`.
 
+On Windows the desktop crate will not compile (`cargo check`, `tauri dev`, `tauri build`) until all four files exist: `media-server`, `ffmpeg`, `ffprobe`, and `mpv`, each with the `-x86_64-pc-windows-msvc.exe` suffix. Empty placeholder files are enough for `cargo check`; a release build needs the real executables.
+
 ## Windows playback sidecars
 
 `tauri.conf.json` lists `binaries/media-server`, `binaries/ffmpeg`, `binaries/ffprobe`, and `binaries/mpv`. That is the Windows bundle. On disk for `x86_64-pc-windows-msvc`:
