@@ -12,12 +12,13 @@ pub fn parse_music_file_name(file_name: &str) -> Option<ParsedTrack> {
         .rsplit_once('.')
         .map(|(stem, _ext)| stem)
         .unwrap_or(file_name);
-    let (track, rest) = stem.split_once(" - ")?;
-    let (artist, title) = rest.split_once(" - ")?;
-    if title.contains(" - ") || artist.is_empty() || title.is_empty() {
+    let mut parts = stem.splitn(3, " - ").map(str::trim);
+    let track_number = parts.next()?.parse::<u16>().ok()?;
+    let artist = parts.next()?;
+    let title = parts.next()?;
+    if artist.is_empty() || title.is_empty() {
         return None;
     }
-    let track_number = track.parse().ok()?;
     Some(ParsedTrack {
         artist: artist.to_string(),
         album: String::new(),

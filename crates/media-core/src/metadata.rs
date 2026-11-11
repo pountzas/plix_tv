@@ -9,8 +9,8 @@ pub struct MetadataMatch {
 
 #[derive(Debug, Error)]
 pub enum MetadataError {
-    #[error("metadata lookup failed")]
-    LookupFailed,
+    #[error("metadata lookup failed: {0}")]
+    LookupFailed(String),
 }
 
 pub trait MetadataProvider {
