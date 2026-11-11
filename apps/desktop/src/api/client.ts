@@ -1,4 +1,6 @@
 import type {
+  AlbumDto,
+  ArtistDto,
   LibraryDto,
   LibraryKindDto,
   MovieDto,
@@ -7,6 +9,7 @@ import type {
   PlaybackSessionResponse,
   PlixClient,
   ScanSummaryDto,
+  TrackDto,
 } from './types'
 
 function joinUrl(baseUrl: string, path: string): string {
@@ -43,6 +46,27 @@ export function createClient(baseUrl: string): PlixClient {
         throw new Error(`listMovies failed: ${response.status}`)
       }
       return (await response.json()) as MovieDto[]
+    },
+    listArtists: async (): Promise<ArtistDto[]> => {
+      const response = await fetch(joinUrl(baseUrl, '/api/music/artists'))
+      if (!response.ok) {
+        throw new Error(`listArtists failed: ${response.status}`)
+      }
+      return (await response.json()) as ArtistDto[]
+    },
+    listAlbums: async (): Promise<AlbumDto[]> => {
+      const response = await fetch(joinUrl(baseUrl, '/api/music/albums'))
+      if (!response.ok) {
+        throw new Error(`listAlbums failed: ${response.status}`)
+      }
+      return (await response.json()) as AlbumDto[]
+    },
+    listTracks: async (): Promise<TrackDto[]> => {
+      const response = await fetch(joinUrl(baseUrl, '/api/music/tracks'))
+      if (!response.ok) {
+        throw new Error(`listTracks failed: ${response.status}`)
+      }
+      return (await response.json()) as TrackDto[]
     },
     createPlaybackSession: async (
       input: PlaybackSessionRequest,

@@ -3,7 +3,6 @@ import { useState } from 'react'
 import { createClient } from './api/client'
 import type {
   LibraryKindDto,
-  MovieDto,
   PlaybackModeDto,
   PlaybackSessionResponse,
   PlixClient,
@@ -21,7 +20,7 @@ export type AppProps = {
 }
 
 function isLibraryKind(value: string): value is LibraryKindDto {
-  return value === 'movies' || value === 'tv'
+  return value === 'movies' || value === 'tv' || value === 'music'
 }
 
 function joinStreamUrl(baseUrl: string, path: string): string {
@@ -35,6 +34,8 @@ function resolvePlayableUrl(
   const mode: PlaybackModeDto = session.mode
   switch (mode) {
     case 'direct_play':
+    case 'transcode':
+    case 'remux':
       return session.url == null ? null : joinStreamUrl(baseUrl, session.url)
     case 'unavailable':
       return null
@@ -72,6 +73,11 @@ export function App({
     queryFn: () => plixClient.listMovies(),
   })
 
+  const tracksQuery = useQuery({
+    queryKey: ['tracks'],
+    queryFn: () => plixClient.listTracks(),
+  })
+
   const scanLibraryMutation = useMutation({
     mutationFn: (libraryId: string) => plixClient.scanLibrary(libraryId),
     onSuccess: async () => {
@@ -95,9 +101,9 @@ export function App({
   })
 
   const playMutation = useMutation({
-    mutationFn: async (movie: MovieDto) => {
+    mutationFn: async (mediaId: string) => {
       const session = await plixClient.createPlaybackSession({
-        mediaId: movie.id,
+        mediaId,
         mediaKind: 'movie',
       })
       return session
@@ -189,6 +195,7 @@ export function App({
             >
               <option value="movies">movies</option>
               <option value="tv">tv</option>
+              <option value="music">music</option>
             </select>
           </label>
           <button type="submit">Add library</button>
@@ -216,13 +223,33 @@ export function App({
         <ul className="movie-grid">
           {(moviesQuery.data ?? []).map((movie) => (
             <li key={movie.id}>
+              {movie.posterUrl != null ? (
+                <img src={movie.posterUrl} alt={movie.title} />
+              ) : null}
               <span>{movie.title}</span>
               {movie.year != null ? <span> ({movie.year})</span> : null}
               <button
                 type="button"
-                onClick={() => playMutation.mutate(movie)}
+                onClick={() => playMutation.mutate(movie.id)}
               >
                 Play {movie.title}
+              </button>
+            </li>
+          ))}
+        </ul>
+      </section>
+
+      <section aria-label="Music">
+        <h2>Music</h2>
+        <ul className="track-list">
+          {(tracksQuery.data ?? []).map((track) => (
+            <li key={track.id}>
+              <span>{track.title}</span>
+              <button
+                type="button"
+                onClick={() => playMutation.mutate(track.id)}
+              >
+                Play {track.title}
               </button>
             </li>
           ))}

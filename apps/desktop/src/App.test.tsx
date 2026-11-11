@@ -31,6 +31,9 @@ function createFakeClient(overrides: Partial<PlixClient> = {}): PlixClient {
     listLibraries: vi.fn().mockResolvedValue([]),
     createLibrary: vi.fn(),
     listMovies: vi.fn().mockResolvedValue([]),
+    listArtists: vi.fn().mockResolvedValue([]),
+    listAlbums: vi.fn().mockResolvedValue([]),
+    listTracks: vi.fn().mockResolvedValue([]),
     createPlaybackSession: vi.fn(),
     scanLibrary: vi.fn(),
     startPairing: vi.fn(),
@@ -92,6 +95,135 @@ describe('browse and play UI', () => {
 
     expect(await screen.findByText('Films')).toBeTruthy()
     expect(screen.getByText('C:/Movies')).toBeTruthy()
+  })
+
+  it('adds a music library', async () => {
+    const createLibrary = vi.fn().mockResolvedValue({
+      id: 'lib-music',
+      name: 'Songs',
+      kind: 'music',
+      path: 'C:/Music',
+    })
+    const client = createFakeClient({
+      listLibraries: vi.fn().mockResolvedValue([]),
+      createLibrary,
+    })
+
+    renderApp(client)
+
+    fireEvent.change(screen.getByLabelText('Name'), {
+      target: { value: 'Songs' },
+    })
+    fireEvent.change(screen.getByLabelText('Path'), {
+      target: { value: 'C:/Music' },
+    })
+    fireEvent.change(screen.getByLabelText('Kind'), {
+      target: { value: 'music' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Add library' }))
+
+    await waitFor(() => {
+      expect(createLibrary).toHaveBeenCalledWith({
+        name: 'Songs',
+        kind: 'music',
+        path: 'C:/Music',
+      })
+    })
+  })
+
+  it('shows a poster when posterUrl is set and omits the image when it is null', async () => {
+    const client = createFakeClient({
+      listMovies: vi.fn().mockResolvedValue([
+        {
+          id: 'movie-heat',
+          title: 'Heat',
+          year: 1995,
+          libraryId: 'lib-1',
+          posterUrl: 'http://127.0.0.1:32400/posters/heat.jpg',
+        },
+        {
+          id: 'movie-plain',
+          title: 'Plain',
+          year: null,
+          libraryId: 'lib-1',
+          posterUrl: null,
+        },
+      ]),
+    })
+
+    renderApp(client)
+
+    const poster = await screen.findByRole('img', { name: 'Heat' })
+    expect(poster.getAttribute('src')).toBe(
+      'http://127.0.0.1:32400/posters/heat.jpg',
+    )
+    expect(screen.queryByRole('img', { name: 'Plain' })).toBeNull()
+  })
+
+  it('lists track titles and plays a track through the stream url', async () => {
+    const onPlay = vi.fn()
+    const createPlaybackSession = vi.fn().mockResolvedValue({
+      mode: 'direct_play',
+      url: '/stream/track-1',
+      reason: null,
+    })
+    const client = createFakeClient({
+      listTracks: vi.fn().mockResolvedValue([
+        {
+          id: 'track-1',
+          libraryId: 'lib-music',
+          artistId: 'artist-1',
+          albumId: 'album-1',
+          title: 'So What',
+          trackNumber: 1,
+          path: 'C:/Music/so-what.mp3',
+        },
+      ]),
+      createPlaybackSession,
+    })
+
+    renderApp(client, onPlay)
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Play So What' }))
+
+    await waitFor(() => {
+      expect(createPlaybackSession).toHaveBeenCalledWith({
+        mediaId: 'track-1',
+        mediaKind: 'movie',
+      })
+      expect(onPlay).toHaveBeenCalledWith(
+        'http://127.0.0.1:32400/stream/track-1',
+      )
+    })
+  })
+
+  it('plays a transcode session url', async () => {
+    const onPlay = vi.fn()
+    const client = createFakeClient({
+      listMovies: vi.fn().mockResolvedValue([
+        {
+          id: 'movie-heat',
+          title: 'Heat',
+          year: 1995,
+          libraryId: 'lib-1',
+        },
+      ]),
+      createPlaybackSession: vi.fn().mockResolvedValue({
+        mode: 'transcode',
+        url: '/transcode/sess/master.m3u8',
+        reason: null,
+      }),
+    })
+
+    renderApp(client, onPlay)
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Play Heat' }))
+
+    await waitFor(() => {
+      expect(onPlay).toHaveBeenCalledWith(
+        'http://127.0.0.1:32400/transcode/sess/master.m3u8',
+      )
+    })
   })
 
   it('scan library triggers scan API and refreshes movies', async () => {

@@ -113,4 +113,64 @@ describe('PlixClient', () => {
       { method: 'POST' },
     )
   })
+
+  it('listArtists', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => [{ id: 'ar-1', name: 'Miles' }],
+    })
+    vi.stubGlobal('fetch', fetchMock)
+
+    const client = createClient('http://127.0.0.1:32400')
+    const artists = await client.listArtists()
+
+    expect(artists).toEqual([{ id: 'ar-1', name: 'Miles' }])
+    expect(fetchMock).toHaveBeenCalledWith(
+      'http://127.0.0.1:32400/api/music/artists',
+    )
+  })
+
+  it('listAlbums', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => [{ id: 'al-1', artistId: 'ar-1', name: 'Kind of Blue' }],
+    })
+    vi.stubGlobal('fetch', fetchMock)
+
+    const client = createClient('http://127.0.0.1:32400')
+    const albums = await client.listAlbums()
+
+    expect(albums).toEqual([
+      { id: 'al-1', artistId: 'ar-1', name: 'Kind of Blue' },
+    ])
+    expect(fetchMock).toHaveBeenCalledWith(
+      'http://127.0.0.1:32400/api/music/albums',
+    )
+  })
+
+  it('listTracks', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => [
+        {
+          id: 'tr-1',
+          libraryId: 'lib-1',
+          artistId: 'ar-1',
+          albumId: 'al-1',
+          title: 'So What',
+          trackNumber: 1,
+          path: 'C:/Music/so-what.flac',
+        },
+      ],
+    })
+    vi.stubGlobal('fetch', fetchMock)
+
+    const client = createClient('http://127.0.0.1:32400')
+    const tracks = await client.listTracks()
+
+    expect(tracks[0].title).toBe('So What')
+    expect(fetchMock).toHaveBeenCalledWith(
+      'http://127.0.0.1:32400/api/music/tracks',
+    )
+  })
 })

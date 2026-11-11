@@ -30,8 +30,18 @@ async fn stream_media_inner(
         .await
         .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
 
-    let Some(row) = row else {
-        return Err(StatusCode::NOT_FOUND);
+    let row = if let Some(row) = row {
+        row
+    } else {
+        let track = sqlx::query("SELECT path FROM tracks WHERE id = ?")
+            .bind(id)
+            .fetch_optional(&state.pool)
+            .await
+            .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+        let Some(track) = track else {
+            return Err(StatusCode::NOT_FOUND);
+        };
+        track
     };
     let path: String = row
         .try_get("path")

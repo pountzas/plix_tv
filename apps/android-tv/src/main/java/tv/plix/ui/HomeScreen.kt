@@ -24,6 +24,7 @@ import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.StandardCardContainer
 import androidx.tv.material3.Text
 import tv.plix.api.MovieDto
+import tv.plix.api.posterLabel
 
 /**
  * Compose for TV home browse — Movies row with [LazyRow] + [StandardCardContainer].
@@ -105,7 +106,10 @@ private fun MoviesRow(
                     },
                     title = { Text(movie.title) },
                     subtitle = {
-                        movie.year?.let { year -> Text(year.toString()) }
+                        Column {
+                            movie.year?.let { year -> Text(year.toString()) }
+                            posterLabel(movie)?.let { poster -> Text(poster) }
+                        }
                     },
                 )
             }

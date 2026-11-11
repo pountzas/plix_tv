@@ -15,7 +15,9 @@ pub use filename::{
     parse_media_file_name, LibraryKind, ParsedEpisode, ParsedMediaName, ParsedMovie,
 };
 pub use filename_music::{parse_music_file_name, ParsedTrack};
-pub use metadata::{FakeMetadataProvider, MetadataError, MetadataMatch, MetadataProvider};
+pub use metadata::{
+    FakeMetadataProvider, MetadataError, MetadataMatch, MetadataProvider, TmdbMetadataProvider,
+};
 pub use pairing::{
     new_pairing_pin, pin_matches, DeviceKind, PairingError, PairingPin,
 };

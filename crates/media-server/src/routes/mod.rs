@@ -3,6 +3,7 @@ pub mod events;
 pub mod health;
 pub mod images;
 pub mod libraries;
+pub mod music;
 pub mod pairing;
 pub mod playback;
 pub mod progress;

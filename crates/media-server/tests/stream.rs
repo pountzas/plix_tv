@@ -1,8 +1,8 @@
 use axum::body::Body;
 use axum::http::{Request, StatusCode};
 use http_body_util::BodyExt;
-use media_core::LibraryKind;
-use media_db::{insert_library, LibraryRecord};
+use media_core::{parse_music_file_name, LibraryKind};
+use media_db::{insert_library, upsert_parsed_track, LibraryRecord};
 use media_server::{app, AppState};
 use sqlx::sqlite::{SqliteConnectOptions, SqlitePool};
 use tower::ServiceExt;
@@ -79,6 +79,59 @@ async fn stream_range_first_five_bytes() {
         .to_str()
         .expect("content-range utf8");
     assert_eq!(content_range, "bytes 0-4/26");
+    let body = response.into_body().collect().await.unwrap().to_bytes();
+    assert_eq!(&body[..], b"abcde");
+}
+
+fn encode_path_segment(id: &str) -> String {
+    let mut out = String::new();
+    for byte in id.bytes() {
+        match byte {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
+                out.push(byte as char);
+            }
+            _ => out.push_str(&format!("%{byte:02X}")),
+        }
+    }
+    out
+}
+
+#[tokio::test]
+async fn stream_range_resolves_track_id() {
+    let state = test_state().await;
+    insert_library(
+        &state.pool,
+        &LibraryRecord {
+            id: "lib-music".to_string(),
+            name: "Music".to_string(),
+            kind: LibraryKind::Music,
+            path: r"C:\Music".to_string(),
+        },
+    )
+    .await
+    .expect("insert library");
+    let path = fixture_path();
+    let path_str = path.to_str().expect("utf8 path");
+    let file_name = "01 - Radiohead - Airbag.mp3";
+    let parsed = parse_music_file_name(file_name).expect("parse");
+    upsert_parsed_track(&state.pool, "lib-music", path_str, &parsed)
+        .await
+        .expect("upsert track");
+    let track_id = format!("track:lib-music:{path_str}");
+
+    let app = app(state);
+    let response = app
+        .oneshot(
+            Request::builder()
+                .uri(format!("/stream/{}", encode_path_segment(&track_id)))
+                .header("range", "bytes=0-4")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(response.status(), StatusCode::PARTIAL_CONTENT);
     let body = response.into_body().collect().await.unwrap().to_bytes();
     assert_eq!(&body[..], b"abcde");
 }

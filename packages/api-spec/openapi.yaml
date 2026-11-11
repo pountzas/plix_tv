@@ -111,6 +111,66 @@ paths:
         '500':
           $ref: '#/components/responses/InternalError'
 
+  /api/music/artists:
+    get:
+      operationId: listArtists
+      summary: Music artists
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Artists
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ArtistDto'
+        '401':
+          description: Missing or invalid bearer (LAN on)
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /api/music/albums:
+    get:
+      operationId: listAlbums
+      summary: Music albums
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Albums
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/AlbumDto'
+        '401':
+          description: Missing or invalid bearer (LAN on)
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /api/music/tracks:
+    get:
+      operationId: listTracks
+      summary: Music tracks
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Tracks
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/TrackDto'
+        '401':
+          description: Missing or invalid bearer (LAN on)
+        '500':
+          $ref: '#/components/responses/InternalError'
+
   /api/movies:
     get:
       operationId: listMovies
@@ -477,6 +537,46 @@ components:
           type: integer
         episodesUpserted:
           type: integer
+
+    ArtistDto:
+      type: object
+      required: [id, name]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+
+    AlbumDto:
+      type: object
+      required: [id, artistId, name]
+      properties:
+        id:
+          type: string
+        artistId:
+          type: string
+        name:
+          type: string
+
+    TrackDto:
+      type: object
+      required: [id, libraryId, artistId, albumId, title, trackNumber, path]
+      properties:
+        id:
+          type: string
+        libraryId:
+          type: string
+        artistId:
+          type: string
+        albumId:
+          type: string
+        title:
+          type: string
+        trackNumber:
+          type: integer
+          nullable: true
+        path:
+          type: string
 
     MovieDto:
       type: object
