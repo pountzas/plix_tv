@@ -54,6 +54,10 @@ pub fn app(state: AppState) -> Router {
             post(playback::playback_command),
         )
         .route(
+            "/api/playback/{sessionId}/position",
+            get(progress::get_session_position).put(progress::put_session_position),
+        )
+        .route(
             "/api/progress/{mediaId}",
             get(progress::get_progress_handler).put(progress::put_progress_handler),
         )

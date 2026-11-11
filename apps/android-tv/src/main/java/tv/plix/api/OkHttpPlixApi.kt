@@ -88,6 +88,19 @@ class OkHttpPlixApi(
         }
     }
 
+    override suspend fun putSessionPosition(sessionId: String, positionMs: Long) {
+        withContext(Dispatchers.IO) {
+            val body = json.encodeToString(ProgressBody(positionMs = positionMs))
+            val request =
+                Request.Builder()
+                    .url(joinUrl("/api/playback/$sessionId/position"))
+                    .put(body.toRequestBody(JSON))
+                    .applyAuth()
+                    .build()
+            execute(request) { }
+        }
+    }
+
     private fun Request.Builder.applyAuth(): Request.Builder {
         val token = tokenStore.read()?.token
         if (!token.isNullOrBlank()) {
@@ -137,6 +150,11 @@ private data class ClientCapabilities(
     val video: List<String>,
     val audio: List<String>,
     val containers: List<String>,
+)
+
+@Serializable
+private data class ProgressBody(
+    val positionMs: Long,
 )
 
 @Serializable

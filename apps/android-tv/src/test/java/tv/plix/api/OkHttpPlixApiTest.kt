@@ -111,4 +111,19 @@ class OkHttpPlixApiTest {
         assertEquals("/api/playback/session/sess-1", recorded.path)
         assertEquals("Bearer tok", recorded.getHeader("Authorization"))
     }
+
+    @Test
+    fun putSessionPosition_putsPositionJsonWithBearer() = runTest {
+        tokenStore.save(StoredDevice(baseUrl = "http://localhost", token = "tok", deviceId = "dev1"))
+        server.enqueue(MockResponse().setResponseCode(204))
+
+        api.putSessionPosition(sessionId = "sess-1", positionMs = 42_000L)
+
+        val recorded = server.takeRequest()
+        assertEquals("PUT", recorded.method)
+        assertEquals("/api/playback/sess-1/position", recorded.path)
+        assertEquals("Bearer tok", recorded.getHeader("Authorization"))
+        assertEquals("application/json; charset=utf-8", recorded.getHeader("Content-Type"))
+        assertEquals("""{"positionMs":42000}""", recorded.body.readUtf8())
+    }
 }

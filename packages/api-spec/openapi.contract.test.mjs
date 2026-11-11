@@ -19,6 +19,7 @@ const REQUIRED_PATHS = new Set([
   '/api/playback/session',
   '/api/playback/session/{sessionId}',
   '/api/playback/{sessionId}/command',
+  '/api/playback/{sessionId}/position',
   '/api/progress/{mediaId}',
   '/stream/{id}',
   '/transcode/{sessionId}/master.m3u8',

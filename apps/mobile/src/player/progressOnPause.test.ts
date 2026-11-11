@@ -31,6 +31,9 @@ function fakeClient(): PlixClient & {
     getProgress: async () => {
       throw new Error('not implemented')
     },
+    getSessionPosition: async () => {
+      throw new Error('not implemented')
+    },
   }
 }
 

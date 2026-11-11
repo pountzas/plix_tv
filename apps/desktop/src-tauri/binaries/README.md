@@ -1,11 +1,57 @@
-# Sidecar binaries (Task 0 stub)
+# Sidecar binaries
 
-Tauri `bundle.externalBin` expects on-disk names:
+Tauri `bundle.externalBin` expects on-disk names `name-$TARGET_TRIPLE`, with `.exe` on Windows. Host triple: `rustc --print host-tuple`.
 
-`media-server-<target-triple>.exe` on Windows (e.g. `media-server-x86_64-pc-windows-msvc.exe`).
+Do not commit real binaries. Everything in this folder except `.gitkeep` and this file is gitignored.
 
-Host triple: `rustc --print host-tuple`.
+## media-server
 
-Place a built `media-server` here in later tasks. Empty placeholders satisfy `cargo check` / bundler path checks only — do not commit real binaries.
+Build `media-server` and place the host file here, for example `media-server-x86_64-pc-windows-msvc.exe`. The download script below does not fetch `media-server`.
 
-macOS playback sidecars live in `tauri.macos.conf.json` (`externalBin` is replaced, not appended). On disk the files are `name-$TARGET_TRIPLE` for `aarch64-apple-darwin` and `x86_64-apple-darwin`. Download them on a Mac with `node scripts/download-mac-sidecars.mjs src-tauri/binaries` after setting `PLIX_URL_<FILE_NAME>` (hyphens become underscores). `media-server` runs `ffmpeg` and `ffprobe` from the directory that contains its own executable when those files are present, and otherwise uses `PATH`.
+On Windows the desktop crate will not compile (`cargo check`, `tauri dev`, `tauri build`) until all four files exist: `media-server`, `ffmpeg`, `ffprobe`, and `mpv`, each with the `-x86_64-pc-windows-msvc.exe` suffix. Empty placeholder files are enough for `cargo check`; a release build needs the real executables.
+
+## Windows playback sidecars
+
+`tauri.conf.json` lists `binaries/media-server`, `binaries/ffmpeg`, `binaries/ffprobe`, and `binaries/mpv`. That is the Windows bundle. On disk for `x86_64-pc-windows-msvc`:
+
+- `ffmpeg-x86_64-pc-windows-msvc.exe`
+- `ffprobe-x86_64-pc-windows-msvc.exe`
+- `mpv-x86_64-pc-windows-msvc.exe`
+
+`tauri.linux.conf.json` replaces `externalBin` with `binaries/media-server` only, so a Linux bundle does not look for these Windows tools. `externalBin` is replaced, not appended. macOS does the same in `tauri.macos.conf.json` with Darwin triples and no `.exe`.
+
+From `apps/desktop`, print the paths:
+
+```
+node scripts/download-windows-sidecars.mjs --print src-tauri/binaries
+```
+
+Copy exes you already have (the `third_party/` drop zone uses the plain names `ffmpeg.exe`, `ffprobe.exe`, and `mpv.exe`):
+
+```
+node scripts/download-windows-sidecars.mjs --from ../../third_party src-tauri/binaries
+```
+
+Or download each executable. `PLIX_URL_*` must point at the `.exe` itself, not a zip or 7z, and `PLIX_SHA256_*` must be the SHA-256 of that exe. Hyphens in the file stem become underscores:
+
+- `PLIX_URL_FFMPEG_X86_64_PC_WINDOWS_MSVC` and `PLIX_SHA256_FFMPEG_X86_64_PC_WINDOWS_MSVC`
+- `PLIX_URL_FFPROBE_X86_64_PC_WINDOWS_MSVC` and `PLIX_SHA256_FFPROBE_X86_64_PC_WINDOWS_MSVC`
+- `PLIX_URL_MPV_X86_64_PC_WINDOWS_MSVC` and `PLIX_SHA256_MPV_X86_64_PC_WINDOWS_MSVC`
+
+```
+node scripts/download-windows-sidecars.mjs src-tauri/binaries
+```
+
+CI and release jobs set the URL and SHA-256 for each executable, or extract the archives below and call `--from`.
+
+Where the builds come from:
+
+- **ffmpeg.exe and ffprobe.exe:** [BtbN FFmpeg-Builds](https://github.com/BtbN/FFmpeg-Builds/releases) tag `autobuild-2026-11-11-12-39`, asset `ffmpeg-N-128790-g9bee1e603c-win64-lgpl.zip` (not `latest` and not `master-latest`). The exes are `bin/ffmpeg.exe` and `bin/ffprobe.exe`. Record the SHA-256 of each extracted exe in `PLIX_SHA256_FFMPEG_X86_64_PC_WINDOWS_MSVC` and `PLIX_SHA256_FFPROBE_X86_64_PC_WINDOWS_MSVC`. Extract it before download or `--from`.
+- **mpv.exe:** [shinchiro mpv-winbuild](https://github.com/shinchiro/mpv-winbuild-cmake/releases) tag `20261111`, asset `mpv-x86_64-20261111-git-bcde6b93cc.7z`, linked from [mpv's Windows install notes](https://mpv.io/installation/). Put the SHA-256 of `mpv.exe` in `PLIX_SHA256_MPV_X86_64_PC_WINDOWS_MSVC`. mpv is GPL-2.0-or-later. Extract it the same way.
+- **Licenses:** the installer redistributes LGPL (FFmpeg) and GPL (mpv) binaries. `bundle.resources` includes `src-tauri/licenses/`: `LGPL-2.1.txt`, `GPL-2.0.txt`, and `SOURCES.md` with the pinned upstream links.
+
+After `tauri build`, Tauri strips the target triple. The installed names beside `media-server.exe` are `ffmpeg.exe`, `ffprobe.exe`, and `mpv.exe`. `resolve_tool` uses `ffmpeg.exe` and `ffprobe.exe` from the directory that contains `media-server` when those files are present, and otherwise uses `PATH`.
+
+## macOS playback sidecars
+
+macOS playback sidecars live in `tauri.macos.conf.json`. On disk the files are `name-$TARGET_TRIPLE` for `aarch64-apple-darwin` and `x86_64-apple-darwin`. Download them on a Mac with `node scripts/download-mac-sidecars.mjs src-tauri/binaries` after setting `PLIX_URL_<FILE_NAME>` (hyphens become underscores). `media-server` runs `ffmpeg` and `ffprobe` from the directory that contains its own executable when those files are present, and otherwise uses `PATH`.
