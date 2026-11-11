@@ -1,7 +1,7 @@
 use axum::body::Body;
 use axum::http::{Request, StatusCode};
 use http_body_util::BodyExt;
-use media_core::{DeviceKind, LibraryKind};
+use media_core::{DeviceEvent, DeviceKind, LibraryKind};
 use media_db::{insert_device, insert_library, DeviceRecord, LibraryRecord};
 use media_server::{app, AppState};
 use sqlx::sqlite::{SqliteConnectOptions, SqlitePool};
@@ -177,4 +177,32 @@ async fn session_targets_tv_direct_play() {
     assert_eq!(status, StatusCode::OK);
     assert_eq!(body["mode"], "direct_play");
     assert_eq!(body["url"], "/stream/abc");
+}
+
+#[tokio::test]
+async fn session_delivers_play_to_connected_tv() {
+    let state = test_state().await;
+    seed_file(&state, "abc").await;
+    seed_device(&state, "tv-1", DeviceKind::Tv).await;
+    let mut rx = state.hub.connect("tv-1");
+    let (status, body) = post_session(
+        state,
+        r#"{"mediaId":"abc","mediaKind":"movie","targetDeviceId":"tv-1"}"#,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(body["url"], "/stream/abc");
+    let event = rx.recv().await.expect("play");
+    match event {
+        DeviceEvent::Play {
+            url,
+            start_position_ms,
+            session_id,
+        } => {
+            assert_eq!(url, "/stream/abc");
+            assert_eq!(start_position_ms, 0);
+            assert!(!session_id.is_empty());
+        }
+        other => panic!("expected Play, got {other:?}"),
+    }
 }

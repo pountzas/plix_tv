@@ -3,11 +3,12 @@ use std::path::Path;
 use axum::extract::State;
 use axum::http::StatusCode;
 use axum::Json;
-use media_core::{decide_direct_play, DeviceKind, PlaybackMode, PlaybackPlan};
+use media_core::{decide_direct_play, DeviceEvent, DeviceKind, PlaybackMode, PlaybackPlan};
 use media_db::get_device;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sqlx::Row;
+use uuid::Uuid;
 
 use crate::AppState;
 
@@ -74,6 +75,22 @@ pub async fn create_playback_session(
         }
     }
     let plan = resolve_playback_plan(&state, &body.media_id).await?;
+    if let (Some(device_id), Some(url)) = (
+        body.target_device_id.as_deref(),
+        plan.url_path.as_deref(),
+    ) {
+        let _ = state
+            .hub
+            .send(
+                device_id,
+                DeviceEvent::Play {
+                    session_id: Uuid::new_v4().to_string(),
+                    url: url.to_string(),
+                    start_position_ms: 0,
+                },
+            )
+            .await;
+    }
     Ok(Json(plan.into()))
 }
 

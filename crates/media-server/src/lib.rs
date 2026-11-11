@@ -2,6 +2,7 @@ mod app;
 mod auth;
 mod config;
 mod db_catalog;
+mod hub;
 mod routes;
 mod server;
 mod state;
@@ -11,4 +12,5 @@ pub use config::ServerConfig;
 pub use server::{
     connect_pool, loopback_addr, parse_lan_enabled, prepare_bind, serve, LOOPBACK_BIND,
 };
+pub use hub::{DeviceHub, HubError};
 pub use state::AppState;

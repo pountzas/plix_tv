@@ -3,6 +3,7 @@ use std::sync::{Arc, Mutex};
 use media_core::PairingPin;
 use sqlx::SqlitePool;
 
+use crate::hub::DeviceHub;
 use crate::ServerConfig;
 
 #[derive(Clone)]
@@ -10,6 +11,7 @@ pub struct AppState {
     pub pool: SqlitePool,
     pub lan_enabled: bool,
     pub pairing_pin: Arc<Mutex<Option<PairingPin>>>,
+    pub hub: DeviceHub,
 }
 
 impl AppState {
@@ -18,6 +20,7 @@ impl AppState {
             pool,
             lan_enabled: false,
             pairing_pin: Arc::new(Mutex::new(None)),
+            hub: DeviceHub::new(),
         }
     }
 
@@ -26,6 +29,7 @@ impl AppState {
             pool,
             lan_enabled: cfg.lan_enabled,
             pairing_pin: Arc::new(Mutex::new(None)),
+            hub: DeviceHub::new(),
         }
     }
 }

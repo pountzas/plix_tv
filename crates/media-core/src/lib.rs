@@ -1,11 +1,13 @@
 //! Media domain library (filename parse, probe, scan, playback).
 
+pub mod events;
 pub mod filename;
 pub mod pairing;
 pub mod playback;
 pub mod probe;
 pub mod scan;
 
+pub use events::DeviceEvent;
 pub use filename::{
     parse_media_file_name, LibraryKind, ParsedEpisode, ParsedMediaName, ParsedMovie,
 };
