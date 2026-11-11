@@ -81,7 +81,10 @@ export function App({
   const scanLibraryMutation = useMutation({
     mutationFn: (libraryId: string) => plixClient.scanLibrary(libraryId),
     onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: ['movies'] })
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['movies'] }),
+        queryClient.invalidateQueries({ queryKey: ['tracks'] }),
+      ])
     },
   })
 
@@ -224,7 +227,7 @@ export function App({
           {(moviesQuery.data ?? []).map((movie) => (
             <li key={movie.id}>
               {movie.posterUrl != null ? (
-                <img src={movie.posterUrl} alt={movie.title} />
+                <img src={joinStreamUrl(baseUrl, movie.posterUrl)} alt={movie.title} />
               ) : null}
               <span>{movie.title}</span>
               {movie.year != null ? <span> ({movie.year})</span> : null}

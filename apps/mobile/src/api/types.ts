@@ -21,7 +21,7 @@ export type TrackDto = {
   artistId: string
   albumId: string
   title: string
-  trackNumber: number
+  trackNumber: number | null
   path: string
 }
 

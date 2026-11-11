@@ -12,8 +12,9 @@ use media_core::{
 use media_db::get_device;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use sqlx::Row;
 use uuid::Uuid;
+
+use super::media_path::resolve_media_path;
 
 use crate::AppState;
 
@@ -253,17 +254,9 @@ async fn start_hls_for_session(
     mode: PlaybackMode,
     hw_accel: media_core::HwAccel,
 ) -> Result<(), StatusCode> {
-    let row = sqlx::query("SELECT path FROM media_files WHERE id = ?")
-        .bind(media_id)
-        .fetch_optional(&state.pool)
-        .await
-        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
-    let Some(row) = row else {
+    let Some(path) = resolve_media_path(&state.pool, media_id).await? else {
         return Err(StatusCode::NOT_FOUND);
     };
-    let path: String = row
-        .try_get("path")
-        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
     let out_dir = std::env::temp_dir().join(format!("plix-hls-{session_id}"));
     tokio::fs::create_dir_all(&out_dir)
         .await
@@ -304,17 +297,8 @@ async fn resolve_playback_plan(
         )),
     };
 
-    let row = sqlx::query("SELECT path FROM media_files WHERE id = ?")
-        .bind(media_id)
-        .fetch_optional(&state.pool)
-        .await
-        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
-
-    let existing_path = match row {
-        Some(row) => {
-            let path: String = row
-                .try_get("path")
-                .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    let existing_path = match resolve_media_path(&state.pool, media_id).await? {
+        Some(path) => {
             let exists = tokio::task::spawn_blocking({
                 let path = path.clone();
                 move || Path::new(&path).is_file()

@@ -139,12 +139,15 @@ export function LibraryScreen({
         data={moviesQuery.data ?? []}
         keyExtractor={(item) => item.id}
         renderItem={({ item }) => (
+          pairing === undefined ? null : (
           <MovieRow
             movie={item}
+            pairing={pairing}
             selected={item.id === selectedMovieId}
             onSelect={() => setSelectedMovieId(item.id)}
             onPlay={() => onPlayMovie(item.id)}
           />
+          )
         )}
         ListEmptyComponent={
           moviesQuery.isPending ? null : (
@@ -172,16 +175,18 @@ export function LibraryScreen({
 
 function MovieRow({
   movie,
+  pairing,
   selected,
   onSelect,
   onPlay,
 }: {
   movie: MovieDto
+  pairing: { baseUrl: string; token: string }
   selected: boolean
   onSelect: () => void
   onPlay: () => void
 }) {
-  const poster = moviePosterSource(movie)
+  const poster = moviePosterSource(movie, pairing)
   return (
     <Pressable
       style={[styles.row, selected ? styles.rowSelected : null]}

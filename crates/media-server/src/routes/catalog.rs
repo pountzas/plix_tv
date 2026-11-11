@@ -1,6 +1,7 @@
 use axum::extract::State;
 use axum::http::StatusCode;
 use axum::Json;
+use media_core::encode_path_segment;
 use media_db::{list_movies, MovieRecord};
 use serde::Serialize;
 
@@ -14,19 +15,6 @@ pub struct MovieDto {
     pub year: Option<i32>,
     pub library_id: String,
     pub poster_url: Option<String>,
-}
-
-fn encode_path_segment(id: &str) -> String {
-    let mut out = String::new();
-    for byte in id.bytes() {
-        match byte {
-            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
-                out.push(byte as char);
-            }
-            _ => out.push_str(&format!("%{byte:02X}")),
-        }
-    }
-    out
 }
 
 fn to_dto(rec: MovieRecord, poster_url: Option<String>) -> MovieDto {

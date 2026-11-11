@@ -25,5 +25,3 @@ fun decodeMovieDto(json: String): MovieDto = Json.decodeFromString(json)
 fun decodeMovieList(json: String): List<MovieDto> = Json.decodeFromString(json)
 
 fun decodePlaybackSession(json: String): PlaybackSessionDto = Json.decodeFromString(json)
-
-fun posterLabel(movie: MovieDto): String? = movie.posterUrl

@@ -45,17 +45,4 @@ class MovieDtoTest {
 
         assertNull(movie.posterUrl)
     }
-
-    @Test
-    fun posterLabel_isPosterUrlOrNull() {
-        val withPoster =
-            decodeMovieDto(
-                """{"id":"m1","title":"Heat","year":1995,"libraryId":"l1","posterUrl":"/images/m1"}""",
-            )
-        val withoutPoster =
-            decodeMovieDto("""{"id":"m1","title":"Heat","year":1995,"libraryId":"l1"}""")
-
-        assertEquals("/images/m1", posterLabel(withPoster))
-        assertNull(posterLabel(withoutPoster))
-    }
 }

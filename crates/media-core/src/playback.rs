@@ -53,7 +53,7 @@ pub fn decide(file: &ProbeResult, caps: &ClientCapabilities, media_id: &str) -> 
     if video_ok && audio_ok && container_ok {
         return PlaybackPlan {
             mode: PlaybackMode::DirectPlay,
-            url_path: Some(format!("/stream/{media_id}")),
+            url_path: Some(format!("/stream/{}", encode_path_segment(media_id))),
             reason: None,
             video_encoder: None,
             hw_accel: HwAccel::None,
@@ -87,11 +87,24 @@ fn transcode_plan(hw_accel: HwAccel) -> PlaybackPlan {
     }
 }
 
+pub fn encode_path_segment(id: &str) -> String {
+    let mut out = String::new();
+    for byte in id.bytes() {
+        match byte {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
+                out.push(byte as char);
+            }
+            _ => out.push_str(&format!("%{byte:02X}")),
+        }
+    }
+    out
+}
+
 pub fn decide_direct_play(file_exists: bool, media_id: &str) -> PlaybackPlan {
     if file_exists {
         PlaybackPlan {
             mode: PlaybackMode::DirectPlay,
-            url_path: Some(format!("/stream/{media_id}")),
+            url_path: Some(format!("/stream/{}", encode_path_segment(media_id))),
             reason: None,
             video_encoder: None,
             hw_accel: HwAccel::None,

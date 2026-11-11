@@ -15,14 +15,12 @@ pub use filename::{
     parse_media_file_name, LibraryKind, ParsedEpisode, ParsedMediaName, ParsedMovie,
 };
 pub use filename_music::{parse_music_file_name, ParsedTrack};
-pub use metadata::{
-    FakeMetadataProvider, MetadataError, MetadataMatch, MetadataProvider, TmdbMetadataProvider,
-};
+pub use metadata::{FakeMetadataProvider, MetadataError, MetadataMatch, MetadataProvider};
 pub use pairing::{
     new_pairing_pin, pin_matches, DeviceKind, PairingError, PairingPin,
 };
 pub use capabilities::{ClientCapabilities, HwAccel};
-pub use playback::{decide, decide_direct_play, PlaybackMode, PlaybackPlan};
+pub use playback::{decide, decide_direct_play, encode_path_segment, PlaybackMode, PlaybackPlan};
 pub use probe::{
     probe_result_from_ffprobe_json, AudioStream, FakeProbe, Probe, ProbeError, ProbeResult,
     SubtitleStream, VideoStream,

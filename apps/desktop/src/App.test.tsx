@@ -139,7 +139,7 @@ describe('browse and play UI', () => {
           title: 'Heat',
           year: 1995,
           libraryId: 'lib-1',
-          posterUrl: 'http://127.0.0.1:32400/posters/heat.jpg',
+          posterUrl: '/images/movie-heat',
         },
         {
           id: 'movie-plain',
@@ -155,7 +155,7 @@ describe('browse and play UI', () => {
 
     const poster = await screen.findByRole('img', { name: 'Heat' })
     expect(poster.getAttribute('src')).toBe(
-      'http://127.0.0.1:32400/posters/heat.jpg',
+      'http://127.0.0.1:32400/images/movie-heat',
     )
     expect(screen.queryByRole('img', { name: 'Plain' })).toBeNull()
   })
@@ -232,7 +232,9 @@ describe('browse and play UI', () => {
       moviesUpserted: 1,
       episodesUpserted: 0,
     })
+    const listTracks = vi.fn().mockResolvedValue([])
     const client = createFakeClient({
+      listTracks,
       listLibraries: vi.fn().mockResolvedValue([
         {
           id: 'lib-1',
@@ -249,6 +251,7 @@ describe('browse and play UI', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Scan Films' }))
     await waitFor(() => {
       expect(scanLibrary).toHaveBeenCalledWith('lib-1')
+      expect(listTracks.mock.calls.length).toBeGreaterThanOrEqual(2)
     })
   })
 

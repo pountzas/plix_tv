@@ -2,11 +2,14 @@ import type { MovieDto, TrackDto } from '../api/types'
 
 export function moviePosterSource(
   movie: Pick<MovieDto, 'posterUrl'>,
-): { uri: string } | null {
+  pairing: { baseUrl: string; token: string },
+): { uri: string; headers: { Authorization: string } } | null {
   if (typeof movie.posterUrl !== 'string') {
     return null
   }
-  return { uri: movie.posterUrl }
+  const base = pairing.baseUrl.replace(/\/$/, '')
+  const path = movie.posterUrl.startsWith('/') ? movie.posterUrl : `/${movie.posterUrl}`
+  return { uri: `${base}${path}`, headers: { Authorization: `Bearer ${pairing.token}` } }
 }
 
 export function musicSection(
