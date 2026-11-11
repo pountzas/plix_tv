@@ -29,14 +29,14 @@ class Media3Player(
     val player: Player
         get() = exoPlayer
 
-    override fun load(url: String) {
+    override fun load(url: String, sessionId: String?, startPositionMs: Long) {
         val item =
             if (url.contains("/transcode/") || url.endsWith(".m3u8")) {
                 MediaItem.Builder().setUri(url).setMimeType(MimeTypes.APPLICATION_M3U8).build()
             } else {
                 MediaItem.fromUri(url)
             }
-        exoPlayer.setMediaItem(item)
+        exoPlayer.setMediaItem(item, startPositionMs)
         exoPlayer.prepare()
         exoPlayer.play()
     }
@@ -51,6 +51,11 @@ class Media3Player(
 
     override fun seekMs(positionMs: Long) {
         exoPlayer.seekTo(positionMs)
+    }
+
+    override fun stop() {
+        exoPlayer.stop()
+        exoPlayer.clearMediaItems()
     }
 
     fun release() {
