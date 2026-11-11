@@ -1,8 +1,8 @@
 use axum::body::Body;
 use axum::http::{Request, StatusCode};
 use http_body_util::BodyExt;
-use media_core::LibraryKind;
-use media_db::{insert_library, LibraryRecord};
+use media_core::{DeviceKind, LibraryKind};
+use media_db::{insert_device, insert_library, DeviceRecord, LibraryRecord};
 use media_server::{app, AppState};
 use sqlx::sqlite::{SqliteConnectOptions, SqlitePool};
 use tower::ServiceExt;
@@ -78,4 +78,103 @@ async fn playback_session_direct_play() {
     assert_eq!(body["mode"], "direct_play");
     assert_eq!(body["url"], "/stream/abc");
     assert!(body["reason"].is_null());
+}
+
+async fn seed_file(state: &AppState, media_id: &str) {
+    insert_library(
+        &state.pool,
+        &LibraryRecord {
+            id: "lib-1".to_string(),
+            name: "Films".to_string(),
+            kind: LibraryKind::Movies,
+            path: r"C:\Media\Movies".to_string(),
+        },
+    )
+    .await
+    .expect("insert library");
+    let path = fixture_path();
+    sqlx::query(
+        "INSERT INTO media_files (id, library_id, path, movie_id, episode_id) VALUES (?, ?, ?, NULL, NULL)",
+    )
+    .bind(media_id)
+    .bind("lib-1")
+    .bind(path.to_str().expect("utf8 path"))
+    .execute(&state.pool)
+    .await
+    .expect("insert media_files");
+}
+
+async fn seed_device(state: &AppState, id: &str, kind: DeviceKind) {
+    insert_device(
+        &state.pool,
+        &DeviceRecord {
+            id: id.to_string(),
+            name: id.to_string(),
+            kind,
+            token_hash: format!("hash-{id}"),
+        },
+    )
+    .await
+    .expect("insert device");
+}
+
+async fn post_session(state: AppState, body: &str) -> (StatusCode, serde_json::Value) {
+    let app = app(state);
+    let response = app
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/playback/session")
+                .header("content-type", "application/json")
+                .body(Body::from(body.to_string()))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    let status = response.status();
+    let bytes = response.into_body().collect().await.unwrap().to_bytes();
+    let json = if bytes.is_empty() {
+        serde_json::Value::Null
+    } else {
+        serde_json::from_slice(&bytes).unwrap_or(serde_json::Value::Null)
+    };
+    (status, json)
+}
+
+#[tokio::test]
+async fn session_rejects_unknown_target_device() {
+    let state = test_state().await;
+    let (status, _) = post_session(
+        state,
+        r#"{"mediaId":"m1","mediaKind":"movie","targetDeviceId":"missing"}"#,
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
+async fn session_rejects_phone_target() {
+    let state = test_state().await;
+    seed_device(&state, "phone-1", DeviceKind::Phone).await;
+    let (status, _) = post_session(
+        state,
+        r#"{"mediaId":"m1","mediaKind":"movie","targetDeviceId":"phone-1"}"#,
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+}
+
+#[tokio::test]
+async fn session_targets_tv_direct_play() {
+    let state = test_state().await;
+    seed_file(&state, "abc").await;
+    seed_device(&state, "tv-1", DeviceKind::Tv).await;
+    let (status, body) = post_session(
+        state,
+        r#"{"mediaId":"abc","mediaKind":"movie","targetDeviceId":"tv-1","clientCapabilities":{"codecs":[]}}"#,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(body["mode"], "direct_play");
+    assert_eq!(body["url"], "/stream/abc");
 }

@@ -428,9 +428,17 @@ components:
           type: string
         mediaKind:
           $ref: '#/components/schemas/MediaKind'
+        targetDeviceId:
+          type: string
+          nullable: true
+          description: Paired TV device id. Omit or null for local playback.
+        clientCapabilities:
+          type: object
+          nullable: true
+          additionalProperties: true
+          description: Ignored until Slice 6. Direct play does not read this object.
       description: |
-        Slice 5 will add optional `targetDeviceId` and `clientCapabilities` here
-        without renaming `mediaId` or `mediaKind`.
+        Optional `targetDeviceId` and `clientCapabilities` do not rename `mediaId` or `mediaKind`.
 
     PlaybackMode:
       type: string

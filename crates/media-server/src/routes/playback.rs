@@ -3,8 +3,10 @@ use std::path::Path;
 use axum::extract::State;
 use axum::http::StatusCode;
 use axum::Json;
-use media_core::{decide_direct_play, PlaybackMode, PlaybackPlan};
+use media_core::{decide_direct_play, DeviceKind, PlaybackMode, PlaybackPlan};
+use media_db::get_device;
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 use sqlx::Row;
 
 use crate::AppState;
@@ -14,6 +16,10 @@ use crate::AppState;
 pub struct PlaybackSessionRequest {
     pub media_id: String,
     pub media_kind: MediaKindDto,
+    #[serde(default)]
+    pub target_device_id: Option<String>,
+    #[serde(default)]
+    pub client_capabilities: Option<Value>,
 }
 
 #[derive(Debug, Deserialize, PartialEq, Eq, Clone, Copy)]
@@ -57,6 +63,16 @@ pub async fn create_playback_session(
     Json(body): Json<PlaybackSessionRequest>,
 ) -> Result<Json<PlaybackSessionResponse>, StatusCode> {
     let _kind = body.media_kind;
+    let _capabilities = body.client_capabilities;
+    if let Some(device_id) = body.target_device_id.as_deref() {
+        let device = get_device(&state.pool, device_id)
+            .await
+            .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
+            .ok_or(StatusCode::NOT_FOUND)?;
+        if device.kind != DeviceKind::Tv {
+            return Err(StatusCode::BAD_REQUEST);
+        }
+    }
     let plan = resolve_playback_plan(&state, &body.media_id).await?;
     Ok(Json(plan.into()))
 }
