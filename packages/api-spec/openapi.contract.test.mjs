@@ -60,6 +60,7 @@ test('openapi documents Slice 1–3 routes with shared DTO schemas', () => {
   assert.match(String(doc.info?.description ?? ''), /any origin/i)
   assert.match(String(doc.info?.description ?? ''), /Authorization|bearer/i)
   assert.match(String(doc.info?.description ?? ''), /Slice 5.*targetDeviceId/is)
+  assert.match(String(doc.info?.description ?? ''), /_plix\._tcp/)
   assert.match(String(doc.info?.description ?? ''), /PUT/i)
 
   const paths = new Set(Object.keys(doc.paths ?? {}))

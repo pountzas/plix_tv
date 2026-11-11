@@ -14,6 +14,7 @@ path = "src/main.rs"
 anyhow = "1.0.104"
 axum = { version = "0.8.9", features = ["json"] }
 hex = "0.4.3"
+mdns-sd = "0.21.7"
 media-core = { version = "0.1.0", path = "../media-core" }
 media-db = { version = "0.1.0", path = "../media-db" }
 serde = { version = "1.0.229", features = ["derive"] }

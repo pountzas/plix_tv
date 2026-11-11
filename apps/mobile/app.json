@@ -7,7 +7,12 @@
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
     "ios": {
-      "supportsTablet": true
+      "supportsTablet": true,
+      "bundleIdentifier": "com.plixtv.mobile",
+      "infoPlist": {
+        "NSLocalNetworkUsageDescription": "Plix finds your media server on the local network.",
+        "NSBonjourServices": ["_plix._tcp"]
+      }
     },
     "android": {
       "adaptiveIcon": {

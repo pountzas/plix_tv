@@ -21,6 +21,9 @@ info:
     session returns `sessionId`. `POST /api/playback/{sessionId}/command` forwards
     Pause, Resume, Seek, and Stop to the TV that owns that session.
 
+    **Discovery:** when LAN is on, the server advertises Bonjour/mDNS service type `_plix._tcp`.
+    Clients still complete pairing with a PIN. The advertised name is `Plix`.
+
 servers:
   - url: http://127.0.0.1:32400
     description: Desktop sidecar (loopback)

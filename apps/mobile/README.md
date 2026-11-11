@@ -32,3 +32,4 @@ npm test           # Vitest (PlixClient)
 
 - Phone client only — Android TV lives under `apps/android-tv/`.
 - Spec: [`packages/api-spec/openapi.yaml`](../../packages/api-spec/openapi.yaml).
+- LAN discovery type is `_plix._tcp` (name `Plix`). `pickServer` in `src/discovery/` chooses that service; pairing PIN is unchanged.
