@@ -545,6 +545,10 @@ components:
               type: array
               items:
                 type: string
+            hwAccel:
+              type: string
+              enum: [nvenc, qsv, none]
+              description: GPU encoder for a transcode. Omitted or unknown means libx264.
       description: |
         Optional `targetDeviceId` and `clientCapabilities` do not rename `mediaId` or `mediaKind`.
 
@@ -568,6 +572,10 @@ components:
           type: string
           nullable: true
           description: e.g. file_not_found when mode is unavailable
+        videoEncoder:
+          type: string
+          nullable: true
+          description: Set for transcode. libx264, h264_nvenc, or h264_qsv.
         sessionId:
           type: string
           nullable: true

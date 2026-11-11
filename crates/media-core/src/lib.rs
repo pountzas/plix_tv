@@ -19,7 +19,7 @@ pub use metadata::{FakeMetadataProvider, MetadataError, MetadataMatch, MetadataP
 pub use pairing::{
     new_pairing_pin, pin_matches, DeviceKind, PairingError, PairingPin,
 };
-pub use capabilities::ClientCapabilities;
+pub use capabilities::{ClientCapabilities, HwAccel};
 pub use playback::{decide, decide_direct_play, PlaybackMode, PlaybackPlan};
 pub use probe::{
     probe_result_from_ffprobe_json, AudioStream, FakeProbe, Probe, ProbeError, ProbeResult,

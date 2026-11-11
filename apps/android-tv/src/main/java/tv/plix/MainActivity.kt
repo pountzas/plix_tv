@@ -23,6 +23,7 @@ import androidx.tv.material3.Button
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import kotlinx.coroutines.launch
+import tv.plix.discovery.PlixNsdBrowser
 import tv.plix.api.MovieDto
 import tv.plix.api.OkHttpPlixApi
 import tv.plix.api.PlixApi
@@ -84,6 +85,7 @@ fun PlixTvApp(
             if (tokenStore.read()?.token.isNullOrBlank()) AppRoute.Pairing else AppRoute.Home,
         )
     }
+    var serverUrl by remember { mutableStateOf(baseUrl) }
     var pin by remember { mutableStateOf("") }
     var pairingError by remember { mutableStateOf<String?>(null) }
     var pairingBusy by remember { mutableStateOf(false) }
@@ -91,9 +93,17 @@ fun PlixTvApp(
     var homeError by remember { mutableStateOf<String?>(null) }
 
     val pairingRepository =
-        remember(api, tokenStore, baseUrl) {
-            PairingRepository(api = api, tokenStore = tokenStore, baseUrl = baseUrl)
+        remember(api, tokenStore, serverUrl) {
+            PairingRepository(api = api, tokenStore = tokenStore, baseUrl = serverUrl)
         }
+    DisposableEffect(route) {
+        if (route != AppRoute.Pairing) {
+            return@DisposableEffect onDispose {}
+        }
+        val browser = PlixNsdBrowser(context) { url -> serverUrl = url }
+        browser.start()
+        onDispose { browser.stop() }
+    }
     val eventClient = remember(baseUrl) { DeviceEventClient(baseUrl) }
 
     val pairedDeviceId = tokenStore.read()?.deviceId

@@ -1,0 +1,56 @@
+name: CI
+
+on:
+  pull_request:
+    branches:
+      - dev
+      - main
+
+jobs:
+  test:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: cargo test
+        run: cargo test --workspace
+
+      - name: workflow contract
+        run: node --test .github/workflows/ci.yml.test.mjs
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - uses: android-actions/setup-android@v4
+
+      - name: android tv discovery unit test
+        run: bash ./gradlew :android-tv:testDebugUnitTest --tests tv.plix.discovery.BrowsePlixTest
+
+      - name: npm test mobile
+        working-directory: apps/mobile
+        run: |
+          npm ci
+          npm test
+
+      - name: npm test desktop
+        working-directory: apps/desktop
+        run: |
+          npm ci
+          npm test
+
+      - name: npm test api-spec
+        working-directory: packages/api-spec
+        run: |
+          npm ci
+          npm test

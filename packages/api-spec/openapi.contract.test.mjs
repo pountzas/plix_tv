@@ -8,24 +8,23 @@ import { parse } from 'yaml'
 const here = dirname(fileURLToPath(import.meta.url))
 const specPath = join(here, 'openapi.yaml')
 
-const SLICE1_PATHS = new Set([
+const REQUIRED_PATHS = new Set([
   '/health',
   '/api/libraries',
   '/api/libraries/{id}/scan',
   '/api/movies',
   '/api/playback/session',
+  '/api/playback/session/{sessionId}',
+  '/api/playback/{sessionId}/command',
+  '/api/progress/{mediaId}',
   '/stream/{id}',
-])
-
-const SLICE2_PATHS = new Set([
+  '/transcode/{sessionId}/master.m3u8',
+  '/transcode/{sessionId}/{segment}',
   '/api/pairing/start',
   '/api/pairing/complete',
   '/api/devices',
   '/api/devices/{id}',
-])
-
-const SLICE3_PATHS = new Set([
-  '/api/progress/{mediaId}',
+  '/api/devices/{id}/events',
 ])
 
 const REQUIRED_SCHEMAS = new Set([
@@ -64,20 +63,10 @@ test('openapi documents Slice 1–3 routes with shared DTO schemas', () => {
   assert.match(String(doc.info?.description ?? ''), /PUT/i)
 
   const paths = new Set(Object.keys(doc.paths ?? {}))
-  for (const path of SLICE1_PATHS) {
+  for (const path of REQUIRED_PATHS) {
     assert.equal(paths.has(path), true, `missing path ${path}`)
   }
-  for (const path of SLICE2_PATHS) {
-    assert.equal(paths.has(path), true, `missing path ${path}`)
-  }
-  for (const path of SLICE3_PATHS) {
-    assert.equal(paths.has(path), true, `missing path ${path}`)
-  }
-  assert.equal(
-    paths.size,
-    SLICE1_PATHS.size + SLICE2_PATHS.size + SLICE3_PATHS.size,
-    'unexpected path set size',
-  )
+  assert.equal(paths.size, REQUIRED_PATHS.size, 'unexpected path set size')
 
   const schemas = doc.components?.schemas ?? {}
   for (const name of REQUIRED_SCHEMAS) {
@@ -86,8 +75,10 @@ test('openapi documents Slice 1–3 routes with shared DTO schemas', () => {
 
   const playbackReq = schemas.PlaybackSessionRequest
   assert.deepEqual(Object.keys(playbackReq.properties ?? {}).sort(), [
+    'clientCapabilities',
     'mediaId',
     'mediaKind',
+    'targetDeviceId',
   ])
 
   assert.deepEqual(Object.keys(schemas.ProgressDto?.properties ?? {}), [

@@ -5,6 +5,7 @@ import { ActivityIndicator, StyleSheet, View } from 'react-native'
 import type { MediaKindDto } from './src/api/types'
 import { loadPairing } from './src/pairing/pairingStore'
 import { createSecureStoreAdapter } from './src/pairing/secureStoreAdapter'
+import { browseLan } from './src/discovery/browseLan'
 import { LibraryScreen } from './src/screens/LibraryScreen'
 import { PairScreen } from './src/screens/PairScreen'
 import { NowPlayingScreen } from './src/screens/NowPlayingScreen'
@@ -59,7 +60,7 @@ export default function App() {
       )
       break
     case 'pair':
-      body = <PairScreen onPaired={goLibrary} />
+      body = <PairScreen onPaired={goLibrary} browse={browseLan} />
       break
     case 'library':
       body = (

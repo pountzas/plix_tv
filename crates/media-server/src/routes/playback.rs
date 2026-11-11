@@ -45,6 +45,8 @@ pub struct PlaybackSessionResponse {
     /// commanding them returns 400. Omitted only if unset.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub session_id: Option<String>,
+    #[serde(rename = "videoEncoder", skip_serializing_if = "Option::is_none")]
+    pub video_encoder: Option<String>,
 }
 
 #[derive(Debug, Serialize, PartialEq, Eq)]
@@ -69,6 +71,7 @@ impl From<PlaybackPlan> for PlaybackSessionResponse {
             url: plan.url_path,
             reason: plan.reason,
             session_id: None,
+            video_encoder: plan.video_encoder,
         }
     }
 }
@@ -117,7 +120,14 @@ pub async fn create_playback_session(
         if plan.url_path.is_none() {
             plan.url_path = Some(format!("/transcode/{session_id}/master.m3u8"));
         }
-        start_hls_for_session(&state, &body.media_id, &session_id, plan.mode.clone()).await?;
+        start_hls_for_session(
+            &state,
+            &body.media_id,
+            &session_id,
+            plan.mode.clone(),
+            plan.hw_accel,
+        )
+        .await?;
     }
     let target = body.target_device_id.clone();
     if let (Some(device_id), Some(url)) = (target.as_deref(), plan.url_path.as_deref()) {
@@ -216,6 +226,8 @@ struct ClientCapabilitiesDto {
     max_width: Option<u32>,
     #[serde(default)]
     hdr: Vec<String>,
+    #[serde(default)]
+    hw_accel: Option<String>,
 }
 
 impl From<ClientCapabilitiesDto> for ClientCapabilities {
@@ -226,6 +238,10 @@ impl From<ClientCapabilitiesDto> for ClientCapabilities {
             containers: dto.containers,
             max_width: dto.max_width,
             hdr: dto.hdr,
+            hw_accel: {
+                let _ignored = dto.hw_accel;
+                media_core::HwAccel::None
+            },
         }
     }
 }
@@ -235,6 +251,7 @@ async fn start_hls_for_session(
     media_id: &str,
     session_id: &str,
     mode: PlaybackMode,
+    hw_accel: media_core::HwAccel,
 ) -> Result<(), StatusCode> {
     let row = sqlx::query("SELECT path FROM media_files WHERE id = ?")
         .bind(media_id)
@@ -255,7 +272,7 @@ async fn start_hls_for_session(
     let input = path.clone();
     let out_for_start = out_dir.clone();
     let ffmpeg_session = tokio::task::spawn_blocking(move || {
-        ffmpeg.start_hls(mode, Path::new(&input), &out_for_start)
+        ffmpeg.start_hls(mode, Path::new(&input), &out_for_start, hw_accel)
     })
     .await
     .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
@@ -313,7 +330,7 @@ async fn resolve_playback_plan(
         None => None,
     };
 
-    let Some(caps) = caps else {
+    let Some(mut caps) = caps else {
         return Ok(decide_direct_play(existing_path.is_some(), media_id));
     };
     let Some(path) = existing_path else {
@@ -329,5 +346,6 @@ async fn resolve_playback_plan(
         Err(_) => return Ok(decide_direct_play(true, media_id)),
     };
 
+    caps.hw_accel = state.hw_accel;
     Ok(decide(&probed, &caps, media_id))
 }

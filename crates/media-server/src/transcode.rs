@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, Command};
 use std::sync::Mutex;
 
-use media_core::PlaybackMode;
+use media_core::{HwAccel, PlaybackMode};
 
 #[derive(Debug)]
 pub struct FfmpegError {
@@ -29,6 +29,7 @@ pub trait Ffmpeg: Send + Sync {
         mode: PlaybackMode,
         input: &Path,
         out_dir: &Path,
+        hw_accel: HwAccel,
     ) -> Result<FfmpegSession, FfmpegError>;
     fn stop(&self, session: FfmpegSession) -> Result<(), FfmpegError>;
 }
@@ -51,8 +52,9 @@ impl Ffmpeg for CommandFfmpeg {
         mode: PlaybackMode,
         input: &Path,
         out_dir: &Path,
+        hw_accel: HwAccel,
     ) -> Result<FfmpegSession, FfmpegError> {
-        let argv = hls_argv(mode, input, out_dir);
+        let argv = hls_argv(mode, input, out_dir, hw_accel);
         let program = argv.first().ok_or_else(|| FfmpegError::new("empty ffmpeg argv"))?;
         let program = crate::resolve_tool(program, crate::bundled_dir().as_deref());
         let mut command = Command::new(program);
@@ -126,6 +128,7 @@ impl Ffmpeg for FakeFfmpeg {
         mode: PlaybackMode,
         _input: &Path,
         out_dir: &Path,
+        _hw_accel: HwAccel,
     ) -> Result<FfmpegSession, FfmpegError> {
         self.modes
             .lock()
@@ -157,7 +160,12 @@ impl Ffmpeg for FakeFfmpeg {
     }
 }
 
-pub fn hls_argv(mode: PlaybackMode, input: &Path, out_dir: &Path) -> Vec<String> {
+pub fn hls_argv(
+    mode: PlaybackMode,
+    input: &Path,
+    out_dir: &Path,
+    hw_accel: HwAccel,
+) -> Vec<String> {
     let playlist: PathBuf = out_dir.join("master.m3u8");
     let mut args = vec![
         "ffmpeg".to_string(),
@@ -168,9 +176,11 @@ pub fn hls_argv(mode: PlaybackMode, input: &Path, out_dir: &Path) -> Vec<String>
         PlaybackMode::Transcode => {
             args.extend([
                 "-c:v".to_string(),
-                "libx264".to_string(),
+                hw_accel.video_encoder().to_string(),
                 "-c:a".to_string(),
                 "aac".to_string(),
+                "-pix_fmt".to_string(),
+                "yuv420p".to_string(),
             ]);
         }
         PlaybackMode::Remux => {
@@ -190,7 +200,7 @@ pub fn hls_argv(mode: PlaybackMode, input: &Path, out_dir: &Path) -> Vec<String>
 mod tests {
     use std::path::Path;
 
-    use media_core::PlaybackMode;
+    use media_core::{HwAccel, PlaybackMode};
 
     use super::hls_argv;
 
@@ -198,25 +208,68 @@ mod tests {
     fn transcode_argv_uses_libx264_and_aac() {
         let args = hls_argv(
             PlaybackMode::Transcode,
-            Path::new(r"C:\media\in.mkv"),
-            Path::new(r"C:\out"),
+            Path::new("media/in.mkv"),
+            Path::new("out"),
+            HwAccel::None,
         );
-        assert!(args.windows(2).any(|pair| pair == ["-i", r"C:\media\in.mkv"]));
+        let input = Path::new("media/in.mkv");
+        assert!(args.windows(2).any(|pair| pair == ["-i", input.to_str().unwrap()]));
         assert!(args.windows(2).any(|pair| pair == ["-c:v", "libx264"]));
         assert!(args.windows(2).any(|pair| pair == ["-c:a", "aac"]));
+        assert!(args.windows(2).any(|pair| pair == ["-pix_fmt", "yuv420p"]));
         assert!(args.windows(2).any(|pair| pair == ["-f", "hls"]));
-        assert_eq!(args.last().map(String::as_str), Some(r"C:\out\master.m3u8"));
+        let playlist = Path::new("out").join("master.m3u8");
+        assert_eq!(args.last().map(String::as_str), playlist.to_str());
     }
 
     #[test]
     fn remux_argv_uses_stream_copy() {
         let args = hls_argv(
             PlaybackMode::Remux,
-            Path::new(r"C:\media\in.mkv"),
-            Path::new(r"C:\out"),
+            Path::new("media/in.mkv"),
+            Path::new("out"),
+            HwAccel::Nvenc,
         );
         assert!(args.windows(2).any(|pair| pair == ["-c", "copy"]));
         assert!(!args.iter().any(|arg| arg == "libx264" || arg == "aac"));
-        assert_eq!(args.last().map(String::as_str), Some(r"C:\out\master.m3u8"));
+        assert!(!args.iter().any(|arg| arg == "h264_nvenc" || arg == "h264_qsv"));
+        assert!(!args.iter().any(|arg| arg == "-pix_fmt"));
+        let playlist = Path::new("out").join("master.m3u8");
+        assert_eq!(args.last().map(String::as_str), playlist.to_str());
+    }
+
+    #[test]
+    fn transcode_argv_uses_h264_nvenc_when_hw_accel_is_nvenc() {
+        let args = hls_argv(
+            PlaybackMode::Transcode,
+            Path::new(r"C:\media\in.mkv"),
+            Path::new(r"C:\out"),
+            HwAccel::Nvenc,
+        );
+        assert!(args.windows(2).any(|pair| pair == ["-c:v", "h264_nvenc"]));
+        assert!(!args.iter().any(|arg| arg == "libx264"));
+    }
+
+    #[test]
+    fn transcode_argv_uses_h264_qsv_when_hw_accel_is_qsv() {
+        let args = hls_argv(
+            PlaybackMode::Transcode,
+            Path::new(r"C:\media\in.mkv"),
+            Path::new(r"C:\out"),
+            HwAccel::Qsv,
+        );
+        assert!(args.windows(2).any(|pair| pair == ["-c:v", "h264_qsv"]));
+        assert!(!args.iter().any(|arg| arg == "libx264"));
+    }
+
+    #[test]
+    fn direct_play_argv_does_not_add_encoder_flag() {
+        let args = hls_argv(
+            PlaybackMode::DirectPlay,
+            Path::new(r"C:\media\in.mkv"),
+            Path::new(r"C:\out"),
+            HwAccel::Nvenc,
+        );
+        assert!(!args.iter().any(|arg| arg == "-c:v" || arg == "h264_nvenc" || arg == "libx264"));
     }
 }

@@ -2,7 +2,7 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
-use media_core::{probe_result_from_ffprobe_json, PairingPin, Probe, ProbeError};
+use media_core::{probe_result_from_ffprobe_json, HwAccel, PairingPin, Probe, ProbeError};
 use sqlx::SqlitePool;
 
 use crate::hub::DeviceHub;
@@ -31,6 +31,7 @@ pub struct AppState {
     pub ffmpeg: Arc<dyn Ffmpeg>,
     pub hls_jobs: HlsJobs,
     pub posters: PosterCache,
+    pub hw_accel: HwAccel,
 }
 
 impl AppState {
@@ -45,6 +46,7 @@ impl AppState {
             ffmpeg: Arc::new(CommandFfmpeg::new()),
             hls_jobs: Arc::new(Mutex::new(HashMap::new())),
             posters: PosterCache::new(),
+            hw_accel: HwAccel::None,
         }
     }
 
@@ -59,6 +61,7 @@ impl AppState {
             ffmpeg: Arc::new(CommandFfmpeg::new()),
             hls_jobs: Arc::new(Mutex::new(HashMap::new())),
             posters: PosterCache::new(),
+            hw_accel: crate::tools::server_hw_accel(),
         }
     }
 }
