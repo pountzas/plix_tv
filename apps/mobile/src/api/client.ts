@@ -2,6 +2,7 @@ import type {
   DeviceDto,
   MovieDto,
   PairingCompleteResponse,
+  TrackDto,
   PlaybackCommand,
   PlaybackSessionRequest,
   PlaybackSessionResponse,
@@ -50,6 +51,15 @@ export function createClient(opts: {
         throw new Error(`listMovies failed: ${response.status}`)
       }
       return (await response.json()) as MovieDto[]
+    },
+    listTracks: async (): Promise<TrackDto[]> => {
+      const response = await fetchFn(joinUrl(opts.baseUrl, '/api/music/tracks'), {
+        headers: authHeaders(),
+      })
+      if (!response.ok) {
+        throw new Error(`listTracks failed: ${response.status}`)
+      }
+      return (await response.json()) as TrackDto[]
     },
     createPlaybackSession: async (
       input: PlaybackSessionRequest,

@@ -1,8 +1,9 @@
-use media_core::{DeviceKind, LibraryKind};
+use media_core::{parse_music_file_name, DeviceKind, LibraryKind};
 use media_db::{
     delete_device, find_device_by_token_hash, get_album, get_artist_by_name, get_episode,
     get_movie, get_progress, get_season, get_show, get_track_by_title, insert_device,
-    insert_library, list_devices, list_libraries, put_progress, scan_music_library, upsert_movie,
+    insert_library, list_albums, list_artists, list_devices, list_libraries, list_tracks,
+    put_progress, scan_music_library, upsert_movie, upsert_parsed_track,
     upsert_show_tree, DeviceRecord, EpisodeRecord, LibraryRecord, MovieRecord,
     SeasonRecord, ShowRecord,
 };
@@ -274,4 +275,44 @@ async fn music_scan_reads_nested_folders_and_skips_other_files() {
         .await
         .expect("count");
     assert_eq!(count, 2);
+}
+
+#[tokio::test]
+async fn list_music_returns_radiohead_airbag() {
+    let pool = temp_pool().await;
+    let file_name = "01 - Radiohead - Airbag.mp3";
+    let path = format!(r"C:\Music\{file_name}");
+    insert_library(
+        &pool,
+        &LibraryRecord {
+            id: "lib-music".to_string(),
+            name: "Music".to_string(),
+            kind: LibraryKind::Music,
+            path: r"C:\Music".to_string(),
+        },
+    )
+    .await
+    .expect("insert library");
+    let parsed = parse_music_file_name(file_name).expect("parse");
+    upsert_parsed_track(&pool, "lib-music", &path, &parsed)
+        .await
+        .expect("upsert");
+
+    let artists = list_artists(&pool).await.expect("artists");
+    assert_eq!(artists.len(), 1);
+    assert_eq!(artists[0].name, "Radiohead");
+
+    let albums = list_albums(&pool).await.expect("albums");
+    assert_eq!(albums.len(), 1);
+    assert_eq!(albums[0].name, "Unknown");
+    assert_eq!(albums[0].artist_id, artists[0].id);
+
+    let tracks = list_tracks(&pool).await.expect("tracks");
+    assert_eq!(tracks.len(), 1);
+    assert_eq!(tracks[0].title, "Airbag");
+    assert_eq!(tracks[0].track_number, Some(1));
+    assert_eq!(tracks[0].path, path);
+    assert_eq!(tracks[0].library_id, "lib-music");
+    assert_eq!(tracks[0].artist_id, artists[0].id);
+    assert_eq!(tracks[0].album_id, albums[0].id);
 }

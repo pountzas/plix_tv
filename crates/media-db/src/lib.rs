@@ -18,7 +18,8 @@ pub use devices::{
 pub use error::DbError;
 pub use libraries::{get_library, insert_library, list_libraries, LibraryRecord};
 pub use music::{
-    get_album, get_artist_by_name, get_track_by_title, scan_music_library, upsert_parsed_track,
+    get_album, get_artist_by_name, get_track_by_title, list_albums, list_artists, list_tracks,
+    scan_music_library, upsert_parsed_track,
     AlbumRecord, ArtistRecord, TrackRecord,
 };
 pub use progress::{get_progress, put_progress};

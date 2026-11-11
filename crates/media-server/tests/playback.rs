@@ -1,8 +1,10 @@
 use axum::body::Body;
 use axum::http::{Request, StatusCode};
 use http_body_util::BodyExt;
-use media_core::{DeviceEvent, DeviceKind, LibraryKind};
-use media_db::{insert_device, insert_library, DeviceRecord, LibraryRecord};
+use media_core::{parse_music_file_name, DeviceEvent, DeviceKind, LibraryKind};
+use media_db::{
+    insert_device, insert_library, upsert_parsed_track, DeviceRecord, LibraryRecord,
+};
 use media_server::{app, AppState};
 use sqlx::sqlite::{SqliteConnectOptions, SqlitePool};
 use tower::ServiceExt;
@@ -78,6 +80,64 @@ async fn playback_session_direct_play() {
     assert_eq!(body["mode"], "direct_play");
     assert_eq!(body["url"], "/stream/abc");
     assert!(body["reason"].is_null());
+}
+
+#[tokio::test]
+async fn playback_session_direct_play_for_track() {
+    let state = test_state().await;
+    insert_library(
+        &state.pool,
+        &LibraryRecord {
+            id: "lib-music".to_string(),
+            name: "Music".to_string(),
+            kind: LibraryKind::Music,
+            path: "/home/nikos/Music".to_string(),
+        },
+    )
+    .await
+    .expect("insert library");
+    let path = fixture_path();
+    let path_str = path.to_str().expect("utf8 path");
+    let parsed = parse_music_file_name("01 - Radiohead - Airbag.mp3").expect("parse");
+    upsert_parsed_track(&state.pool, "lib-music", path_str, &parsed)
+        .await
+        .expect("upsert track");
+    let track_id = format!("track:lib-music:{path_str}");
+
+    let response = app(state.clone())
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/playback/session")
+                .header("content-type", "application/json")
+                .body(Body::from(format!(
+                    r#"{{"mediaId":{id},"mediaKind":"movie"}}"#,
+                    id = serde_json::to_string(&track_id).unwrap()
+                )))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    let body: serde_json::Value =
+        serde_json::from_slice(&response.into_body().collect().await.unwrap().to_bytes())
+            .expect("session json");
+    assert_eq!(body["mode"], "direct_play");
+    let url = body["url"].as_str().expect("url");
+
+    let streamed = app(state)
+        .oneshot(
+            Request::builder()
+                .uri(url)
+                .header("range", "bytes=0-4")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(streamed.status(), StatusCode::PARTIAL_CONTENT);
+    let bytes = streamed.into_body().collect().await.unwrap().to_bytes();
+    assert_eq!(&bytes[..], b"abcde");
 }
 
 async fn seed_file(state: &AppState, media_id: &str) {

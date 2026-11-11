@@ -3,7 +3,7 @@ use std::path::PathBuf;
 use axum::body::Body;
 use axum::http::{Request, StatusCode};
 use http_body_util::BodyExt;
-use media_core::{stable_movie_id, LibraryKind};
+use media_core::{encode_path_segment, stable_movie_id, LibraryKind};
 use media_db::{insert_library, LibraryRecord};
 use media_server::{app, AppState};
 use sqlx::sqlite::{SqliteConnectOptions, SqlitePool};
@@ -100,7 +100,10 @@ async fn post_scan_upserts_movies_and_media_files_for_playback() {
     )
     .expect("session json");
     assert_eq!(session["mode"], "direct_play");
-    assert_eq!(session["url"], format!("/stream/{movie_id}"));
+    assert_eq!(
+        session["url"],
+        format!("/stream/{}", encode_path_segment(&movie_id))
+    );
 }
 
 #[tokio::test]

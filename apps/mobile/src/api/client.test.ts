@@ -194,6 +194,48 @@ test('createPlaybackSession sends targetDeviceId', async () => {
   expect(session.sessionId).toBe('sess-1')
 })
 
+test('listTracks GETs /api/music/tracks and returns the track array', async () => {
+  let url = ''
+  let authHeader: string | null = null
+  const fetchImpl: typeof fetch = async (input, init) => {
+    url = String(input)
+    authHeader = new Headers(init?.headers).get('Authorization')
+    return new Response(
+      JSON.stringify([
+        {
+          id: 't1',
+          libraryId: 'lib-music',
+          artistId: 'a1',
+          albumId: 'al1',
+          title: 'Teardrop',
+          trackNumber: 1,
+          path: '/music/teardrop.flac',
+        },
+      ]),
+      { status: 200 },
+    )
+  }
+  const client = createClient({
+    baseUrl: 'http://192.168.1.5:32400',
+    fetchImpl,
+    token: 'tok_abc',
+  })
+  const tracks = await client.listTracks()
+  expect(url).toBe('http://192.168.1.5:32400/api/music/tracks')
+  expect(authHeader).toBe('Bearer tok_abc')
+  expect(tracks).toEqual([
+    {
+      id: 't1',
+      libraryId: 'lib-music',
+      artistId: 'a1',
+      albumId: 'al1',
+      title: 'Teardrop',
+      trackNumber: 1,
+      path: '/music/teardrop.flac',
+    },
+  ])
+})
+
 test('deletePlaybackSession sends DELETE', async () => {
   let method: string | undefined
   let url = ''

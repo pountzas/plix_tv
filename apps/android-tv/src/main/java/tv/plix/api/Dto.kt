@@ -9,6 +9,7 @@ data class MovieDto(
     val title: String,
     val year: Int?,
     val libraryId: String,
+    val posterUrl: String? = null,
 )
 
 @Serializable

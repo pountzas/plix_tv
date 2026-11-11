@@ -1,4 +1,4 @@
-export type LibraryKindDto = 'movies' | 'tv'
+export type LibraryKindDto = 'movies' | 'tv' | 'music'
 
 export type LibraryDto = {
   id: string
@@ -12,6 +12,28 @@ export type MovieDto = {
   title: string
   year: number | null
   libraryId: string
+  posterUrl?: string | null
+}
+
+export type ArtistDto = {
+  id: string
+  name: string
+}
+
+export type AlbumDto = {
+  id: string
+  artistId: string
+  name: string
+}
+
+export type TrackDto = {
+  id: string
+  libraryId: string
+  artistId: string
+  albumId: string
+  title: string
+  trackNumber: number | null
+  path: string
 }
 
 export type MediaKindDto = 'movie' | 'episode'
@@ -21,7 +43,7 @@ export type PlaybackSessionRequest = {
   mediaKind: MediaKindDto
 }
 
-export type PlaybackModeDto = 'direct_play' | 'unavailable'
+export type PlaybackModeDto = 'direct_play' | 'remux' | 'transcode' | 'unavailable'
 
 export type PlaybackSessionResponse = {
   mode: PlaybackModeDto
@@ -48,6 +70,9 @@ export type PlixClient = {
     path: string
   }) => Promise<LibraryDto>
   listMovies: () => Promise<MovieDto[]>
+  listArtists: () => Promise<ArtistDto[]>
+  listAlbums: () => Promise<AlbumDto[]>
+  listTracks: () => Promise<TrackDto[]>
   createPlaybackSession: (
     input: PlaybackSessionRequest,
   ) => Promise<PlaybackSessionResponse>

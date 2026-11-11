@@ -98,6 +98,53 @@ pub async fn upsert_parsed_track(
     Ok(())
 }
 
+pub async fn list_artists(pool: &SqlitePool) -> Result<Vec<ArtistRecord>, DbError> {
+    let rows: Vec<(String, String)> =
+        sqlx::query_as("SELECT id, name FROM artists ORDER BY name").fetch_all(pool).await?;
+    Ok(rows
+        .into_iter()
+        .map(|(id, name)| ArtistRecord { id, name })
+        .collect())
+}
+
+pub async fn list_albums(pool: &SqlitePool) -> Result<Vec<AlbumRecord>, DbError> {
+    let rows: Vec<(String, String, String)> =
+        sqlx::query_as("SELECT id, artist_id, name FROM albums ORDER BY name")
+            .fetch_all(pool)
+            .await?;
+    Ok(rows
+        .into_iter()
+        .map(|(id, artist_id, name)| AlbumRecord {
+            id,
+            artist_id,
+            name,
+        })
+        .collect())
+}
+
+pub async fn list_tracks(pool: &SqlitePool) -> Result<Vec<TrackRecord>, DbError> {
+    let rows: Vec<(String, String, String, String, String, Option<i32>, String)> = sqlx::query_as(
+        "SELECT id, library_id, artist_id, album_id, title, track_number, path
+         FROM tracks ORDER BY title",
+    )
+    .fetch_all(pool)
+    .await?;
+    Ok(rows
+        .into_iter()
+        .map(
+            |(id, library_id, artist_id, album_id, title, track_number, path)| TrackRecord {
+                id,
+                library_id,
+                artist_id,
+                album_id,
+                title,
+                track_number,
+                path,
+            },
+        )
+        .collect())
+}
+
 pub async fn get_artist_by_name(
     pool: &SqlitePool,
     name: &str,

@@ -2,6 +2,7 @@ package tv.plix.api
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNull
 
 class MovieDtoTest {
     @Test
@@ -25,5 +26,23 @@ class MovieDtoTest {
         assertEquals("Heat", movies[0].title)
         assertEquals(1995, movies[0].year)
         assertEquals("l1", movies[0].libraryId)
+    }
+
+    @Test
+    fun decodeMovieDto_readsPosterUrl() {
+        val movie =
+            decodeMovieDto(
+                """{"id":"m1","title":"Heat","year":1995,"libraryId":"l1","posterUrl":"/images/m1"}""",
+            )
+
+        assertEquals("/images/m1", movie.posterUrl)
+    }
+
+    @Test
+    fun decodeMovieDto_posterUrlNullWhenAbsent() {
+        val movie =
+            decodeMovieDto("""{"id":"m1","title":"Heat","year":1995,"libraryId":"l1"}""")
+
+        assertNull(movie.posterUrl)
     }
 }

@@ -12,6 +12,17 @@ export type MovieDto = {
   title: string
   year: number | null
   libraryId: string
+  posterUrl?: string | null
+}
+
+export type TrackDto = {
+  id: string
+  libraryId: string
+  artistId: string
+  albumId: string
+  title: string
+  trackNumber: number | null
+  path: string
 }
 
 export type MediaKindDto = 'movie' | 'episode'
@@ -58,6 +69,7 @@ export type PlixClient = {
     deviceKind: DeviceKindDto
   }) => Promise<PairingCompleteResponse>
   listMovies: () => Promise<MovieDto[]>
+  listTracks: () => Promise<TrackDto[]>
   createPlaybackSession: (
     input: PlaybackSessionRequest,
   ) => Promise<PlaybackSessionResponse>

@@ -2,8 +2,9 @@ use axum::body::Body;
 use axum::extract::{Path, State};
 use axum::http::{header, HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
-use sqlx::Row;
 use tokio::io::{AsyncReadExt, AsyncSeekExt, SeekFrom};
+
+use super::media_path::resolve_media_path;
 use tokio_util::io::ReaderStream;
 
 use crate::AppState;
@@ -24,18 +25,9 @@ async fn stream_media_inner(
     id: &str,
     headers: &HeaderMap,
 ) -> Result<Response, StatusCode> {
-    let row = sqlx::query("SELECT path FROM media_files WHERE id = ?")
-        .bind(id)
-        .fetch_optional(&state.pool)
-        .await
-        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
-
-    let Some(row) = row else {
+    let Some(path) = resolve_media_path(&state.pool, id).await? else {
         return Err(StatusCode::NOT_FOUND);
     };
-    let path: String = row
-        .try_get("path")
-        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
 
     let mut file = tokio::fs::File::open(&path)
         .await

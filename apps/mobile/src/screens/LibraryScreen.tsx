@@ -4,13 +4,15 @@ import {
   ActivityIndicator,
   Button,
   FlatList,
+  Image,
   Pressable,
   StyleSheet,
   Text,
   View,
 } from 'react-native'
 import { createClient } from '../api/client'
-import type { MovieDto } from '../api/types'
+import type { MovieDto, TrackDto } from '../api/types'
+import { moviePosterSource, musicSection } from './libraryRows'
 import { pickTv } from '../cast/pickTv'
 import {
   loadPairing,
@@ -68,6 +70,23 @@ export function LibraryScreen({
     },
   })
 
+  const tracksQuery = useQuery({
+    queryKey: ['tracks', pairing?.baseUrl, pairing?.token],
+    enabled: pairing !== undefined && pairing !== null,
+    queryFn: async (): Promise<TrackDto[]> => {
+      if (pairing === undefined || pairing === null) {
+        return []
+      }
+      const client = createClient({
+        baseUrl: pairing.baseUrl,
+        token: pairing.token,
+      })
+      return client.listTracks()
+    },
+  })
+
+  const music = musicSection(tracksQuery.data ?? [])
+
   const devicesQuery = useQuery({
     queryKey: ['devices', pairing?.baseUrl, pairing?.token],
     enabled: pairing !== undefined && pairing !== null,
@@ -120,20 +139,15 @@ export function LibraryScreen({
         data={moviesQuery.data ?? []}
         keyExtractor={(item) => item.id}
         renderItem={({ item }) => (
-          <Pressable
-            style={[
-              styles.row,
-              item.id === selectedMovieId ? styles.rowSelected : null,
-            ]}
-            onPress={() => setSelectedMovieId(item.id)}
-            accessibilityRole="button"
-          >
-            <Text style={styles.rowTitle}>
-              {item.title}
-              {item.year !== null ? ` (${item.year})` : ''}
-            </Text>
-            <Button title="Play" onPress={() => onPlayMovie(item.id)} />
-          </Pressable>
+          pairing === undefined ? null : (
+          <MovieRow
+            movie={item}
+            pairing={pairing}
+            selected={item.id === selectedMovieId}
+            onSelect={() => setSelectedMovieId(item.id)}
+            onPlay={() => onPlayMovie(item.id)}
+          />
+          )
         )}
         ListEmptyComponent={
           moviesQuery.isPending ? null : (
@@ -141,7 +155,53 @@ export function LibraryScreen({
           )
         }
       />
+      {music === null ? null : (
+        <View>
+          <Text style={styles.title}>{music.heading}</Text>
+          {music.titles.map((title, index) => (
+            <View key={music.playIds[index]} style={styles.row}>
+              <Text style={styles.rowTitle}>{title}</Text>
+              <Button
+                title="Play"
+                onPress={() => onPlayMovie(music.playIds[index] ?? '')}
+              />
+            </View>
+          ))}
+        </View>
+      )}
     </View>
+  )
+}
+
+function MovieRow({
+  movie,
+  pairing,
+  selected,
+  onSelect,
+  onPlay,
+}: {
+  movie: MovieDto
+  pairing: { baseUrl: string; token: string }
+  selected: boolean
+  onSelect: () => void
+  onPlay: () => void
+}) {
+  const poster = moviePosterSource(movie, pairing)
+  return (
+    <Pressable
+      style={[styles.row, selected ? styles.rowSelected : null]}
+      onPress={onSelect}
+      accessibilityRole="button"
+    >
+      {poster === null ? null : (
+        <Image source={poster} style={styles.poster} accessibilityLabel={movie.title} />
+      )}
+      <Text style={styles.rowTitle}>
+        {movie.title}
+        {movie.year !== null ? ` (${movie.year})` : ''}
+      </Text>
+      <Button title="Play" onPress={onPlay} />
+    </Pressable>
   )
 }
 
@@ -172,6 +232,11 @@ const styles = StyleSheet.create({
   },
   rowTitle: {
     fontSize: 16,
+    marginBottom: 8,
+  },
+  poster: {
+    width: 72,
+    height: 108,
     marginBottom: 8,
   },
   hint: {
