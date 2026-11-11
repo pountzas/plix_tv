@@ -33,7 +33,12 @@ async function commandFor(opts: {
       return { type: 'Stop' }
     case 'seek': {
       const reported = await opts.client.getSessionPosition(opts.sessionId)
-      const positionMs = (reported ?? 0) + SEEK_STEP_MS
+      if (reported === null) {
+        throw new Error(
+          'The TV has not reported its position yet. Try again in a few seconds.',
+        )
+      }
+      const positionMs = reported + SEEK_STEP_MS
       return { type: 'Seek', positionMs }
     }
     default: {

@@ -75,14 +75,18 @@ test('seek adds 15 seconds to the TV position', async () => {
   expect(result.leave).toBe(false)
 })
 
-test('seek starts at 15 seconds when the TV has not reported a position', async () => {
+test('seek rejects when the TV has not reported a position', async () => {
   const { client, commands } = recordingClient(null)
-  await performNowPlayingAction({
-    action: 'seek',
-    client,
-    sessionId: 'sess-1',
-  })
-  expect(commands).toEqual([{ type: 'Seek', positionMs: 15_000 }])
+  await expect(
+    performNowPlayingAction({
+      action: 'seek',
+      client,
+      sessionId: 'sess-1',
+    }),
+  ).rejects.toThrow(
+    'The TV has not reported its position yet. Try again in a few seconds.',
+  )
+  expect(commands).toEqual([])
 })
 
 test('a second seek reads the TV position again instead of climbing locally', async () => {
