@@ -16,7 +16,7 @@ Shared REST shapes: [`packages/api-spec/openapi.yaml`](../../packages/api-spec/o
 
 ## Run
 
-Default base URL is `http://10.0.2.2:32400` (emulator → host loopback). On a real TV/device, pass the desktop LAN URL:
+Default base URL is `http://10.0.2.2:32400` (emulator → host loopback). On a real TV/device, pass the desktop LAN URL once; a successful pair stores that host with the device id and token, and later launches reuse it. Stream requests send the bearer token. The token is kept in encrypted preferences and backup is off.
 
 ```bat
 adb shell am start -n tv.plix/.MainActivity --es baseUrl http://192.168.x.x:32400

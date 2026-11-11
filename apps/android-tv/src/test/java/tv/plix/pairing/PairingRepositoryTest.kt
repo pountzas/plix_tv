@@ -10,12 +10,27 @@ class PairingRepositoryTest {
     fun pair_callsApiWithDeviceKindTv_andSavesToken() = runTest {
         val api = FakePlixApi(PairingComplete(deviceId = "dev1", token = "tok"))
         val tokenStore = FakeTokenStore()
-        val repository = PairingRepository(api = api, tokenStore = tokenStore)
+        val repository = PairingRepository(
+            api = api,
+            tokenStore = tokenStore,
+            baseUrl = "http://192.168.1.9:32400",
+        )
 
         repository.pair("123456")
 
         assertEquals("123456", api.lastPin)
         assertEquals("tv", api.lastDeviceKind)
-        assertEquals("tok", tokenStore.read())
+        val saved = tokenStore.read()
+        assertEquals("tok", saved?.token)
+        assertEquals("dev1", saved?.deviceId)
+        assertEquals("http://192.168.1.9:32400", saved?.baseUrl)
+        assertEquals(
+            "http://192.168.1.9:32400",
+            resolveServerUrl(
+                intentBaseUrl = null,
+                storedBaseUrl = saved?.baseUrl,
+                defaultBaseUrl = "http://10.0.2.2:32400",
+            ),
+        )
     }
 }

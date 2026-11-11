@@ -2,6 +2,7 @@ package tv.plix
 
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -28,6 +29,7 @@ import tv.plix.api.PlixApi
 import tv.plix.pairing.PairingRepository
 import tv.plix.pairing.PrefsTokenStore
 import tv.plix.pairing.TokenStore
+import tv.plix.pairing.resolveServerUrl
 import tv.plix.playback.PlaybackDecision
 import tv.plix.playback.mapSession
 import tv.plix.player.Media3Player
@@ -39,7 +41,11 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val tokenStore = PrefsTokenStore(this)
-        val baseUrl = intent?.getStringExtra(EXTRA_BASE_URL) ?: BuildConfig.DEFAULT_BASE_URL
+        val baseUrl = resolveServerUrl(
+            intentBaseUrl = intent?.getStringExtra(EXTRA_BASE_URL),
+            storedBaseUrl = tokenStore.read()?.baseUrl,
+            defaultBaseUrl = BuildConfig.DEFAULT_BASE_URL,
+        )
         val api = OkHttpPlixApi(baseUrl = baseUrl, tokenStore = tokenStore)
         setContent {
             PlixTvApp(
@@ -73,7 +79,7 @@ fun PlixTvApp(
     val context = LocalContext.current
     var route by remember {
         mutableStateOf<AppRoute>(
-            if (tokenStore.read().isNullOrBlank()) AppRoute.Pairing else AppRoute.Home,
+            if (tokenStore.read()?.token.isNullOrBlank()) AppRoute.Pairing else AppRoute.Home,
         )
     }
     var pin by remember { mutableStateOf("") }
@@ -83,8 +89,8 @@ fun PlixTvApp(
     var homeError by remember { mutableStateOf<String?>(null) }
 
     val pairingRepository =
-        remember(api, tokenStore) {
-            PairingRepository(api = api, tokenStore = tokenStore)
+        remember(api, tokenStore, baseUrl) {
+            PairingRepository(api = api, tokenStore = tokenStore, baseUrl = baseUrl)
         }
 
     when (val current = route) {
@@ -184,7 +190,8 @@ fun PlixTvApp(
         }
 
         is AppRoute.Player -> {
-            val mediaPlayer = remember { Media3Player(context) }
+            val mediaPlayer = remember { Media3Player(context, tokenStore.read()?.token) }
+            BackHandler { route = AppRoute.Home }
             DisposableEffect(current.url) {
                 mediaPlayer.load(current.url)
                 onDispose {

@@ -1,15 +1,15 @@
 package tv.plix.pairing
 
 class FakeTokenStore : TokenStore {
-    private var token: String? = null
+    private var device: StoredDevice? = null
 
-    override fun save(token: String) {
-        this.token = token
+    override fun save(device: StoredDevice) {
+        this.device = device
     }
 
-    override fun read(): String? = token
+    override fun read(): StoredDevice? = device
 
     override fun clear() {
-        token = null
+        device = null
     }
 }

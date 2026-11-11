@@ -68,8 +68,8 @@ class OkHttpPlixApi(
         }
 
     private fun Request.Builder.applyAuth(): Request.Builder {
-        val token = tokenStore.read()
-        if (token != null) {
+        val token = tokenStore.read()?.token
+        if (!token.isNullOrBlank()) {
             header("Authorization", "Bearer $token")
         }
         return this

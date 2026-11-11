@@ -61,8 +61,10 @@ dependencies {
 
     val media3 = "1.9.4"
     implementation("androidx.media3:media3-exoplayer:$media3")
+    implementation("androidx.media3:media3-datasource:$media3")
     implementation("androidx.media3:media3-ui-compose:$media3")
     implementation("androidx.media3:media3-common:$media3")
+    implementation("androidx.security:security-crypto:1.1.0-alpha06")
 
     val okhttp = "4.12.0"
     implementation("com.squareup.okhttp3:okhttp:$okhttp")

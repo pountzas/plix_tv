@@ -8,6 +8,7 @@ import kotlinx.coroutines.test.runTest
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import tv.plix.pairing.FakeTokenStore
+import tv.plix.pairing.StoredDevice
 
 class OkHttpPlixApiTest {
     private lateinit var server: MockWebServer
@@ -57,7 +58,7 @@ class OkHttpPlixApiTest {
 
     @Test
     fun listMovies_sendsBearerAndDecodesCatalog() = runTest {
-        tokenStore.save("secret-token")
+        tokenStore.save(StoredDevice(baseUrl = "http://localhost", token = "secret-token", deviceId = "dev1"))
         server.enqueue(
             MockResponse()
                 .setResponseCode(200)
@@ -75,7 +76,7 @@ class OkHttpPlixApiTest {
 
     @Test
     fun createPlaybackSession_postsMediaFieldsWithBearer() = runTest {
-        tokenStore.save("tok")
+        tokenStore.save(StoredDevice(baseUrl = "http://localhost", token = "tok", deviceId = "dev1"))
         server.enqueue(
             MockResponse()
                 .setResponseCode(200)
