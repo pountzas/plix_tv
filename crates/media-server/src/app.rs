@@ -6,7 +6,7 @@ use tower_http::cors::{Any, CorsLayer};
 
 use crate::auth;
 use crate::routes::{
-    catalog, events, health, libraries, pairing, playback, progress, scan, stream,
+    catalog, events, health, libraries, pairing, playback, progress, scan, stream, transcode,
 };
 use crate::AppState;
 
@@ -41,6 +41,10 @@ pub fn app(state: AppState) -> Router {
             post(playback::create_playback_session),
         )
         .route(
+            "/api/playback/session/{sessionId}",
+            delete(playback::delete_playback_session),
+        )
+        .route(
             "/api/playback/{sessionId}/command",
             post(playback::playback_command),
         )
@@ -51,7 +55,15 @@ pub fn app(state: AppState) -> Router {
         .route("/stream/{id}", get(stream::stream_media))
         .route("/api/devices", get(pairing::list_devices_handler))
         .route("/api/devices/{id}", delete(pairing::delete_device_handler))
-        .route("/api/devices/{id}/events", get(events::device_events));
+        .route("/api/devices/{id}/events", get(events::device_events))
+        .route(
+            "/transcode/{sessionId}/master.m3u8",
+            get(transcode::master_playlist),
+        )
+        .route(
+            "/transcode/{sessionId}/{segment}",
+            get(transcode::hls_segment),
+        );
 
     let protected = if state.lan_enabled {
         protected.route_layer(middleware::from_fn_with_state(

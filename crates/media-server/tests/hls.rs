@@ -1,0 +1,294 @@
+use std::sync::Arc;
+
+use axum::body::Body;
+use axum::http::{Request, StatusCode};
+use http_body_util::BodyExt;
+use media_core::{AudioStream, FakeProbe, LibraryKind, PlaybackMode, ProbeResult, VideoStream};
+use media_db::{insert_library, LibraryRecord};
+use media_server::{app, AppState, FakeFfmpeg};
+use sqlx::sqlite::{SqliteConnectOptions, SqlitePool};
+use tower::ServiceExt;
+
+async fn test_state() -> AppState {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let db_path = dir.path().join("media.db");
+    std::mem::forget(dir);
+
+    let options = SqliteConnectOptions::new()
+        .filename(&db_path)
+        .create_if_missing(true);
+    let pool = SqlitePool::connect_with(options)
+        .await
+        .expect("connect sqlite");
+    sqlx::migrate!("../media-db/migrations")
+        .run(&pool)
+        .await
+        .expect("migrate");
+    let mut state = AppState::new(pool);
+    state.ffmpeg = Arc::new(FakeFfmpeg::new());
+    state
+}
+
+fn fixture_path() -> std::path::PathBuf {
+    std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/tiny.bin")
+}
+
+fn hevc_probe() -> ProbeResult {
+    ProbeResult {
+        container: "mkv".to_string(),
+        duration_ms: None,
+        video: vec![VideoStream {
+            index: 0,
+            codec: "hevc".to_string(),
+            width: Some(1920),
+            height: Some(1080),
+        }],
+        audio: vec![AudioStream {
+            index: 1,
+            codec: "aac".to_string(),
+            language: None,
+        }],
+        subtitles: Vec::new(),
+    }
+}
+
+async fn seed_hevc(state: &AppState) {
+    insert_library(
+        &state.pool,
+        &LibraryRecord {
+            id: "lib-1".to_string(),
+            name: "Films".to_string(),
+            kind: LibraryKind::Movies,
+            path: r"C:\Media\Movies".to_string(),
+        },
+    )
+    .await
+    .expect("insert library");
+    let path = fixture_path();
+    assert!(path.is_file(), "fixture missing: {}", path.display());
+    sqlx::query(
+        "INSERT INTO media_files (id, library_id, path, movie_id, episode_id) VALUES (?, ?, ?, NULL, NULL)",
+    )
+    .bind("hevc-1")
+    .bind("lib-1")
+    .bind(path.to_str().expect("utf8 path"))
+    .execute(&state.pool)
+    .await
+    .expect("insert media_files");
+}
+
+const HEVC_SESSION: &str = r#"{"mediaId":"hevc-1","mediaKind":"movie","clientCapabilities":{"video":["h264"],"audio":["aac"],"containers":["mp4"],"maxWidth":1920,"hdr":[]}}"#;
+
+#[tokio::test]
+async fn transcode_session_serves_master_playlist() {
+    let mut state = test_state().await;
+    state.probe = Arc::new(FakeProbe::new(hevc_probe()));
+    seed_hevc(&state).await;
+
+    let app = app(state);
+    let created = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/playback/session")
+                .header("content-type", "application/json")
+                .body(Body::from(HEVC_SESSION))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(created.status(), StatusCode::OK);
+    let body: serde_json::Value =
+        serde_json::from_slice(&created.into_body().collect().await.unwrap().to_bytes())
+            .expect("session json");
+    let url = body["url"].as_str().expect("url");
+
+    let playlist = app
+        .oneshot(
+            Request::builder()
+                .method("GET")
+                .uri(url)
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(playlist.status(), StatusCode::OK);
+    let text = String::from_utf8(
+        playlist
+            .into_body()
+            .collect()
+            .await
+            .unwrap()
+            .to_bytes()
+            .to_vec(),
+    )
+    .expect("utf8 playlist");
+    assert!(
+        text.contains("#EXTM3U"),
+        "playlist should contain #EXTM3U, got {text}"
+    );
+}
+
+#[tokio::test]
+async fn transcode_session_serves_segment() {
+    let mut state = test_state().await;
+    state.probe = Arc::new(FakeProbe::new(hevc_probe()));
+    seed_hevc(&state).await;
+
+    let app = app(state);
+    let created = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/playback/session")
+                .header("content-type", "application/json")
+                .body(Body::from(HEVC_SESSION))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(created.status(), StatusCode::OK);
+    let body: serde_json::Value =
+        serde_json::from_slice(&created.into_body().collect().await.unwrap().to_bytes())
+            .expect("session json");
+    let session_id = body["sessionId"].as_str().expect("sessionId");
+
+    let segment = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("GET")
+                .uri(format!("/transcode/{session_id}/seg0.ts"))
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(segment.status(), StatusCode::OK);
+    let bytes = segment.into_body().collect().await.unwrap().to_bytes();
+    assert_eq!(bytes.as_ref(), b"seg");
+
+    let escaped = app
+        .oneshot(
+            Request::builder()
+                .method("GET")
+                .uri(format!("/transcode/{session_id}/..%2Fsecret"))
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(escaped.status(), StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
+async fn delete_playback_session_stops_ffmpeg() {
+    let mut state = test_state().await;
+    state.probe = Arc::new(FakeProbe::new(hevc_probe()));
+    let fake = Arc::new(FakeFfmpeg::new());
+    state.ffmpeg = fake.clone();
+    seed_hevc(&state).await;
+
+    let app = app(state);
+    let created = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/playback/session")
+                .header("content-type", "application/json")
+                .body(Body::from(HEVC_SESSION))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(created.status(), StatusCode::OK);
+    let body: serde_json::Value =
+        serde_json::from_slice(&created.into_body().collect().await.unwrap().to_bytes())
+            .expect("session json");
+    let session_id = body["sessionId"].as_str().expect("sessionId");
+
+    let stopped = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("DELETE")
+                .uri(format!("/api/playback/session/{session_id}"))
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(stopped.status(), StatusCode::NO_CONTENT);
+    let ids = fake.stopped_ids().expect("stopped ids");
+    assert_eq!(ids.len(), 1, "fake should record one stop, got {ids:?}");
+    assert_eq!(fake.started_modes().expect("modes"), vec![PlaybackMode::Transcode]);
+    assert!(!std::env::temp_dir().join(format!("plix-hls-{session_id}")).exists());
+
+    let again = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("DELETE")
+                .uri(format!("/api/playback/session/{session_id}"))
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(again.status(), StatusCode::NOT_FOUND);
+
+    let missing = app
+        .oneshot(
+            Request::builder()
+                .method("DELETE")
+                .uri("/api/playback/session/does-not-exist")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(missing.status(), StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
+async fn remux_session_records_remux_mode() {
+    let mut state = test_state().await;
+    state.probe = Arc::new(FakeProbe::new(ProbeResult {
+        container: "mkv".into(),
+        duration_ms: None,
+        video: vec![VideoStream {
+            index: 0,
+            codec: "h264".into(),
+            width: Some(1920),
+            height: Some(1080),
+        }],
+        audio: vec![AudioStream {
+            index: 1,
+            codec: "aac".into(),
+            language: None,
+        }],
+        subtitles: Vec::new(),
+    }));
+    let fake = Arc::new(FakeFfmpeg::new());
+    state.ffmpeg = fake.clone();
+    seed_hevc(&state).await;
+    let response = app(state)
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/playback/session")
+                .header("content-type", "application/json")
+                .body(Body::from(
+                    r#"{"mediaId":"hevc-1","mediaKind":"movie","clientCapabilities":{"video":["h264"],"audio":["aac"],"containers":["mp4"]}}"#,
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(fake.started_modes().expect("modes"), vec![PlaybackMode::Remux]);
+}

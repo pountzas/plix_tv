@@ -17,8 +17,20 @@ class SessionMapperTest {
     }
 
     @Test
-    fun transcodeMapsToUnsupportedSlice6() {
-        val d = mapSession("transcode", "/hls/abc", null, baseUrl = "http://10.0.0.8:32400")
-        assertEquals(PlaybackDecision.Unsupported("slice6"), d)
+    fun transcodeMapsToAbsoluteHlsUrl() {
+        val d = mapSession("transcode", "/transcode/s1/master.m3u8", null, baseUrl = "http://10.0.0.8:32400")
+        assertEquals(
+            PlaybackDecision.Transcode("http://10.0.0.8:32400/transcode/s1/master.m3u8"),
+            d,
+        )
+    }
+
+    @Test
+    fun remuxMapsToSameTranscodeHlsUrl() {
+        val d = mapSession("remux", "/transcode/s1/master.m3u8", null, baseUrl = "http://10.0.0.8:32400")
+        assertEquals(
+            PlaybackDecision.Transcode("http://10.0.0.8:32400/transcode/s1/master.m3u8"),
+            d,
+        )
     }
 }

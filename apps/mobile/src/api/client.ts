@@ -95,6 +95,15 @@ export function createClient(opts: {
         throw new Error(`sendPlaybackCommand failed: ${response.status}`)
       }
     },
+    deletePlaybackSession: async (sessionId) => {
+      const response = await fetchFn(
+        joinUrl(opts.baseUrl, `/api/playback/session/${encodeURIComponent(sessionId)}`),
+        { method: 'DELETE', headers: authHeaders() },
+      )
+      if (!response.ok) {
+        throw new Error(`deletePlaybackSession failed: ${response.status}`)
+      }
+    },
     putProgress: async (mediaId, positionMs) => {
       const response = await fetchFn(
         joinUrl(opts.baseUrl, `/api/progress/${encodeURIComponent(mediaId)}`),

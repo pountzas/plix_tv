@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { ActivityIndicator, Button, StyleSheet, Text, View } from 'react-native'
 import { createClient } from '../api/client'
 import type { MediaKindDto, PlixClient } from '../api/types'
+import { castSessionBody } from '../cast/castSessionBody'
 import { pickTv } from '../cast/pickTv'
 import {
   loadPairing,
@@ -57,6 +58,7 @@ export function NowPlayingScreen({
       return
     }
     let cancelled = false
+    let startedId: string | null = null
     const client = createClient({
       baseUrl: pairing.baseUrl,
       token: pairing.token,
@@ -68,6 +70,7 @@ export function NowPlayingScreen({
           return
         }
         setTvName(started.tvName)
+        startedId = started.sessionId
         setSessionId(started.sessionId)
         setError(null)
       } catch (err) {
@@ -79,6 +82,9 @@ export function NowPlayingScreen({
     })()
     return () => {
       cancelled = true
+      if (startedId !== null && startedId !== '') {
+        void client.deletePlaybackSession(startedId)
+      }
     }
   }, [mediaId, mediaKind, pairing])
 
@@ -147,11 +153,9 @@ async function startCast(
   if (tv === undefined) {
     throw new Error('No paired TV')
   }
-  const session = await client.createPlaybackSession({
-    mediaId,
-    mediaKind,
-    targetDeviceId: tv.id,
-  })
+  const session = await client.createPlaybackSession(
+    castSessionBody(mediaId, mediaKind, tv.id),
+  )
   if (session.sessionId === undefined || session.sessionId === null || session.sessionId === '') {
     throw new Error('Server did not return sessionId')
   }

@@ -1,8 +1,13 @@
-//! Direct-play decision for Slice 1 (transcode comes later).
+//! Playback decision: direct play, remux, transcode, or unavailable.
+
+use crate::capabilities::ClientCapabilities;
+use crate::probe::ProbeResult;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum PlaybackMode {
     DirectPlay,
+    Remux,
+    Transcode,
     Unavailable,
 }
 
@@ -11,6 +16,65 @@ pub struct PlaybackPlan {
     pub mode: PlaybackMode,
     pub url_path: Option<String>,
     pub reason: Option<String>,
+}
+
+fn caps_list_contains(list: &[String], value: &str) -> bool {
+    list.iter().any(|entry| entry == value)
+}
+
+pub fn decide(file: &ProbeResult, caps: &ClientCapabilities, media_id: &str) -> PlaybackPlan {
+    if caps.video.is_empty() {
+        return PlaybackPlan {
+            mode: PlaybackMode::Unavailable,
+            url_path: None,
+            reason: Some("no_video_codec".to_string()),
+        };
+    }
+
+    let video_codec = file
+        .video
+        .first()
+        .map(|stream| stream.codec.as_str())
+        .unwrap_or("");
+    let audio_codec = file
+        .audio
+        .first()
+        .map(|stream| stream.codec.as_str())
+        .unwrap_or("");
+
+    let video_ok = caps_list_contains(&caps.video, video_codec);
+    let audio_ok = file.audio.is_empty() || caps_list_contains(&caps.audio, audio_codec);
+    let container_ok = caps_list_contains(&caps.containers, &file.container);
+
+    if video_ok && audio_ok && container_ok {
+        return PlaybackPlan {
+            mode: PlaybackMode::DirectPlay,
+            url_path: Some(format!("/stream/{media_id}")),
+            reason: None,
+        };
+    }
+
+    if !video_ok {
+        return PlaybackPlan {
+            mode: PlaybackMode::Transcode,
+            url_path: None,
+            reason: None,
+        };
+    }
+
+    if video_ok && audio_ok && !container_ok {
+        return PlaybackPlan {
+            mode: PlaybackMode::Remux,
+            url_path: None,
+            reason: None,
+        };
+    }
+
+    PlaybackPlan {
+        mode: PlaybackMode::Transcode,
+        url_path: None,
+        reason: None,
+    }
 }
 
 pub fn decide_direct_play(file_exists: bool, media_id: &str) -> PlaybackPlan {

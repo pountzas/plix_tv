@@ -31,8 +31,16 @@ export async function startLocalPlayback(
   mediaId: string,
   mediaKind: MediaKindDto,
   baseUrl: string,
-): Promise<void> {
-  const session = await client.createPlaybackSession({ mediaId, mediaKind })
+): Promise<string | null> {
+  const session = await client.createPlaybackSession({
+    mediaId,
+    mediaKind,
+    clientCapabilities: {
+      video: ['h264'],
+      audio: ['aac'],
+      containers: ['mp4'],
+    },
+  })
   const mode: PlaybackModeDto = session.mode
 
   switch (mode) {
@@ -42,12 +50,19 @@ export async function startLocalPlayback(
       }
       const absoluteUrl = resolvePlaybackUrl(baseUrl, session.url)
       await player.load(absoluteUrl)
-      return
+      return session.sessionId ?? null
     }
     case 'unavailable':
       throw new PlaybackUnavailableError(session.reason ?? 'unavailable')
     case 'transcode':
-      throw new PlaybackUnavailableError('transcode')
+    case 'remux': {
+      if (session.url === null || session.url.trim() === '') {
+        throw new PlaybackUnavailableError('missing_url')
+      }
+      const absoluteUrl = resolvePlaybackUrl(baseUrl, session.url)
+      await player.load(absoluteUrl)
+      return session.sessionId ?? null
+    }
     default: {
       const _exhaustive: never = mode
       throw new PlaybackUnavailableError(String(_exhaustive))

@@ -56,7 +56,16 @@ class OkHttpPlixApi(
         withContext(Dispatchers.IO) {
             val body =
                 json.encodeToString(
-                    PlaybackSessionRequest(mediaId = mediaId, mediaKind = mediaKind),
+                    PlaybackSessionRequest(
+                        mediaId = mediaId,
+                        mediaKind = mediaKind,
+                        clientCapabilities =
+                            ClientCapabilities(
+                                video = listOf("h264"),
+                                audio = listOf("aac"),
+                                containers = listOf("mp4"),
+                            ),
+                    ),
                 )
             val request =
                 Request.Builder()
@@ -66,6 +75,18 @@ class OkHttpPlixApi(
                     .build()
             execute(request) { text -> json.decodeFromString(text) }
         }
+
+    override suspend fun deletePlaybackSession(sessionId: String) {
+        withContext(Dispatchers.IO) {
+            val request =
+                Request.Builder()
+                    .url(joinUrl("/api/playback/session/$sessionId"))
+                    .delete()
+                    .applyAuth()
+                    .build()
+            execute(request) { }
+        }
+    }
 
     private fun Request.Builder.applyAuth(): Request.Builder {
         val token = tokenStore.read()?.token
@@ -112,7 +133,15 @@ private data class PairingCompleteResponse(
 )
 
 @Serializable
+private data class ClientCapabilities(
+    val video: List<String>,
+    val audio: List<String>,
+    val containers: List<String>,
+)
+
+@Serializable
 private data class PlaybackSessionRequest(
     val mediaId: String,
     val mediaKind: String,
+    val clientCapabilities: ClientCapabilities,
 )

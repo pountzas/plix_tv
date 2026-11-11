@@ -68,7 +68,7 @@ private sealed interface AppRoute {
 
     data object Home : AppRoute
 
-    data class Player(val url: String) : AppRoute
+    data class Player(val url: String, val sessionId: String?) : AppRoute
 }
 
 @Composable
@@ -109,7 +109,7 @@ fun PlixTvApp(
             player =
                 object : MediaPlayer {
                     override fun load(url: String) {
-                        scope.launch { route = AppRoute.Player(url) }
+                        scope.launch { route = AppRoute.Player(url, null) }
                     }
 
                     override fun pause() {}
@@ -198,7 +198,11 @@ fun PlixTvApp(
                                     ) {
                                         is PlaybackDecision.DirectPlay -> {
                                             homeError = null
-                                            route = AppRoute.Player(decision.url)
+                                            route = AppRoute.Player(decision.url, session.sessionId)
+                                        }
+                                        is PlaybackDecision.Transcode -> {
+                                            homeError = null
+                                            route = AppRoute.Player(decision.url, session.sessionId)
                                         }
                                         is PlaybackDecision.Unavailable -> {
                                             homeError = decision.reason
@@ -220,9 +224,15 @@ fun PlixTvApp(
         is AppRoute.Player -> {
             val mediaPlayer = remember { Media3Player(context, tokenStore.read()?.token) }
             BackHandler { route = AppRoute.Home }
-            DisposableEffect(current.url) {
+            DisposableEffect(current.url, current.sessionId) {
                 mediaPlayer.load(current.url)
                 onDispose {
+                    val sessionId = current.sessionId
+                    if (!sessionId.isNullOrBlank()) {
+                        scope.launch {
+                            runCatching { api.deletePlaybackSession(sessionId) }
+                        }
+                    }
                     mediaPlayer.release()
                 }
             }

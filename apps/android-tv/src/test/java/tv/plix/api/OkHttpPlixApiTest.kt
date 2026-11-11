@@ -93,6 +93,22 @@ class OkHttpPlixApiTest {
         assertEquals("POST", recorded.method)
         assertEquals("/api/playback/session", recorded.path)
         assertEquals("Bearer tok", recorded.getHeader("Authorization"))
-        assertEquals("""{"mediaId":"m1","mediaKind":"movie"}""", recorded.body.readUtf8())
+        assertEquals(
+            """{"mediaId":"m1","mediaKind":"movie","clientCapabilities":{"video":["h264"],"audio":["aac"],"containers":["mp4"]}}""",
+            recorded.body.readUtf8(),
+        )
+    }
+
+    @Test
+    fun deletePlaybackSession_sendsDelete() = runTest {
+        tokenStore.save(StoredDevice(baseUrl = "http://localhost", token = "tok", deviceId = "dev1"))
+        server.enqueue(MockResponse().setResponseCode(204))
+
+        api.deletePlaybackSession("sess-1")
+
+        val recorded = server.takeRequest()
+        assertEquals("DELETE", recorded.method)
+        assertEquals("/api/playback/session/sess-1", recorded.path)
+        assertEquals("Bearer tok", recorded.getHeader("Authorization"))
     }
 }

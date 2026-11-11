@@ -23,7 +23,7 @@ export type PlaybackSessionRequest = {
   clientCapabilities?: Record<string, unknown> | null
 }
 
-export type PlaybackModeDto = 'direct_play' | 'unavailable' | 'transcode'
+export type PlaybackModeDto = 'direct_play' | 'unavailable' | 'transcode' | 'remux'
 
 export type PlaybackSessionResponse = {
   mode: PlaybackModeDto
@@ -66,6 +66,7 @@ export type PlixClient = {
     sessionId: string,
     command: PlaybackCommand,
   ) => Promise<void>
+  deletePlaybackSession: (sessionId: string) => Promise<void>
   putProgress: (mediaId: string, positionMs: number) => Promise<void>
   getProgress: (mediaId: string) => Promise<number | null>
 }
