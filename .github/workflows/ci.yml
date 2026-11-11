@@ -27,7 +27,12 @@ jobs:
       - name: workflow contract
         run: node --test .github/workflows/ci.yml.test.mjs
 
-      - uses: android-actions/setup-android@v3
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - uses: android-actions/setup-android@v4
 
       - name: android tv discovery unit test
         run: ./gradlew :android-tv:testDebugUnitTest --tests tv.plix.discovery.BrowsePlixTest
