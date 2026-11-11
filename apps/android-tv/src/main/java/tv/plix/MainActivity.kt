@@ -200,6 +200,10 @@ fun PlixTvApp(
                                             homeError = null
                                             route = AppRoute.Player(decision.url)
                                         }
+                                        is PlaybackDecision.Transcode -> {
+                                            homeError = null
+                                            route = AppRoute.Player(decision.url)
+                                        }
                                         is PlaybackDecision.Unavailable -> {
                                             homeError = decision.reason
                                         }

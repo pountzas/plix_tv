@@ -47,7 +47,14 @@ export async function startLocalPlayback(
     case 'unavailable':
       throw new PlaybackUnavailableError(session.reason ?? 'unavailable')
     case 'transcode':
-      throw new PlaybackUnavailableError('transcode')
+    case 'remux': {
+      if (session.url === null || session.url.trim() === '') {
+        throw new PlaybackUnavailableError('missing_url')
+      }
+      const absoluteUrl = resolvePlaybackUrl(baseUrl, session.url)
+      await player.load(absoluteUrl)
+      return
+    }
     default: {
       const _exhaustive: never = mode
       throw new PlaybackUnavailableError(String(_exhaustive))

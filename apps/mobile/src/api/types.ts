@@ -23,7 +23,7 @@ export type PlaybackSessionRequest = {
   clientCapabilities?: Record<string, unknown> | null
 }
 
-export type PlaybackModeDto = 'direct_play' | 'unavailable' | 'transcode'
+export type PlaybackModeDto = 'direct_play' | 'unavailable' | 'transcode' | 'remux'
 
 export type PlaybackSessionResponse = {
   mode: PlaybackModeDto

@@ -12,7 +12,10 @@ fun mapSession(
             PlaybackDecision.DirectPlay(resolvePlaybackUrl(baseUrl, url))
         }
         PlaybackMode.Unavailable -> PlaybackDecision.Unavailable(reason ?: "unavailable")
-        PlaybackMode.Transcode -> PlaybackDecision.Unsupported("slice6")
+        PlaybackMode.Transcode, PlaybackMode.Remux -> {
+            require(!url.isNullOrBlank()) { "transcode requires url" }
+            PlaybackDecision.Transcode(resolvePlaybackUrl(baseUrl, url))
+        }
     }
 }
 

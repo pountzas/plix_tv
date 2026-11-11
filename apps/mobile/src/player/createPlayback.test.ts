@@ -61,10 +61,36 @@ test('unavailable does not call load and throws PlaybackUnavailableError', async
   expect(player.lastUrl).toBeNull()
 })
 
-test('transcode does not call load and throws PlaybackUnavailableError', async () => {
+test('transcode loads the absolute HLS url', async () => {
   const client = fakeClient({
     mode: 'transcode',
-    url: '/stream/abc',
+    url: '/transcode/s1/master.m3u8',
+    reason: null,
+  })
+  const player = new FakePlayer()
+
+  await startLocalPlayback(client, player, 'media1', 'episode', BASE_URL)
+
+  expect(player.lastUrl).toBe('http://10.0.0.8:32400/transcode/s1/master.m3u8')
+})
+
+test('remux loads the absolute HLS url', async () => {
+  const client = fakeClient({
+    mode: 'remux',
+    url: '/transcode/s1/master.m3u8',
+    reason: null,
+  })
+  const player = new FakePlayer()
+
+  await startLocalPlayback(client, player, 'media1', 'episode', BASE_URL)
+
+  expect(player.lastUrl).toBe('http://10.0.0.8:32400/transcode/s1/master.m3u8')
+})
+
+test('transcode without a url throws missing_url', async () => {
+  const client = fakeClient({
+    mode: 'transcode',
+    url: null,
     reason: null,
   })
   const player = new FakePlayer()
@@ -77,6 +103,6 @@ test('transcode does not call load and throws PlaybackUnavailableError', async (
   }
 
   expect(caught).toBeInstanceOf(PlaybackUnavailableError)
-  expect((caught as PlaybackUnavailableError).reason).toBe('transcode')
+  expect((caught as PlaybackUnavailableError).reason).toBe('missing_url')
   expect(player.loadCalled).toBe(false)
 })

@@ -4,6 +4,7 @@ enum class PlaybackMode {
     DirectPlay,
     Unavailable,
     Transcode,
+    Remux,
     ;
 
     companion object {
@@ -12,6 +13,7 @@ enum class PlaybackMode {
                 "direct_play" -> DirectPlay
                 "unavailable" -> Unavailable
                 "transcode" -> Transcode
+                "remux" -> Remux
                 else -> error("Unknown playback mode: $jsonMode")
             }
     }
@@ -19,6 +21,8 @@ enum class PlaybackMode {
 
 sealed class PlaybackDecision {
     data class DirectPlay(val url: String) : PlaybackDecision()
+
+    data class Transcode(val url: String) : PlaybackDecision()
 
     data class Unavailable(val reason: String) : PlaybackDecision()
 
