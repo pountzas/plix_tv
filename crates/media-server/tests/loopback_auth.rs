@@ -222,3 +222,48 @@ async fn desktop_origin_on_loopback_movies_returns_200() {
         assert_eq!(response.status(), StatusCode::OK, "{origin}");
     }
 }
+
+async fn local_state() -> AppState {
+    let mut state = lan_state().await;
+    state.lan_enabled = false;
+    state
+}
+
+#[tokio::test]
+async fn lan_off_rebinding_host_pairing_start_returns_403() {
+    let app = app(local_state().await);
+    let response = app
+        .oneshot(request_as(
+            "POST",
+            "/api/pairing/start",
+            SocketAddr::from(([127, 0, 0, 1], 50_000)),
+            "evil.example",
+            None,
+        ))
+        .await
+        .unwrap();
+
+    assert_eq!(response.status(), StatusCode::FORBIDDEN);
+}
+
+#[tokio::test]
+async fn lan_off_loopback_host_pairing_start_returns_pin() {
+    let app = app(local_state().await);
+    let response = app
+        .oneshot(request_as(
+            "POST",
+            "/api/pairing/start",
+            SocketAddr::from(([127, 0, 0, 1], 50_000)),
+            "127.0.0.1",
+            None,
+        ))
+        .await
+        .unwrap();
+
+    assert_eq!(response.status(), StatusCode::OK);
+    let body = response.into_body().collect().await.unwrap().to_bytes();
+    let json: serde_json::Value = serde_json::from_slice(&body).expect("json");
+    let pin = json["pin"].as_str().expect("pin");
+    assert_eq!(pin.len(), 6);
+    assert!(pin.chars().all(|ch| ch.is_ascii_digit()));
+}

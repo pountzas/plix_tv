@@ -98,7 +98,7 @@ pub async fn start_pairing(
     State(state): State<AppState>,
     req: Request,
 ) -> Result<Json<PairingStartResponse>, StatusCode> {
-    if state.lan_enabled && !crate::auth::request_is_trusted_local(&req) {
+    if !crate::auth::request_is_trusted_local(&req) {
         return Err(StatusCode::FORBIDDEN);
     }
 
