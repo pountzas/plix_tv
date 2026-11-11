@@ -54,6 +54,7 @@ impl Ffmpeg for CommandFfmpeg {
     ) -> Result<FfmpegSession, FfmpegError> {
         let argv = hls_argv(mode, input, out_dir);
         let program = argv.first().ok_or_else(|| FfmpegError::new("empty ffmpeg argv"))?;
+        let program = crate::resolve_tool(program, crate::bundled_dir().as_deref());
         let mut command = Command::new(program);
         command
             .args(&argv[1..])

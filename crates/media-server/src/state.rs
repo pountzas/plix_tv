@@ -71,7 +71,8 @@ struct CommandFfprobe;
 
 impl FfprobeRunner for CommandFfprobe {
     fn stdout(&self, path: &Path) -> Result<String, ProbeError> {
-        let output = std::process::Command::new("ffprobe")
+        let ffprobe = crate::resolve_tool("ffprobe", crate::bundled_dir().as_deref());
+        let output = std::process::Command::new(ffprobe)
             .args([
                 "-v",
                 "error",

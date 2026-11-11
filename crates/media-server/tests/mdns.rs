@@ -39,3 +39,50 @@ fn advertise_lan(
 ) -> Result<(), MdnsError> {
     media_server::advertise_lan(bonjour, lan_enabled, info)
 }
+
+#[tokio::test]
+async fn serve_advertises_bound_port_only_when_lan_enabled() {
+    use std::time::Duration;
+
+    use media_server::{connect_pool, serve_with, ServerConfig};
+
+    let dir = tempfile::tempdir().expect("tempdir");
+    let db = dir.path().join("media.db");
+
+    let off = FakeBonjour::default();
+    let pool = connect_pool(&db).await.expect("pool");
+    let server = tokio::spawn(serve_with(
+        pool,
+        ServerConfig {
+            bind_host: "127.0.0.1".into(),
+            port: 0,
+            lan_enabled: false,
+        },
+        off.clone(),
+    ));
+    tokio::time::timeout(Duration::from_secs(5), off.wait_settled())
+        .await
+        .expect("lan off should settle");
+    assert!(off.last().is_none());
+    server.abort();
+
+    let on = FakeBonjour::default();
+    let pool = connect_pool(&db).await.expect("pool");
+    let server = tokio::spawn(serve_with(
+        pool,
+        ServerConfig {
+            bind_host: "127.0.0.1".into(),
+            port: 0,
+            lan_enabled: true,
+        },
+        on.clone(),
+    ));
+    tokio::time::timeout(Duration::from_secs(5), on.wait_settled())
+        .await
+        .expect("lan on should settle");
+    let info = on.last().expect("advertised");
+    assert_eq!(info.name, "Plix");
+    assert_eq!(info.service_type, "_plix._tcp");
+    assert!(info.port > 0);
+    server.abort();
+}

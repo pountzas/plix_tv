@@ -1,15 +1,18 @@
 import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { execFileSync } from 'node:child_process'
 import { expect, test } from 'vitest'
 import { MAC_SIDECAR_NAMES, macSidecarFileNames } from './macSidecars'
 
-const tauriConf = JSON.parse(
-  readFileSync(
-    join(dirname(fileURLToPath(import.meta.url)), '../../src-tauri/tauri.conf.json'),
-    'utf8',
-  ),
-) as { bundle: { externalBin: string[] } }
+const here = dirname(fileURLToPath(import.meta.url))
+const tauriDir = join(here, '../../src-tauri')
+const baseConf = JSON.parse(readFileSync(join(tauriDir, 'tauri.conf.json'), 'utf8')) as {
+  bundle: { externalBin: string[] }
+}
+const macConf = JSON.parse(readFileSync(join(tauriDir, 'tauri.macos.conf.json'), 'utf8')) as {
+  bundle: { externalBin: string[] }
+}
 
 test('mac sidecar names cover ffmpeg, ffprobe, and mpv on both darwin triples', () => {
   expect(macSidecarFileNames()).toEqual([
@@ -23,8 +26,20 @@ test('mac sidecar names cover ffmpeg, ffprobe, and mpv on both darwin triples', 
   expect(MAC_SIDECAR_NAMES).toEqual(['ffmpeg', 'ffprobe', 'mpv'])
 })
 
-test('tauri externalBin lists the mac playback sidecars without a target suffix', () => {
-  expect(tauriConf.bundle.externalBin).toEqual(
-    expect.arrayContaining(['binaries/ffmpeg', 'binaries/ffprobe', 'binaries/mpv', 'binaries/media-server']),
-  )
+test('download script prints both darwin sidecar filenames', () => {
+  const script = join(here, '../../scripts/download-mac-sidecars.mjs')
+  const output = execFileSync(process.execPath, [script, '--print', 'binaries'], { encoding: 'utf8' })
+  for (const name of macSidecarFileNames()) {
+    expect(output).toContain(name)
+  }
+})
+
+test('macOS config replaces externalBin with playback sidecars; Windows config does not', () => {
+  expect(baseConf.bundle.externalBin).toEqual(['binaries/media-server'])
+  expect(macConf.bundle.externalBin).toEqual([
+    'binaries/media-server',
+    'binaries/ffmpeg',
+    'binaries/ffprobe',
+    'binaries/mpv',
+  ])
 })

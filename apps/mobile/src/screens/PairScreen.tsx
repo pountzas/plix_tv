@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import {
   ActivityIndicator,
   Button,
@@ -8,16 +8,33 @@ import {
   View,
 } from 'react-native'
 import { createClient } from '../api/client'
+import { discoverServerUrl, type DiscoveredService } from '../discovery/pickServer'
 import { savePairing, type KeyValueStore } from '../pairing/pairingStore'
 import { createSecureStoreAdapter } from '../pairing/secureStoreAdapter'
 
 type PairScreenProps = {
   onPaired: () => void
   store?: KeyValueStore
+  browse?: () => Promise<DiscoveredService[]>
 }
 
-export function PairScreen({ onPaired, store }: PairScreenProps) {
+export function PairScreen({ onPaired, store, browse }: PairScreenProps) {
   const [baseUrl, setBaseUrl] = useState('http://10.0.2.2:8787')
+
+  useEffect(() => {
+    if (!browse) {
+      return
+    }
+    let cancelled = false
+    void discoverServerUrl(browse).then((url) => {
+      if (!cancelled && url) {
+        setBaseUrl(url)
+      }
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [browse])
   const [pin, setPin] = useState('')
   const [deviceName, setDeviceName] = useState('Pixel')
   const [error, setError] = useState<string | null>(null)
