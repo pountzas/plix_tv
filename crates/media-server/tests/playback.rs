@@ -776,3 +776,24 @@ async fn new_cast_supersedes_previous_session_for_same_tv() {
         .unwrap();
     assert_eq!(kept.status(), StatusCode::NO_CONTENT);
 }
+
+#[tokio::test]
+async fn targeted_session_after_tv_disconnects_is_503_without_ffmpeg() {
+    let mut state = test_state().await;
+    state.probe = Arc::new(FakeProbe::new(hevc_probe()));
+    let fake = Arc::new(FakeFfmpeg::new());
+    state.ffmpeg = fake.clone();
+    seed_file(&state, "hevc-1").await;
+    seed_device(&state, "tv-1", DeviceKind::Tv).await;
+    let rx = state.hub.connect("tv-1");
+    drop(rx);
+
+    let (status, body) = post_session(state, HEVC_CAST).await;
+    assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
+    assert!(body["sessionId"].is_null());
+    let modes = fake.started_modes().expect("started modes");
+    assert!(
+        modes.is_empty(),
+        "a disconnected TV must not start ffmpeg, got {modes:?}"
+    );
+}

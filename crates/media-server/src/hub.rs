@@ -36,7 +36,8 @@ impl DeviceHub {
         self.devices
             .lock()
             .expect("device hub lock")
-            .contains_key(device_id)
+            .get(device_id)
+            .is_some_and(|tx| !tx.is_closed())
     }
 
     pub async fn send(&self, device_id: &str, event: DeviceEvent) -> Result<(), HubError> {
