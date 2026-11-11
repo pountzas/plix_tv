@@ -1,6 +1,6 @@
 //! Playback decision: direct play, remux, transcode, or unavailable.
 
-use crate::capabilities::ClientCapabilities;
+use crate::capabilities::{ClientCapabilities, HwAccel};
 use crate::probe::ProbeResult;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -16,6 +16,7 @@ pub struct PlaybackPlan {
     pub mode: PlaybackMode,
     pub url_path: Option<String>,
     pub reason: Option<String>,
+    pub video_encoder: Option<String>,
 }
 
 fn caps_list_contains(list: &[String], value: &str) -> bool {
@@ -28,6 +29,7 @@ pub fn decide(file: &ProbeResult, caps: &ClientCapabilities, media_id: &str) -> 
             mode: PlaybackMode::Unavailable,
             url_path: None,
             reason: Some("no_video_codec".to_string()),
+            video_encoder: None,
         };
     }
 
@@ -51,15 +53,12 @@ pub fn decide(file: &ProbeResult, caps: &ClientCapabilities, media_id: &str) -> 
             mode: PlaybackMode::DirectPlay,
             url_path: Some(format!("/stream/{media_id}")),
             reason: None,
+            video_encoder: None,
         };
     }
 
     if !video_ok {
-        return PlaybackPlan {
-            mode: PlaybackMode::Transcode,
-            url_path: None,
-            reason: None,
-        };
+        return transcode_plan(caps.hw_accel);
     }
 
     if video_ok && audio_ok && !container_ok {
@@ -67,13 +66,19 @@ pub fn decide(file: &ProbeResult, caps: &ClientCapabilities, media_id: &str) -> 
             mode: PlaybackMode::Remux,
             url_path: None,
             reason: None,
+            video_encoder: None,
         };
     }
 
+    transcode_plan(caps.hw_accel)
+}
+
+fn transcode_plan(hw_accel: HwAccel) -> PlaybackPlan {
     PlaybackPlan {
         mode: PlaybackMode::Transcode,
         url_path: None,
         reason: None,
+        video_encoder: Some(hw_accel.video_encoder().to_string()),
     }
 }
 
@@ -83,12 +88,14 @@ pub fn decide_direct_play(file_exists: bool, media_id: &str) -> PlaybackPlan {
             mode: PlaybackMode::DirectPlay,
             url_path: Some(format!("/stream/{media_id}")),
             reason: None,
+            video_encoder: None,
         }
     } else {
         PlaybackPlan {
             mode: PlaybackMode::Unavailable,
             url_path: None,
             reason: Some("file_not_found".to_string()),
+            video_encoder: None,
         }
     }
 }

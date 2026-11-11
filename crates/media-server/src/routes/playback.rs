@@ -226,6 +226,7 @@ impl From<ClientCapabilitiesDto> for ClientCapabilities {
             containers: dto.containers,
             max_width: dto.max_width,
             hdr: dto.hdr,
+            hw_accel: media_core::HwAccel::default(),
         }
     }
 }
