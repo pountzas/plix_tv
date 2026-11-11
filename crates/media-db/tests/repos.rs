@@ -1,9 +1,9 @@
-use media_core::{parse_music_file_name, DeviceKind, LibraryKind};
+use media_core::{DeviceKind, LibraryKind};
 use media_db::{
     delete_device, find_device_by_token_hash, get_album, get_artist_by_name, get_episode,
     get_movie, get_progress, get_season, get_show, get_track_by_title, insert_device,
     insert_library, list_devices, list_libraries, put_progress, scan_music_library, upsert_movie,
-    upsert_parsed_track, upsert_show_tree, DeviceRecord, EpisodeRecord, LibraryRecord, MovieRecord,
+    upsert_show_tree, DeviceRecord, EpisodeRecord, LibraryRecord, MovieRecord,
     SeasonRecord, ShowRecord,
 };
 use sqlx::sqlite::{SqliteConnectOptions, SqlitePool};
@@ -221,12 +221,8 @@ async fn music_scan_upserts_radiohead_airbag() {
     };
     insert_library(&pool, &library).await.expect("insert library");
 
-    let parsed = parse_music_file_name(file_name).expect("parse");
-    upsert_parsed_track(&pool, &library.id, &library.path, &parsed)
-        .await
-        .expect("upsert track");
-
-    scan_music_library(&pool, &library).await.expect("scan music");
+    let upserted = scan_music_library(&pool, &library).await.expect("scan music");
+    assert_eq!(upserted, 1);
 
     let artist = get_artist_by_name(&pool, "Radiohead")
         .await
@@ -248,4 +244,33 @@ async fn music_scan_upserts_radiohead_airbag() {
         .expect("album row");
     assert_eq!(album.name, "Unknown");
     assert_eq!(album.artist_id, artist.id);
+}
+
+#[tokio::test]
+async fn music_scan_reads_nested_folders_and_skips_other_files() {
+    let pool = temp_pool().await;
+    let dir = tempfile::tempdir().expect("tempdir");
+    let nested = dir.path().join("Radiohead").join("OK Computer");
+    std::fs::create_dir_all(&nested).expect("nested dirs");
+    std::fs::write(nested.join("01 - Radiohead - Airbag.mp3"), b"a").expect("mp3");
+    std::fs::write(nested.join("02 - Radiohead - Airbag.mp3"), b"b").expect("second");
+    std::fs::write(dir.path().join("notes.txt"), b"skip").expect("text");
+    std::fs::write(dir.path().join("random.mp3"), b"skip").expect("unparsed");
+
+    let library = LibraryRecord {
+        id: "lib-music".to_string(),
+        name: "Music".to_string(),
+        kind: LibraryKind::Music,
+        path: dir.path().display().to_string(),
+    };
+    insert_library(&pool, &library).await.expect("insert library");
+
+    let upserted = scan_music_library(&pool, &library).await.expect("scan");
+    assert_eq!(upserted, 2);
+
+    let count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM tracks")
+        .fetch_one(&pool)
+        .await
+        .expect("count");
+    assert_eq!(count, 2);
 }

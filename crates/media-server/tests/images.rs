@@ -89,7 +89,7 @@ async fn movie_list_poster_url_follows_in_memory_store() {
     upsert_movie(
         &state.pool,
         &MovieRecord {
-            id: "movie-heat".to_string(),
+            id: "movie:lib:Heat:1995".to_string(),
             library_id: "lib-1".to_string(),
             title: "Heat".to_string(),
             year: Some(1995),
@@ -110,7 +110,7 @@ async fn movie_list_poster_url_follows_in_memory_store() {
     .expect("upsert movie");
     state
         .posters
-        .insert("movie-heat", FAKE_JPEG.to_vec());
+        .insert("movie:lib:Heat:1995", FAKE_JPEG.to_vec());
 
     let response = app(state)
         .oneshot(
@@ -129,12 +129,31 @@ async fn movie_list_poster_url_follows_in_memory_store() {
     let arr = listed.as_array().expect("array");
     let heat = arr
         .iter()
-        .find(|movie| movie["id"] == "movie-heat")
+        .find(|movie| movie["id"] == "movie:lib:Heat:1995")
         .expect("heat");
     let plain = arr
         .iter()
         .find(|movie| movie["id"] == "movie-plain")
         .expect("plain");
-    assert_eq!(heat["posterUrl"], "/images/movie-heat");
+    assert_eq!(heat["posterUrl"], "/images/movie%3Alib%3AHeat%3A1995");
     assert!(plain["posterUrl"].is_null());
+}
+
+#[tokio::test]
+async fn get_image_without_bearer_is_unauthorized_when_lan_enabled() {
+    let mut state = test_state().await;
+    state.lan_enabled = true;
+    state.posters.insert("movie-heat", FAKE_JPEG.to_vec());
+
+    let response = app(state)
+        .oneshot(
+            Request::builder()
+                .uri("/images/movie-heat")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
 }

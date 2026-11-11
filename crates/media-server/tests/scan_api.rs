@@ -102,3 +102,43 @@ async fn post_scan_upserts_movies_and_media_files_for_playback() {
     assert_eq!(session["mode"], "direct_play");
     assert_eq!(session["url"], format!("/stream/{movie_id}"));
 }
+
+#[tokio::test]
+async fn post_scan_music_library_returns_track_count() {
+    let state = test_state().await;
+    let dir = tempfile::tempdir().expect("tempdir");
+    let nested = dir.path().join("Radiohead");
+    std::fs::create_dir_all(&nested).expect("dir");
+    std::fs::write(nested.join("01 - Radiohead - Airbag.mp3"), b"a").expect("mp3");
+    std::mem::forget(dir);
+
+    let library_id = "lib-music".to_string();
+    insert_library(
+        &state.pool,
+        &LibraryRecord {
+            id: library_id.clone(),
+            name: "Music".to_string(),
+            kind: LibraryKind::Music,
+            path: nested.parent().expect("parent").display().to_string(),
+        },
+    )
+    .await
+    .expect("insert library");
+
+    let response = app(state)
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri(format!("/api/libraries/{library_id}/scan"))
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    let summary: serde_json::Value = serde_json::from_slice(
+        &response.into_body().collect().await.unwrap().to_bytes(),
+    )
+    .expect("scan json");
+    assert_eq!(summary["tracksUpserted"], 1);
+}

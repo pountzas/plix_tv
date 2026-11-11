@@ -18,6 +18,10 @@ impl PosterCache {
             .insert(id.into(), bytes);
     }
 
+    pub fn contains(&self, id: &str) -> bool {
+        self.inner.lock().expect("poster cache").contains_key(id)
+    }
+
     pub fn get(&self, id: &str) -> Option<Vec<u8>> {
         self.inner.lock().expect("poster cache").get(id).cloned()
     }

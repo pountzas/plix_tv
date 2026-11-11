@@ -50,12 +50,7 @@ pub async fn upsert_parsed_track(
     let stored_album = album_name(parsed);
     let album_id = format!("album:{artist_id}:{stored_album}");
     let track_number = parsed.track_number.map(i32::from);
-    let track_id = format!(
-        "track:{library_id}:{}:{}:{}",
-        parsed.artist,
-        parsed.title,
-        track_number.unwrap_or(-1)
-    );
+    let track_id = format!("track:{library_id}:{path}");
 
     let mut tx = pool.begin().await?;
     sqlx::query(
@@ -152,12 +147,32 @@ pub async fn get_track_by_title(
     ))
 }
 
-pub async fn scan_music_library(pool: &SqlitePool, library: &LibraryRecord) -> Result<(), DbError> {
-    let root = Path::new(&library.path);
-    let entries = std::fs::read_dir(root).map_err(|err| DbError::Sqlx(sqlx::Error::Io(err)))?;
+pub async fn scan_music_library(pool: &SqlitePool, library: &LibraryRecord) -> Result<u32, DbError> {
+    let mut upserted = 0u32;
+    scan_music_dir(pool, library, Path::new(&library.path), &mut upserted).await?;
+    Ok(upserted)
+}
+
+async fn scan_music_dir(
+    pool: &SqlitePool,
+    library: &LibraryRecord,
+    dir: &Path,
+    upserted: &mut u32,
+) -> Result<(), DbError> {
+    let entries = std::fs::read_dir(dir).map_err(|err| DbError::Sqlx(sqlx::Error::Io(err)))?;
     for entry in entries {
         let entry = entry.map_err(|err| DbError::Sqlx(sqlx::Error::Io(err)))?;
         let path = entry.path();
+        let file_type = entry
+            .file_type()
+            .map_err(|err| DbError::Sqlx(sqlx::Error::Io(err)))?;
+        if file_type.is_dir() {
+            Box::pin(scan_music_dir(pool, library, &path, upserted)).await?;
+            continue;
+        }
+        if !file_type.is_file() {
+            continue;
+        }
         let is_audio = path.extension().and_then(|ext| ext.to_str()).is_some_and(|ext| {
             matches!(ext.to_ascii_lowercase().as_str(), "mp3" | "flac" | "m4a")
         });
@@ -171,6 +186,7 @@ pub async fn scan_music_library(pool: &SqlitePool, library: &LibraryRecord) -> R
             continue;
         };
         upsert_parsed_track(pool, &library.id, &path.display().to_string(), &parsed).await?;
+        *upserted += 1;
     }
     Ok(())
 }
