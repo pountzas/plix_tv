@@ -58,4 +58,66 @@ class DeviceEventParserTest {
         )
         assertEquals("http://10.0.2.2:32400/stream/abc", player.lastUrl)
     }
+
+    @Test
+    fun playForwardsSessionIdAndStartPosition() {
+        val player = FakeMediaPlayer()
+        onDeviceEvent(
+            player,
+            serverBase = "http://10.0.2.2:32400",
+            event =
+                DeviceEvent.Play(
+                    sessionId = "sess-9",
+                    url = "/stream/abc",
+                    startPositionMs = 15_000,
+                ),
+        )
+        assertEquals("http://10.0.2.2:32400/stream/abc", player.lastUrl)
+        assertEquals("sess-9", player.lastSessionId)
+        assertEquals(15_000L, player.lastStartPositionMs)
+    }
+
+    @Test
+    fun stopForwardsToPlayer() {
+        val player = FakeMediaPlayer()
+        onDeviceEvent(
+            player,
+            serverBase = "http://10.0.2.2:32400",
+            event = DeviceEvent.Stop,
+        )
+        assertEquals(true, player.stopped)
+    }
+
+    @Test
+    fun pauseForwardsToPlayer() {
+        val player = FakeMediaPlayer()
+        onDeviceEvent(
+            player,
+            serverBase = "http://10.0.2.2:32400",
+            event = DeviceEvent.Pause,
+        )
+        assertEquals(true, player.paused)
+    }
+
+    @Test
+    fun resumeForwardsToPlayer() {
+        val player = FakeMediaPlayer()
+        onDeviceEvent(
+            player,
+            serverBase = "http://10.0.2.2:32400",
+            event = DeviceEvent.Resume,
+        )
+        assertEquals(true, player.resumed)
+    }
+
+    @Test
+    fun seekForwardsPositionToPlayer() {
+        val player = FakeMediaPlayer()
+        onDeviceEvent(
+            player,
+            serverBase = "http://10.0.2.2:32400",
+            event = DeviceEvent.Seek(positionMs = 42_000),
+        )
+        assertEquals(42_000L, player.lastSeekMs)
+    }
 }
