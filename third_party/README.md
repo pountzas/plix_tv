@@ -4,9 +4,9 @@ Place host binaries here for local development. **Do not commit** the executable
 
 | Binary | Required for | Notes |
 |--------|----------------|-------|
-| `ffprobe.exe` | Slice 1 media probe | Bundled/copied into the app layout in later tasks |
-| `mpv.exe` | Slice 1 desktop playback | Player loads stream URL, not file paths |
-| `ffmpeg.exe` | Slice 6+ | Optional until transcode work |
+| `ffprobe.exe` | Media probe | Copied into the desktop bundle by the Windows sidecar script |
+| `mpv.exe` | Desktop playback | Same script. The mpv player is a separate change |
+| `ffmpeg.exe` | Remux and HLS | Same script |
 
 ## Naming
 
@@ -14,8 +14,14 @@ Use exactly:
 
 - `ffprobe.exe`
 - `mpv.exe`
-- `ffmpeg.exe` (optional until Slice 6)
+- `ffmpeg.exe`
 
 ## Source
 
-Obtain official builds from upstream projects (FFmpeg / mpv). This folder is documentation and a drop zone only — binaries are not vendored in git.
+Obtain official builds from upstream projects (FFmpeg / mpv). This folder is a drop zone only — binaries are not vendored in git. Archive names and licenses are in `apps/desktop/src-tauri/binaries/README.md`.
+
+From `apps/desktop`, copy this folder onto the Tauri target-triple filenames:
+
+```
+node scripts/download-windows-sidecars.mjs --from ../../third_party src-tauri/binaries
+```

@@ -4,6 +4,18 @@ use media_core::HwAccel;
 use media_server::resolve_tool;
 
 #[test]
+fn resolve_tool_finds_ffmpeg_and_ffprobe_beside_the_server() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let ffmpeg = dir.path().join("ffmpeg.exe");
+    let ffprobe = dir.path().join("ffprobe.exe");
+    fs::write(&ffmpeg, b"ffmpeg").expect("write ffmpeg");
+    fs::write(&ffprobe, b"ffprobe").expect("write ffprobe");
+
+    assert_eq!(resolve_tool("ffmpeg", Some(dir.path())), ffmpeg);
+    assert_eq!(resolve_tool("ffprobe", Some(dir.path())), ffprobe);
+}
+
+#[test]
 fn resolve_tool_prefers_a_binary_beside_the_server() {
     let dir = tempfile::tempdir().expect("tempdir");
     let bundled = dir.path().join("ffmpeg.exe");

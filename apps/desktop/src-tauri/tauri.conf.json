@@ -33,7 +33,12 @@
       "icons/icon.icns",
       "icons/icon.ico"
     ],
-    "externalBin": ["binaries/media-server"],
+    "externalBin": [
+      "binaries/media-server",
+      "binaries/ffmpeg",
+      "binaries/ffprobe",
+      "binaries/mpv"
+    ],
     "android": {
       "debugApplicationIdSuffix": ".debug"
     }

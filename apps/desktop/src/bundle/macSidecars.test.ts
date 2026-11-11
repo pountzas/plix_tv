@@ -7,9 +7,6 @@ import { MAC_SIDECAR_NAMES, macSidecarFileNames } from './macSidecars'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const tauriDir = join(here, '../../src-tauri')
-const baseConf = JSON.parse(readFileSync(join(tauriDir, 'tauri.conf.json'), 'utf8')) as {
-  bundle: { externalBin: string[] }
-}
 const macConf = JSON.parse(readFileSync(join(tauriDir, 'tauri.macos.conf.json'), 'utf8')) as {
   bundle: { externalBin: string[] }
 }
@@ -34,8 +31,7 @@ test('download script prints both darwin sidecar filenames', () => {
   }
 })
 
-test('macOS config replaces externalBin with playback sidecars; Windows config does not', () => {
-  expect(baseConf.bundle.externalBin).toEqual(['binaries/media-server'])
+test('macOS config lists media-server and playback sidecars', () => {
   expect(macConf.bundle.externalBin).toEqual([
     'binaries/media-server',
     'binaries/ffmpeg',
