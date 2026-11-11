@@ -121,3 +121,54 @@ async fn connected_tv_receives_play_as_sse() {
         "sse body: {text}"
     );
 }
+
+#[tokio::test]
+async fn idle_event_stream_emits_keep_alive_comment() {
+    let state = test_state().await;
+    seed_device(&state, "tv-idle", DeviceKind::Tv).await;
+    // oneshot drops the router; keep the hub so the subscription stays open.
+    let _hub = state.hub.clone();
+    let app = app(state);
+
+    let response = tokio::time::timeout(
+        Duration::from_secs(2),
+        app.oneshot(
+            Request::builder()
+                .uri("/api/devices/tv-idle/events")
+                .body(Body::empty())
+                .unwrap(),
+        ),
+    )
+    .await
+    .expect("response headers")
+    .unwrap();
+
+    assert_eq!(response.status(), StatusCode::OK);
+
+    let mut body = response.into_body();
+    let mut collected = Vec::new();
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(3);
+    while tokio::time::Instant::now() < deadline && !sse_comment(&collected) {
+        let remaining = deadline.saturating_duration_since(tokio::time::Instant::now());
+        match tokio::time::timeout(remaining, body.frame()).await {
+            Ok(Some(Ok(frame))) => {
+                if let Ok(data) = frame.into_data() {
+                    collected.extend_from_slice(&data);
+                }
+            }
+            _ => break,
+        }
+    }
+
+    let text = String::from_utf8_lossy(&collected);
+    assert!(
+        sse_comment(&collected),
+        "expected an SSE keep-alive comment, body: {text}"
+    );
+}
+
+fn sse_comment(bytes: &[u8]) -> bool {
+    String::from_utf8_lossy(bytes)
+        .lines()
+        .any(|line| line.starts_with(':'))
+}
