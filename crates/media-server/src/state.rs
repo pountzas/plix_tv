@@ -1,7 +1,10 @@
 use std::collections::HashMap;
+use std::path::Path;
 use std::sync::{Arc, Mutex};
 
-use media_core::PairingPin;
+use media_core::{
+    AudioStream, PairingPin, Probe, ProbeError, ProbeResult, VideoStream,
+};
 use sqlx::SqlitePool;
 
 use crate::hub::DeviceHub;
@@ -17,6 +20,7 @@ pub struct AppState {
     pub pairing_pin: Arc<Mutex<Option<PairingPin>>>,
     pub hub: DeviceHub,
     pub sessions: SessionTargets,
+    pub probe: Arc<dyn Probe + Send + Sync>,
 }
 
 impl AppState {
@@ -27,6 +31,7 @@ impl AppState {
             pairing_pin: Arc::new(Mutex::new(None)),
             hub: DeviceHub::new(),
             sessions: Arc::new(Mutex::new(HashMap::new())),
+            probe: Arc::new(DefaultFileProbe),
         }
     }
 
@@ -37,6 +42,31 @@ impl AppState {
             pairing_pin: Arc::new(Mutex::new(None)),
             hub: DeviceHub::new(),
             sessions: Arc::new(Mutex::new(HashMap::new())),
+            probe: Arc::new(DefaultFileProbe),
         }
+    }
+}
+
+/// Stand-in until a real ffprobe runner exists. Returns h264/aac/mp4 and does not read the file.
+struct DefaultFileProbe;
+
+impl Probe for DefaultFileProbe {
+    fn probe(&self, _path: &Path) -> Result<ProbeResult, ProbeError> {
+        Ok(ProbeResult {
+            container: "mp4".to_string(),
+            duration_ms: None,
+            video: vec![VideoStream {
+                index: 0,
+                codec: "h264".to_string(),
+                width: None,
+                height: None,
+            }],
+            audio: vec![AudioStream {
+                index: 1,
+                codec: "aac".to_string(),
+                language: None,
+            }],
+            subtitles: Vec::new(),
+        })
     }
 }
