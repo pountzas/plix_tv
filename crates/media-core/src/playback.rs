@@ -17,6 +17,7 @@ pub struct PlaybackPlan {
     pub url_path: Option<String>,
     pub reason: Option<String>,
     pub video_encoder: Option<String>,
+    pub hw_accel: HwAccel,
 }
 
 fn caps_list_contains(list: &[String], value: &str) -> bool {
@@ -30,6 +31,7 @@ pub fn decide(file: &ProbeResult, caps: &ClientCapabilities, media_id: &str) -> 
             url_path: None,
             reason: Some("no_video_codec".to_string()),
             video_encoder: None,
+            hw_accel: HwAccel::None,
         };
     }
 
@@ -54,6 +56,7 @@ pub fn decide(file: &ProbeResult, caps: &ClientCapabilities, media_id: &str) -> 
             url_path: Some(format!("/stream/{media_id}")),
             reason: None,
             video_encoder: None,
+            hw_accel: HwAccel::None,
         };
     }
 
@@ -67,6 +70,7 @@ pub fn decide(file: &ProbeResult, caps: &ClientCapabilities, media_id: &str) -> 
             url_path: None,
             reason: None,
             video_encoder: None,
+            hw_accel: HwAccel::None,
         };
     }
 
@@ -79,6 +83,7 @@ fn transcode_plan(hw_accel: HwAccel) -> PlaybackPlan {
         url_path: None,
         reason: None,
         video_encoder: Some(hw_accel.video_encoder().to_string()),
+        hw_accel,
     }
 }
 
@@ -89,6 +94,7 @@ pub fn decide_direct_play(file_exists: bool, media_id: &str) -> PlaybackPlan {
             url_path: Some(format!("/stream/{media_id}")),
             reason: None,
             video_encoder: None,
+            hw_accel: HwAccel::None,
         }
     } else {
         PlaybackPlan {
@@ -96,6 +102,7 @@ pub fn decide_direct_play(file_exists: bool, media_id: &str) -> PlaybackPlan {
             url_path: None,
             reason: Some("file_not_found".to_string()),
             video_encoder: None,
+            hw_accel: HwAccel::None,
         }
     }
 }

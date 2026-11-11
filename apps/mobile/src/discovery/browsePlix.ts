@@ -11,7 +11,7 @@ function parseRecordLine(line: string): DiscoveredService | undefined {
   }
   const [name, host, portText, serviceType] = parts
   const port = Number(portText)
-  if (!Number.isFinite(port)) {
+  if (!Number.isInteger(port) || port < 1 || port > 65535) {
     return undefined
   }
   return {

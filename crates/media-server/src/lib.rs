@@ -16,7 +16,7 @@ pub use config::ServerConfig;
 pub use server::{
     connect_pool, loopback_addr, parse_lan_enabled, prepare_bind, serve, serve_with, LOOPBACK_BIND,
 };
-pub use tools::{bundled_dir, resolve_tool};
+pub use tools::{bundled_dir, encoders_from_ffmpeg_list, resolve_tool};
 pub use hub::{DeviceHub, HubError};
 pub use mdns::{advertise_lan, Bonjour, FakeBonjour, MdnsAdvertiser, MdnsError, ServiceInfo};
 pub use poster_cache::PosterCache;

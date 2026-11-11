@@ -16,6 +16,14 @@ impl HwAccel {
         }
     }
 
+    pub fn resolve(self, installed: &std::collections::HashSet<String>) -> Self {
+        match self {
+            Self::Nvenc if installed.contains("h264_nvenc") => Self::Nvenc,
+            Self::Qsv if installed.contains("h264_qsv") => Self::Qsv,
+            Self::Nvenc | Self::Qsv | Self::None => Self::None,
+        }
+    }
+
     pub fn video_encoder(self) -> &'static str {
         match self {
             Self::None => "libx264",

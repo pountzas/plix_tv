@@ -179,6 +179,8 @@ pub fn hls_argv(
                 hw_accel.video_encoder().to_string(),
                 "-c:a".to_string(),
                 "aac".to_string(),
+                "-pix_fmt".to_string(),
+                "yuv420p".to_string(),
             ]);
         }
         PlaybackMode::Remux => {
@@ -206,29 +208,34 @@ mod tests {
     fn transcode_argv_uses_libx264_and_aac() {
         let args = hls_argv(
             PlaybackMode::Transcode,
-            Path::new(r"C:\media\in.mkv"),
-            Path::new(r"C:\out"),
+            Path::new("media/in.mkv"),
+            Path::new("out"),
             HwAccel::None,
         );
-        assert!(args.windows(2).any(|pair| pair == ["-i", r"C:\media\in.mkv"]));
+        let input = Path::new("media/in.mkv");
+        assert!(args.windows(2).any(|pair| pair == ["-i", input.to_str().unwrap()]));
         assert!(args.windows(2).any(|pair| pair == ["-c:v", "libx264"]));
         assert!(args.windows(2).any(|pair| pair == ["-c:a", "aac"]));
+        assert!(args.windows(2).any(|pair| pair == ["-pix_fmt", "yuv420p"]));
         assert!(args.windows(2).any(|pair| pair == ["-f", "hls"]));
-        assert_eq!(args.last().map(String::as_str), Some(r"C:\out\master.m3u8"));
+        let playlist = Path::new("out").join("master.m3u8");
+        assert_eq!(args.last().map(String::as_str), playlist.to_str());
     }
 
     #[test]
     fn remux_argv_uses_stream_copy() {
         let args = hls_argv(
             PlaybackMode::Remux,
-            Path::new(r"C:\media\in.mkv"),
-            Path::new(r"C:\out"),
+            Path::new("media/in.mkv"),
+            Path::new("out"),
             HwAccel::Nvenc,
         );
         assert!(args.windows(2).any(|pair| pair == ["-c", "copy"]));
         assert!(!args.iter().any(|arg| arg == "libx264" || arg == "aac"));
         assert!(!args.iter().any(|arg| arg == "h264_nvenc" || arg == "h264_qsv"));
-        assert_eq!(args.last().map(String::as_str), Some(r"C:\out\master.m3u8"));
+        assert!(!args.iter().any(|arg| arg == "-pix_fmt"));
+        let playlist = Path::new("out").join("master.m3u8");
+        assert_eq!(args.last().map(String::as_str), playlist.to_str());
     }
 
     #[test]

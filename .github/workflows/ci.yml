@@ -24,6 +24,14 @@ jobs:
       - name: cargo test
         run: cargo test --workspace
 
+      - name: workflow contract
+        run: node --test .github/workflows/ci.yml.test.mjs
+
+      - uses: android-actions/setup-android@v3
+
+      - name: android tv discovery unit test
+        run: ./gradlew :android-tv:testDebugUnitTest --tests tv.plix.discovery.BrowsePlixTest
+
       - name: npm test mobile
         working-directory: apps/mobile
         run: |

@@ -1,4 +1,8 @@
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
+use std::process::Command;
+
+use media_core::HwAccel;
 
 pub fn bundled_dir() -> Option<PathBuf> {
     std::env::current_exe()
@@ -18,4 +22,30 @@ pub fn resolve_tool(name: &str, dir: Option<&Path>) -> PathBuf {
         }
     }
     PathBuf::from(name)
+}
+
+pub fn encoders_from_ffmpeg_list(text: &str) -> HashSet<String> {
+    text.lines()
+        .filter_map(|line| {
+            let token = line.split_whitespace().nth(1)?;
+            if token == "h264_nvenc" || token == "h264_qsv" {
+                Some(token.to_string())
+            } else {
+                None
+            }
+        })
+        .collect()
+}
+
+pub fn server_hw_accel() -> HwAccel {
+    let requested = HwAccel::from_client_value(std::env::var("PLIX_HW_ACCEL").ok().as_deref());
+    let ffmpeg = resolve_tool("ffmpeg", bundled_dir().as_deref());
+    let listed = Command::new(ffmpeg)
+        .arg("-encoders")
+        .output()
+        .ok()
+        .filter(|output| output.status.success())
+        .map(|output| String::from_utf8_lossy(&output.stdout).to_string())
+        .unwrap_or_default();
+    requested.resolve(&encoders_from_ffmpeg_list(&listed))
 }

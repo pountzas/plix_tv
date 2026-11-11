@@ -5,7 +5,7 @@ use axum::body::Body;
 use axum::http::{Request, StatusCode};
 use http_body_util::BodyExt;
 use media_core::{
-    AudioStream, FakeProbe, LibraryKind, Probe, ProbeError, ProbeResult, VideoStream,
+    AudioStream, FakeProbe, HwAccel, LibraryKind, Probe, ProbeError, ProbeResult, VideoStream,
 };
 use media_db::{insert_library, LibraryRecord};
 use media_server::{app, AppState, FakeFfmpeg};
@@ -124,6 +124,7 @@ impl Probe for FailingProbe {
 #[tokio::test]
 async fn session_hevc_nvenc_reports_h264_nvenc() {
     let mut state = test_state().await;
+    state.hw_accel = HwAccel::Nvenc;
     state.probe = Arc::new(FakeProbe::new(hevc_probe()));
     seed_like(&state, "hevc-1").await;
 

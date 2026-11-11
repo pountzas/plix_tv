@@ -125,7 +125,7 @@ pub async fn create_playback_session(
             &body.media_id,
             &session_id,
             plan.mode.clone(),
-            plan.video_encoder.clone(),
+            plan.hw_accel,
         )
         .await?;
     }
@@ -238,7 +238,10 @@ impl From<ClientCapabilitiesDto> for ClientCapabilities {
             containers: dto.containers,
             max_width: dto.max_width,
             hdr: dto.hdr,
-            hw_accel: media_core::HwAccel::from_client_value(dto.hw_accel.as_deref()),
+            hw_accel: {
+                let _ignored = dto.hw_accel;
+                media_core::HwAccel::None
+            },
         }
     }
 }
@@ -248,7 +251,7 @@ async fn start_hls_for_session(
     media_id: &str,
     session_id: &str,
     mode: PlaybackMode,
-    video_encoder: Option<String>,
+    hw_accel: media_core::HwAccel,
 ) -> Result<(), StatusCode> {
     let row = sqlx::query("SELECT path FROM media_files WHERE id = ?")
         .bind(media_id)
@@ -269,11 +272,6 @@ async fn start_hls_for_session(
     let input = path.clone();
     let out_for_start = out_dir.clone();
     let ffmpeg_session = tokio::task::spawn_blocking(move || {
-        let hw_accel = match video_encoder.as_deref() {
-            Some("h264_nvenc") => media_core::HwAccel::Nvenc,
-            Some("h264_qsv") => media_core::HwAccel::Qsv,
-            _ => media_core::HwAccel::None,
-        };
         ffmpeg.start_hls(mode, Path::new(&input), &out_for_start, hw_accel)
     })
     .await
@@ -332,7 +330,7 @@ async fn resolve_playback_plan(
         None => None,
     };
 
-    let Some(caps) = caps else {
+    let Some(mut caps) = caps else {
         return Ok(decide_direct_play(existing_path.is_some(), media_id));
     };
     let Some(path) = existing_path else {
@@ -348,5 +346,6 @@ async fn resolve_playback_plan(
         Err(_) => return Ok(decide_direct_play(true, media_id)),
     };
 
+    caps.hw_accel = state.hw_accel;
     Ok(decide(&probed, &caps, media_id))
 }

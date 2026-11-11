@@ -27,6 +27,8 @@ test('PR ci.yml runs cargo and npm tests on ubuntu and macos', () => {
   assert.match(yaml, /apps\/desktop/)
   assert.match(yaml, /packages\/api-spec/)
   assert.match(yaml, /npm test/)
+  assert.match(yaml, /ci\.yml\.test\.mjs/)
+  assert.match(yaml, /BrowsePlixTest/)
 
   assert.doesNotMatch(yaml, /ffmpeg/i)
   assert.doesNotMatch(yaml, /tauri build/)

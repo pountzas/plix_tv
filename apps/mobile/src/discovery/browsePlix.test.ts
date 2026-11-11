@@ -13,6 +13,12 @@ test('browsePlix returns http URLs for Plix and Plix (2) on _plix._tcp, includin
   expect(urls).toEqual(['http://192.168.1.10:8080', 'http://192.168.1.11:8081'])
 })
 
+test('browsePlix drops a line whose port is empty, zero, or above 65535', () => {
+  expect(browsePlix('Plix|192.168.1.10||_plix._tcp')).toEqual([])
+  expect(browsePlix('Plix|192.168.1.10|0|_plix._tcp')).toEqual([])
+  expect(browsePlix('Plix|192.168.1.10|70000|_plix._tcp')).toEqual([])
+})
+
 test('browsePlix returns no URLs when records are empty', () => {
   expect(browsePlix('')).toEqual([])
 })

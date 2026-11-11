@@ -1,5 +1,6 @@
 use std::fs;
 
+use media_core::HwAccel;
 use media_server::resolve_tool;
 
 #[test]
@@ -13,4 +14,17 @@ fn resolve_tool_prefers_a_binary_beside_the_server() {
 
     let missing = resolve_tool("ffprobe", Some(dir.path()));
     assert_eq!(missing, std::path::PathBuf::from("ffprobe"));
+}
+
+#[test]
+fn encoder_list_keeps_nvenc_and_qsv_only() {
+    let listed = media_server::encoders_from_ffmpeg_list(
+        " V..... libx264\n V..... h264_nvenc\n V..... h264_qsv\n",
+    );
+    assert!(listed.contains("h264_nvenc"));
+    assert!(listed.contains("h264_qsv"));
+    assert!(!listed.contains("libx264"));
+    assert_eq!(HwAccel::Nvenc.resolve(&listed), HwAccel::Nvenc);
+    let empty = std::collections::HashSet::new();
+    assert_eq!(HwAccel::Nvenc.resolve(&empty), HwAccel::None);
 }
