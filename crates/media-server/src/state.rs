@@ -6,6 +6,7 @@ use media_core::{probe_result_from_ffprobe_json, PairingPin, Probe, ProbeError};
 use sqlx::SqlitePool;
 
 use crate::hub::DeviceHub;
+use crate::poster_cache::PosterCache;
 use crate::transcode::{CommandFfmpeg, Ffmpeg, FfmpegSession};
 use crate::ServerConfig;
 
@@ -29,6 +30,7 @@ pub struct AppState {
     pub probe: Arc<dyn Probe + Send + Sync>,
     pub ffmpeg: Arc<dyn Ffmpeg>,
     pub hls_jobs: HlsJobs,
+    pub posters: PosterCache,
 }
 
 impl AppState {
@@ -42,6 +44,7 @@ impl AppState {
             probe: Arc::new(DefaultFileProbe::production()),
             ffmpeg: Arc::new(CommandFfmpeg::new()),
             hls_jobs: Arc::new(Mutex::new(HashMap::new())),
+            posters: PosterCache::new(),
         }
     }
 
@@ -55,6 +58,7 @@ impl AppState {
             probe: Arc::new(DefaultFileProbe::production()),
             ffmpeg: Arc::new(CommandFfmpeg::new()),
             hls_jobs: Arc::new(Mutex::new(HashMap::new())),
+            posters: PosterCache::new(),
         }
     }
 }

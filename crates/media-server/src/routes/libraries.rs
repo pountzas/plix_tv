@@ -22,6 +22,7 @@ pub struct LibraryDto {
 pub enum LibraryKindDto {
     Movies,
     Tv,
+    Music,
 }
 
 impl From<LibraryKind> for LibraryKindDto {
@@ -29,6 +30,7 @@ impl From<LibraryKind> for LibraryKindDto {
         match kind {
             LibraryKind::Movies => LibraryKindDto::Movies,
             LibraryKind::Tv => LibraryKindDto::Tv,
+            LibraryKind::Music => LibraryKindDto::Music,
         }
     }
 }
@@ -38,6 +40,7 @@ impl From<LibraryKindDto> for LibraryKind {
         match kind {
             LibraryKindDto::Movies => LibraryKind::Movies,
             LibraryKindDto::Tv => LibraryKind::Tv,
+            LibraryKindDto::Music => LibraryKind::Music,
         }
     }
 }

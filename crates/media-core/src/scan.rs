@@ -127,6 +127,9 @@ pub async fn scan_library<P: Probe, C: Catalog>(
     for path in files {
         summary.files_seen += 1;
         let path_str = path.display().to_string();
+        if library.kind == LibraryKind::Music {
+            continue;
+        }
         probe.probe(&path).map_err(|source| ScanError::Probe {
             path: path_str.clone(),
             source,
@@ -202,7 +205,12 @@ pub async fn scan_library<P: Probe, C: Catalog>(
                     .map_err(|e| ScanError::Catalog(e.to_string()))?;
                 summary.episodes_upserted += 1;
             }
-            _ => {}
+            (LibraryKind::Music, _) => {}
+            (
+                LibraryKind::Movies,
+                ParsedMediaName::Episode(_) | ParsedMediaName::Unrecognized,
+            ) => {}
+            (LibraryKind::Tv, ParsedMediaName::Movie(_) | ParsedMediaName::Unrecognized) => {}
         }
     }
 

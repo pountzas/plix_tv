@@ -1,8 +1,9 @@
-use media_core::{DeviceKind, LibraryKind};
+use media_core::{parse_music_file_name, DeviceKind, LibraryKind};
 use media_db::{
-    delete_device, find_device_by_token_hash, get_episode, get_movie, get_progress, get_season,
-    get_show, insert_device, insert_library, list_devices, list_libraries, put_progress,
-    upsert_movie, upsert_show_tree, DeviceRecord, EpisodeRecord, LibraryRecord, MovieRecord,
+    delete_device, find_device_by_token_hash, get_album, get_artist_by_name, get_episode,
+    get_movie, get_progress, get_season, get_show, get_track_by_title, insert_device,
+    insert_library, list_devices, list_libraries, put_progress, scan_music_library, upsert_movie,
+    upsert_parsed_track, upsert_show_tree, DeviceRecord, EpisodeRecord, LibraryRecord, MovieRecord,
     SeasonRecord, ShowRecord,
 };
 use sqlx::sqlite::{SqliteConnectOptions, SqlitePool};
@@ -203,4 +204,48 @@ async fn list_and_delete_devices() {
     delete_device(&pool, "dev-phone").await.expect("delete phone");
     let after = list_devices(&pool).await.expect("list after delete");
     assert_eq!(after, vec![tv]);
+}
+
+#[tokio::test]
+async fn music_scan_upserts_radiohead_airbag() {
+    let pool = temp_pool().await;
+    let dir = tempfile::tempdir().expect("tempdir");
+    let file_name = "01 - Radiohead - Airbag.mp3";
+    std::fs::write(dir.path().join(file_name), b"not-audio").expect("write mp3");
+
+    let library = LibraryRecord {
+        id: "lib-music".to_string(),
+        name: "Music".to_string(),
+        kind: LibraryKind::Music,
+        path: dir.path().display().to_string(),
+    };
+    insert_library(&pool, &library).await.expect("insert library");
+
+    let parsed = parse_music_file_name(file_name).expect("parse");
+    upsert_parsed_track(&pool, &library.id, &library.path, &parsed)
+        .await
+        .expect("upsert track");
+
+    scan_music_library(&pool, &library).await.expect("scan music");
+
+    let artist = get_artist_by_name(&pool, "Radiohead")
+        .await
+        .expect("get artist")
+        .expect("artist row");
+    assert_eq!(artist.name, "Radiohead");
+
+    let track = get_track_by_title(&pool, "Airbag")
+        .await
+        .expect("get track")
+        .expect("track row");
+    assert_eq!(track.title, "Airbag");
+    assert_eq!(track.track_number, Some(1));
+    assert!(track.path.ends_with(file_name));
+
+    let album = get_album(&pool, &track.album_id)
+        .await
+        .expect("get album")
+        .expect("album row");
+    assert_eq!(album.name, "Unknown");
+    assert_eq!(album.artist_id, artist.id);
 }

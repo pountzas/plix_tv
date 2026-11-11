@@ -13,14 +13,16 @@ pub struct MovieDto {
     pub title: String,
     pub year: Option<i32>,
     pub library_id: String,
+    pub poster_url: Option<String>,
 }
 
-fn to_dto(rec: MovieRecord) -> MovieDto {
+fn to_dto(rec: MovieRecord, poster_url: Option<String>) -> MovieDto {
     MovieDto {
         id: rec.id,
         title: rec.title,
         year: rec.year,
         library_id: rec.library_id,
+        poster_url,
     }
 }
 
@@ -30,5 +32,15 @@ pub async fn list_movies_handler(
     let rows = list_movies(&state.pool)
         .await
         .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
-    Ok(Json(rows.into_iter().map(to_dto).collect()))
+    Ok(Json(
+        rows.into_iter()
+            .map(|rec| {
+                let poster_url = state
+                    .posters
+                    .get(&rec.id)
+                    .map(|_| format!("/images/{}", rec.id));
+                to_dto(rec, poster_url)
+            })
+            .collect(),
+    ))
 }
