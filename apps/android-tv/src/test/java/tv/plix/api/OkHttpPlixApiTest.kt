@@ -93,6 +93,9 @@ class OkHttpPlixApiTest {
         assertEquals("POST", recorded.method)
         assertEquals("/api/playback/session", recorded.path)
         assertEquals("Bearer tok", recorded.getHeader("Authorization"))
-        assertEquals("""{"mediaId":"m1","mediaKind":"movie"}""", recorded.body.readUtf8())
+        assertEquals(
+            """{"mediaId":"m1","mediaKind":"movie","clientCapabilities":{"video":["h264"],"audio":["aac"],"containers":["mp4"]}}""",
+            recorded.body.readUtf8(),
+        )
     }
 }

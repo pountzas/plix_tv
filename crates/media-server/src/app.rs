@@ -59,6 +59,10 @@ pub fn app(state: AppState) -> Router {
         .route(
             "/transcode/{sessionId}/master.m3u8",
             get(transcode::master_playlist),
+        )
+        .route(
+            "/transcode/{sessionId}/{segment}",
+            get(transcode::hls_segment),
         );
 
     let protected = if state.lan_enabled {

@@ -56,7 +56,16 @@ class OkHttpPlixApi(
         withContext(Dispatchers.IO) {
             val body =
                 json.encodeToString(
-                    PlaybackSessionRequest(mediaId = mediaId, mediaKind = mediaKind),
+                    PlaybackSessionRequest(
+                        mediaId = mediaId,
+                        mediaKind = mediaKind,
+                        clientCapabilities =
+                            ClientCapabilities(
+                                video = listOf("h264"),
+                                audio = listOf("aac"),
+                                containers = listOf("mp4"),
+                            ),
+                    ),
                 )
             val request =
                 Request.Builder()
@@ -112,7 +121,15 @@ private data class PairingCompleteResponse(
 )
 
 @Serializable
+private data class ClientCapabilities(
+    val video: List<String>,
+    val audio: List<String>,
+    val containers: List<String>,
+)
+
+@Serializable
 private data class PlaybackSessionRequest(
     val mediaId: String,
     val mediaKind: String,
+    val clientCapabilities: ClientCapabilities,
 )

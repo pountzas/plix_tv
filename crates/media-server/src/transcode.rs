@@ -56,8 +56,12 @@ impl Default for FakeFfmpeg {
 impl Ffmpeg for FakeFfmpeg {
     fn start_hls(&self, _input: &Path, out_dir: &Path) -> Result<FfmpegSession, FfmpegError> {
         let playlist = out_dir.join("master.m3u8");
-        std::fs::write(&playlist, "#EXTM3U\n").map_err(|err| {
+        std::fs::write(&playlist, "#EXTM3U\nseg0.ts\n").map_err(|err| {
             FfmpegError::new(format!("write {}: {err}", playlist.display()))
+        })?;
+        let segment = out_dir.join("seg0.ts");
+        std::fs::write(&segment, b"seg").map_err(|err| {
+            FfmpegError::new(format!("write {}: {err}", segment.display()))
         })?;
         let mut next = self
             .next_id

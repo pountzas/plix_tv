@@ -7,9 +7,9 @@ test('cast session body targets the TV and sends the fixed TV codec profile', ()
     mediaKind: 'movie',
     targetDeviceId: 'tv-1',
     clientCapabilities: {
-      video: ['h264', 'hevc'],
+      video: ['h264'],
       audio: ['aac'],
-      containers: ['mp4', 'mkv'],
+      containers: ['mp4'],
     },
   })
 })

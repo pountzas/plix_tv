@@ -156,6 +156,10 @@ paths:
         '500':
           $ref: '#/components/responses/InternalError'
 
+  /api/playback/session/{sessionId}:
+    delete:
+      summary: Stop a playback session and its transcoder
+
   /api/playback/{sessionId}/command:
     post:
       operationId: playbackCommand
@@ -297,6 +301,14 @@ paths:
           description: Range not satisfiable
         '500':
           $ref: '#/components/responses/InternalError'
+
+  /transcode/{sessionId}/master.m3u8:
+    get:
+      summary: Serve the HLS master playlist for a playback session
+
+  /transcode/{sessionId}/{segment}:
+    get:
+      summary: Serve one HLS media segment for a playback session
 
   /api/pairing/start:
     post:

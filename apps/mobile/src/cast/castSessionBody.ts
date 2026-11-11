@@ -10,9 +10,9 @@ export function castSessionBody(
     mediaKind,
     targetDeviceId: tvId,
     clientCapabilities: {
-      video: ['h264', 'hevc'],
+      video: ['h264'],
       audio: ['aac'],
-      containers: ['mp4', 'mkv'],
+      containers: ['mp4'],
     },
   }
 }

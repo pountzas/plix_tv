@@ -130,6 +130,59 @@ async fn transcode_session_serves_master_playlist() {
 }
 
 #[tokio::test]
+async fn transcode_session_serves_segment() {
+    let mut state = test_state().await;
+    state.probe = Arc::new(FakeProbe::new(hevc_probe()));
+    seed_hevc(&state).await;
+
+    let app = app(state);
+    let created = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/playback/session")
+                .header("content-type", "application/json")
+                .body(Body::from(HEVC_SESSION))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(created.status(), StatusCode::OK);
+    let body: serde_json::Value =
+        serde_json::from_slice(&created.into_body().collect().await.unwrap().to_bytes())
+            .expect("session json");
+    let session_id = body["sessionId"].as_str().expect("sessionId");
+
+    let segment = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("GET")
+                .uri(format!("/transcode/{session_id}/seg0.ts"))
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(segment.status(), StatusCode::OK);
+    let bytes = segment.into_body().collect().await.unwrap().to_bytes();
+    assert_eq!(bytes.as_ref(), b"seg");
+
+    let escaped = app
+        .oneshot(
+            Request::builder()
+                .method("GET")
+                .uri(format!("/transcode/{session_id}/..%2Fsecret"))
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(escaped.status(), StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
 async fn delete_playback_session_stops_ffmpeg() {
     let mut state = test_state().await;
     state.probe = Arc::new(FakeProbe::new(hevc_probe()));

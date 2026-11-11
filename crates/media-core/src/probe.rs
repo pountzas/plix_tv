@@ -38,6 +38,8 @@ pub struct SubtitleStream {
 pub enum ProbeError {
     #[error("invalid ffprobe json: {0}")]
     InvalidJson(String),
+    #[error("ffprobe failed: {0}")]
+    Ffprobe(String),
 }
 
 pub trait Probe {

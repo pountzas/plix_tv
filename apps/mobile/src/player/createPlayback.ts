@@ -32,7 +32,15 @@ export async function startLocalPlayback(
   mediaKind: MediaKindDto,
   baseUrl: string,
 ): Promise<void> {
-  const session = await client.createPlaybackSession({ mediaId, mediaKind })
+  const session = await client.createPlaybackSession({
+    mediaId,
+    mediaKind,
+    clientCapabilities: {
+      video: ['h264'],
+      audio: ['aac'],
+      containers: ['mp4'],
+    },
+  })
   const mode: PlaybackModeDto = session.mode
 
   switch (mode) {

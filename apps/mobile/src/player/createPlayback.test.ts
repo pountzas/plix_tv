@@ -1,17 +1,24 @@
 import { expect, test } from 'vitest'
-import type { PlaybackSessionResponse, PlixClient } from '../api/types'
+import type { PlaybackSessionRequest, PlaybackSessionResponse, PlixClient } from '../api/types'
 import { FakePlayer } from './FakePlayer'
 import { PlaybackUnavailableError, startLocalPlayback } from './createPlayback'
 
-function fakeClient(session: PlaybackSessionResponse): PlixClient {
-  return {
+function fakeClient(session: PlaybackSessionResponse): {
+  client: PlixClient
+  requests: PlaybackSessionRequest[]
+} {
+  const requests: PlaybackSessionRequest[] = []
+  const client: PlixClient = {
     completePairing: async () => {
       throw new Error('not implemented')
     },
     listMovies: async () => {
       throw new Error('not implemented')
     },
-    createPlaybackSession: async () => session,
+    createPlaybackSession: async (body) => {
+      requests.push(body)
+      return session
+    },
     listDevices: async () => [],
     sendPlaybackCommand: async () => {
       throw new Error('not implemented')
@@ -23,12 +30,13 @@ function fakeClient(session: PlaybackSessionResponse): PlixClient {
       throw new Error('not implemented')
     },
   }
+  return { client, requests }
 }
 
 const BASE_URL = 'http://10.0.0.8:32400'
 
 test('direct_play prefixes baseUrl for relative stream url', async () => {
-  const client = fakeClient({
+  const { client } = fakeClient({
     mode: 'direct_play',
     url: '/stream/abc',
     reason: null,
@@ -41,7 +49,7 @@ test('direct_play prefixes baseUrl for relative stream url', async () => {
 })
 
 test('unavailable does not call load and throws PlaybackUnavailableError', async () => {
-  const client = fakeClient({
+  const { client } = fakeClient({
     mode: 'unavailable',
     url: null,
     reason: 'file_not_found',
@@ -62,7 +70,7 @@ test('unavailable does not call load and throws PlaybackUnavailableError', async
 })
 
 test('transcode loads the absolute HLS url', async () => {
-  const client = fakeClient({
+  const { client } = fakeClient({
     mode: 'transcode',
     url: '/transcode/s1/master.m3u8',
     reason: null,
@@ -75,7 +83,7 @@ test('transcode loads the absolute HLS url', async () => {
 })
 
 test('remux loads the absolute HLS url', async () => {
-  const client = fakeClient({
+  const { client } = fakeClient({
     mode: 'remux',
     url: '/transcode/s1/master.m3u8',
     reason: null,
@@ -88,7 +96,7 @@ test('remux loads the absolute HLS url', async () => {
 })
 
 test('transcode without a url throws missing_url', async () => {
-  const client = fakeClient({
+  const { client } = fakeClient({
     mode: 'transcode',
     url: null,
     reason: null,
@@ -105,4 +113,27 @@ test('transcode without a url throws missing_url', async () => {
   expect(caught).toBeInstanceOf(PlaybackUnavailableError)
   expect((caught as PlaybackUnavailableError).reason).toBe('missing_url')
   expect(player.loadCalled).toBe(false)
+})
+
+test('local playback posts the h264 aac mp4 client profile', async () => {
+  const { client, requests } = fakeClient({
+    mode: 'direct_play',
+    url: '/stream/abc',
+    reason: null,
+  })
+  const player = new FakePlayer()
+
+  await startLocalPlayback(client, player, 'media1', 'movie', BASE_URL)
+
+  expect(requests).toEqual([
+    {
+      mediaId: 'media1',
+      mediaKind: 'movie',
+      clientCapabilities: {
+        video: ['h264'],
+        audio: ['aac'],
+        containers: ['mp4'],
+      },
+    },
+  ])
 })
