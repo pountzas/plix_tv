@@ -147,3 +147,78 @@ async fn lan_movies_without_bearer_returns_401() {
 
     assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
 }
+
+#[tokio::test]
+async fn foreign_origin_on_loopback_movies_returns_401() {
+    let app = app(lan_state().await);
+    let response = app
+        .oneshot(request_as(
+            "GET",
+            "/api/movies",
+            SocketAddr::from(([127, 0, 0, 1], 50_000)),
+            "127.0.0.1",
+            Some("http://evil.example"),
+        ))
+        .await
+        .unwrap();
+
+    assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+}
+
+#[tokio::test]
+async fn foreign_origin_on_loopback_pairing_start_returns_403() {
+    let app = app(lan_state().await);
+    let response = app
+        .oneshot(request_as(
+            "POST",
+            "/api/pairing/start",
+            SocketAddr::from(([127, 0, 0, 1], 50_000)),
+            "127.0.0.1",
+            Some("http://evil.example"),
+        ))
+        .await
+        .unwrap();
+
+    assert_eq!(response.status(), StatusCode::FORBIDDEN);
+}
+
+#[tokio::test]
+async fn rebinding_host_on_loopback_movies_returns_401() {
+    let app = app(lan_state().await);
+    let response = app
+        .oneshot(request_as(
+            "GET",
+            "/api/movies",
+            SocketAddr::from(([127, 0, 0, 1], 50_000)),
+            "evil.example",
+            None,
+        ))
+        .await
+        .unwrap();
+
+    assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+}
+
+#[tokio::test]
+async fn desktop_origin_on_loopback_movies_returns_200() {
+    for origin in [
+        "tauri://localhost",
+        "http://tauri.localhost",
+        "https://tauri.localhost",
+        "http://localhost:5173",
+    ] {
+        let app = app(lan_state().await);
+        let response = app
+            .oneshot(request_as(
+                "GET",
+                "/api/movies",
+                SocketAddr::from(([127, 0, 0, 1], 50_000)),
+                "127.0.0.1:32400",
+                Some(origin),
+            ))
+            .await
+            .unwrap();
+
+        assert_eq!(response.status(), StatusCode::OK, "{origin}");
+    }
+}
