@@ -16,8 +16,10 @@ info:
 
     Protected catalog/playback routes include `GET/PUT /api/progress/{mediaId}` for resume position.
 
-    **Slice 5** will extend `PlaybackSessionRequest` with optional `targetDeviceId` and
-    `clientCapabilities` without renaming existing fields.
+    **Slice 5** adds optional `targetDeviceId` and `clientCapabilities` on
+    `PlaybackSessionRequest` without renaming `mediaId` or `mediaKind`. A targeted
+    session returns `sessionId`. `POST /api/playback/{sessionId}/command` forwards
+    Pause, Resume, Seek, and Stop to the TV that owns that session.
 
 servers:
   - url: http://127.0.0.1:32400
@@ -145,8 +147,44 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/PlaybackSessionResponse'
+        '400':
+          description: targetDeviceId is paired but is not a TV
         '401':
           description: Missing or invalid bearer (LAN on)
+        '404':
+          description: Unknown targetDeviceId
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /api/playback/{sessionId}/command:
+    post:
+      operationId: playbackCommand
+      summary: Send a remote command to the TV that owns the session
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: sessionId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PlaybackCommand'
+      responses:
+        '204':
+          description: Command delivered to the TV
+        '400':
+          description: Session exists but was created without a TV target
+        '401':
+          description: Missing or invalid bearer (LAN on)
+        '404':
+          description: Unknown session id
+        '503':
+          description: TV is not connected to the device hub
         '500':
           $ref: '#/components/responses/InternalError'
 
@@ -490,6 +528,39 @@ components:
           type: string
           nullable: true
           description: e.g. file_not_found when mode is unavailable
+        sessionId:
+          type: string
+          nullable: true
+          description: |
+            Id of this playback session. Included for targeted TV sessions so the
+            phone can call playbackCommand. Local sessions include it as well;
+            commanding a local session returns 400. `mediaId` and `mediaKind` are unchanged.
+
+    PlaybackCommand:
+      oneOf:
+        - type: object
+          required: [type]
+          properties:
+            type:
+              const: Pause
+        - type: object
+          required: [type]
+          properties:
+            type:
+              const: Resume
+        - type: object
+          required: [type]
+          properties:
+            type:
+              const: Stop
+        - type: object
+          required: [type, positionMs]
+          properties:
+            type:
+              const: Seek
+            positionMs:
+              type: integer
+              minimum: 0
 
     DeviceKind:
       type: string

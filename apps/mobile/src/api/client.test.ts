@@ -115,3 +115,81 @@ test('createPlaybackSession POSTs with bearer', async () => {
   expect(authHeader).toBe('Bearer tok_abc')
   expect(session.mode).toBe('direct_play')
 })
+
+test('listDevices GETs with bearer', async () => {
+  let url = ''
+  let authHeader: string | null = null
+  const fetchImpl: typeof fetch = async (input, init) => {
+    url = String(input)
+    authHeader = new Headers(init?.headers).get('Authorization')
+    return new Response(
+      JSON.stringify([
+        { id: 'phone-1', name: 'Pixel', kind: 'phone' },
+        { id: 'tv-1', name: 'Living room', kind: 'tv' },
+      ]),
+      { status: 200 },
+    )
+  }
+  const client = createClient({
+    baseUrl: 'http://192.168.1.5:32400',
+    fetchImpl,
+    token: 'tok_abc',
+  })
+  const devices = await client.listDevices()
+  expect(url).toBe('http://192.168.1.5:32400/api/devices')
+  expect(authHeader).toBe('Bearer tok_abc')
+  expect(devices.map((device) => device.kind)).toEqual(['phone', 'tv'])
+})
+
+test('sendPlaybackCommand POSTs Pause JSON', async () => {
+  let method: string | undefined
+  let url = ''
+  let body: unknown = null
+  const fetchImpl: typeof fetch = async (input, init) => {
+    method = init?.method
+    url = String(input)
+    body = init?.body ? JSON.parse(String(init.body)) : null
+    return new Response(null, { status: 204 })
+  }
+  const client = createClient({
+    baseUrl: 'http://192.168.1.5:32400',
+    fetchImpl,
+    token: 'tok_abc',
+  })
+  await client.sendPlaybackCommand('sess-1', { type: 'Pause' })
+  expect(method).toBe('POST')
+  expect(url).toBe('http://192.168.1.5:32400/api/playback/sess-1/command')
+  expect(body).toEqual({ type: 'Pause' })
+})
+
+test('createPlaybackSession sends targetDeviceId', async () => {
+  let body: unknown = null
+  const fetchImpl: typeof fetch = async (_input, init) => {
+    body = init?.body ? JSON.parse(String(init.body)) : null
+    return new Response(
+      JSON.stringify({
+        mode: 'direct_play',
+        url: '/stream/m1',
+        reason: null,
+        sessionId: 'sess-1',
+      }),
+      { status: 200 },
+    )
+  }
+  const client = createClient({
+    baseUrl: 'http://192.168.1.5:32400',
+    fetchImpl,
+    token: 'tok_abc',
+  })
+  const session = await client.createPlaybackSession({
+    mediaId: 'm1',
+    mediaKind: 'movie',
+    targetDeviceId: 'tv-1',
+  })
+  expect(body).toEqual({
+    mediaId: 'm1',
+    mediaKind: 'movie',
+    targetDeviceId: 'tv-1',
+  })
+  expect(session.sessionId).toBe('sess-1')
+})

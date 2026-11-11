@@ -7,6 +7,7 @@ import { loadPairing } from './src/pairing/pairingStore'
 import { createSecureStoreAdapter } from './src/pairing/secureStoreAdapter'
 import { LibraryScreen } from './src/screens/LibraryScreen'
 import { PairScreen } from './src/screens/PairScreen'
+import { NowPlayingScreen } from './src/screens/NowPlayingScreen'
 import { PlayerScreen } from './src/screens/PlayerScreen'
 
 type AppScreen =
@@ -14,6 +15,7 @@ type AppScreen =
   | { name: 'pair' }
   | { name: 'library' }
   | { name: 'player'; mediaId: string; mediaKind: MediaKindDto }
+  | { name: 'remote'; mediaId: string; mediaKind: MediaKindDto }
 
 const queryClient = new QueryClient()
 
@@ -43,6 +45,9 @@ export default function App() {
   const playMovie = useCallback((mediaId: string) => {
     setScreen({ name: 'player', mediaId, mediaKind: 'movie' })
   }, [])
+  const playOnTv = useCallback((mediaId: string) => {
+    setScreen({ name: 'remote', mediaId, mediaKind: 'movie' })
+  }, [])
 
   let body
   switch (screen.name) {
@@ -58,12 +63,26 @@ export default function App() {
       break
     case 'library':
       body = (
-        <LibraryScreen onNeedPair={goPair} onPlayMovie={playMovie} />
+        <LibraryScreen
+          onNeedPair={goPair}
+          onPlayMovie={playMovie}
+          onPlayOnTv={playOnTv}
+        />
       )
       break
     case 'player':
       body = (
         <PlayerScreen
+          mediaId={screen.mediaId}
+          mediaKind={screen.mediaKind}
+          onBack={goLibrary}
+          onNeedPair={goPair}
+        />
+      )
+      break
+    case 'remote':
+      body = (
+        <NowPlayingScreen
           mediaId={screen.mediaId}
           mediaKind={screen.mediaKind}
           onBack={goLibrary}
