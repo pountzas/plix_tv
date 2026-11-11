@@ -1,3 +1,4 @@
+use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -5,11 +6,11 @@ use axum::body::Body;
 use axum::http::{Request, StatusCode};
 use http_body_util::BodyExt;
 use media_core::{
-    parse_music_file_name, AudioStream, DeviceEvent, DeviceKind, FakeProbe, LibraryKind,
-    ProbeResult, VideoStream,
+    parse_music_file_name, AudioStream, DeviceEvent, DeviceKind, FakeProbe, HwAccel, LibraryKind,
+    PlaybackMode, ProbeResult, VideoStream,
 };
 use media_db::{insert_device, insert_library, upsert_parsed_track, DeviceRecord, LibraryRecord};
-use media_server::{app, AppState, FakeFfmpeg};
+use media_server::{app, AppState, FakeFfmpeg, Ffmpeg, FfmpegError, FfmpegSession};
 use sqlx::sqlite::{SqliteConnectOptions, SqlitePool};
 use tower::ServiceExt;
 
@@ -795,5 +796,73 @@ async fn targeted_session_after_tv_disconnects_is_503_without_ffmpeg() {
     assert!(
         modes.is_empty(),
         "a disconnected TV must not start ffmpeg, got {modes:?}"
+    );
+}
+
+struct FailingStop {
+    inner: FakeFfmpeg,
+}
+
+impl Ffmpeg for FailingStop {
+    fn start_hls(
+        &self,
+        mode: PlaybackMode,
+        input: &Path,
+        out_dir: &Path,
+        hw_accel: HwAccel,
+    ) -> Result<FfmpegSession, FfmpegError> {
+        self.inner.start_hls(mode, input, out_dir, hw_accel)
+    }
+
+    fn stop(&self, _session: FfmpegSession) -> Result<(), FfmpegError> {
+        Err(FfmpegError {
+            message: "stop failed".to_string(),
+        })
+    }
+}
+
+#[tokio::test]
+async fn hls_temp_dir_is_removed_when_ffmpeg_stop_fails() {
+    let mut state = test_state().await;
+    state.probe = Arc::new(FakeProbe::new(hevc_probe()));
+    state.ffmpeg = Arc::new(FailingStop {
+        inner: FakeFfmpeg::new(),
+    });
+    seed_file(&state, "hevc-1").await;
+    let router = app(state);
+    let created = router
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/playback/session")
+                .header("content-type", "application/json")
+                .body(Body::from(
+                    r#"{"mediaId":"hevc-1","mediaKind":"movie","clientCapabilities":{"video":["h264"],"audio":["aac"],"containers":["mp4"],"maxWidth":1920,"hdr":[]}}"#,
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(created.status(), StatusCode::OK);
+    let body: serde_json::Value =
+        serde_json::from_slice(&created.into_body().collect().await.unwrap().to_bytes()).unwrap();
+    let session_id = body["sessionId"].as_str().expect("sessionId");
+    let dir = std::env::temp_dir().join(format!("plix-hls-{session_id}"));
+    assert!(dir.exists(), "hls dir should exist before stop");
+
+    let _deleted = router
+        .oneshot(
+            Request::builder()
+                .method("DELETE")
+                .uri(format!("/api/playback/session/{session_id}"))
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert!(
+        !dir.exists(),
+        "temp dir should be removed even when ffmpeg stop fails"
     );
 }

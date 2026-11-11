@@ -153,7 +153,8 @@ pub async fn create_playback_session(
             .await
             .is_err()
         {
-            stop_hls_job(&state, &session_id).await?;
+            // Play already failed. A stop error must not turn this into 500.
+            let _ = stop_hls_job(&state, &session_id).await;
             return Err(StatusCode::SERVICE_UNAVAILABLE);
         }
         // The new Play replaces whatever this TV was showing. Do not send
@@ -413,11 +414,12 @@ async fn stop_hls_job(state: &AppState, session_id: &str) -> Result<(), StatusCo
     if let Some(job) = job {
         let out_dir = job.out_dir.clone();
         let ffmpeg = state.ffmpeg.clone();
-        tokio::task::spawn_blocking(move || ffmpeg.stop(job.ffmpeg_session))
-            .await
+        let stop_result =
+            tokio::task::spawn_blocking(move || ffmpeg.stop(job.ffmpeg_session)).await;
+        let _ = tokio::fs::remove_dir_all(&out_dir).await;
+        stop_result
             .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
             .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
-        let _ = tokio::fs::remove_dir_all(&out_dir).await;
     }
     Ok(())
 }
