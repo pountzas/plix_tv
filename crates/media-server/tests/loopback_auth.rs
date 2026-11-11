@@ -32,11 +32,24 @@ async fn lan_state() -> AppState {
 }
 
 fn with_peer(method: &str, uri: &str, peer: SocketAddr) -> Request<Body> {
-    let mut request = Request::builder()
+    request_as(method, uri, peer, "127.0.0.1", None)
+}
+
+fn request_as(
+    method: &str,
+    uri: &str,
+    peer: SocketAddr,
+    host: &str,
+    origin: Option<&str>,
+) -> Request<Body> {
+    let mut builder = Request::builder()
         .method(method)
         .uri(uri)
-        .body(Body::empty())
-        .unwrap();
+        .header("host", host);
+    if let Some(origin) = origin {
+        builder = builder.header("origin", origin);
+    }
+    let mut request = builder.body(Body::empty()).unwrap();
     request.extensions_mut().insert(ConnectInfo(peer));
     request
 }
