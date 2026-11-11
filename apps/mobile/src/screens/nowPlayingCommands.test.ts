@@ -89,15 +89,37 @@ test('seek rejects when the TV has not reported a position', async () => {
   expect(commands).toEqual([])
 })
 
-test('a second seek reads the TV position again instead of climbing locally', async () => {
-  const reported = [1_000, 1_000]
-  const { client, commands } = recordingClient(async () => reported.shift() ?? null)
-  await performNowPlayingAction({ action: 'seek', client, sessionId: 'sess-1' })
-  await performNowPlayingAction({ action: 'seek', client, sessionId: 'sess-1' })
+test('a second seek within the report window adds another 15 seconds', async () => {
+  const { client, commands } = recordingClient(1_000)
+  const first = await performNowPlayingAction({
+    action: 'seek',
+    client,
+    sessionId: 'sess-1',
+    nowMs: 0,
+  })
+  await performNowPlayingAction({
+    action: 'seek',
+    client,
+    sessionId: 'sess-1',
+    nowMs: 1_000,
+    lastSeek: first.seek,
+  })
   expect(commands).toEqual([
     { type: 'Seek', positionMs: 16_000 },
-    { type: 'Seek', positionMs: 16_000 },
+    { type: 'Seek', positionMs: 31_000 },
   ])
+})
+
+test('a stale last seek loses to a fresh TV report', async () => {
+  const { client, commands } = recordingClient(20_000)
+  await performNowPlayingAction({
+    action: 'seek',
+    client,
+    sessionId: 'sess-1',
+    nowMs: 7_000,
+    lastSeek: { positionMs: 16_000, atMs: 0 },
+  })
+  expect(commands).toEqual([{ type: 'Seek', positionMs: 35_000 }])
 })
 
 test('seek does not send a command when the position read fails', async () => {

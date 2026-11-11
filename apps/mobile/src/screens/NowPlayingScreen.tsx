@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { ActivityIndicator, Button, StyleSheet, Text, View } from 'react-native'
 import { createClient } from '../api/client'
 import type { MediaKindDto, PlixClient } from '../api/types'
@@ -10,7 +10,11 @@ import {
   type PairingState,
 } from '../pairing/pairingStore'
 import { createSecureStoreAdapter } from '../pairing/secureStoreAdapter'
-import { performNowPlayingAction, type NowPlayingAction } from './nowPlayingCommands'
+import {
+  performNowPlayingAction,
+  type LastSeek,
+  type NowPlayingAction,
+} from './nowPlayingCommands'
 
 type NowPlayingScreenProps = {
   mediaId: string
@@ -32,6 +36,7 @@ export function NowPlayingScreen({
   const [tvName, setTvName] = useState<string | null>(null)
   const [sessionId, setSessionId] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const lastSeek = useRef<LastSeek | null>(null)
 
   useEffect(() => {
     let cancelled = false
@@ -102,7 +107,11 @@ export function NowPlayingScreen({
         action,
         client,
         sessionId,
+        lastSeek: lastSeek.current,
       })
+      if (result.seek) {
+        lastSeek.current = result.seek
+      }
       leave = result.leave
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Command failed')
