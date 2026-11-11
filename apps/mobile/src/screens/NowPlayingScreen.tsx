@@ -58,6 +58,7 @@ export function NowPlayingScreen({
       return
     }
     let cancelled = false
+    let startedId: string | null = null
     const client = createClient({
       baseUrl: pairing.baseUrl,
       token: pairing.token,
@@ -69,6 +70,7 @@ export function NowPlayingScreen({
           return
         }
         setTvName(started.tvName)
+        startedId = started.sessionId
         setSessionId(started.sessionId)
         setError(null)
       } catch (err) {
@@ -80,6 +82,9 @@ export function NowPlayingScreen({
     })()
     return () => {
       cancelled = true
+      if (startedId !== null && startedId !== '') {
+        void client.deletePlaybackSession(startedId)
+      }
     }
   }, [mediaId, mediaKind, pairing])
 

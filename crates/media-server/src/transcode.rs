@@ -1,4 +1,6 @@
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+use std::process::{Child, Command};
 use std::sync::Mutex;
 
 use media_core::PlaybackMode;
@@ -22,13 +24,69 @@ pub struct FfmpegSession {
 }
 
 pub trait Ffmpeg: Send + Sync {
-    fn start_hls(&self, input: &Path, out_dir: &Path) -> Result<FfmpegSession, FfmpegError>;
+    fn start_hls(
+        &self,
+        mode: PlaybackMode,
+        input: &Path,
+        out_dir: &Path,
+    ) -> Result<FfmpegSession, FfmpegError>;
     fn stop(&self, session: FfmpegSession) -> Result<(), FfmpegError>;
+}
+
+pub struct CommandFfmpeg {
+    children: Mutex<HashMap<String, Child>>,
+}
+
+impl CommandFfmpeg {
+    pub fn new() -> Self {
+        Self {
+            children: Mutex::new(HashMap::new()),
+        }
+    }
+}
+
+impl Ffmpeg for CommandFfmpeg {
+    fn start_hls(
+        &self,
+        mode: PlaybackMode,
+        input: &Path,
+        out_dir: &Path,
+    ) -> Result<FfmpegSession, FfmpegError> {
+        let argv = hls_argv(mode, input, out_dir);
+        let program = argv.first().ok_or_else(|| FfmpegError::new("empty ffmpeg argv"))?;
+        let mut command = Command::new(program);
+        command
+            .args(&argv[1..])
+            .stdin(std::process::Stdio::null());
+        let child = command
+            .spawn()
+            .map_err(|err| FfmpegError::new(err.to_string()))?;
+        let id = child.id().to_string();
+        self.children
+            .lock()
+            .map_err(|_| FfmpegError::new("ffmpeg lock poisoned"))?
+            .insert(id.clone(), child);
+        Ok(FfmpegSession { id })
+    }
+
+    fn stop(&self, session: FfmpegSession) -> Result<(), FfmpegError> {
+        let child = self
+            .children
+            .lock()
+            .map_err(|_| FfmpegError::new("ffmpeg lock poisoned"))?
+            .remove(&session.id);
+        if let Some(mut child) = child {
+            let _ = child.kill();
+            let _ = child.wait();
+        }
+        Ok(())
+    }
 }
 
 pub struct FakeFfmpeg {
     next_id: Mutex<u64>,
     stopped: Mutex<Vec<String>>,
+    modes: Mutex<Vec<PlaybackMode>>,
 }
 
 impl FakeFfmpeg {
@@ -36,7 +94,15 @@ impl FakeFfmpeg {
         Self {
             next_id: Mutex::new(1),
             stopped: Mutex::new(Vec::new()),
+            modes: Mutex::new(Vec::new()),
         }
+    }
+
+    pub fn started_modes(&self) -> Result<Vec<PlaybackMode>, FfmpegError> {
+        self.modes
+            .lock()
+            .map(|modes| modes.clone())
+            .map_err(|_| FfmpegError::new("ffmpeg fake lock poisoned"))
     }
 
     pub fn stopped_ids(&self) -> Result<Vec<String>, FfmpegError> {
@@ -54,7 +120,16 @@ impl Default for FakeFfmpeg {
 }
 
 impl Ffmpeg for FakeFfmpeg {
-    fn start_hls(&self, _input: &Path, out_dir: &Path) -> Result<FfmpegSession, FfmpegError> {
+    fn start_hls(
+        &self,
+        mode: PlaybackMode,
+        _input: &Path,
+        out_dir: &Path,
+    ) -> Result<FfmpegSession, FfmpegError> {
+        self.modes
+            .lock()
+            .map_err(|_| FfmpegError::new("ffmpeg fake lock poisoned"))?
+            .push(mode);
         let playlist = out_dir.join("master.m3u8");
         std::fs::write(&playlist, "#EXTM3U\nseg0.ts\n").map_err(|err| {
             FfmpegError::new(format!("write {}: {err}", playlist.display()))
@@ -81,7 +156,6 @@ impl Ffmpeg for FakeFfmpeg {
     }
 }
 
-#[allow(dead_code)]
 pub fn hls_argv(mode: PlaybackMode, input: &Path, out_dir: &Path) -> Vec<String> {
     let playlist: PathBuf = out_dir.join("master.m3u8");
     let mut args = vec![

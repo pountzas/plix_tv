@@ -23,6 +23,9 @@ function fakeClient(session: PlaybackSessionResponse): {
     sendPlaybackCommand: async () => {
       throw new Error('not implemented')
     },
+    deletePlaybackSession: async () => {
+      throw new Error('not implemented')
+    },
     putProgress: async () => {
       throw new Error('not implemented')
     },

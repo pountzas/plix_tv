@@ -2,6 +2,7 @@ package tv.plix.player
 
 import android.content.Context
 import androidx.media3.common.MediaItem
+import androidx.media3.common.MimeTypes
 import androidx.media3.common.Player
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
@@ -29,7 +30,13 @@ class Media3Player(
         get() = exoPlayer
 
     override fun load(url: String) {
-        exoPlayer.setMediaItem(MediaItem.fromUri(url))
+        val item =
+            if (url.contains("/transcode/") || url.endsWith(".m3u8")) {
+                MediaItem.Builder().setUri(url).setMimeType(MimeTypes.APPLICATION_M3U8).build()
+            } else {
+                MediaItem.fromUri(url)
+            }
+        exoPlayer.setMediaItem(item)
         exoPlayer.prepare()
         exoPlayer.play()
     }

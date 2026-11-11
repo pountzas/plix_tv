@@ -64,8 +64,29 @@ impl Probe for FakeProbe {
 }
 
 #[derive(Debug, Deserialize)]
+struct FfprobeFormat {
+    format_name: String,
+}
+
+#[derive(Debug, Deserialize)]
 struct FfprobeJson {
     streams: Vec<FfprobeStream>,
+    #[serde(default)]
+    format: Option<FfprobeFormat>,
+}
+
+fn container_from_format_name(name: &str) -> String {
+    let parts: Vec<&str> = name.split(',').collect();
+    if parts.contains(&"mp4") || parts.contains(&"mov") {
+        return "mp4".to_string();
+    }
+    if parts.contains(&"matroska") {
+        return "mkv".to_string();
+    }
+    if parts.contains(&"webm") {
+        return "webm".to_string();
+    }
+    parts.first().copied().unwrap_or("").to_string()
 }
 
 #[derive(Debug, Deserialize)]
@@ -105,7 +126,11 @@ pub fn probe_result_from_ffprobe_json(json: &str) -> Result<ProbeResult, ProbeEr
     }
 
     Ok(ProbeResult {
-        container: String::new(),
+        container: parsed
+            .format
+            .as_ref()
+            .map(|format| container_from_format_name(&format.format_name))
+            .unwrap_or_default(),
         duration_ms: None,
         video,
         audio,

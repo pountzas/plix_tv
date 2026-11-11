@@ -3,7 +3,7 @@ use std::sync::Arc;
 use axum::body::Body;
 use axum::http::{Request, StatusCode};
 use http_body_util::BodyExt;
-use media_core::{AudioStream, FakeProbe, LibraryKind, ProbeResult, VideoStream};
+use media_core::{AudioStream, FakeProbe, LibraryKind, PlaybackMode, ProbeResult, VideoStream};
 use media_db::{insert_library, LibraryRecord};
 use media_server::{app, AppState, FakeFfmpeg};
 use sqlx::sqlite::{SqliteConnectOptions, SqlitePool};
@@ -24,7 +24,9 @@ async fn test_state() -> AppState {
         .run(&pool)
         .await
         .expect("migrate");
-    AppState::new(pool)
+    let mut state = AppState::new(pool);
+    state.ffmpeg = Arc::new(FakeFfmpeg::new());
+    state
 }
 
 fn fixture_path() -> std::path::PathBuf {
@@ -223,6 +225,21 @@ async fn delete_playback_session_stops_ffmpeg() {
     assert_eq!(stopped.status(), StatusCode::NO_CONTENT);
     let ids = fake.stopped_ids().expect("stopped ids");
     assert_eq!(ids.len(), 1, "fake should record one stop, got {ids:?}");
+    assert_eq!(fake.started_modes().expect("modes"), vec![PlaybackMode::Transcode]);
+    assert!(!std::env::temp_dir().join(format!("plix-hls-{session_id}")).exists());
+
+    let again = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("DELETE")
+                .uri(format!("/api/playback/session/{session_id}"))
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(again.status(), StatusCode::NOT_FOUND);
 
     let missing = app
         .oneshot(
@@ -235,4 +252,43 @@ async fn delete_playback_session_stops_ffmpeg() {
         .await
         .unwrap();
     assert_eq!(missing.status(), StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
+async fn remux_session_records_remux_mode() {
+    let mut state = test_state().await;
+    state.probe = Arc::new(FakeProbe::new(ProbeResult {
+        container: "mkv".into(),
+        duration_ms: None,
+        video: vec![VideoStream {
+            index: 0,
+            codec: "h264".into(),
+            width: Some(1920),
+            height: Some(1080),
+        }],
+        audio: vec![AudioStream {
+            index: 1,
+            codec: "aac".into(),
+            language: None,
+        }],
+        subtitles: Vec::new(),
+    }));
+    let fake = Arc::new(FakeFfmpeg::new());
+    state.ffmpeg = fake.clone();
+    seed_hevc(&state).await;
+    let response = app(state)
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/playback/session")
+                .header("content-type", "application/json")
+                .body(Body::from(
+                    r#"{"mediaId":"hevc-1","mediaKind":"movie","clientCapabilities":{"video":["h264"],"audio":["aac"],"containers":["mp4"]}}"#,
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(fake.started_modes().expect("modes"), vec![PlaybackMode::Remux]);
 }

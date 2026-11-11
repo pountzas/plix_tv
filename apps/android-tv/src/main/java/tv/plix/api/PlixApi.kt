@@ -8,4 +8,6 @@ interface PlixApi {
     suspend fun listMovies(): List<MovieDto>
 
     suspend fun createPlaybackSession(mediaId: String, mediaKind: String): PlaybackSessionDto
+
+    suspend fun deletePlaybackSession(sessionId: String)
 }

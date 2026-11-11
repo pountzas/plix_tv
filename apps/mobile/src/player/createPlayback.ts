@@ -31,7 +31,7 @@ export async function startLocalPlayback(
   mediaId: string,
   mediaKind: MediaKindDto,
   baseUrl: string,
-): Promise<void> {
+): Promise<string | null> {
   const session = await client.createPlaybackSession({
     mediaId,
     mediaKind,
@@ -50,7 +50,7 @@ export async function startLocalPlayback(
       }
       const absoluteUrl = resolvePlaybackUrl(baseUrl, session.url)
       await player.load(absoluteUrl)
-      return
+      return session.sessionId ?? null
     }
     case 'unavailable':
       throw new PlaybackUnavailableError(session.reason ?? 'unavailable')
@@ -61,7 +61,7 @@ export async function startLocalPlayback(
       }
       const absoluteUrl = resolvePlaybackUrl(baseUrl, session.url)
       await player.load(absoluteUrl)
-      return
+      return session.sessionId ?? null
     }
     default: {
       const _exhaustive: never = mode

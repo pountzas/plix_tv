@@ -76,6 +76,18 @@ class OkHttpPlixApi(
             execute(request) { text -> json.decodeFromString(text) }
         }
 
+    override suspend fun deletePlaybackSession(sessionId: String) {
+        withContext(Dispatchers.IO) {
+            val request =
+                Request.Builder()
+                    .url(joinUrl("/api/playback/session/$sessionId"))
+                    .delete()
+                    .applyAuth()
+                    .build()
+            execute(request) { }
+        }
+    }
+
     private fun Request.Builder.applyAuth(): Request.Builder {
         val token = tokenStore.read()?.token
         if (!token.isNullOrBlank()) {

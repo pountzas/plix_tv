@@ -93,11 +93,12 @@ export function PlayerScreen({
       },
     )
 
+    let sessionId: string | null = null
     void (async () => {
       setStarting(true)
       setError(null)
       try {
-        await startLocalPlayback(
+        sessionId = await startLocalPlayback(
           client,
           mediaPlayer,
           mediaId,
@@ -123,6 +124,9 @@ export function PlayerScreen({
     return () => {
       cancelled = true
       subscription.remove()
+      if (sessionId !== null && sessionId !== '') {
+        void client.deletePlaybackSession(sessionId)
+      }
     }
   }, [mediaId, mediaKind, mediaPlayer, pairing, videoPlayer])
 

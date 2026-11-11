@@ -193,3 +193,21 @@ test('createPlaybackSession sends targetDeviceId', async () => {
   })
   expect(session.sessionId).toBe('sess-1')
 })
+
+test('deletePlaybackSession sends DELETE', async () => {
+  let method: string | undefined
+  let url = ''
+  const fetchImpl: typeof fetch = async (input, init) => {
+    method = init?.method
+    url = String(input)
+    return new Response(null, { status: 204 })
+  }
+  const client = createClient({
+    baseUrl: 'http://192.168.1.5:32400',
+    fetchImpl,
+    token: 'tok_abc',
+  })
+  await client.deletePlaybackSession('sess-1')
+  expect(method).toBe('DELETE')
+  expect(url).toBe('http://192.168.1.5:32400/api/playback/session/sess-1')
+})

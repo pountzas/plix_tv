@@ -98,4 +98,17 @@ class OkHttpPlixApiTest {
             recorded.body.readUtf8(),
         )
     }
+
+    @Test
+    fun deletePlaybackSession_sendsDelete() = runTest {
+        tokenStore.save(StoredDevice(baseUrl = "http://localhost", token = "tok", deviceId = "dev1"))
+        server.enqueue(MockResponse().setResponseCode(204))
+
+        api.deletePlaybackSession("sess-1")
+
+        val recorded = server.takeRequest()
+        assertEquals("DELETE", recorded.method)
+        assertEquals("/api/playback/session/sess-1", recorded.path)
+        assertEquals("Bearer tok", recorded.getHeader("Authorization"))
+    }
 }

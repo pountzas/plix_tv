@@ -1,11 +1,14 @@
+use std::path::Path;
 use std::sync::Arc;
 
 use axum::body::Body;
 use axum::http::{Request, StatusCode};
 use http_body_util::BodyExt;
-use media_core::{AudioStream, FakeProbe, LibraryKind, ProbeResult, VideoStream};
+use media_core::{
+    AudioStream, FakeProbe, LibraryKind, Probe, ProbeError, ProbeResult, VideoStream,
+};
 use media_db::{insert_library, LibraryRecord};
-use media_server::{app, AppState};
+use media_server::{app, AppState, FakeFfmpeg};
 use sqlx::sqlite::{SqliteConnectOptions, SqlitePool};
 use tower::ServiceExt;
 
@@ -24,7 +27,9 @@ async fn test_state() -> AppState {
         .run(&pool)
         .await
         .expect("migrate");
-    AppState::new(pool)
+    let mut state = AppState::new(pool);
+    state.ffmpeg = Arc::new(FakeFfmpeg::new());
+    state
 }
 
 fn fixture_path() -> std::path::PathBuf {
@@ -105,4 +110,82 @@ async fn session_hevc_becomes_transcode() {
     );
     let session_id = body["sessionId"].as_str().expect("sessionId");
     assert_eq!(url, format!("/transcode/{session_id}/master.m3u8"));
+}
+
+struct FailingProbe;
+
+impl Probe for FailingProbe {
+    fn probe(&self, _path: &Path) -> Result<ProbeResult, ProbeError> {
+        Err(ProbeError::Ffprobe("missing".into()))
+    }
+}
+
+#[tokio::test]
+async fn probe_failure_falls_back_to_direct_play() {
+    let mut state = test_state().await;
+    state.probe = Arc::new(FailingProbe);
+    seed_like(&state, "hevc-1").await;
+    let response = app(state)
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/playback/session")
+                .header("content-type", "application/json")
+                .body(Body::from(
+                    r#"{"mediaId":"hevc-1","mediaKind":"movie","clientCapabilities":{"video":["h264"],"audio":["aac"],"containers":["mp4"]}}"#,
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    let body: serde_json::Value =
+        serde_json::from_slice(&response.into_body().collect().await.unwrap().to_bytes())
+            .expect("json");
+    assert_eq!(body["mode"], "direct_play");
+    assert_eq!(body["url"], "/stream/hevc-1");
+}
+
+#[tokio::test]
+async fn unknown_capability_field_is_bad_request() {
+    let state = test_state().await;
+    seed_like(&state, "hevc-1").await;
+    let response = app(state)
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/playback/session")
+                .header("content-type", "application/json")
+                .body(Body::from(
+                    r#"{"mediaId":"hevc-1","mediaKind":"movie","clientCapabilities":{"video":["h264"],"subtitles":[]}}"#,
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+}
+
+async fn seed_like(state: &AppState, media_id: &str) {
+    insert_library(
+        &state.pool,
+        &LibraryRecord {
+            id: "lib-1".into(),
+            name: "Films".into(),
+            kind: LibraryKind::Movies,
+            path: r"C:\Media\Movies".into(),
+        },
+    )
+    .await
+    .expect("library");
+    let path = fixture_path();
+    sqlx::query(
+        "INSERT INTO media_files (id, library_id, path, movie_id, episode_id) VALUES (?, ?, ?, NULL, NULL)",
+    )
+    .bind(media_id)
+    .bind("lib-1")
+    .bind(path.to_str().expect("utf8"))
+    .execute(&state.pool)
+    .await
+    .expect("file");
 }

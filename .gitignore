@@ -31,6 +31,9 @@ apps/desktop/src-tauri/binaries/*
 .env.*
 !.env.example
 
+# Agent session logs
+.superpowers/
+
 # IDE / OS
 .idea/
 .vscode/

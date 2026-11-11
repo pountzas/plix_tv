@@ -21,6 +21,8 @@ class FakePlixApi(
         private set
     var lastSessionMediaKind: String? = null
         private set
+    var deletedSessionId: String? = null
+        private set
 
     override suspend fun completePairing(
         pin: String,
@@ -42,5 +44,9 @@ class FakePlixApi(
         lastSessionMediaId = mediaId
         lastSessionMediaKind = mediaKind
         return session
+    }
+
+    override suspend fun deletePlaybackSession(sessionId: String) {
+        deletedSessionId = sessionId
     }
 }

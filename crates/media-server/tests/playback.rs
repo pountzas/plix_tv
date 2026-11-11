@@ -171,7 +171,7 @@ async fn session_targets_tv_direct_play() {
     seed_device(&state, "tv-1", DeviceKind::Tv).await;
     let (status, body) = post_session(
         state,
-        r#"{"mediaId":"abc","mediaKind":"movie","targetDeviceId":"tv-1","clientCapabilities":{"codecs":[]}}"#,
+        r#"{"mediaId":"abc","mediaKind":"movie","targetDeviceId":"tv-1","clientCapabilities":{"video":["h264"],"audio":["aac"],"containers":["mp4"]}}"#,
     )
     .await;
     assert_eq!(status, StatusCode::OK);

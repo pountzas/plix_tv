@@ -117,7 +117,7 @@ pub async fn create_playback_session(
         if plan.url_path.is_none() {
             plan.url_path = Some(format!("/transcode/{session_id}/master.m3u8"));
         }
-        start_hls_for_session(&state, &body.media_id, &session_id).await?;
+        start_hls_for_session(&state, &body.media_id, &session_id, plan.mode.clone()).await?;
     }
     let target = body.target_device_id.clone();
     if let (Some(device_id), Some(url)) = (target.as_deref(), plan.url_path.as_deref()) {
@@ -161,12 +161,19 @@ pub async fn delete_playback_session(
         .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
         .remove(&session_id);
     if let Some(job) = job {
+        let out_dir = job.out_dir.clone();
         let ffmpeg = state.ffmpeg.clone();
         tokio::task::spawn_blocking(move || ffmpeg.stop(job.ffmpeg_session))
             .await
             .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
             .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+        let _ = tokio::fs::remove_dir_all(&out_dir).await;
     }
+    state
+        .sessions
+        .lock()
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
+        .remove(&session_id);
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -227,6 +234,7 @@ async fn start_hls_for_session(
     state: &AppState,
     media_id: &str,
     session_id: &str,
+    mode: PlaybackMode,
 ) -> Result<(), StatusCode> {
     let row = sqlx::query("SELECT path FROM media_files WHERE id = ?")
         .bind(media_id)
@@ -247,7 +255,7 @@ async fn start_hls_for_session(
     let input = path.clone();
     let out_for_start = out_dir.clone();
     let ffmpeg_session = tokio::task::spawn_blocking(move || {
-        ffmpeg.start_hls(Path::new(&input), &out_for_start)
+        ffmpeg.start_hls(mode, Path::new(&input), &out_for_start)
     })
     .await
     .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
@@ -271,11 +279,13 @@ async fn resolve_playback_plan(
     media_id: &str,
     capabilities: Option<&Value>,
 ) -> Result<PlaybackPlan, StatusCode> {
-    let caps = capabilities.and_then(|value| {
-        serde_json::from_value::<ClientCapabilitiesDto>(value.clone())
-            .ok()
-            .map(ClientCapabilities::from)
-    });
+    let caps = match capabilities {
+        None => None,
+        Some(value) => Some(ClientCapabilities::from(
+            serde_json::from_value::<ClientCapabilitiesDto>(value.clone())
+                .map_err(|_| StatusCode::BAD_REQUEST)?,
+        )),
+    };
 
     let row = sqlx::query("SELECT path FROM media_files WHERE id = ?")
         .bind(media_id)
@@ -311,10 +321,13 @@ async fn resolve_playback_plan(
     };
 
     let probe = state.probe.clone();
-    let probed = tokio::task::spawn_blocking(move || probe.probe(Path::new(&path)))
+    let probed = match tokio::task::spawn_blocking(move || probe.probe(Path::new(&path)))
         .await
         .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
-        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    {
+        Ok(probed) => probed,
+        Err(_) => return Ok(decide_direct_play(true, media_id)),
+    };
 
     Ok(decide(&probed, &caps, media_id))
 }

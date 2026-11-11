@@ -43,7 +43,7 @@ pub fn decide(file: &ProbeResult, caps: &ClientCapabilities, media_id: &str) -> 
         .unwrap_or("");
 
     let video_ok = caps_list_contains(&caps.video, video_codec);
-    let audio_ok = caps_list_contains(&caps.audio, audio_codec);
+    let audio_ok = file.audio.is_empty() || caps_list_contains(&caps.audio, audio_codec);
     let container_ok = caps_list_contains(&caps.containers, &file.container);
 
     if video_ok && audio_ok && container_ok {
@@ -71,9 +71,9 @@ pub fn decide(file: &ProbeResult, caps: &ClientCapabilities, media_id: &str) -> 
     }
 
     PlaybackPlan {
-        mode: PlaybackMode::Unavailable,
+        mode: PlaybackMode::Transcode,
         url_path: None,
-        reason: Some("unsupported".to_string()),
+        reason: None,
     }
 }
 

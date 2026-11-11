@@ -19,6 +19,20 @@ fn probe_result_from_ffprobe_json_reads_h264_aac() {
 }
 
 #[test]
+fn probe_result_maps_mov_mp4_format_name_to_mp4() {
+    let json = r#"{"streams":[{"index":0,"codec_type":"video","codec_name":"h264"}],"format":{"format_name":"mov,mp4,m4a,3gp,3g2,mj2"}}"#;
+    let result = media_core::probe_result_from_ffprobe_json(json).expect("json");
+    assert_eq!(result.container, "mp4");
+}
+
+#[test]
+fn probe_result_maps_matroska_format_name_to_mkv() {
+    let json = r#"{"streams":[{"index":0,"codec_type":"video","codec_name":"hevc"}],"format":{"format_name":"matroska,webm"}}"#;
+    let result = media_core::probe_result_from_ffprobe_json(json).expect("json");
+    assert_eq!(result.container, "mkv");
+}
+
+#[test]
 fn fake_probe_returns_canned_probe_result() {
     let canned = ProbeResult {
         container: "matroska".to_string(),

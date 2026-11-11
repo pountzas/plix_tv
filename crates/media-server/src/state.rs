@@ -6,7 +6,7 @@ use media_core::{probe_result_from_ffprobe_json, PairingPin, Probe, ProbeError};
 use sqlx::SqlitePool;
 
 use crate::hub::DeviceHub;
-use crate::transcode::{FakeFfmpeg, Ffmpeg, FfmpegSession};
+use crate::transcode::{CommandFfmpeg, Ffmpeg, FfmpegSession};
 use crate::ServerConfig;
 
 /// Session id → target device id. `None` means the session was local (no TV to command).
@@ -40,7 +40,7 @@ impl AppState {
             hub: DeviceHub::new(),
             sessions: Arc::new(Mutex::new(HashMap::new())),
             probe: Arc::new(DefaultFileProbe::production()),
-            ffmpeg: Arc::new(FakeFfmpeg::new()),
+            ffmpeg: Arc::new(CommandFfmpeg::new()),
             hls_jobs: Arc::new(Mutex::new(HashMap::new())),
         }
     }
@@ -53,7 +53,7 @@ impl AppState {
             hub: DeviceHub::new(),
             sessions: Arc::new(Mutex::new(HashMap::new())),
             probe: Arc::new(DefaultFileProbe::production()),
-            ffmpeg: Arc::new(FakeFfmpeg::new()),
+            ffmpeg: Arc::new(CommandFfmpeg::new()),
             hls_jobs: Arc::new(Mutex::new(HashMap::new())),
         }
     }
@@ -73,6 +73,7 @@ impl FfprobeRunner for CommandFfprobe {
                 "error",
                 "-print_format",
                 "json",
+                "-show_format",
                 "-show_streams",
             ])
             .arg(path)

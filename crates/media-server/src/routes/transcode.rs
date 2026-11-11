@@ -1,3 +1,5 @@
+use std::time::Duration;
+
 use axum::body::Body;
 use axum::extract::{Path, State};
 use axum::http::{header, StatusCode};
@@ -19,9 +21,17 @@ pub async fn master_playlist(
             .ok_or(StatusCode::NOT_FOUND)?
     };
     let playlist = out_dir.join("master.m3u8");
-    let bytes = tokio::fs::read(&playlist)
-        .await
-        .map_err(|_| StatusCode::NOT_FOUND)?;
+    let mut bytes = None;
+    for _ in 0..20 {
+        match tokio::fs::read(&playlist).await {
+            Ok(read) => {
+                bytes = Some(read);
+                break;
+            }
+            Err(_) => tokio::time::sleep(Duration::from_millis(50)).await,
+        }
+    }
+    let bytes = bytes.ok_or(StatusCode::NOT_FOUND)?;
     Ok((
         [(header::CONTENT_TYPE, "application/vnd.apple.mpegurl")],
         Body::from(bytes),

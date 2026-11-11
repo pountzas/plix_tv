@@ -16,6 +16,7 @@ data class PlaybackSessionDto(
     val mode: String,
     val url: String? = null,
     val reason: String? = null,
+    val sessionId: String? = null,
 )
 
 fun decodeMovieDto(json: String): MovieDto = Json.decodeFromString(json)
