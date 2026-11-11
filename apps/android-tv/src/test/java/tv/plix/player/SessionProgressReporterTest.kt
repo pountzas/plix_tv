@@ -4,6 +4,8 @@ package tv.plix.player
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
@@ -70,5 +72,26 @@ class SessionProgressReporterTest {
         runCurrent()
         assertEquals(2, calls)
         job.cancel()
+    }
+
+    @Test
+    fun rethrowsCancellationFromPublish() = runTest {
+        var calls = 0
+        val job =
+            launch {
+                reportSessionProgress(
+                    sessionId = "sess-1",
+                    readPositionMs = { 10L },
+                    publish = { _, _ ->
+                        calls += 1
+                        throw CancellationException("stopped")
+                    },
+                    intervalMs = 5_000,
+                )
+            }
+
+        runCurrent()
+        assertEquals(1, calls)
+        assertTrue(job.isCancelled)
     }
 }

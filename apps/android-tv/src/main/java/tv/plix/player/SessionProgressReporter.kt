@@ -22,7 +22,13 @@ suspend fun reportSessionProgress(
 ) {
     val reporter = SessionProgressReporter(sessionId, readPositionMs, publish)
     while (currentCoroutineContext().isActive) {
-        runCatching { reporter.reportOnce() }
+        try {
+            reporter.reportOnce()
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // offline or 404 after the session was deleted; try again next tick
+        }
         delay(intervalMs)
     }
 }
