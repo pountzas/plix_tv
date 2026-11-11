@@ -6,6 +6,7 @@ mod hub;
 mod routes;
 mod server;
 mod state;
+mod transcode;
 
 pub use app::app;
 pub use config::ServerConfig;
@@ -14,3 +15,4 @@ pub use server::{
 };
 pub use hub::{DeviceHub, HubError};
 pub use state::AppState;
+pub use transcode::{FakeFfmpeg, Ffmpeg, FfmpegError, FfmpegSession};

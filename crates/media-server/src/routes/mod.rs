@@ -7,3 +7,4 @@ pub mod playback;
 pub mod progress;
 pub mod scan;
 pub mod stream;
+pub mod transcode;

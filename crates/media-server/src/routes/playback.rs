@@ -1,5 +1,7 @@
 use std::path::Path;
 
+use crate::state::HlsJob;
+
 use axum::extract::{Path as AxumPath, State};
 use axum::http::StatusCode;
 use axum::Json;
@@ -111,10 +113,11 @@ pub async fn create_playback_session(
     }
     let mut plan = resolve_playback_plan(&state, &body.media_id, capabilities.as_ref()).await?;
     let session_id = Uuid::new_v4().to_string();
-    if plan.url_path.is_none()
-        && matches!(plan.mode, PlaybackMode::Transcode | PlaybackMode::Remux)
-    {
-        plan.url_path = Some(format!("/transcode/{session_id}/master.m3u8"));
+    if matches!(plan.mode, PlaybackMode::Transcode | PlaybackMode::Remux) {
+        if plan.url_path.is_none() {
+            plan.url_path = Some(format!("/transcode/{session_id}/master.m3u8"));
+        }
+        start_hls_for_session(&state, &body.media_id, &session_id).await?;
     }
     let target = body.target_device_id.clone();
     if let (Some(device_id), Some(url)) = (target.as_deref(), plan.url_path.as_deref()) {
@@ -138,6 +141,33 @@ pub async fn create_playback_session(
     let mut response = PlaybackSessionResponse::from(plan);
     response.session_id = Some(session_id);
     Ok(Json(response))
+}
+
+pub async fn delete_playback_session(
+    State(state): State<AppState>,
+    AxumPath(session_id): AxumPath<String>,
+) -> Result<StatusCode, StatusCode> {
+    let known = state
+        .sessions
+        .lock()
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
+        .contains_key(&session_id);
+    if !known {
+        return Err(StatusCode::NOT_FOUND);
+    }
+    let job = state
+        .hls_jobs
+        .lock()
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
+        .remove(&session_id);
+    if let Some(job) = job {
+        let ffmpeg = state.ffmpeg.clone();
+        tokio::task::spawn_blocking(move || ffmpeg.stop(job.ffmpeg_session))
+            .await
+            .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
+            .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    }
+    Ok(StatusCode::NO_CONTENT)
 }
 
 pub async fn playback_command(
@@ -191,6 +221,49 @@ impl From<ClientCapabilitiesDto> for ClientCapabilities {
             hdr: dto.hdr,
         }
     }
+}
+
+async fn start_hls_for_session(
+    state: &AppState,
+    media_id: &str,
+    session_id: &str,
+) -> Result<(), StatusCode> {
+    let row = sqlx::query("SELECT path FROM media_files WHERE id = ?")
+        .bind(media_id)
+        .fetch_optional(&state.pool)
+        .await
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    let Some(row) = row else {
+        return Err(StatusCode::NOT_FOUND);
+    };
+    let path: String = row
+        .try_get("path")
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    let out_dir = std::env::temp_dir().join(format!("plix-hls-{session_id}"));
+    tokio::fs::create_dir_all(&out_dir)
+        .await
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    let ffmpeg = state.ffmpeg.clone();
+    let input = path.clone();
+    let out_for_start = out_dir.clone();
+    let ffmpeg_session = tokio::task::spawn_blocking(move || {
+        ffmpeg.start_hls(Path::new(&input), &out_for_start)
+    })
+    .await
+    .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
+    .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    state
+        .hls_jobs
+        .lock()
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
+        .insert(
+            session_id.to_string(),
+            HlsJob {
+                out_dir,
+                ffmpeg_session,
+            },
+        );
+    Ok(())
 }
 
 async fn resolve_playback_plan(
