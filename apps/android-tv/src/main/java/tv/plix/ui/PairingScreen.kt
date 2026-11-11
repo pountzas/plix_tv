@@ -21,6 +21,8 @@ import androidx.tv.material3.Text
 
 @Composable
 fun PairingScreen(
+    serverUrl: String,
+    onServerUrlChange: (String) -> Unit,
     pin: String,
     onPinChange: (String) -> Unit,
     onSubmit: () -> Unit,
@@ -41,8 +43,25 @@ fun PairingScreen(
         ) {
             Text(text = "Plix TV", style = MaterialTheme.typography.displaySmall)
             Text(
-                text = "Enter the 6-digit PIN from the desktop app",
+                text = "Enter the server URL and the 6-digit PIN from the desktop app",
                 style = MaterialTheme.typography.bodyLarge,
+            )
+            BasicTextField(
+                value = serverUrl,
+                onValueChange = onServerUrlChange,
+                singleLine = true,
+                cursorBrush = SolidColor(MaterialTheme.colorScheme.onSurface),
+                textStyle =
+                    MaterialTheme.typography.bodyLarge.copy(
+                        color = MaterialTheme.colorScheme.onSurface,
+                    ),
+                modifier = Modifier.width(480.dp),
+                decorationBox = { inner ->
+                    Column {
+                        Text(text = "Server URL", style = MaterialTheme.typography.labelLarge)
+                        inner()
+                    }
+                },
             )
             BasicTextField(
                 value = pin,
@@ -67,7 +86,7 @@ fun PairingScreen(
             )
             Button(
                 onClick = onSubmit,
-                enabled = !busy && pin.length == 6,
+                enabled = !busy && pin.length == 6 && serverUrl.isNotBlank(),
             ) {
                 Text(if (busy) "Pairing…" else "Pair")
             }

@@ -23,13 +23,11 @@ import androidx.tv.material3.Button
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import kotlinx.coroutines.launch
-import tv.plix.discovery.PlixNsdBrowser
 import tv.plix.api.MovieDto
-import tv.plix.api.OkHttpPlixApi
-import tv.plix.api.PlixApi
-import tv.plix.events.DeviceEventClient
-import tv.plix.pairing.PairingRepository
+import tv.plix.api.PlixClients
+import tv.plix.discovery.PlixNsdBrowser
 import tv.plix.pairing.PrefsTokenStore
+import tv.plix.pairing.ServerUrlSelection
 import tv.plix.pairing.TokenStore
 import tv.plix.pairing.resolveServerUrl
 import tv.plix.playback.PlaybackDecision
@@ -50,11 +48,9 @@ class MainActivity : ComponentActivity() {
             storedBaseUrl = tokenStore.read()?.baseUrl,
             defaultBaseUrl = BuildConfig.DEFAULT_BASE_URL,
         )
-        val api = OkHttpPlixApi(baseUrl = baseUrl, tokenStore = tokenStore)
         setContent {
             PlixTvApp(
                 baseUrl = baseUrl,
-                api = api,
                 tokenStore = tokenStore,
             )
         }
@@ -80,7 +76,6 @@ private sealed interface AppRoute {
 @Composable
 fun PlixTvApp(
     baseUrl: String,
-    api: PlixApi,
     tokenStore: TokenStore,
 ) {
     val scope = rememberCoroutineScope()
@@ -90,26 +85,37 @@ fun PlixTvApp(
             if (tokenStore.read()?.token.isNullOrBlank()) AppRoute.Pairing else AppRoute.Home,
         )
     }
-    var serverUrl by remember { mutableStateOf(baseUrl) }
+    val selection = remember { ServerUrlSelection(baseUrl) }
+    var serverUrl by remember { mutableStateOf(selection.url) }
     var pin by remember { mutableStateOf("") }
     var pairingError by remember { mutableStateOf<String?>(null) }
     var pairingBusy by remember { mutableStateOf(false) }
     var movies by remember { mutableStateOf<List<MovieDto>>(emptyList()) }
     var homeError by remember { mutableStateOf<String?>(null) }
 
-    val pairingRepository =
-        remember(api, tokenStore, serverUrl) {
-            PairingRepository(api = api, tokenStore = tokenStore, baseUrl = serverUrl)
+    val clients =
+        remember(tokenStore) {
+            PlixClients(initialBaseUrl = baseUrl, tokenStore = tokenStore)
         }
+    val api =
+        remember(serverUrl) {
+            clients.applyServerUrl(serverUrl)
+            clients.api
+        }
+    val eventClient = clients.events
+    val pairingRepository = clients.pairing
     DisposableEffect(route) {
         if (route != AppRoute.Pairing) {
             return@DisposableEffect onDispose {}
         }
-        val browser = PlixNsdBrowser(context) { url -> serverUrl = url }
+        val browser =
+            PlixNsdBrowser(context) { found ->
+                selection.onDiscovered(found)
+                serverUrl = selection.url
+            }
         browser.start()
         onDispose { browser.stop() }
     }
-    val eventClient = remember(baseUrl) { DeviceEventClient(baseUrl) }
     val remote =
         remember {
             RemotePlayerController(
@@ -149,7 +155,7 @@ fun PlixTvApp(
         }
 
     val pairedDeviceId = tokenStore.read()?.deviceId
-    LaunchedEffect(pairedDeviceId) {
+    LaunchedEffect(pairedDeviceId, clients.baseUrl) {
         val stored = tokenStore.read()
         val deviceId = stored?.deviceId
         if (deviceId.isNullOrBlank()) {
@@ -165,19 +171,31 @@ fun PlixTvApp(
     when (val current = route) {
         AppRoute.Pairing -> {
             PairingScreen(
+                serverUrl = serverUrl,
+                onServerUrlChange = { value ->
+                    selection.onManual(value)
+                    serverUrl = selection.url
+                },
                 pin = pin,
                 onPinChange = {
                     pin = it
                     pairingError = null
                 },
                 onSubmit = {
+                    selection.beginPairing()
+                    val repo = pairingRepository
                     scope.launch {
                         pairingBusy = true
                         pairingError = null
                         try {
-                            pairingRepository.pair(pin)
+                            repo.pair(pin)
+                            tokenStore.read()?.baseUrl?.let { stored ->
+                                selection.onPaired(stored)
+                                serverUrl = selection.url
+                            }
                             route = AppRoute.Home
                         } catch (e: Exception) {
+                            selection.pairingFailed()
                             pairingError = e.message ?: "Pairing failed"
                         } finally {
                             pairingBusy = false
@@ -190,7 +208,7 @@ fun PlixTvApp(
         }
 
         AppRoute.Home -> {
-            LaunchedEffect(Unit) {
+            LaunchedEffect(clients.baseUrl) {
                 try {
                     movies = api.listMovies()
                     homeError = null
@@ -211,6 +229,7 @@ fun PlixTvApp(
                                 onClick = {
                                     tokenStore.clear()
                                     homeError = null
+                                    selection.reset()
                                     route = AppRoute.Pairing
                                 },
                             ) {
@@ -234,7 +253,7 @@ fun PlixTvApp(
                                                 jsonMode = session.mode,
                                                 url = session.url,
                                                 reason = session.reason,
-                                                baseUrl = baseUrl,
+                                                baseUrl = clients.baseUrl,
                                             )
                                     ) {
                                         is PlaybackDecision.DirectPlay -> {
