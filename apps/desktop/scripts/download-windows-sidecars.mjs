@@ -1,6 +1,7 @@
+import { createHash } from 'node:crypto'
 import { createWriteStream } from 'node:fs'
-import { copyFile, mkdir } from 'node:fs/promises'
-import { dirname, join } from 'node:path'
+import { copyFile, mkdir, rename, rm } from 'node:fs/promises'
+import { join } from 'node:path'
 import { Readable } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 
@@ -14,6 +15,10 @@ function sidecarFileName(name) {
 function urlEnv(name) {
   const stem = `${name}-${WINDOWS_TARGET_TRIPLE}`
   return `PLIX_URL_${stem.replaceAll('-', '_').toUpperCase()}`
+}
+
+function shaEnv(name) {
+  return urlEnv(name).replace('PLIX_URL_', 'PLIX_SHA256_')
 }
 
 function parseArgs(argv) {
@@ -65,10 +70,13 @@ if (print) {
   await mkdir(dest, { recursive: true })
   for (const name of WINDOWS_SIDECAR_NAMES) {
     const envName = urlEnv(name)
+    const shaName = shaEnv(name)
     const url = process.env[envName]
+    const expected = process.env[shaName]?.trim().toLowerCase()
     const file = join(dest, sidecarFileName(name))
-    if (!url) {
-      console.error(`missing ${envName} for ${file}`)
+    if (!url || !expected) {
+      if (!url) console.error(`missing ${envName} for ${file}`)
+      if (!expected) console.error(`missing ${shaName} for ${file}`)
       process.exitCode = 1
       continue
     }
@@ -76,8 +84,24 @@ if (print) {
     if (!response.ok || !response.body) {
       throw new Error(`download ${name} failed: ${response.status}`)
     }
-    await mkdir(dirname(file), { recursive: true })
-    await pipeline(Readable.fromWeb(response.body), createWriteStream(file))
+    const partial = `${file}.part`
+    const hash = createHash('sha256')
+    await pipeline(
+      Readable.fromWeb(response.body),
+      async function* (source) {
+        for await (const chunk of source) {
+          hash.update(chunk)
+          yield chunk
+        }
+      },
+      createWriteStream(partial),
+    )
+    const actual = hash.digest('hex')
+    if (actual !== expected) {
+      await rm(partial, { force: true })
+      throw new Error(`${name} sha256 mismatch: expected ${expected}, got ${actual}`)
+    }
+    await rename(partial, file)
     console.log(file)
   }
 }
