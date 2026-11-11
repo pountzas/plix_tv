@@ -3,8 +3,10 @@ use std::path::Path;
 use axum::extract::{Path as AxumPath, State};
 use axum::http::StatusCode;
 use axum::Json;
-use media_core::{scan_library, Probe, ProbeError, ProbeResult, ScanLibrary, ScanSummary};
-use media_db::get_library;
+use media_core::{
+    scan_library, LibraryKind, Probe, ProbeError, ProbeResult, ScanLibrary, ScanSummary,
+};
+use media_db::{get_library, scan_music_library};
 use serde::Serialize;
 
 use crate::db_catalog::DbCatalog;
@@ -16,6 +18,7 @@ pub struct ScanSummaryDto {
     pub files_seen: u32,
     pub movies_upserted: u32,
     pub episodes_upserted: u32,
+    pub tracks_upserted: u32,
 }
 
 impl From<ScanSummary> for ScanSummaryDto {
@@ -24,6 +27,7 @@ impl From<ScanSummary> for ScanSummaryDto {
             files_seen: summary.files_seen,
             movies_upserted: summary.movies_upserted,
             episodes_upserted: summary.episodes_upserted,
+            tracks_upserted: 0,
         }
     }
 }
@@ -53,6 +57,18 @@ pub async fn scan_library_handler(
         return Err(StatusCode::NOT_FOUND);
     };
 
+    if library.kind == LibraryKind::Music {
+        let tracks = scan_music_library(&state.pool, &library)
+            .await
+            .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+        return Ok(Json(ScanSummaryDto {
+            files_seen: tracks,
+            movies_upserted: 0,
+            episodes_upserted: 0,
+            tracks_upserted: tracks,
+        }));
+    }
+
     let scan_lib = ScanLibrary {
         id: library.id.clone(),
         kind: library.kind,
@@ -76,6 +92,7 @@ mod tests {
             files_seen: 2,
             movies_upserted: 1,
             episodes_upserted: 0,
+            tracks_upserted: 0,
         };
         let json = serde_json::to_value(dto).expect("json");
         assert_eq!(json["filesSeen"], 2);

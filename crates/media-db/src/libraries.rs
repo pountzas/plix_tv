@@ -15,6 +15,7 @@ fn kind_to_db(kind: LibraryKind) -> &'static str {
     match kind {
         LibraryKind::Movies => "movies",
         LibraryKind::Tv => "tv",
+        LibraryKind::Music => "music",
     }
 }
 
@@ -22,6 +23,7 @@ fn kind_from_db(value: &str) -> Result<LibraryKind, DbError> {
     match value {
         "movies" => Ok(LibraryKind::Movies),
         "tv" => Ok(LibraryKind::Tv),
+        "music" => Ok(LibraryKind::Music),
         other => Err(DbError::InvalidLibraryKind(other.to_string())),
     }
 }
