@@ -28,7 +28,7 @@ class PlixClients(
     }
 
     fun applyServerUrl(url: String) {
-        val next = url.trim()
+        val next = normalizeServerUrl(url)
         if (next.isEmpty() || next == baseUrl) {
             return
         }
@@ -43,4 +43,12 @@ class PlixClients(
                 deviceName = deviceName,
             )
     }
+}
+
+internal fun normalizeServerUrl(raw: String): String {
+    val trimmed = raw.trim().trimEnd('/')
+    if (trimmed.isEmpty()) {
+        return ""
+    }
+    return if (trimmed.contains("://")) trimmed else "http://$trimmed"
 }

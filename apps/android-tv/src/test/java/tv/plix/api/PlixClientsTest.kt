@@ -62,6 +62,28 @@ class PlixClientsTest {
         )
     }
 
+    @Test
+    fun applyServerUrl_addsSchemeAndStripsTrailingSlash() = runTest {
+        val requested = mutableListOf<String>()
+        val tokenStore = FakeTokenStore()
+        val clients =
+            PlixClients(
+                initialBaseUrl = "http://10.0.2.2:32400",
+                tokenStore = tokenStore,
+                httpClient = recordingClient(requested),
+            )
+
+        clients.applyServerUrl("192.168.1.20:32400/")
+        clients.pairing.pair("123456")
+
+        assertEquals("http://192.168.1.20:32400", clients.baseUrl)
+        assertEquals(
+            "http://192.168.1.20:32400/api/pairing/complete",
+            requested.single(),
+        )
+        assertEquals("http://192.168.1.20:32400", tokenStore.read()?.baseUrl)
+    }
+
     private fun recordingClient(requested: MutableList<String>): OkHttpClient =
         OkHttpClient.Builder()
             .addInterceptor { chain ->
