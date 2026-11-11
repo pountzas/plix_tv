@@ -19,6 +19,8 @@ export type MediaKindDto = 'movie' | 'episode'
 export type PlaybackSessionRequest = {
   mediaId: string
   mediaKind: MediaKindDto
+  targetDeviceId?: string
+  clientCapabilities?: Record<string, unknown> | null
 }
 
 export type PlaybackModeDto = 'direct_play' | 'unavailable' | 'transcode'
@@ -27,7 +29,20 @@ export type PlaybackSessionResponse = {
   mode: PlaybackModeDto
   url: string | null
   reason: string | null
+  sessionId?: string | null
 }
+
+export type DeviceDto = {
+  id: string
+  name: string
+  kind: DeviceKindDto
+}
+
+export type PlaybackCommand =
+  | { type: 'Pause' }
+  | { type: 'Resume' }
+  | { type: 'Stop' }
+  | { type: 'Seek'; positionMs: number }
 
 export type DeviceKindDto = 'phone' | 'tv' | 'desktop'
 
@@ -46,6 +61,11 @@ export type PlixClient = {
   createPlaybackSession: (
     input: PlaybackSessionRequest,
   ) => Promise<PlaybackSessionResponse>
+  listDevices: () => Promise<DeviceDto[]>
+  sendPlaybackCommand: (
+    sessionId: string,
+    command: PlaybackCommand,
+  ) => Promise<void>
   putProgress: (mediaId: string, positionMs: number) => Promise<void>
   getProgress: (mediaId: string) => Promise<number | null>
 }

@@ -82,6 +82,25 @@ pub async fn list_devices(pool: &SqlitePool) -> Result<Vec<DeviceRecord>, DbErro
     Ok(out)
 }
 
+pub async fn get_device(pool: &SqlitePool, id: &str) -> Result<Option<DeviceRecord>, DbError> {
+    let row: Option<(String, String, String, String)> = sqlx::query_as(
+        "SELECT id, name, kind, token_hash FROM devices WHERE id = $1",
+    )
+    .bind(id)
+    .fetch_optional(pool)
+    .await?;
+
+    Ok(match row {
+        Some((id, name, kind, token_hash)) => Some(DeviceRecord {
+            id,
+            name,
+            kind: kind_from_db(&kind)?,
+            token_hash,
+        }),
+        None => None,
+    })
+}
+
 pub async fn delete_device(pool: &SqlitePool, id: &str) -> Result<(), DbError> {
     sqlx::query("DELETE FROM devices WHERE id = $1")
         .bind(id)

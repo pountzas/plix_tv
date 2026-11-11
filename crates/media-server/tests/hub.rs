@@ -1,0 +1,58 @@
+use media_core::DeviceEvent;
+use media_server::DeviceHub;
+
+#[tokio::test]
+async fn hub_delivers_play() {
+    let hub = DeviceHub::new();
+    let mut rx = hub.connect("tv1");
+    hub.send(
+        "tv1",
+        DeviceEvent::Play {
+            session_id: "s1".to_string(),
+            url: "/stream/abc".to_string(),
+            start_position_ms: 0,
+        },
+    )
+    .await
+    .expect("send play");
+
+    let event = rx.recv().await.expect("play event");
+    assert_eq!(
+        event,
+        DeviceEvent::Play {
+            session_id: "s1".to_string(),
+            url: "/stream/abc".to_string(),
+            start_position_ms: 0,
+        }
+    );
+}
+
+#[tokio::test]
+async fn send_to_unknown_device_is_not_connected() {
+    let hub = DeviceHub::new();
+    let err = hub
+        .send("tv-missing", DeviceEvent::Pause)
+        .await
+        .expect_err("missing device");
+    assert_eq!(err, media_server::HubError::NotConnected);
+}
+
+#[tokio::test]
+async fn pause_follows_play() {
+    let hub = DeviceHub::new();
+    let mut rx = hub.connect("tv1");
+    hub.send(
+        "tv1",
+        DeviceEvent::Play {
+            session_id: "s1".to_string(),
+            url: "/stream/abc".to_string(),
+            start_position_ms: 0,
+        },
+    )
+    .await
+    .expect("play");
+    hub.send("tv1", DeviceEvent::Pause).await.expect("pause");
+
+    assert!(matches!(rx.recv().await, Some(DeviceEvent::Play { .. })));
+    assert_eq!(rx.recv().await, Some(DeviceEvent::Pause));
+}

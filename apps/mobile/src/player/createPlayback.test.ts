@@ -12,6 +12,10 @@ function fakeClient(session: PlaybackSessionResponse): PlixClient {
       throw new Error('not implemented')
     },
     createPlaybackSession: async () => session,
+    listDevices: async () => [],
+    sendPlaybackCommand: async () => {
+      throw new Error('not implemented')
+    },
     putProgress: async () => {
       throw new Error('not implemented')
     },

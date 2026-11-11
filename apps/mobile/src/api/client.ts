@@ -1,6 +1,8 @@
 import type {
+  DeviceDto,
   MovieDto,
   PairingCompleteResponse,
+  PlaybackCommand,
   PlaybackSessionRequest,
   PlaybackSessionResponse,
   PlixClient,
@@ -64,6 +66,34 @@ export function createClient(opts: {
         throw new Error(`createPlaybackSession failed: ${response.status}`)
       }
       return (await response.json()) as PlaybackSessionResponse
+    },
+    listDevices: async (): Promise<DeviceDto[]> => {
+      const response = await fetchFn(joinUrl(opts.baseUrl, '/api/devices'), {
+        headers: authHeaders(),
+      })
+      if (!response.ok) {
+        throw new Error(`listDevices failed: ${response.status}`)
+      }
+      return (await response.json()) as DeviceDto[]
+    },
+    sendPlaybackCommand: async (sessionId, command: PlaybackCommand) => {
+      const response = await fetchFn(
+        joinUrl(
+          opts.baseUrl,
+          `/api/playback/${encodeURIComponent(sessionId)}/command`,
+        ),
+        {
+          method: 'POST',
+          headers: {
+            'content-type': 'application/json',
+            ...authHeaders(),
+          },
+          body: JSON.stringify(command),
+        },
+      )
+      if (!response.ok) {
+        throw new Error(`sendPlaybackCommand failed: ${response.status}`)
+      }
     },
     putProgress: async (mediaId, positionMs) => {
       const response = await fetchFn(

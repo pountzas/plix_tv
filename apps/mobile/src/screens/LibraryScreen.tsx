@@ -11,6 +11,7 @@ import {
 } from 'react-native'
 import { createClient } from '../api/client'
 import type { MovieDto } from '../api/types'
+import { pickTv } from '../cast/pickTv'
 import {
   loadPairing,
   type KeyValueStore,
@@ -21,15 +22,18 @@ import { createSecureStoreAdapter } from '../pairing/secureStoreAdapter'
 type LibraryScreenProps = {
   onNeedPair: () => void
   onPlayMovie: (mediaId: string) => void
+  onPlayOnTv: (mediaId: string) => void
   store?: KeyValueStore
 }
 
 export function LibraryScreen({
   onNeedPair,
   onPlayMovie,
+  onPlayOnTv,
   store,
 }: LibraryScreenProps) {
   const [pairing, setPairing] = useState<PairingState | undefined>(undefined)
+  const [selectedMovieId, setSelectedMovieId] = useState<string | null>(null)
 
   useEffect(() => {
     let cancelled = false
@@ -64,6 +68,23 @@ export function LibraryScreen({
     },
   })
 
+  const devicesQuery = useQuery({
+    queryKey: ['devices', pairing?.baseUrl, pairing?.token],
+    enabled: pairing !== undefined && pairing !== null,
+    queryFn: async () => {
+      if (pairing === undefined || pairing === null) {
+        return []
+      }
+      const client = createClient({
+        baseUrl: pairing.baseUrl,
+        token: pairing.token,
+      })
+      return client.listDevices()
+    },
+  })
+
+  const tv = pickTv(devicesQuery.data ?? [])
+
   if (pairing === undefined) {
     return (
       <View style={styles.centered}>
@@ -75,8 +96,18 @@ export function LibraryScreen({
   return (
     <View style={styles.container}>
       <Text style={styles.title}>Library</Text>
-      {/* Slice 5: cast protocol */}
-      <Button title="Play on TV" disabled={true} onPress={() => {}} />
+      <Button
+        title={tv === undefined ? 'Play on TV' : `Play on TV (${tv.name})`}
+        disabled={tv === undefined || selectedMovieId === null}
+        onPress={() => {
+          if (selectedMovieId !== null) {
+            onPlayOnTv(selectedMovieId)
+          }
+        }}
+      />
+      {selectedMovieId === null ? (
+        <Text style={styles.hint}>Select a movie, then Play on TV. Tap Play for this phone.</Text>
+      ) : null}
       {moviesQuery.isPending ? <ActivityIndicator /> : null}
       {moviesQuery.isError ? (
         <Text style={styles.error}>
@@ -90,14 +121,18 @@ export function LibraryScreen({
         keyExtractor={(item) => item.id}
         renderItem={({ item }) => (
           <Pressable
-            style={styles.row}
-            onPress={() => onPlayMovie(item.id)}
+            style={[
+              styles.row,
+              item.id === selectedMovieId ? styles.rowSelected : null,
+            ]}
+            onPress={() => setSelectedMovieId(item.id)}
             accessibilityRole="button"
           >
             <Text style={styles.rowTitle}>
               {item.title}
               {item.year !== null ? ` (${item.year})` : ''}
             </Text>
+            <Button title="Play" onPress={() => onPlayMovie(item.id)} />
           </Pressable>
         )}
         ListEmptyComponent={
@@ -132,8 +167,16 @@ const styles = StyleSheet.create({
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: '#ddd',
   },
+  rowSelected: {
+    backgroundColor: '#f3f3f3',
+  },
   rowTitle: {
     fontSize: 16,
+    marginBottom: 8,
+  },
+  hint: {
+    color: '#666',
+    marginBottom: 8,
   },
   empty: {
     marginTop: 24,
