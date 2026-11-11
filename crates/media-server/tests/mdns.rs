@@ -32,6 +32,17 @@ fn advertise_lan_skips_when_lan_disabled() {
     assert_eq!(bonjour.last(), Some(info));
 }
 
+struct DenyAdvertise;
+
+impl Bonjour for DenyAdvertise {
+    fn advertise(
+        &self,
+        _info: &ServiceInfo,
+    ) -> Result<(), MdnsError> {
+        Err(MdnsError("down".into()))
+    }
+}
+
 fn advertise_lan(
     bonjour: &impl Bonjour,
     lan_enabled: bool,
@@ -80,6 +91,22 @@ async fn serve_advertises_bound_port_only_when_lan_enabled() {
     tokio::time::timeout(Duration::from_secs(5), on.wait_settled())
         .await
         .expect("lan on should settle");
+    let denied = tokio::spawn(serve_with(
+        connect_pool(&db).await.expect("pool"),
+        ServerConfig {
+            bind_host: "127.0.0.1".into(),
+            port: 0,
+            lan_enabled: true,
+        },
+        DenyAdvertise,
+    ));
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    assert!(
+        !denied.is_finished(),
+        "advertise failure must not stop the server"
+    );
+    denied.abort();
+
     let info = on.last().expect("advertised");
     assert_eq!(info.name, "Plix");
     assert_eq!(info.service_type, "_plix._tcp");

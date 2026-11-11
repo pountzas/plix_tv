@@ -81,7 +81,9 @@ pub async fn serve_with(
         port: bound.port(),
         service_type: "_plix._tcp".into(),
     };
-    advertise_lan(&bonjour, cfg.lan_enabled, &info).map_err(|err| anyhow::anyhow!(err.0))?;
+    if let Err(err) = advertise_lan(&bonjour, cfg.lan_enabled, &info) {
+        eprintln!("mdns advertise failed: {}", err.0);
+    }
 
     let state = AppState::from_config(pool, &cfg);
     axum::serve(listener, app(state))
