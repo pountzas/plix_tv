@@ -1,6 +1,7 @@
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 
 use media_core::{probe_result_from_ffprobe_json, HwAccel, PairingPin, Probe, ProbeError};
 use sqlx::SqlitePool;
@@ -10,12 +11,23 @@ use crate::poster_cache::PosterCache;
 use crate::transcode::{CommandFfmpeg, Ffmpeg, FfmpegSession};
 use crate::ServerConfig;
 
-/// Session id → target device id. `None` means the session was local (no TV to command).
-pub type SessionTargets = Arc<Mutex<HashMap<String, Option<String>>>>;
+/// How long a playback session and its HLS job may sit with no playback
+/// command and no playlist or segment read before they are stopped and removed.
+pub const SESSION_IDLE_TIMEOUT: Duration = Duration::from_secs(30 * 60);
+
+#[derive(Clone)]
+pub struct PlaybackSession {
+    /// `None` for a local session, which has no TV to command.
+    pub target_device_id: Option<String>,
+    pub last_activity: Instant,
+}
+
+pub type SessionTargets = Arc<Mutex<HashMap<String, PlaybackSession>>>;
 
 pub struct HlsJob {
     pub out_dir: PathBuf,
     pub ffmpeg_session: FfmpegSession,
+    pub last_activity: Instant,
 }
 
 pub type HlsJobs = Arc<Mutex<HashMap<String, HlsJob>>>;
@@ -32,6 +44,8 @@ pub struct AppState {
     pub hls_jobs: HlsJobs,
     pub posters: PosterCache,
     pub hw_accel: HwAccel,
+    /// Idle time before a session and its HLS job are stopped and removed.
+    pub session_idle_timeout: Duration,
 }
 
 impl AppState {
@@ -47,6 +61,7 @@ impl AppState {
             hls_jobs: Arc::new(Mutex::new(HashMap::new())),
             posters: PosterCache::new(),
             hw_accel: HwAccel::None,
+            session_idle_timeout: SESSION_IDLE_TIMEOUT,
         }
     }
 
@@ -62,6 +77,22 @@ impl AppState {
             hls_jobs: Arc::new(Mutex::new(HashMap::new())),
             posters: PosterCache::new(),
             hw_accel: crate::tools::server_hw_accel(),
+            session_idle_timeout: SESSION_IDLE_TIMEOUT,
+        }
+    }
+
+    /// Playback commands and HLS playlist or segment reads count as activity.
+    pub fn note_playback_activity(&self, session_id: &str) {
+        let now = Instant::now();
+        if let Ok(mut sessions) = self.sessions.lock() {
+            if let Some(session) = sessions.get_mut(session_id) {
+                session.last_activity = now;
+            }
+        }
+        if let Ok(mut jobs) = self.hls_jobs.lock() {
+            if let Some(job) = jobs.get_mut(session_id) {
+                job.last_activity = now;
+            }
         }
     }
 }

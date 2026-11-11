@@ -32,6 +32,13 @@ impl DeviceHub {
         rx
     }
 
+    pub fn is_connected(&self, device_id: &str) -> bool {
+        self.devices
+            .lock()
+            .expect("device hub lock")
+            .contains_key(device_id)
+    }
+
     pub async fn send(&self, device_id: &str, event: DeviceEvent) -> Result<(), HubError> {
         let tx = self
             .devices

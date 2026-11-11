@@ -1,11 +1,15 @@
+use std::sync::Arc;
+use std::time::Duration;
+
 use axum::body::Body;
 use axum::http::{Request, StatusCode};
 use http_body_util::BodyExt;
-use media_core::{parse_music_file_name, DeviceEvent, DeviceKind, LibraryKind};
-use media_db::{
-    insert_device, insert_library, upsert_parsed_track, DeviceRecord, LibraryRecord,
+use media_core::{
+    parse_music_file_name, AudioStream, DeviceEvent, DeviceKind, FakeProbe, LibraryKind,
+    ProbeResult, VideoStream,
 };
-use media_server::{app, AppState};
+use media_db::{insert_device, insert_library, upsert_parsed_track, DeviceRecord, LibraryRecord};
+use media_server::{app, AppState, FakeFfmpeg};
 use sqlx::sqlite::{SqliteConnectOptions, SqlitePool};
 use tower::ServiceExt;
 
@@ -225,10 +229,25 @@ async fn session_rejects_phone_target() {
 }
 
 #[tokio::test]
+async fn targeted_session_when_tv_not_connected_is_503() {
+    let state = test_state().await;
+    seed_file(&state, "abc").await;
+    seed_device(&state, "tv-1", DeviceKind::Tv).await;
+    let (status, body) = post_session(
+        state,
+        r#"{"mediaId":"abc","mediaKind":"movie","targetDeviceId":"tv-1"}"#,
+    )
+    .await;
+    assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
+    assert!(body["sessionId"].is_null());
+}
+
+#[tokio::test]
 async fn session_targets_tv_direct_play() {
     let state = test_state().await;
     seed_file(&state, "abc").await;
     seed_device(&state, "tv-1", DeviceKind::Tv).await;
+    let _events = state.hub.connect("tv-1");
     let (status, body) = post_session(
         state,
         r#"{"mediaId":"abc","mediaKind":"movie","targetDeviceId":"tv-1","clientCapabilities":{"video":["h264"],"audio":["aac"],"containers":["mp4"]}}"#,
@@ -267,11 +286,7 @@ async fn session_delivers_play_to_connected_tv() {
     }
 }
 
-async fn post_command(
-    app: axum::Router,
-    session_id: &str,
-    body: &str,
-) -> StatusCode {
+async fn post_command(app: axum::Router, session_id: &str, body: &str) -> StatusCode {
     let response = app
         .oneshot(
             Request::builder()
@@ -305,17 +320,14 @@ async fn command_local_session_is_400() {
                 .method("POST")
                 .uri("/api/playback/session")
                 .header("content-type", "application/json")
-                .body(Body::from(
-                    r#"{"mediaId":"abc","mediaKind":"movie"}"#,
-                ))
+                .body(Body::from(r#"{"mediaId":"abc","mediaKind":"movie"}"#))
                 .unwrap(),
         )
         .await
         .unwrap();
     assert_eq!(response.status(), StatusCode::OK);
     let body: serde_json::Value =
-        serde_json::from_slice(&response.into_body().collect().await.unwrap().to_bytes())
-            .unwrap();
+        serde_json::from_slice(&response.into_body().collect().await.unwrap().to_bytes()).unwrap();
     let session_id = body["sessionId"].as_str().expect("sessionId");
     let status = post_command(router, session_id, r#"{"type":"Pause"}"#).await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
@@ -344,8 +356,7 @@ async fn command_pause_seek_resume_stop_reach_tv() {
         .unwrap();
     assert_eq!(response.status(), StatusCode::OK);
     let body: serde_json::Value =
-        serde_json::from_slice(&response.into_body().collect().await.unwrap().to_bytes())
-            .unwrap();
+        serde_json::from_slice(&response.into_body().collect().await.unwrap().to_bytes()).unwrap();
     let session_id = body["sessionId"].as_str().expect("sessionId").to_string();
     let play = rx.recv().await.expect("play");
     match play {
@@ -387,4 +398,237 @@ async fn command_pause_seek_resume_stop_reach_tv() {
         StatusCode::NO_CONTENT
     );
     assert_eq!(rx.recv().await, Some(DeviceEvent::Stop));
+}
+
+fn hevc_probe() -> ProbeResult {
+    ProbeResult {
+        container: "mkv".to_string(),
+        duration_ms: None,
+        video: vec![VideoStream {
+            index: 0,
+            codec: "hevc".to_string(),
+            width: Some(1920),
+            height: Some(1080),
+        }],
+        audio: vec![AudioStream {
+            index: 1,
+            codec: "aac".to_string(),
+            language: None,
+        }],
+        subtitles: Vec::new(),
+    }
+}
+
+const HEVC_CAST: &str = r#"{"mediaId":"hevc-1","mediaKind":"movie","targetDeviceId":"tv-1","clientCapabilities":{"video":["h264"],"audio":["aac"],"containers":["mp4"],"maxWidth":1920,"hdr":[]}}"#;
+
+#[tokio::test]
+async fn delete_targeted_session_sends_stop_and_removes_hls() {
+    let mut state = test_state().await;
+    state.probe = Arc::new(FakeProbe::new(hevc_probe()));
+    let fake = Arc::new(FakeFfmpeg::new());
+    state.ffmpeg = fake.clone();
+    seed_file(&state, "hevc-1").await;
+    seed_device(&state, "tv-1", DeviceKind::Tv).await;
+    let mut rx = state.hub.connect("tv-1");
+    let router = app(state);
+    let response = router
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/playback/session")
+                .header("content-type", "application/json")
+                .body(Body::from(HEVC_CAST))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    let body: serde_json::Value =
+        serde_json::from_slice(&response.into_body().collect().await.unwrap().to_bytes()).unwrap();
+    let session_id = body["sessionId"].as_str().expect("sessionId").to_string();
+    assert!(matches!(rx.recv().await, Some(DeviceEvent::Play { .. })));
+
+    let deleted = router
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("DELETE")
+                .uri(format!("/api/playback/session/{session_id}"))
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(deleted.status(), StatusCode::NO_CONTENT);
+    let stop = tokio::time::timeout(Duration::from_secs(1), rx.recv())
+        .await
+        .expect("timed out waiting for Stop");
+    assert_eq!(stop, Some(DeviceEvent::Stop));
+    let ids = fake.stopped_ids().expect("stopped ids");
+    assert_eq!(ids.len(), 1, "ffmpeg should be stopped, got {ids:?}");
+    assert!(!std::env::temp_dir()
+        .join(format!("plix-hls-{session_id}"))
+        .exists());
+}
+
+#[tokio::test]
+async fn idle_targeted_session_expires_and_stops_tv() {
+    let mut state = test_state().await;
+    state.probe = Arc::new(FakeProbe::new(hevc_probe()));
+    let fake = Arc::new(FakeFfmpeg::new());
+    state.ffmpeg = fake.clone();
+    state.session_idle_timeout = Duration::from_millis(200);
+    seed_file(&state, "hevc-1").await;
+    seed_device(&state, "tv-1", DeviceKind::Tv).await;
+    let mut rx = state.hub.connect("tv-1");
+    let router = app(state);
+    let response = router
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/playback/session")
+                .header("content-type", "application/json")
+                .body(Body::from(HEVC_CAST))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    let body: serde_json::Value =
+        serde_json::from_slice(&response.into_body().collect().await.unwrap().to_bytes()).unwrap();
+    let session_id = body["sessionId"].as_str().expect("sessionId").to_string();
+    assert!(matches!(rx.recv().await, Some(DeviceEvent::Play { .. })));
+
+    let early = tokio::time::timeout(Duration::from_millis(40), rx.recv()).await;
+    assert!(early.is_err(), "Stop arrived before the idle timeout");
+
+    let stop = tokio::time::timeout(Duration::from_secs(2), rx.recv())
+        .await
+        .expect("timed out waiting for idle Stop");
+    assert_eq!(stop, Some(DeviceEvent::Stop));
+    let ids = fake.stopped_ids().expect("stopped ids");
+    assert_eq!(ids.len(), 1, "ffmpeg should be stopped, got {ids:?}");
+    assert!(!std::env::temp_dir()
+        .join(format!("plix-hls-{session_id}"))
+        .exists());
+
+    let again = router
+        .oneshot(
+            Request::builder()
+                .method("DELETE")
+                .uri(format!("/api/playback/session/{session_id}"))
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(again.status(), StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
+async fn hls_read_postpones_idle_expiry() {
+    let mut state = test_state().await;
+    state.probe = Arc::new(FakeProbe::new(hevc_probe()));
+    let fake = Arc::new(FakeFfmpeg::new());
+    state.ffmpeg = fake.clone();
+    state.session_idle_timeout = Duration::from_millis(1500);
+    seed_file(&state, "hevc-1").await;
+    seed_device(&state, "tv-1", DeviceKind::Tv).await;
+    let mut rx = state.hub.connect("tv-1");
+    let router = app(state);
+    let response = router
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/playback/session")
+                .header("content-type", "application/json")
+                .body(Body::from(HEVC_CAST))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    let body: serde_json::Value =
+        serde_json::from_slice(&response.into_body().collect().await.unwrap().to_bytes()).unwrap();
+    let session_id = body["sessionId"].as_str().expect("sessionId");
+    assert!(matches!(rx.recv().await, Some(DeviceEvent::Play { .. })));
+
+    let started = tokio::time::Instant::now();
+    tokio::time::sleep_until(started + Duration::from_millis(500)).await;
+    let segment = router
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("GET")
+                .uri(format!("/transcode/{session_id}/seg0.ts"))
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(segment.status(), StatusCode::OK);
+
+    tokio::time::sleep_until(started + Duration::from_millis(1750)).await;
+    let early = tokio::time::timeout(Duration::from_millis(100), rx.recv()).await;
+    assert!(
+        early.is_err(),
+        "session expired at the original idle deadline"
+    );
+
+    let stop = tokio::time::timeout(Duration::from_secs(2), rx.recv())
+        .await
+        .expect("timed out waiting for refreshed idle Stop");
+    assert_eq!(stop, Some(DeviceEvent::Stop));
+    assert_eq!(fake.stopped_ids().expect("stopped ids").len(), 1);
+}
+
+#[tokio::test]
+async fn playback_command_postpones_idle_expiry() {
+    let mut state = test_state().await;
+    state.session_idle_timeout = Duration::from_millis(1500);
+    seed_file(&state, "abc").await;
+    seed_device(&state, "tv-1", DeviceKind::Tv).await;
+    let mut rx = state.hub.connect("tv-1");
+    let router = app(state);
+    let response = router
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/playback/session")
+                .header("content-type", "application/json")
+                .body(Body::from(
+                    r#"{"mediaId":"abc","mediaKind":"movie","targetDeviceId":"tv-1"}"#,
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    let body: serde_json::Value =
+        serde_json::from_slice(&response.into_body().collect().await.unwrap().to_bytes()).unwrap();
+    let session_id = body["sessionId"].as_str().expect("sessionId").to_string();
+    assert!(matches!(rx.recv().await, Some(DeviceEvent::Play { .. })));
+
+    let started = tokio::time::Instant::now();
+    tokio::time::sleep_until(started + Duration::from_millis(500)).await;
+    assert_eq!(
+        post_command(router, &session_id, r#"{"type":"Pause"}"#).await,
+        StatusCode::NO_CONTENT
+    );
+    assert_eq!(rx.recv().await, Some(DeviceEvent::Pause));
+
+    tokio::time::sleep_until(started + Duration::from_millis(1750)).await;
+    let early = tokio::time::timeout(Duration::from_millis(100), rx.recv()).await;
+    assert!(
+        early.is_err(),
+        "session expired at the original idle deadline"
+    );
+    let stop = tokio::time::timeout(Duration::from_secs(2), rx.recv())
+        .await
+        .expect("timed out waiting for refreshed idle Stop");
+    assert_eq!(stop, Some(DeviceEvent::Stop));
 }

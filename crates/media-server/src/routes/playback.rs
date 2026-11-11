@@ -1,6 +1,7 @@
 use std::path::Path;
+use std::time::{Duration, Instant};
 
-use crate::state::HlsJob;
+use crate::state::{HlsJob, PlaybackSession};
 
 use axum::extract::{Path as AxumPath, State};
 use axum::http::StatusCode;
@@ -116,6 +117,14 @@ pub async fn create_playback_session(
         }
     }
     let mut plan = resolve_playback_plan(&state, &body.media_id, capabilities.as_ref()).await?;
+    let target = body.target_device_id.clone();
+    // 503 matches playback_command: the TV is paired, but no event stream is
+    // subscribed, so the cast cannot start. Do not record a session.
+    if let Some(device_id) = target.as_deref() {
+        if !state.hub.is_connected(device_id) {
+            return Err(StatusCode::SERVICE_UNAVAILABLE);
+        }
+    }
     let session_id = Uuid::new_v4().to_string();
     if matches!(plan.mode, PlaybackMode::Transcode | PlaybackMode::Remux) {
         if plan.url_path.is_none() {
@@ -130,9 +139,8 @@ pub async fn create_playback_session(
         )
         .await?;
     }
-    let target = body.target_device_id.clone();
     if let (Some(device_id), Some(url)) = (target.as_deref(), plan.url_path.as_deref()) {
-        let _ = state
+        if state
             .hub
             .send(
                 device_id,
@@ -142,13 +150,24 @@ pub async fn create_playback_session(
                     start_position_ms: 0,
                 },
             )
-            .await;
+            .await
+            .is_err()
+        {
+            stop_hls_job(&state, &session_id).await?;
+            return Err(StatusCode::SERVICE_UNAVAILABLE);
+        }
     }
     state
         .sessions
         .lock()
         .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
-        .insert(session_id.clone(), target);
+        .insert(
+            session_id.clone(),
+            PlaybackSession {
+                target_device_id: target,
+                last_activity: Instant::now(),
+            },
+        );
     let mut response = PlaybackSessionResponse::from(plan);
     response.session_id = Some(session_id);
     Ok(Json(response))
@@ -158,28 +177,21 @@ pub async fn delete_playback_session(
     State(state): State<AppState>,
     AxumPath(session_id): AxumPath<String>,
 ) -> Result<StatusCode, StatusCode> {
-    let known = state
-        .sessions
-        .lock()
-        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
-        .contains_key(&session_id);
-    if !known {
-        return Err(StatusCode::NOT_FOUND);
-    }
-    let job = state
-        .hls_jobs
-        .lock()
-        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
-        .remove(&session_id);
-    if let Some(job) = job {
-        let out_dir = job.out_dir.clone();
-        let ffmpeg = state.ffmpeg.clone();
-        tokio::task::spawn_blocking(move || ffmpeg.stop(job.ffmpeg_session))
-            .await
-            .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
+    let target = {
+        let sessions = state
+            .sessions
+            .lock()
             .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
-        let _ = tokio::fs::remove_dir_all(&out_dir).await;
+        match sessions.get(&session_id) {
+            None => return Err(StatusCode::NOT_FOUND),
+            Some(session) => session.target_device_id.clone(),
+        }
+    };
+    if let Some(device_id) = target.as_deref() {
+        // The TV may already be gone. Cleanup still has to finish.
+        let _ = state.hub.send(device_id, DeviceEvent::Stop).await;
     }
+    stop_hls_job(&state, &session_id).await?;
     state
         .sessions
         .lock()
@@ -200,12 +212,13 @@ pub async fn playback_command(
             .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
         match sessions.get(&session_id) {
             None => return Err(StatusCode::NOT_FOUND),
-            Some(target) => target.clone(),
+            Some(session) => session.target_device_id.clone(),
         }
     };
     let Some(device_id) = target else {
         return Err(StatusCode::BAD_REQUEST);
     };
+    state.note_playback_activity(&session_id);
     state
         .hub
         .send(&device_id, DeviceEvent::from(command))
@@ -247,6 +260,107 @@ impl From<ClientCapabilitiesDto> for ClientCapabilities {
     }
 }
 
+pub(crate) fn spawn_idle_sweeper(state: AppState) {
+    let interval = sweep_interval(state.session_idle_timeout);
+    tokio::spawn(async move {
+        let mut ticker = tokio::time::interval(interval);
+        ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+        loop {
+            ticker.tick().await;
+            expire_idle_sessions(&state).await;
+        }
+    });
+}
+
+fn sweep_interval(idle: Duration) -> Duration {
+    const MIN_SWEEP: Duration = Duration::from_millis(10);
+    const MAX_SWEEP: Duration = Duration::from_secs(60);
+    let candidate = idle / 10;
+    if candidate < MIN_SWEEP {
+        MIN_SWEEP
+    } else if candidate > MAX_SWEEP {
+        MAX_SWEEP
+    } else {
+        candidate
+    }
+}
+
+async fn expire_idle_sessions(state: &AppState) {
+    let timeout = state.session_idle_timeout;
+    let expired = {
+        let Ok(sessions) = state.sessions.lock() else {
+            return;
+        };
+        sessions
+            .iter()
+            .filter(|(_, session)| session.last_activity.elapsed() >= timeout)
+            .map(|(id, session)| (id.clone(), session.target_device_id.clone()))
+            .collect::<Vec<_>>()
+    };
+    for (session_id, target) in expired {
+        let removed = {
+            let Ok(mut sessions) = state.sessions.lock() else {
+                return;
+            };
+            match sessions.get(&session_id) {
+                Some(session) if session.last_activity.elapsed() >= timeout => {
+                    sessions.remove(&session_id);
+                    true
+                }
+                _ => false,
+            }
+        };
+        if !removed {
+            continue;
+        }
+        // Finish ffmpeg and the temp dir before Stop, so a receiver that
+        // observes Stop can treat the session as fully cleaned up.
+        let cleaned = stop_hls_job(state, &session_id).await;
+        if let Some(device_id) = target {
+            let _ = state.hub.send(&device_id, DeviceEvent::Stop).await;
+        }
+        let _ = cleaned;
+    }
+
+    // Drop an HLS job that no longer has a session once it has been idle
+    // for the same timeout.
+    let orphans = {
+        let Ok(sessions) = state.sessions.lock() else {
+            return;
+        };
+        let Ok(jobs) = state.hls_jobs.lock() else {
+            return;
+        };
+        jobs.iter()
+            .filter(|(id, job)| {
+                !sessions.contains_key(*id) && job.last_activity.elapsed() >= timeout
+            })
+            .map(|(id, _)| id.clone())
+            .collect::<Vec<_>>()
+    };
+    for session_id in orphans {
+        let _ = stop_hls_job(state, &session_id).await;
+    }
+}
+
+async fn stop_hls_job(state: &AppState, session_id: &str) -> Result<(), StatusCode> {
+    let job = state
+        .hls_jobs
+        .lock()
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
+        .remove(session_id);
+    if let Some(job) = job {
+        let out_dir = job.out_dir.clone();
+        let ffmpeg = state.ffmpeg.clone();
+        tokio::task::spawn_blocking(move || ffmpeg.stop(job.ffmpeg_session))
+            .await
+            .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
+            .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+        let _ = tokio::fs::remove_dir_all(&out_dir).await;
+    }
+    Ok(())
+}
+
 async fn start_hls_for_session(
     state: &AppState,
     media_id: &str,
@@ -279,6 +393,7 @@ async fn start_hls_for_session(
             HlsJob {
                 out_dir,
                 ffmpeg_session,
+                last_activity: Instant::now(),
             },
         );
     Ok(())
