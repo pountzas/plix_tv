@@ -34,6 +34,7 @@ import tv.plix.playback.PlaybackDecision
 import tv.plix.playback.mapSession
 import tv.plix.player.Media3Player
 import tv.plix.player.MediaPlayer
+import tv.plix.player.RemotePlayerController
 import tv.plix.ui.HomeScreen
 import tv.plix.ui.PairingScreen
 import tv.plix.ui.PlayerScreen
@@ -65,7 +66,11 @@ private sealed interface AppRoute {
 
     data object Home : AppRoute
 
-    data class Player(val url: String, val sessionId: String?) : AppRoute
+    data class Player(
+        val url: String,
+        val sessionId: String?,
+        val startPositionMs: Long = 0L,
+    ) : AppRoute
 }
 
 @Composable
@@ -111,6 +116,43 @@ fun PlixTvApp(
         browser.start()
         onDispose { browser.stop() }
     }
+    val remote =
+        remember {
+            RemotePlayerController(
+                onPlay = { url, sessionId, startPositionMs ->
+                    route = AppRoute.Player(url, sessionId, startPositionMs)
+                },
+                onStop = {
+                    if (route is AppRoute.Player) {
+                        route = AppRoute.Home
+                    }
+                },
+            )
+        }
+    val mainThreadRemote =
+        remember(remote) {
+            object : MediaPlayer {
+                override fun load(url: String, sessionId: String?, startPositionMs: Long) {
+                    scope.launch { remote.load(url, sessionId, startPositionMs) }
+                }
+
+                override fun pause() {
+                    scope.launch { remote.pause() }
+                }
+
+                override fun resume() {
+                    scope.launch { remote.resume() }
+                }
+
+                override fun seekMs(positionMs: Long) {
+                    scope.launch { remote.seekMs(positionMs) }
+                }
+
+                override fun stop() {
+                    scope.launch { remote.stop() }
+                }
+            }
+        }
 
     val pairedDeviceId = tokenStore.read()?.deviceId
     LaunchedEffect(pairedDeviceId, clients.baseUrl) {
@@ -122,18 +164,7 @@ fun PlixTvApp(
         eventClient.collect(
             deviceId = deviceId,
             token = stored.token,
-            player =
-                object : MediaPlayer {
-                    override fun load(url: String) {
-                        scope.launch { route = AppRoute.Player(url, null) }
-                    }
-
-                    override fun pause() {}
-
-                    override fun resume() {}
-
-                    override fun seekMs(positionMs: Long) {}
-                },
+            player = mainThreadRemote,
         )
     }
 
@@ -252,9 +283,18 @@ fun PlixTvApp(
 
         is AppRoute.Player -> {
             val mediaPlayer = remember { Media3Player(context, tokenStore.read()?.token) }
+            DisposableEffect(mediaPlayer) {
+                onDispose {
+                    remote.detach(mediaPlayer)
+                    mediaPlayer.release()
+                }
+            }
             BackHandler { route = AppRoute.Home }
-            DisposableEffect(current.url, current.sessionId) {
-                mediaPlayer.load(current.url)
+            LaunchedEffect(current.url, current.sessionId, current.startPositionMs) {
+                mediaPlayer.load(current.url, current.sessionId, current.startPositionMs)
+                remote.attach(mediaPlayer)
+            }
+            DisposableEffect(current.sessionId) {
                 onDispose {
                     val sessionId = current.sessionId
                     if (!sessionId.isNullOrBlank()) {
@@ -262,7 +302,6 @@ fun PlixTvApp(
                             runCatching { api.deletePlaybackSession(sessionId) }
                         }
                     }
-                    mediaPlayer.release()
                 }
             }
             PlayerScreen(

@@ -34,7 +34,7 @@ class PlixClients(
         }
         baseUrl = next
         api = OkHttpPlixApi(baseUrl = next, tokenStore = tokenStore, client = httpClient)
-        events = DeviceEventClient(baseUrl = next, client = httpClient)
+        events = DeviceEventClient(baseUrl = next)
         pairing =
             PairingRepository(
                 api = api,
