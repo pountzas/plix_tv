@@ -12,7 +12,7 @@ import { WINDOWS_SIDECAR_NAMES, windowsSidecarFileNames } from './windowsSidecar
 const here = dirname(fileURLToPath(import.meta.url))
 const tauriDir = join(here, '../../src-tauri')
 const baseConf = JSON.parse(readFileSync(join(tauriDir, 'tauri.conf.json'), 'utf8')) as {
-  bundle: { externalBin: string[] }
+  bundle: { externalBin: string[]; resources: string[] }
 }
 
 test('windows bundle lists media-server, ffmpeg, ffprobe, and mpv', () => {
@@ -22,6 +22,10 @@ test('windows bundle lists media-server, ffmpeg, ffprobe, and mpv', () => {
     'binaries/ffprobe',
     'binaries/mpv',
   ])
+  expect(baseConf.bundle.resources).toEqual(['licenses/'])
+  expect(existsSync(join(tauriDir, 'licenses/LGPL-2.1.txt'))).toBe(true)
+  expect(existsSync(join(tauriDir, 'licenses/GPL-2.0.txt'))).toBe(true)
+  expect(existsSync(join(tauriDir, 'licenses/SOURCES.md'))).toBe(true)
 })
 
 test('windows sidecar filenames use the msvc target triple', () => {

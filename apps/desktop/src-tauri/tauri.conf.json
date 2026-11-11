@@ -39,6 +39,7 @@
       "binaries/ffprobe",
       "binaries/mpv"
     ],
+    "resources": ["licenses/"],
     "android": {
       "debugApplicationIdSuffix": ".debug"
     }

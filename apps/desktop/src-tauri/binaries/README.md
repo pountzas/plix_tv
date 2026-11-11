@@ -30,22 +30,23 @@ Copy exes you already have (the `third_party/` drop zone uses the plain names `f
 node scripts/download-windows-sidecars.mjs --from ../../third_party src-tauri/binaries
 ```
 
-Or download each executable. `PLIX_URL_*` must point at the `.exe` itself, not a zip or 7z. Hyphens in the file stem become underscores:
+Or download each executable. `PLIX_URL_*` must point at the `.exe` itself, not a zip or 7z, and `PLIX_SHA256_*` must be the SHA-256 of that exe. Hyphens in the file stem become underscores:
 
-- `PLIX_URL_FFMPEG_X86_64_PC_WINDOWS_MSVC`
-- `PLIX_URL_FFPROBE_X86_64_PC_WINDOWS_MSVC`
-- `PLIX_URL_MPV_X86_64_PC_WINDOWS_MSVC`
+- `PLIX_URL_FFMPEG_X86_64_PC_WINDOWS_MSVC` and `PLIX_SHA256_FFMPEG_X86_64_PC_WINDOWS_MSVC`
+- `PLIX_URL_FFPROBE_X86_64_PC_WINDOWS_MSVC` and `PLIX_SHA256_FFPROBE_X86_64_PC_WINDOWS_MSVC`
+- `PLIX_URL_MPV_X86_64_PC_WINDOWS_MSVC` and `PLIX_SHA256_MPV_X86_64_PC_WINDOWS_MSVC`
 
 ```
 node scripts/download-windows-sidecars.mjs src-tauri/binaries
 ```
 
-CI and release jobs set those three variables, or extract the archives below and call `--from`.
+CI and release jobs set the URL and SHA-256 for each executable, or extract the archives below and call `--from`.
 
 Where the builds come from:
 
-- **ffmpeg.exe and ffprobe.exe:** [BtbN FFmpeg-Builds](https://github.com/BtbN/FFmpeg-Builds/releases), asset `ffmpeg-master-latest-win64-lgpl.zip`, paths `bin/ffmpeg.exe` and `bin/ffprobe.exe`. That asset is an LGPL Windows x64 build. Extract it before download or `--from`.
-- **mpv.exe:** [shinchiro mpv-winbuild](https://github.com/shinchiro/mpv-winbuild-cmake/releases), linked from [mpv's Windows install notes](https://mpv.io/installation/). An `mpv-x86_64-*.7z` archive contains `mpv.exe`. mpv is GPL-2.0-or-later. Extract it the same way.
+- **ffmpeg.exe and ffprobe.exe:** [BtbN FFmpeg-Builds](https://github.com/BtbN/FFmpeg-Builds/releases) tag `autobuild-2026-11-11-12-39`, asset `ffmpeg-N-128790-g9bee1e603c-win64-lgpl.zip` (not `latest` and not `master-latest`). The exes are `bin/ffmpeg.exe` and `bin/ffprobe.exe`. Record the SHA-256 of each extracted exe in `PLIX_SHA256_FFMPEG_X86_64_PC_WINDOWS_MSVC` and `PLIX_SHA256_FFPROBE_X86_64_PC_WINDOWS_MSVC`. Extract it before download or `--from`.
+- **mpv.exe:** [shinchiro mpv-winbuild](https://github.com/shinchiro/mpv-winbuild-cmake/releases) tag `20261111`, asset `mpv-x86_64-20261111-git-bcde6b93cc.7z`, linked from [mpv's Windows install notes](https://mpv.io/installation/). Put the SHA-256 of `mpv.exe` in `PLIX_SHA256_MPV_X86_64_PC_WINDOWS_MSVC`. mpv is GPL-2.0-or-later. Extract it the same way.
+- **Licenses:** the installer redistributes LGPL (FFmpeg) and GPL (mpv) binaries. `bundle.resources` includes `src-tauri/licenses/`: `LGPL-2.1.txt`, `GPL-2.0.txt`, and `SOURCES.md` with the pinned upstream links.
 
 After `tauri build`, Tauri strips the target triple. The installed names beside `media-server.exe` are `ffmpeg.exe`, `ffprobe.exe`, and `mpv.exe`. `resolve_tool` uses `ffmpeg.exe` and `ffprobe.exe` from the directory that contains `media-server` when those files are present, and otherwise uses `PATH`.
 
