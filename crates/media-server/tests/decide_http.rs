@@ -103,6 +103,7 @@ async fn session_hevc_becomes_transcode() {
         serde_json::from_slice(&response.into_body().collect().await.unwrap().to_bytes())
             .expect("session json");
     assert_eq!(body["mode"], "transcode");
+    assert_eq!(body["videoEncoder"], "libx264");
     let url = body["url"].as_str().expect("url");
     assert!(
         url.starts_with("/transcode/"),
@@ -118,6 +119,34 @@ impl Probe for FailingProbe {
     fn probe(&self, _path: &Path) -> Result<ProbeResult, ProbeError> {
         Err(ProbeError::Ffprobe("missing".into()))
     }
+}
+
+#[tokio::test]
+async fn session_hevc_nvenc_reports_h264_nvenc() {
+    let mut state = test_state().await;
+    state.probe = Arc::new(FakeProbe::new(hevc_probe()));
+    seed_like(&state, "hevc-1").await;
+
+    let response = app(state)
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/playback/session")
+                .header("content-type", "application/json")
+                .body(Body::from(
+                    r#"{"mediaId":"hevc-1","mediaKind":"movie","clientCapabilities":{"video":["h264"],"audio":["aac"],"containers":["mp4"],"hwAccel":"nvenc"}}"#,
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(response.status(), StatusCode::OK);
+    let body: serde_json::Value =
+        serde_json::from_slice(&response.into_body().collect().await.unwrap().to_bytes())
+            .expect("session json");
+    assert_eq!(body["mode"], "transcode");
+    assert_eq!(body["videoEncoder"], "h264_nvenc");
 }
 
 #[tokio::test]

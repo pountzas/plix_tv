@@ -29,6 +29,7 @@ pub trait Ffmpeg: Send + Sync {
         mode: PlaybackMode,
         input: &Path,
         out_dir: &Path,
+        hw_accel: HwAccel,
     ) -> Result<FfmpegSession, FfmpegError>;
     fn stop(&self, session: FfmpegSession) -> Result<(), FfmpegError>;
 }
@@ -51,8 +52,9 @@ impl Ffmpeg for CommandFfmpeg {
         mode: PlaybackMode,
         input: &Path,
         out_dir: &Path,
+        hw_accel: HwAccel,
     ) -> Result<FfmpegSession, FfmpegError> {
-        let argv = hls_argv(mode, input, out_dir, HwAccel::None);
+        let argv = hls_argv(mode, input, out_dir, hw_accel);
         let program = argv.first().ok_or_else(|| FfmpegError::new("empty ffmpeg argv"))?;
         let program = crate::resolve_tool(program, crate::bundled_dir().as_deref());
         let mut command = Command::new(program);
@@ -126,6 +128,7 @@ impl Ffmpeg for FakeFfmpeg {
         mode: PlaybackMode,
         _input: &Path,
         out_dir: &Path,
+        _hw_accel: HwAccel,
     ) -> Result<FfmpegSession, FfmpegError> {
         self.modes
             .lock()

@@ -45,6 +45,8 @@ pub struct PlaybackSessionResponse {
     /// commanding them returns 400. Omitted only if unset.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub session_id: Option<String>,
+    #[serde(rename = "videoEncoder", skip_serializing_if = "Option::is_none")]
+    pub video_encoder: Option<String>,
 }
 
 #[derive(Debug, Serialize, PartialEq, Eq)]
@@ -69,6 +71,7 @@ impl From<PlaybackPlan> for PlaybackSessionResponse {
             url: plan.url_path,
             reason: plan.reason,
             session_id: None,
+            video_encoder: plan.video_encoder,
         }
     }
 }
@@ -117,7 +120,14 @@ pub async fn create_playback_session(
         if plan.url_path.is_none() {
             plan.url_path = Some(format!("/transcode/{session_id}/master.m3u8"));
         }
-        start_hls_for_session(&state, &body.media_id, &session_id, plan.mode.clone()).await?;
+        start_hls_for_session(
+            &state,
+            &body.media_id,
+            &session_id,
+            plan.mode.clone(),
+            plan.video_encoder.clone(),
+        )
+        .await?;
     }
     let target = body.target_device_id.clone();
     if let (Some(device_id), Some(url)) = (target.as_deref(), plan.url_path.as_deref()) {
@@ -216,6 +226,8 @@ struct ClientCapabilitiesDto {
     max_width: Option<u32>,
     #[serde(default)]
     hdr: Vec<String>,
+    #[serde(default)]
+    hw_accel: Option<String>,
 }
 
 impl From<ClientCapabilitiesDto> for ClientCapabilities {
@@ -226,7 +238,7 @@ impl From<ClientCapabilitiesDto> for ClientCapabilities {
             containers: dto.containers,
             max_width: dto.max_width,
             hdr: dto.hdr,
-            hw_accel: media_core::HwAccel::default(),
+            hw_accel: media_core::HwAccel::from_client_value(dto.hw_accel.as_deref()),
         }
     }
 }
@@ -236,6 +248,7 @@ async fn start_hls_for_session(
     media_id: &str,
     session_id: &str,
     mode: PlaybackMode,
+    video_encoder: Option<String>,
 ) -> Result<(), StatusCode> {
     let row = sqlx::query("SELECT path FROM media_files WHERE id = ?")
         .bind(media_id)
@@ -256,7 +269,12 @@ async fn start_hls_for_session(
     let input = path.clone();
     let out_for_start = out_dir.clone();
     let ffmpeg_session = tokio::task::spawn_blocking(move || {
-        ffmpeg.start_hls(mode, Path::new(&input), &out_for_start)
+        let hw_accel = match video_encoder.as_deref() {
+            Some("h264_nvenc") => media_core::HwAccel::Nvenc,
+            Some("h264_qsv") => media_core::HwAccel::Qsv,
+            _ => media_core::HwAccel::None,
+        };
+        ffmpeg.start_hls(mode, Path::new(&input), &out_for_start, hw_accel)
     })
     .await
     .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
