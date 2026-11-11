@@ -81,4 +81,5 @@ export type PlixClient = {
   deletePlaybackSession: (sessionId: string) => Promise<void>
   putProgress: (mediaId: string, positionMs: number) => Promise<void>
   getProgress: (mediaId: string) => Promise<number | null>
+  getSessionPosition: (sessionId: string) => Promise<number | null>
 }

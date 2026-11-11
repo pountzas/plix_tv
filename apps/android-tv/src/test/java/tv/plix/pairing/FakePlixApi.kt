@@ -23,6 +23,8 @@ class FakePlixApi(
         private set
     var deletedSessionId: String? = null
         private set
+    var reportedPosition: Pair<String, Long>? = null
+        private set
 
     override suspend fun completePairing(
         pin: String,
@@ -48,5 +50,9 @@ class FakePlixApi(
 
     override suspend fun deletePlaybackSession(sessionId: String) {
         deletedSessionId = sessionId
+    }
+
+    override suspend fun putSessionPosition(sessionId: String, positionMs: Long) {
+        reportedPosition = sessionId to positionMs
     }
 }

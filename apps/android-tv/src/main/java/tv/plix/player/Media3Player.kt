@@ -53,6 +53,8 @@ class Media3Player(
         exoPlayer.seekTo(positionMs)
     }
 
+    fun currentPositionMs(): Long = exoPlayer.currentPosition.coerceAtLeast(0L)
+
     override fun stop() {
         exoPlayer.stop()
         exoPlayer.clearMediaItems()
