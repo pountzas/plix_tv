@@ -679,3 +679,100 @@ async fn idle_direct_play_cast_is_kept_while_tv_connected() {
         .unwrap();
     assert_eq!(deleted.status(), StatusCode::NO_CONTENT);
 }
+
+#[tokio::test]
+async fn new_cast_supersedes_previous_session_for_same_tv() {
+    let mut state = test_state().await;
+    state.probe = Arc::new(FakeProbe::new(hevc_probe()));
+    let fake = Arc::new(FakeFfmpeg::new());
+    state.ffmpeg = fake.clone();
+    seed_file(&state, "hevc-1").await;
+    seed_device(&state, "tv-1", DeviceKind::Tv).await;
+    let mut rx = state.hub.connect("tv-1");
+    let router = app(state);
+
+    let first = router
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/playback/session")
+                .header("content-type", "application/json")
+                .body(Body::from(HEVC_CAST))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(first.status(), StatusCode::OK);
+    let first_body: serde_json::Value =
+        serde_json::from_slice(&first.into_body().collect().await.unwrap().to_bytes()).unwrap();
+    let first_id = first_body["sessionId"]
+        .as_str()
+        .expect("sessionId")
+        .to_string();
+    assert!(matches!(rx.recv().await, Some(DeviceEvent::Play { .. })));
+
+    let second = router
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/playback/session")
+                .header("content-type", "application/json")
+                .body(Body::from(HEVC_CAST))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(second.status(), StatusCode::OK);
+    let second_body: serde_json::Value =
+        serde_json::from_slice(&second.into_body().collect().await.unwrap().to_bytes()).unwrap();
+    let second_id = second_body["sessionId"]
+        .as_str()
+        .expect("sessionId")
+        .to_string();
+    assert_ne!(first_id, second_id);
+    assert!(matches!(rx.recv().await, Some(DeviceEvent::Play { .. })));
+    assert!(
+        matches!(
+            rx.try_recv(),
+            Err(tokio::sync::mpsc::error::TryRecvError::Empty)
+        ),
+        "replacing a cast must not send Stop"
+    );
+
+    let stopped = fake.stopped_ids().expect("stopped ids");
+    assert_eq!(
+        stopped.len(),
+        1,
+        "the previous ffmpeg job should be stopped, got {stopped:?}"
+    );
+    assert!(!std::env::temp_dir()
+        .join(format!("plix-hls-{first_id}"))
+        .exists());
+
+    let gone = router
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("DELETE")
+                .uri(format!("/api/playback/session/{first_id}"))
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(gone.status(), StatusCode::NOT_FOUND);
+
+    let kept = router
+        .oneshot(
+            Request::builder()
+                .method("DELETE")
+                .uri(format!("/api/playback/session/{second_id}"))
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(kept.status(), StatusCode::NO_CONTENT);
+}

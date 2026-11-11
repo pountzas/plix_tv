@@ -156,6 +156,9 @@ pub async fn create_playback_session(
             stop_hls_job(&state, &session_id).await?;
             return Err(StatusCode::SERVICE_UNAVAILABLE);
         }
+        // The new Play replaces whatever this TV was showing. Do not send
+        // Stop; that would interrupt the cast that just started.
+        supersede_other_sessions(&state, device_id, &session_id).await;
     }
     state
         .sessions
@@ -282,6 +285,32 @@ fn sweep_interval(idle: Duration) -> Duration {
         MAX_SWEEP
     } else {
         candidate
+    }
+}
+
+async fn supersede_other_sessions(state: &AppState, device_id: &str, keep: &str) {
+    let stale = {
+        let Ok(sessions) = state.sessions.lock() else {
+            return;
+        };
+        sessions
+            .iter()
+            .filter(|(id, session)| {
+                id.as_str() != keep && session.target_device_id.as_deref() == Some(device_id)
+            })
+            .map(|(id, _)| id.clone())
+            .collect::<Vec<_>>()
+    };
+    for session_id in stale {
+        let removed = {
+            let Ok(mut sessions) = state.sessions.lock() else {
+                return;
+            };
+            sessions.remove(&session_id).is_some()
+        };
+        if removed {
+            let _ = stop_hls_job(state, &session_id).await;
+        }
     }
 }
 
