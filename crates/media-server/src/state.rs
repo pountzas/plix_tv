@@ -13,6 +13,9 @@ use crate::ServerConfig;
 /// Session id → target device id. `None` means the session was local (no TV to command).
 pub type SessionTargets = Arc<Mutex<HashMap<String, Option<String>>>>;
 
+/// Live playback position reported by the device that owns the session.
+pub type SessionPositions = Arc<Mutex<HashMap<String, u64>>>;
+
 pub struct HlsJob {
     pub out_dir: PathBuf,
     pub ffmpeg_session: FfmpegSession,
@@ -27,6 +30,7 @@ pub struct AppState {
     pub pairing_pin: Arc<Mutex<Option<PairingPin>>>,
     pub hub: DeviceHub,
     pub sessions: SessionTargets,
+    pub session_positions: SessionPositions,
     pub probe: Arc<dyn Probe + Send + Sync>,
     pub ffmpeg: Arc<dyn Ffmpeg>,
     pub hls_jobs: HlsJobs,
@@ -42,6 +46,7 @@ impl AppState {
             pairing_pin: Arc::new(Mutex::new(None)),
             hub: DeviceHub::new(),
             sessions: Arc::new(Mutex::new(HashMap::new())),
+            session_positions: Arc::new(Mutex::new(HashMap::new())),
             probe: Arc::new(DefaultFileProbe::production()),
             ffmpeg: Arc::new(CommandFfmpeg::new()),
             hls_jobs: Arc::new(Mutex::new(HashMap::new())),
@@ -57,6 +62,7 @@ impl AppState {
             pairing_pin: Arc::new(Mutex::new(None)),
             hub: DeviceHub::new(),
             sessions: Arc::new(Mutex::new(HashMap::new())),
+            session_positions: Arc::new(Mutex::new(HashMap::new())),
             probe: Arc::new(DefaultFileProbe::production()),
             ffmpeg: Arc::new(CommandFfmpeg::new()),
             hls_jobs: Arc::new(Mutex::new(HashMap::new())),

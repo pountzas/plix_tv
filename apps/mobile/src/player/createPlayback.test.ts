@@ -32,6 +32,9 @@ function fakeClient(session: PlaybackSessionResponse): {
     getProgress: async () => {
       throw new Error('not implemented')
     },
+    getSessionPosition: async () => {
+      throw new Error('not implemented')
+    },
   }
   return { client, requests }
 }

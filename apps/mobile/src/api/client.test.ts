@@ -70,6 +70,35 @@ test('getProgress returns positionMs on 200', async () => {
   expect(position).toBe(4500)
 })
 
+test('getSessionPosition GETs the session position and returns positionMs', async () => {
+  let url = ''
+  let authHeader: string | null = null
+  const fetchImpl: typeof fetch = async (input, init) => {
+    url = String(input)
+    authHeader = new Headers(init?.headers).get('Authorization')
+    return new Response(JSON.stringify({ positionMs: 42000 }), { status: 200 })
+  }
+  const client = createClient({
+    baseUrl: 'http://192.168.1.5:32400',
+    fetchImpl,
+    token: 'tok_abc',
+  })
+  const position = await client.getSessionPosition('sess-1')
+  expect(url).toBe('http://192.168.1.5:32400/api/playback/sess-1/position')
+  expect(authHeader).toBe('Bearer tok_abc')
+  expect(position).toBe(42000)
+})
+
+test('getSessionPosition returns null on 404', async () => {
+  const fetchImpl: typeof fetch = async () => new Response(null, { status: 404 })
+  const client = createClient({
+    baseUrl: 'http://192.168.1.5:32400',
+    fetchImpl,
+    token: 'tok_abc',
+  })
+  expect(await client.getSessionPosition('sess-missing')).toBeNull()
+})
+
 test('getProgress returns null on 404', async () => {
   const fetchImpl: typeof fetch = async () => new Response(null, { status: 404 })
   const client = createClient({

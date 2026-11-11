@@ -144,5 +144,22 @@ export function createClient(opts: {
       const data = (await response.json()) as { positionMs: number }
       return data.positionMs
     },
+    getSessionPosition: async (sessionId) => {
+      const response = await fetchFn(
+        joinUrl(
+          opts.baseUrl,
+          `/api/playback/${encodeURIComponent(sessionId)}/position`,
+        ),
+        { headers: authHeaders() },
+      )
+      if (response.status === 404) {
+        return null
+      }
+      if (!response.ok) {
+        throw new Error(`getSessionPosition failed: ${response.status}`)
+      }
+      const data = (await response.json()) as { positionMs: number }
+      return data.positionMs
+    },
   }
 }

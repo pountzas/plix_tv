@@ -37,6 +37,7 @@ import tv.plix.playback.mapSession
 import tv.plix.player.Media3Player
 import tv.plix.player.MediaPlayer
 import tv.plix.player.RemotePlayerController
+import tv.plix.player.reportSessionProgress
 import tv.plix.ui.HomeScreen
 import tv.plix.ui.PairingScreen
 import tv.plix.ui.PlayerScreen
@@ -274,6 +275,17 @@ fun PlixTvApp(
             LaunchedEffect(current.url, current.sessionId, current.startPositionMs) {
                 mediaPlayer.load(current.url, current.sessionId, current.startPositionMs)
                 remote.attach(mediaPlayer)
+            }
+            LaunchedEffect(current.sessionId, mediaPlayer) {
+                val sessionId = current.sessionId
+                if (sessionId.isNullOrBlank()) {
+                    return@LaunchedEffect
+                }
+                reportSessionProgress(
+                    sessionId = sessionId,
+                    readPositionMs = { mediaPlayer.currentPositionMs() },
+                    publish = { id, positionMs -> api.putSessionPosition(id, positionMs) },
+                )
             }
             DisposableEffect(current.sessionId) {
                 onDispose {

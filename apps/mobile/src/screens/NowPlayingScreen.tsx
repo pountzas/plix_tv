@@ -10,8 +10,7 @@ import {
   type PairingState,
 } from '../pairing/pairingStore'
 import { createSecureStoreAdapter } from '../pairing/secureStoreAdapter'
-
-const SEEK_STEP_MS = 15_000
+import { performNowPlayingAction, type NowPlayingAction } from './nowPlayingCommands'
 
 type NowPlayingScreenProps = {
   mediaId: string
@@ -32,7 +31,6 @@ export function NowPlayingScreen({
   const [error, setError] = useState<string | null>(null)
   const [tvName, setTvName] = useState<string | null>(null)
   const [sessionId, setSessionId] = useState<string | null>(null)
-  const [positionMs, setPositionMs] = useState(0)
   const [busy, setBusy] = useState(false)
 
   useEffect(() => {
@@ -88,22 +86,31 @@ export function NowPlayingScreen({
     }
   }, [mediaId, mediaKind, pairing])
 
-  async function send(command: Parameters<PlixClient['sendPlaybackCommand']>[1]) {
+  async function run(action: NowPlayingAction) {
     if (pairing === undefined || pairing === null || sessionId === null) {
       return
     }
     setBusy(true)
     setError(null)
+    let leave = false
     try {
       const client = createClient({
         baseUrl: pairing.baseUrl,
         token: pairing.token,
       })
-      await client.sendPlaybackCommand(sessionId, command)
+      const result = await performNowPlayingAction({
+        action,
+        client,
+        sessionId,
+      })
+      leave = result.leave
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Command failed')
     } finally {
       setBusy(false)
+    }
+    if (leave) {
+      onBack()
     }
   }
 
@@ -127,16 +134,28 @@ export function NowPlayingScreen({
           title="Pause"
           disabled={sessionId === null || busy}
           onPress={() => {
-            void send({ type: 'Pause' })
+            void run('pause')
           }}
         />
         <Button
-          title="Seek"
+          title="Resume"
           disabled={sessionId === null || busy}
           onPress={() => {
-            const next = positionMs + SEEK_STEP_MS
-            setPositionMs(next)
-            void send({ type: 'Seek', positionMs: next })
+            void run('resume')
+          }}
+        />
+        <Button
+          title="Stop"
+          disabled={sessionId === null || busy}
+          onPress={() => {
+            void run('stop')
+          }}
+        />
+        <Button
+          title="Seek +15s"
+          disabled={sessionId === null || busy}
+          onPress={() => {
+            void run('seek')
           }}
         />
       </View>

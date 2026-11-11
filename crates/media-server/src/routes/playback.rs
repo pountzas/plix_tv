@@ -185,6 +185,11 @@ pub async fn delete_playback_session(
         .lock()
         .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
         .remove(&session_id);
+    state
+        .session_positions
+        .lock()
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
+        .remove(&session_id);
     Ok(StatusCode::NO_CONTENT)
 }
 

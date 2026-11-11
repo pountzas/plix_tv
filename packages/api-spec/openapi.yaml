@@ -255,6 +255,58 @@ paths:
         '500':
           $ref: '#/components/responses/InternalError'
 
+  /api/playback/{sessionId}/position:
+    get:
+      operationId: getSessionPosition
+      summary: Read the live playback position reported for this session
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: sessionId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Last position the player reported for this session
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProgressDto'
+        '401':
+          description: Missing or invalid bearer (LAN on)
+        '404':
+          description: Unknown session, or the player has not reported a position yet
+        '500':
+          $ref: '#/components/responses/InternalError'
+    put:
+      operationId: putSessionPosition
+      summary: Report the player's current position for this session
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: sessionId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProgressDto'
+      responses:
+        '204':
+          description: Position stored for this session
+        '401':
+          description: Missing or invalid bearer (LAN on)
+        '404':
+          description: Unknown session id
+        '500':
+          $ref: '#/components/responses/InternalError'
+
   /api/progress/{mediaId}:
     get:
       operationId: getProgress
