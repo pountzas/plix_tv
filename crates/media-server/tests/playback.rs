@@ -588,8 +588,10 @@ async fn hls_read_postpones_idle_expiry() {
 #[tokio::test]
 async fn playback_command_postpones_idle_expiry() {
     let mut state = test_state().await;
+    state.probe = Arc::new(FakeProbe::new(hevc_probe()));
+    state.ffmpeg = Arc::new(FakeFfmpeg::new());
     state.session_idle_timeout = Duration::from_millis(1500);
-    seed_file(&state, "abc").await;
+    seed_file(&state, "hevc-1").await;
     seed_device(&state, "tv-1", DeviceKind::Tv).await;
     let mut rx = state.hub.connect("tv-1");
     let router = app(state);
@@ -600,9 +602,7 @@ async fn playback_command_postpones_idle_expiry() {
                 .method("POST")
                 .uri("/api/playback/session")
                 .header("content-type", "application/json")
-                .body(Body::from(
-                    r#"{"mediaId":"abc","mediaKind":"movie","targetDeviceId":"tv-1"}"#,
-                ))
+                .body(Body::from(HEVC_CAST))
                 .unwrap(),
         )
         .await
@@ -631,4 +631,51 @@ async fn playback_command_postpones_idle_expiry() {
         .await
         .expect("timed out waiting for refreshed idle Stop");
     assert_eq!(stop, Some(DeviceEvent::Stop));
+}
+
+#[tokio::test]
+async fn idle_direct_play_cast_is_kept_while_tv_connected() {
+    let mut state = test_state().await;
+    state.session_idle_timeout = Duration::from_millis(200);
+    seed_file(&state, "abc").await;
+    seed_device(&state, "tv-1", DeviceKind::Tv).await;
+    let mut rx = state.hub.connect("tv-1");
+    let router = app(state);
+    let response = router
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/playback/session")
+                .header("content-type", "application/json")
+                .body(Body::from(
+                    r#"{"mediaId":"abc","mediaKind":"movie","targetDeviceId":"tv-1"}"#,
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    let body: serde_json::Value =
+        serde_json::from_slice(&response.into_body().collect().await.unwrap().to_bytes()).unwrap();
+    let session_id = body["sessionId"].as_str().expect("sessionId").to_string();
+    assert!(matches!(rx.recv().await, Some(DeviceEvent::Play { .. })));
+
+    let idle = tokio::time::timeout(Duration::from_secs(1), rx.recv()).await;
+    assert!(
+        idle.is_err(),
+        "direct-play cast expired while the TV was still connected"
+    );
+
+    let deleted = router
+        .oneshot(
+            Request::builder()
+                .method("DELETE")
+                .uri(format!("/api/playback/session/{session_id}"))
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(deleted.status(), StatusCode::NO_CONTENT);
 }

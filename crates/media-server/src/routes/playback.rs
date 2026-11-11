@@ -285,15 +285,37 @@ fn sweep_interval(idle: Duration) -> Duration {
     }
 }
 
+fn keep_connected_direct_play(
+    state: &AppState,
+    session: &PlaybackSession,
+    has_hls_job: bool,
+) -> bool {
+    if has_hls_job {
+        return false;
+    }
+    // /stream does not touch last_activity, so a direct-play cast would look
+    // idle for the whole movie. Keep it while the TV is still subscribed.
+    match session.target_device_id.as_deref() {
+        Some(device_id) => state.hub.is_connected(device_id),
+        None => false,
+    }
+}
+
 async fn expire_idle_sessions(state: &AppState) {
     let timeout = state.session_idle_timeout;
     let expired = {
         let Ok(sessions) = state.sessions.lock() else {
             return;
         };
+        let Ok(jobs) = state.hls_jobs.lock() else {
+            return;
+        };
         sessions
             .iter()
-            .filter(|(_, session)| session.last_activity.elapsed() >= timeout)
+            .filter(|(id, session)| {
+                session.last_activity.elapsed() >= timeout
+                    && !keep_connected_direct_play(state, session, jobs.contains_key(*id))
+            })
             .map(|(id, session)| (id.clone(), session.target_device_id.clone()))
             .collect::<Vec<_>>()
     };
@@ -302,8 +324,18 @@ async fn expire_idle_sessions(state: &AppState) {
             let Ok(mut sessions) = state.sessions.lock() else {
                 return;
             };
+            let Ok(jobs) = state.hls_jobs.lock() else {
+                return;
+            };
             match sessions.get(&session_id) {
-                Some(session) if session.last_activity.elapsed() >= timeout => {
+                Some(session)
+                    if session.last_activity.elapsed() >= timeout
+                        && !keep_connected_direct_play(
+                            state,
+                            session,
+                            jobs.contains_key(&session_id),
+                        ) =>
+                {
                     sessions.remove(&session_id);
                     true
                 }
