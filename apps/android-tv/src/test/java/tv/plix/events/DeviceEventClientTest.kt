@@ -139,7 +139,7 @@ class DeviceEventClientTest {
 
     private fun recordingPlayer(loaded: CompletableDeferred<String>): MediaPlayer =
         object : MediaPlayer {
-            override fun load(url: String) {
+            override fun load(url: String, sessionId: String?, startPositionMs: Long) {
                 loaded.complete(url)
             }
 
@@ -148,5 +148,7 @@ class DeviceEventClientTest {
             override fun resume() {}
 
             override fun seekMs(positionMs: Long) {}
+
+            override fun stop() {}
         }
 }
