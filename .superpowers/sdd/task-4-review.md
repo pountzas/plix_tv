@@ -1,54 +1,105 @@
-# Task 4 Review — SQLite libraries repo
+# Task 4 Review — Fake MediaPlayer (Slice 4 Android TV)
 
-**Reviewer:** task-scoped gate (read-only)  
-**Diff:** `392b7bae9715fc0260db6e7038fb62f59ed267d4` → `f1bd7542b572c3238c02cdf9b804fc0d30ca8b46`  
-**Spec:** `docs/plans/2026-09-19-slice-1-windows-desktop.md` (Task 4)  
-**Nested explore (FK risk):** [SQLite FK default](774aedfc-ac48-403a-8461-ad6698735b6e)
+**Reviewer role:** task-scoped gate only (spec + quality)  
+**Scope:** `04989d7` → `e3f9169` (2 commits: `ffe3654` feat + `e3f9169` report hash)  
+**Brief:** `.superpowers/sdd/task-4-brief.md`  
+**Report:** `.superpowers/sdd/task-4-report.md`  
+**Gate log:** `.superpowers/sdd/verify-gate-task-4.log`  
+**Diff package:** `.superpowers/sdd/review-package-task-4.diff`  
+**Date:** 2026-10-05
 
-**Spec verdict: Compliant.** Libraries insert/list, `LibraryRecord`, full Slice 1 migration tables, and `DbError`/`thiserror` match the plan; no Task 5 catalog/progress APIs.
+---
 
-### Spec Compliance ✅ + ⚠️
+## Verdicts
 
-| Requirement | Status |
-|-------------|--------|
-| `LibraryRecord` `{ id, name, kind: LibraryKind, path }` | ✅ Uses `media_core::LibraryKind` |
-| `insert_library` / `list_libraries` on `&SqlitePool` → `Result<…, DbError>` | ✅ |
-| Test `insert_then_list_libraries`: temp file DB; movies library name `Films`; path `C:\Media\Movies` | ✅ |
-| `001_init.sql` tables: libraries, movies, shows, seasons, episodes, media_files, video_streams, audio_streams, subtitle_streams, playback_progress | ✅ |
-| `thiserror` in `media-db` | ✅ `DbError` |
-| No `unwrap` in library `src/` | ✅ Grep clean; tests use `.expect` only |
-| No catalog/progress APIs (Task 5) | ✅ Only `error` + `libraries` modules |
-| TDD for insert/list; migration schema = config exception | ⚠️ RED/GREEN claimed in `task-4-report.md` only (not in diff); migration present as schema |
-| Files: `migrations/001_init.sql`, `libraries.rs`, `tests/repos.rs` (+ needed `error.rs` / `Cargo.toml` / `lib.rs`) | ✅ Scope limited to `media-db` + lockfile |
+| Gate | Verdict |
+|------|---------|
+| **Spec** | **PASS** |
+| **Quality** | **PASS** |
 
-⚠️ **Notes (non-blocking):**
+No blockers. No should-fix items required before Task 5.
 
-- Report explore id (`7377dbc1-…`) ≠ gate explore id (`bda06525-…`); claims otherwise match HEAD/deps/tests.
-- `lib.rs` module doc still mentions “catalog” ahead of Task 5 — foreshadowing from locked tree, not an API leak.
+---
+
+## Spec checklist
+
+| Requirement | Evidence | Status |
+|-------------|----------|--------|
+| `MediaPlayer` with `load` / `pause` / `resume` / `seekMs` | `MediaPlayer.kt` interface matches brief signatures | Met |
+| `FakeMediaPlayer.load(...)` then `lastUrl` equals that string | `FakeMediaPlayerTest.loadStoresLastUrl` uses `http://10.0.0.8:32400/stream/abc` | Met |
+| Production `Media3Player` after Media3 docs; stub OK if AGP blocked | `Media3Player` documents ExoPlayer wiring + `error(...)` until Android module; no Media3 deps on JVM | Met |
+| No Expo / UI / Device events | Diff is only `apps/android-tv/**/player/*` + SDD report | Met |
+| Slice 4 adapted gate ends `GATE PASSED` | `verify-gate-task-4.log`: `:android-tv:test` BUILD SUCCESSFUL; desktop `npm test` 12/12; final line `GATE PASSED` | Met |
+
+### Out of scope (correctly excluded)
+
+Compose UI, Device events, real ExoPlayer/Media3 Gradle deps, Expo — left for later. Not charged as gaps. Stub production player is explicitly allowed while `:android-tv` remains Kotlin JVM (no AGP).
+
+---
+
+## Gate evidence
+
+From `verify-gate-task-4.log` (HEAD `e3f9169`, BASE `04989d7`):
+
+1. `./gradlew :android-tv:test` — **BUILD SUCCESSFUL** (4 actionable tasks up-to-date).
+2. `apps/desktop` `npm test` / vitest — **3 files / 12 tests passed**.
+3. Terminal status: **`GATE PASSED`**.
+
+---
+
+## Diff summary (production + tests)
+
+| Path | Role |
+|------|------|
+| `apps/android-tv/src/main/java/tv/plix/player/MediaPlayer.kt` | `MediaPlayer` interface + `FakeMediaPlayer` (`lastUrl` seam) |
+| `apps/android-tv/src/main/java/tv/plix/player/Media3Player.kt` | JVM-safe stub; documents Media3/ExoPlayer wiring; throws until AGP |
+| `apps/android-tv/src/test/java/tv/plix/player/FakeMediaPlayerTest.kt` | Locked `lastUrl` fixture (1 test) |
+| `.superpowers/sdd/task-4-report.md` | Task report + commit hash follow-up |
+
+---
+
+## Quality review
 
 ### Strengths
 
-- **Minimal seam:** One public test exercises real SQLite migrate + insert + list; no tautology.
-- **Clean kind mapping:** Exhaustive `LibraryKind` ↔ `"movies"` / `"tv"` with `InvalidLibraryKind` on bad rows.
-- **Schema ready for Task 5+:** FK `REFERENCES`, nullable movie/episode on `media_files`, `index_n` for stream index — without implementing catalog APIs.
-- **Constraints:** `thiserror`, `?` error propagation, no panics in `src/`.
+- **Contract lock:** Test URL and assertion match the brief fixture exactly.
+- **Seam design:** `lastUrl` is privately set from `load` — good test hook without leaking mutability.
+- **Honest stub:** `Media3Player` fails loudly with actionable messages rather than silent no-ops that look like playback.
+- **Scoped change:** Player package only; no UI/events/Expo leakage.
+- **AGP constraint respected:** No Media3 artifacts that would break the JVM test module.
 
-### Issues (Critical / Important / Minor)
+### Findings
 
-**Critical:** None.
+**Blockers:** none.
 
-**Important:** None.
+**Should-fix:** none.
 
-**Minor:**
+**Nits (non-blocking):**
 
-1. **Test tempdir leak:** `std::mem::forget(dir)` keeps the DB path alive; fine for one test, but a `TempDb` guard holding both `TempDir` and `SqlitePool` would avoid intentional leaks when more repo tests land.
-2. **TDD artifacts:** Red/green evidence lives only in the unverified task report; gate confirms green at HEAD.
-3. **Production pool hygiene (forward-looking):** sqlx 0.9 sqlite defaults `foreign_keys=ON` on `SqliteConnectOptions` ([explore](774aedfc-ac48-403a-8461-ad6698735b6e)); keep that path (or `.foreign_keys(true)`) for app pools in later tasks.
+1. **Fake colocated with interface** — `FakeMediaPlayer` lives in `MediaPlayer.kt`. Fine at this size; split later if fakes proliferate.
+2. **Fake `pause` / `resume` / `seekMs` are no-ops** — Correct for locked acceptance; later tasks that need seek/pause seams should extend the fake deliberately.
+3. **Brief said “Media3 Compose docs”** — Report cites Context7 Media3 + ExoPlayer hello-world. Adequate for a stub; real Compose player surface can wait until AGP conversion.
+4. **No test for `Media3Player` throw paths** — Optional; stub is documentation + `error`, not behavior under test this task.
 
-### Assessment
+### Architecture / maintainability
 
-Task 4 delivers the libraries repository and Slice 1 init schema as specified. Diff stays inside `media-db` (plus `Cargo.lock`); catalog/progress deferred correctly.
+- Interface + fake + production stub is the right three-piece seam for Slice 4.
+- Stub comments encode the intended ExoPlayer call sequence (`Builder` → `MediaItem.fromUri` → prepare/play/pause/seekTo) so AGP conversion has a clear replace target.
+- Pure Kotlin JVM — unit-testable without Android runtime.
 
-**Verification gate:** **GATE PASSED** (`.superpowers/sdd/verify-gate-task-4.log`) — HEAD `f1bd7542…`, BASE `392b7bae…`; `cargo test --workspace`, `cargo test -p media-db` (`insert_then_list_libraries` ok), `cargo test -p media-core`, `cargo check` src-tauri, desktop `tsc` + `npm test`; Tauri dev **skipped** (desktop/src-tauri unchanged vs BASE). Log is UTF-16 with PowerShell NativeCommandError noise on cargo stderr; tail confirms pass.
+### Testing / TDD
 
-**Task quality:** **Approved**
+- Report documents RED→GREEN for `loadStoresLastUrl` with concrete assertion failure, then green.
+- Gate re-ran full `:android-tv:test` + desktop sanity; both green.
+
+---
+
+## Spec vs report consistency
+
+Report claims match the diff: interface signatures, `lastUrl` on load, Media3 stub without deps, TDD cycle, no Task 5 work. Concerns about AGP and Fake no-ops are accurate and not defects for this task.
+
+---
+
+## Recommendation
+
+**Approve Task 4.** Proceed to Task 5 (events / UI). No required follow-ups before continuing the slice flow.

@@ -1,0 +1,98 @@
+package tv.plix.api
+
+import kotlin.test.AfterTest
+import kotlin.test.BeforeTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlinx.coroutines.test.runTest
+import okhttp3.mockwebserver.MockResponse
+import okhttp3.mockwebserver.MockWebServer
+import tv.plix.pairing.FakeTokenStore
+import tv.plix.pairing.StoredDevice
+
+class OkHttpPlixApiTest {
+    private lateinit var server: MockWebServer
+    private lateinit var tokenStore: FakeTokenStore
+    private lateinit var api: OkHttpPlixApi
+
+    @BeforeTest
+    fun setUp() {
+        server = MockWebServer()
+        server.start()
+        tokenStore = FakeTokenStore()
+        api =
+            OkHttpPlixApi(
+                baseUrl = server.url("/").toString().trimEnd('/'),
+                tokenStore = tokenStore,
+            )
+    }
+
+    @AfterTest
+    fun tearDown() {
+        server.shutdown()
+    }
+
+    @Test
+    fun completePairing_postsPinDeviceFields_andReturnsToken() = runTest {
+        server.enqueue(
+            MockResponse()
+                .setResponseCode(200)
+                .setBody("""{"deviceId":"dev-1","token":"tok-abc"}"""),
+        )
+
+        val result =
+            api.completePairing(pin = "123456", deviceName = "Android TV", deviceKind = "tv")
+
+        assertEquals("dev-1", result.deviceId)
+        assertEquals("tok-abc", result.token)
+
+        val recorded = server.takeRequest()
+        assertEquals("POST", recorded.method)
+        assertEquals("/api/pairing/complete", recorded.path)
+        assertEquals("application/json; charset=utf-8", recorded.getHeader("Content-Type"))
+        assertEquals(
+            """{"pin":"123456","deviceName":"Android TV","deviceKind":"tv"}""",
+            recorded.body.readUtf8(),
+        )
+    }
+
+    @Test
+    fun listMovies_sendsBearerAndDecodesCatalog() = runTest {
+        tokenStore.save(StoredDevice(baseUrl = "http://localhost", token = "secret-token", deviceId = "dev1"))
+        server.enqueue(
+            MockResponse()
+                .setResponseCode(200)
+                .setBody("""[{"id":"m1","title":"Heat","year":1995,"libraryId":"l1"}]"""),
+        )
+
+        val movies = api.listMovies()
+
+        assertEquals("Heat", movies.single().title)
+        val recorded = server.takeRequest()
+        assertEquals("GET", recorded.method)
+        assertEquals("/api/movies", recorded.path)
+        assertEquals("Bearer secret-token", recorded.getHeader("Authorization"))
+    }
+
+    @Test
+    fun createPlaybackSession_postsMediaFieldsWithBearer() = runTest {
+        tokenStore.save(StoredDevice(baseUrl = "http://localhost", token = "tok", deviceId = "dev1"))
+        server.enqueue(
+            MockResponse()
+                .setResponseCode(200)
+                .setBody("""{"mode":"direct_play","url":"/stream/m1","reason":null}"""),
+        )
+
+        val session = api.createPlaybackSession(mediaId = "m1", mediaKind = "movie")
+
+        assertEquals("direct_play", session.mode)
+        assertEquals("/stream/m1", session.url)
+        assertEquals(null, session.reason)
+
+        val recorded = server.takeRequest()
+        assertEquals("POST", recorded.method)
+        assertEquals("/api/playback/session", recorded.path)
+        assertEquals("Bearer tok", recorded.getHeader("Authorization"))
+        assertEquals("""{"mediaId":"m1","mediaKind":"movie"}""", recorded.body.readUtf8())
+    }
+}

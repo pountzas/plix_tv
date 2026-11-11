@@ -1,0 +1,118 @@
+package tv.plix.api
+
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import tv.plix.pairing.TokenStore
+
+class OkHttpPlixApi(
+    private val baseUrl: String,
+    private val tokenStore: TokenStore,
+    private val client: OkHttpClient = OkHttpClient(),
+    private val json: Json = Json { ignoreUnknownKeys = true },
+) : PlixApi {
+    override suspend fun completePairing(
+        pin: String,
+        deviceName: String,
+        deviceKind: String,
+    ): PairingComplete =
+        withContext(Dispatchers.IO) {
+            val body =
+                json.encodeToString(
+                    PairingCompleteRequest(pin = pin, deviceName = deviceName, deviceKind = deviceKind),
+                )
+            val request =
+                Request.Builder()
+                    .url(joinUrl("/api/pairing/complete"))
+                    .post(body.toRequestBody(JSON))
+                    .build()
+            execute(request) { text ->
+                val parsed = json.decodeFromString<PairingCompleteResponse>(text)
+                PairingComplete(deviceId = parsed.deviceId, token = parsed.token)
+            }
+        }
+
+    override suspend fun listMovies(): List<MovieDto> =
+        withContext(Dispatchers.IO) {
+            val request =
+                Request.Builder()
+                    .url(joinUrl("/api/movies"))
+                    .get()
+                    .applyAuth()
+                    .build()
+            execute(request) { text -> json.decodeFromString(text) }
+        }
+
+    override suspend fun createPlaybackSession(
+        mediaId: String,
+        mediaKind: String,
+    ): PlaybackSessionDto =
+        withContext(Dispatchers.IO) {
+            val body =
+                json.encodeToString(
+                    PlaybackSessionRequest(mediaId = mediaId, mediaKind = mediaKind),
+                )
+            val request =
+                Request.Builder()
+                    .url(joinUrl("/api/playback/session"))
+                    .post(body.toRequestBody(JSON))
+                    .applyAuth()
+                    .build()
+            execute(request) { text -> json.decodeFromString(text) }
+        }
+
+    private fun Request.Builder.applyAuth(): Request.Builder {
+        val token = tokenStore.read()?.token
+        if (!token.isNullOrBlank()) {
+            header("Authorization", "Bearer $token")
+        }
+        return this
+    }
+
+    private fun joinUrl(path: String): String {
+        val base = baseUrl.trimEnd('/')
+        return if (path.startsWith("/")) "$base$path" else "$base/$path"
+    }
+
+    private inline fun <T> execute(
+        request: Request,
+        parse: (String) -> T,
+    ): T {
+        client.newCall(request).execute().use { response ->
+            val text = response.body?.string().orEmpty()
+            if (!response.isSuccessful) {
+                error("${request.method} ${request.url.encodedPath} failed: ${response.code}")
+            }
+            return parse(text)
+        }
+    }
+
+    companion object {
+        private val JSON = "application/json; charset=utf-8".toMediaType()
+    }
+}
+
+@Serializable
+private data class PairingCompleteRequest(
+    val pin: String,
+    val deviceName: String,
+    val deviceKind: String,
+)
+
+@Serializable
+private data class PairingCompleteResponse(
+    val deviceId: String,
+    val token: String,
+)
+
+@Serializable
+private data class PlaybackSessionRequest(
+    val mediaId: String,
+    val mediaKind: String,
+)

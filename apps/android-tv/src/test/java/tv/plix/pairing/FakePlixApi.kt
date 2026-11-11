@@ -1,0 +1,46 @@
+package tv.plix.pairing
+
+import tv.plix.api.MovieDto
+import tv.plix.api.PairingComplete
+import tv.plix.api.PlaybackSessionDto
+import tv.plix.api.PlixApi
+
+class FakePlixApi(
+    private val response: PairingComplete,
+    private val movies: List<MovieDto> = emptyList(),
+    private val session: PlaybackSessionDto =
+        PlaybackSessionDto(mode = "direct_play", url = "/stream/m1", reason = null),
+) : PlixApi {
+    var lastPin: String? = null
+        private set
+    var lastDeviceName: String? = null
+        private set
+    var lastDeviceKind: String? = null
+        private set
+    var lastSessionMediaId: String? = null
+        private set
+    var lastSessionMediaKind: String? = null
+        private set
+
+    override suspend fun completePairing(
+        pin: String,
+        deviceName: String,
+        deviceKind: String,
+    ): PairingComplete {
+        lastPin = pin
+        lastDeviceName = deviceName
+        lastDeviceKind = deviceKind
+        return response
+    }
+
+    override suspend fun listMovies(): List<MovieDto> = movies
+
+    override suspend fun createPlaybackSession(
+        mediaId: String,
+        mediaKind: String,
+    ): PlaybackSessionDto {
+        lastSessionMediaId = mediaId
+        lastSessionMediaKind = mediaKind
+        return session
+    }
+}

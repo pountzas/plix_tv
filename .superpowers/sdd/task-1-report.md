@@ -1,120 +1,84 @@
-# Task 1 Report — Parse movie file names
+# Task 1 Report — Pairing repository (Slice 4 Android TV)
 
-**Branch:** `feat/slice-1-windows-desktop`  
-**Date:** 2026-09-19  
-**Scope:** Task 1 only (movies). No SxxExx / Task 2.
+**Branch:** `feat/slice-4-android-tv`  
+**Date:** 2026-10-05  
+**Status:** DONE  
+**Scope:** Task 1 only — minimal Kotlin JVM Gradle module `:android-tv`, `PlixApi` + `PairingRepository` with `FakePlixApi` / `FakeTokenStore` TDD. No catalog/session/player/UI.
 
-## Nested agents
+## What was implemented
 
-| Role | Agent ID |
-|------|----------|
-| explore (media-core layout) | `972af962-d4cd-41ff-a2c3-fd49c3be971b` |
+- Root Gradle multi-project (`settings.gradle.kts`, `build.gradle.kts`, Gradle Wrapper 8.11.1) including `:android-tv` → `apps/android-tv`.
+- Kotlin JVM module (no Android plugin / no emulator) so `./gradlew :android-tv:test` runs on the JVM.
+- `PairingComplete` + `PlixApi.completePairing(pin, deviceName, deviceKind)` matching Slice 1/OpenAPI field names.
+- `PairingRepository.pair(pin)` calls API with `deviceKind = "tv"` and saves `token` via `TokenStore`.
+- Test fakes: `FakePlixApi`, `FakeTokenStore`.
 
 ## Files changed
 
-- **Created** `crates/media-core/src/filename.rs` — locked types + `parse_media_file_name` (dot + paren-year movie paths)
-- **Created** `crates/media-core/tests/filename.rs` — integration tests at public seam
-- **Modified** `crates/media-core/src/lib.rs` — `pub mod filename;` and re-exports
+| Path | Action |
+|------|--------|
+| `settings.gradle.kts` | Created — includes `:android-tv` at `apps/android-tv` |
+| `build.gradle.kts` | Created — Kotlin JVM plugin 2.0.21 |
+| `gradlew` / `gradlew.bat` / `gradle/wrapper/*` | Created — Gradle 8.11.1 wrapper |
+| `.gitignore` | Updated — `.gradle/`, `**/build/`, `local.properties` |
+| `apps/android-tv/build.gradle.kts` | Created — Kotlin JVM + coroutines + JUnit Platform |
+| `apps/android-tv/src/main/java/tv/plix/api/PlixApi.kt` | Created |
+| `apps/android-tv/src/main/java/tv/plix/pairing/TokenStore.kt` | Created |
+| `apps/android-tv/src/main/java/tv/plix/pairing/PairingRepository.kt` | Created |
+| `apps/android-tv/src/test/java/tv/plix/pairing/FakePlixApi.kt` | Created |
+| `apps/android-tv/src/test/java/tv/plix/pairing/FakeTokenStore.kt` | Created |
+| `apps/android-tv/src/test/java/tv/plix/pairing/PairingRepositoryTest.kt` | Created |
 
-## TDD evidence
+## TDD evidence (RED → GREEN)
 
-### Cycle A — `parses_movie_title_and_year`
+Command (from repo root):
 
-**Step 1:** Test only (`Dune.Part.Two.2024.mkv` → title + year).
-
-**RED (compile — missing exports):**
-
-```powershell
-node $env:USERPROFILE\.cursor\skills\test-driven-development\scripts\tdd-run.mjs --cwd "E:\c backup 4 10 25\code\12. win-mac apps\plix_tv" --cmd "cargo test -p media-core parses_movie_title_and_year -- --nocapture" --expect red
+```text
+./gradlew :android-tv:test --tests tv.plix.pairing.PairingRepositoryTest
 ```
 
-```json
-{
-  "ok": false,
-  "status": "error",
-  "expect": "red",
-  "summary": "Run errored (not a clean assertion failure).",
-  "firstFailure": "error: could not compile `media-core` (test \"filename\") due to 1 previous error"
-}
+(Windows: `.\gradlew.bat :android-tv:test --tests tv.plix.pairing.PairingRepositoryTest`)
+
+### RED
+
+`PairingRepository.pair` left empty (no API call / no token save).
+
+```text
+PairingRepositoryTest > pair_callsApiWithDeviceKindTv_andSavesToken() FAILED
+    org.opentest4j.AssertionFailedError at PairingRepositoryTest.kt:10
+
+BUILD FAILED
+1 test completed, 1 failed
 ```
 
-**Why expected:** No `parse_media_file_name` / types yet — compile error before stub.
+Assertion failure (missing feature), not a compile/setup error.
 
-**RED (runtime — stub `unimplemented!()`):**
+### GREEN
 
-Same command after minimal stub in `filename.rs` + `lib.rs` re-exports.
+Implemented `pair` to call `completePairing(..., deviceKind = "tv")` and `tokenStore.save(result.token)`.
 
-```json
-{
-  "ok": true,
-  "status": "fail",
-  "expect": "red",
-  "summary": "Tests failed (assertion).",
-  "firstFailure": "test parses_movie_title_and_year ... FAILED"
-}
+```text
+> Task :android-tv:test
+BUILD SUCCESSFUL in 5s
+4 actionable tasks: 4 executed
 ```
 
-**Why expected:** Panic from `unimplemented!()` — feature missing, not a typo.
+1 test passed.
 
-**GREEN:**
+## Pre-commit checks
 
-```powershell
-node $env:USERPROFILE\.cursor\skills\test-driven-development\scripts\tdd-run.mjs --cwd "E:\c backup 4 10 25\code\12. win-mac apps\plix_tv" --cmd "cargo test -p media-core parses_movie_title_and_year -- --nocapture" --expect green
-```
+- `.\gradlew.bat :android-tv:test --tests tv.plix.pairing.PairingRepositoryTest` — **PASS** (GREEN above).
 
-```json
-{
-  "ok": true,
-  "status": "pass",
-  "expect": "green",
-  "summary": "Tests passed."
-}
-```
+## Self-review
 
-### Cycle B — `parses_movie_folder_style_name`
+- Locked paths from the plan for Task 1 are covered; catalog/session/player/UI left for later tasks.
+- JSON/DTO names `deviceId` / `token` / `deviceKind` match Slice 1 mobile client and the brief.
+- Module path supports `:android-tv:test` filter via `projectDir = apps/android-tv`.
+- JVM-only unit tests; no Android instrumentation or Expo.
+- Fake API is a seam at `PlixApi`; no real HTTP yet (correct for this task).
 
-**Step 1:** New test (`Dune Part Two (2024).mkv`).
+## Concerns
 
-**RED:**
-
-```powershell
-node $env:USERPROFILE\.cursor\skills\test-driven-development\scripts\tdd-run.mjs --cwd "E:\c backup 4 10 25\code\12. win-mac apps\plix_tv" --cmd "cargo test -p media-core parses_movie_folder_style_name -- --nocapture" --expect red
-```
-
-```json
-{
-  "ok": true,
-  "status": "fail",
-  "expect": "red",
-  "summary": "Tests failed (assertion).",
-  "firstFailure": "test parses_movie_folder_style_name ... FAILED"
-}
-```
-
-**Why expected:** Dot-style parser returned `Unrecognized` for paren-year stem.
-
-**GREEN:**
-
-```powershell
-node $env:USERPROFILE\.cursor\skills\test-driven-development\scripts\tdd-run.mjs --cwd "E:\c backup 4 10 25\code\12. win-mac apps\plix_tv" --cmd "cargo test -p media-core parses_movie_folder_style_name -- --nocapture" --expect green
-```
-
-```json
-{
-  "ok": true,
-  "status": "pass",
-  "expect": "green",
-  "summary": "Tests passed."
-}
-```
-
-## Git
-
-**Commit (restored at tip):** `b311c4c94a31209029c3e17f5aced140e1c14810` — `feat(media-core): parse movie file names with TDD`  
-**Earlier history commit:** `a7be92d54299e1aa97f249b53ad5669ba0e1c94d` — `parse movie file names via TDD (dots + folder-style year)` (tree later dropped by Task 0 scaffold `8d13370`; sources re-committed as `b311c4c`)  
-**Files:** `crates/media-core/src/filename.rs`, `crates/media-core/tests/filename.rs`, `crates/media-core/src/lib.rs`  
-**Not pushed.**
-
-## Result
-
-**DONE** — 2/2 integration tests pass; committed `b311c4c94a31209029c3e17f5aced140e1c14810`.
+1. **Not a full Android TV app yet** — Kotlin JVM library only. Later tasks that need Compose/Media3 will need the Android Gradle Plugin + SDK. Current setup is intentional for Task 1.
+2. **`deviceName` defaults to `"Android TV"`** — not specified in the brief; only `deviceKind = "tv"` was required. Easy to override via constructor.
+3. **Prior `.superpowers/sdd/task-1-report.md` content** was from Slice 3 Expo Task 1; this file now documents Slice 4 Task 1.

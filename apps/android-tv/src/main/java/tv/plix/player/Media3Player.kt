@@ -1,0 +1,52 @@
+package tv.plix.player
+
+import android.content.Context
+import androidx.media3.common.MediaItem
+import androidx.media3.common.Player
+import androidx.media3.datasource.DefaultHttpDataSource
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+
+/**
+ * Production [MediaPlayer] backed by Media3 ExoPlayer.
+ *
+ * Docs: https://developer.android.com/media/media3/exoplayer/hello-world
+ */
+class Media3Player(
+    context: Context,
+    authToken: String?,
+) : MediaPlayer {
+    private val dataSourceFactory =
+        DefaultHttpDataSource.Factory()
+            .setDefaultRequestProperties(playbackHttpHeaders(authToken))
+
+    val exoPlayer: ExoPlayer =
+        ExoPlayer.Builder(context.applicationContext)
+            .setMediaSourceFactory(DefaultMediaSourceFactory(dataSourceFactory))
+            .build()
+
+    val player: Player
+        get() = exoPlayer
+
+    override fun load(url: String) {
+        exoPlayer.setMediaItem(MediaItem.fromUri(url))
+        exoPlayer.prepare()
+        exoPlayer.play()
+    }
+
+    override fun pause() {
+        exoPlayer.pause()
+    }
+
+    override fun resume() {
+        exoPlayer.play()
+    }
+
+    override fun seekMs(positionMs: Long) {
+        exoPlayer.seekTo(positionMs)
+    }
+
+    fun release() {
+        exoPlayer.release()
+    }
+}

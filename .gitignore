@@ -1,3 +1,10 @@
+# Gradle / Android TV
+.gradle/
+**/build/
+!docs/**/build/
+local.properties
+*.iml
+
 # Rust
 /target/
 **/target/

@@ -1,26 +1,92 @@
-# Task 3 — Probe JSON mapping
+# Task 3 Report — Session mapper (Slice 4 Android TV)
 
-## Cycle A: `probe_result_from_ffprobe_json_reads_h264_aac`
+**Branch:** `feat/slice-4-android-tv`  
+**Commit:** `04989d7` — `feat(android-tv): map playback session modes to PlaybackDecision`  
+**Date:** 2026-10-05  
+**Status:** DONE  
+**Scope:** Task 3 only — `mapSession` JSON mode → `PlaybackDecision`; absolute URL for `direct_play`; `unavailable` reason passthrough; `transcode` → `Unsupported("slice6")`. No MediaPlayer / UI / events.
 
-**RED** (`tdd-run.mjs --expect red`): `status: fail`, `exitCode: 101` — empty stub `video`/`audio` vs expected h264/aac.
+## What was implemented
 
-**GREEN** (`--expect green`): `status: pass`, `exitCode: 0` — parse `streams[].codec_type` / `codec_name` via `serde_json`.
+- `PlaybackMode` enum with `fromJson` for snake_case JSON (`direct_play`, `unavailable`, `transcode`).
+- `PlaybackDecision` sealed: `DirectPlay(url)`, `Unavailable(reason)`, `Unsupported(reason)`.
+- `mapSession(jsonMode, url, reason, baseUrl)` with exhaustive `when` on `PlaybackMode`.
+- Relative stream paths prefixed with `baseUrl` (trailing slash stripped).
 
-## Cycle B: `fake_probe_returns_canned_probe_result`
+## Files changed
 
-**RED**: `status: fail`, `exitCode: 101` — `FakeProbe` returned empty `ProbeResult`.
+| Path | Action |
+|------|--------|
+| `apps/android-tv/src/main/java/tv/plix/playback/PlaybackMode.kt` | Created |
+| `apps/android-tv/src/main/java/tv/plix/playback/SessionMapper.kt` | Created |
+| `apps/android-tv/src/test/java/tv/plix/playback/SessionMapperTest.kt` | Created |
 
-**GREEN**: `status: pass`, `exitCode: 0` — `FakeProbe` clones canned `ProbeResult` for any path.
+## TDD evidence (RED → GREEN)
 
-## Full suite
+Skill: `C:/Users/nik/.cursor/skills/test-driven-development/SKILL.md`  
+Command: `.\gradlew.bat :android-tv:test --tests <filter>`
 
-`cargo test -p media-core` — 7/7 pass (5 filename + 2 probe).
+### Cycle 1 — direct_play absolute URL
 
-## Commit
+**RED:** stub returned `Unavailable("not_implemented")`; assertion failed.
 
-- **SHA:** `392b7bae9715fc0260db6e7038fb62f59ed267d4`
-- Not pushed.
+```text
+SessionMapperTest > directPlayBuildsAbsoluteUrl() FAILED
+    org.opentest4j.AssertionFailedError at SessionMapperTest.kt:10
+BUILD FAILED
+1 test completed, 1 failed
+```
 
-## Explore
+**GREEN:** `PlaybackMode.DirectPlay` → resolve relative URL against `baseUrl`.
 
-- Nested explore (composer-2.5-fast): [d1e64063-af68-4f67-8cc5-d848a4dc2695](d1e64063-af68-4f67-8cc5-d848a4dc2695)
+```text
+BUILD SUCCESSFUL
+```
+
+### Cycle 2 — unavailable + file_not_found
+
+**RED:** `Unavailable` branch still `error("not implemented")`.
+
+```text
+SessionMapperTest > unavailableMapsFileNotFoundReason() FAILED
+    java.lang.IllegalStateException at SessionMapperTest.kt:15
+BUILD FAILED
+```
+
+**GREEN:** `PlaybackDecision.Unavailable(reason ?: "unavailable")`.
+
+```text
+BUILD SUCCESSFUL
+```
+
+### Cycle 3 — transcode → Unsupported("slice6")
+
+**RED:** `Transcode` branch still `error("not implemented")`.
+
+```text
+SessionMapperTest > transcodeMapsToUnsupportedSlice6() FAILED
+    java.lang.IllegalStateException at SessionMapperTest.kt:21
+BUILD FAILED
+```
+
+**GREEN:** `PlaybackDecision.Unsupported("slice6")`.
+
+```text
+BUILD SUCCESSFUL
+```
+
+## Pre-commit checks
+
+- `.\gradlew.bat :android-tv:test --tests tv.plix.playback.SessionMapperTest` — **PASS** (3 tests)
+- `.\gradlew.bat :android-tv:test` — **PASS** (pairing + catalog + session mapper)
+
+## Self-review
+
+- JSON mode string is `direct_play` (not camelCase).
+- Exhaustive `when` on `PlaybackMode` includes `Unavailable` and `Transcode` stub (`Unsupported("slice6")`).
+- Locked paths only; no MediaPlayer / UI / events (Tasks 4–5).
+
+## Concerns
+
+- Unknown JSON modes throw (`error("Unknown playback mode")`) — no dedicated `PlaybackDecision` yet; fine until API expands.
+- `direct_play` with null/blank URL throws `IllegalArgumentException`; callers should treat as unavailable if needed later.

@@ -1,31 +1,59 @@
-# Task 4 — SQLite libraries repo
+# Task 4 Report — Fake MediaPlayer (Slice 4 Android TV)
 
-## Scope
+**Branch:** `feat/slice-4-android-tv`  
+**Commit:** `ffe3654` — `feat(android-tv): add FakeMediaPlayer with lastUrl seam`  
+**Date:** 2026-10-05  
+**Status:** DONE  
+**Scope:** Task 4 only — `MediaPlayer` interface, `FakeMediaPlayer` with `lastUrl`, thin `Media3Player` stub. No Device events / Compose UI (Task 5). Module remains Kotlin JVM (no AGP).
 
-`insert_library` / `list_libraries` on SQLite via SQLx; `001_init.sql` with all Slice 1 tables; no catalog/progress (Task 5).
+## What was implemented
 
-## TDD
+- `MediaPlayer` interface: `load` / `pause` / `resume` / `seekMs`.
+- `FakeMediaPlayer`: `load(url)` stores `lastUrl`.
+- `Media3Player`: JVM-safe stub that documents real ExoPlayer wiring (`ExoPlayer.Builder`, `MediaItem.fromUri`, prepare/play/pause/seekTo) and errors until `:android-tv` is an Android module.
 
-| Phase | Command | Result |
-|-------|---------|--------|
-| **RED** | `tdd-run.mjs … insert_then_list_libraries --expect red` | `status: fail`, `exitCode: 101` — stub insert no-op + empty list failed `assert_eq!` |
-| **GREEN** | same `--expect green` | `status: pass`, `exitCode: 0` |
+## Files changed
 
-## Tests
+| Path | Action |
+|------|--------|
+| `apps/android-tv/src/main/java/tv/plix/player/MediaPlayer.kt` | Created |
+| `apps/android-tv/src/main/java/tv/plix/player/Media3Player.kt` | Created |
+| `apps/android-tv/src/test/java/tv/plix/player/FakeMediaPlayerTest.kt` | Created |
 
-- `cargo test -p media-db` — 1 pass (`insert_then_list_libraries`)
-- `cargo test --workspace` — media-core filename/probe still green; media-db green
+## TDD evidence (RED → GREEN)
 
-## Commit
+Skill: `C:/Users/nik/.cursor/skills/test-driven-development/SKILL.md`  
+Script: `C:\Users\nik\Projects\cursor-shared-config\skills\test-driven-development\scripts\tdd-run.mjs`  
+(junction under `.cursor\skills` does not run `main()`)
 
-- **SHA:** `f1bd7542b572c3238c02cdf9b804fc0d30ca8b46`
-- Not pushed. Not amended.
+### Cycle — load stores lastUrl
 
-## Deps
+**RED:** `FakeMediaPlayer.load` no-op; `lastUrl` stayed null.
 
-- sqlx `0.9.0` (`runtime-tokio`, `sqlite`, `migrate`, `macros`), thiserror `2.0.20`, media-core path; dev: tokio, tempfile
+```text
+ok: true, status: fail, expect: red
+FakeMediaPlayerTest > loadStoresLastUrl() FAILED
+    org.opentest4j.AssertionFailedError at FakeMediaPlayerTest.kt:11
+```
 
-## Nested
+**GREEN:** `load` assigns `lastUrl = url`.
 
-- Explore (composer-2.5-fast): `7377dbc1-88ea-43a9-b9b3-829fcc17c0cc`
-- Docs-researcher (sqlx): `2c4c98c1-8e22-4dd0-853e-d4a88982727f`
+```text
+ok: true, status: pass, expect: green
+```
+
+## Pre-commit checks
+
+- `.\gradlew.bat :android-tv:test --tests tv.plix.player.FakeMediaPlayerTest` — **PASS** (1 test)
+- `.\gradlew.bat :android-tv:test` — **PASS** (full module)
+
+## Self-review
+
+- Acceptance: `FakeMediaPlayer.load("http://10.0.0.8:32400/stream/abc")` → `lastUrl` equals that string.
+- Media3 docs consulted via Context7 (`/websites/developer_android_media_media3`); no Media3 deps added (would break JVM tests / need AGP).
+- Locked paths respected; no Task 5 work.
+
+## Concerns
+
+- Real `Media3Player` needs AGP + Android `Context`; stub throws until module conversion.
+- `pause` / `resume` / `seekMs` on Fake are no-ops (only `lastUrl` acceptance required).
