@@ -1,4 +1,4 @@
-use axum::extract::{Path, State};
+use axum::extract::{Path, Request, State};
 use axum::http::StatusCode;
 use axum::Json;
 use media_core::{new_pairing_pin, pin_matches, DeviceKind, PairingError};
@@ -78,8 +78,8 @@ fn now_unix() -> u64 {
 
 fn unix_to_rfc3339(unix: u64) -> String {
     let secs = i64::try_from(unix).unwrap_or(i64::MAX);
-    let datetime = time::OffsetDateTime::from_unix_timestamp(secs)
-        .unwrap_or(time::OffsetDateTime::UNIX_EPOCH);
+    let datetime =
+        time::OffsetDateTime::from_unix_timestamp(secs).unwrap_or(time::OffsetDateTime::UNIX_EPOCH);
     datetime
         .format(&time::format_description::well_known::Rfc3339)
         .unwrap_or_else(|_| "1970-01-01T00:00:00Z".into())
@@ -91,16 +91,17 @@ pub fn hash_token(token: &str) -> String {
 }
 
 fn generate_token() -> String {
-    format!(
-        "{}{}",
-        Uuid::new_v4().simple(),
-        Uuid::new_v4().simple()
-    )
+    format!("{}{}", Uuid::new_v4().simple(), Uuid::new_v4().simple())
 }
 
 pub async fn start_pairing(
     State(state): State<AppState>,
+    req: Request,
 ) -> Result<Json<PairingStartResponse>, StatusCode> {
+    if !crate::auth::request_is_trusted_local(&req) {
+        return Err(StatusCode::FORBIDDEN);
+    }
+
     let pin = new_pairing_pin(now_unix(), PAIRING_TTL_SECS);
     let response = PairingStartResponse {
         pin: pin.pin.clone(),
