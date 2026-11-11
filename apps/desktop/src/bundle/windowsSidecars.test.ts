@@ -1,8 +1,11 @@
-import { execFileSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { execFile, execFileSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { promisify } from 'node:util'
 import { expect, test } from 'vitest'
 import { WINDOWS_SIDECAR_NAMES, windowsSidecarFileNames } from './windowsSidecars'
 
@@ -75,6 +78,51 @@ test('download script fails when a sidecar URL is unset', () => {
     const stderr = error instanceof Error && 'stderr' in error ? String(error.stderr) : ''
     expect(stderr).toContain('PLIX_URL_FFMPEG_X86_64_PC_WINDOWS_MSVC')
   } finally {
+    rmSync(dest, { recursive: true, force: true })
+  }
+})
+
+const run = promisify(execFile)
+
+test('download script verifies sha256 and writes the tauri sidecar names', async () => {
+  const script = join(here, '../../scripts/download-windows-sidecars.mjs')
+  const bodies: Record<string, string> = {
+    ffmpeg: 'ffmpeg-bytes',
+    ffprobe: 'ffprobe-bytes',
+    mpv: 'mpv-bytes',
+  }
+  const server = createServer((req, res) => {
+    const body = bodies[req.url?.slice(1) ?? '']
+    if (body === undefined) {
+      res.statusCode = 404
+      res.end()
+      return
+    }
+    res.end(body)
+  })
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+  const { port } = server.address() as { port: number }
+  const dest = mkdtempSync(join(tmpdir(), 'plix-win-sidecars-dl-'))
+  const sha = (value: string) => createHash('sha256').update(value).digest('hex')
+  const env: NodeJS.ProcessEnv = { ...process.env }
+  for (const name of WINDOWS_SIDECAR_NAMES) {
+    const stem = `${name.toUpperCase()}_X86_64_PC_WINDOWS_MSVC`
+    env[`PLIX_URL_${stem}`] = `http://127.0.0.1:${port}/${name}`
+    env[`PLIX_SHA256_${stem}`] = sha(bodies[name])
+  }
+  try {
+    await run(process.execPath, [script, dest], { env })
+    for (const name of WINDOWS_SIDECAR_NAMES) {
+      expect(readFileSync(join(dest, `${name}-x86_64-pc-windows-msvc.exe`), 'utf8')).toBe(bodies[name])
+    }
+
+    rmSync(join(dest, 'mpv-x86_64-pc-windows-msvc.exe'))
+    env.PLIX_SHA256_MPV_X86_64_PC_WINDOWS_MSVC = sha('something-else')
+    await expect(run(process.execPath, [script, dest], { env })).rejects.toThrow()
+    expect(existsSync(join(dest, 'mpv-x86_64-pc-windows-msvc.exe'))).toBe(false)
+    expect(existsSync(join(dest, 'mpv-x86_64-pc-windows-msvc.exe.part'))).toBe(false)
+  } finally {
+    server.close()
     rmSync(dest, { recursive: true, force: true })
   }
 })
