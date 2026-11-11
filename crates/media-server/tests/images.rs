@@ -1,11 +1,11 @@
 use axum::body::Body;
 use axum::http::{Request, StatusCode};
 use http_body_util::BodyExt;
-use media_core::LibraryKind;
+use media_core::{LibraryKind, PairingPin};
 use media_db::{insert_library, upsert_movie, LibraryRecord, MovieRecord};
 use media_server::{app, AppState};
 use sqlx::sqlite::{SqliteConnectOptions, SqlitePool};
-use tower::ServiceExt;
+use tower::{Service, ServiceExt};
 
 const FAKE_JPEG: &[u8] = b"\xff\xd8fake";
 
@@ -89,7 +89,7 @@ async fn movie_list_poster_url_follows_in_memory_store() {
     upsert_movie(
         &state.pool,
         &MovieRecord {
-            id: "movie:lib:Heat:1995".to_string(),
+            id: "movie:lib-1:Heat #2:1995".to_string(),
             library_id: "lib-1".to_string(),
             title: "Heat".to_string(),
             year: Some(1995),
@@ -110,10 +110,13 @@ async fn movie_list_poster_url_follows_in_memory_store() {
     .expect("upsert movie");
     state
         .posters
-        .insert("movie:lib:Heat:1995", FAKE_JPEG.to_vec());
+        .insert("movie:lib-1:Heat #2:1995", FAKE_JPEG.to_vec());
 
-    let response = app(state)
-        .oneshot(
+    let mut server = app(state).into_service();
+    let response = tower::ServiceExt::ready(&mut server)
+        .await
+        .unwrap()
+        .call(
             Request::builder()
                 .uri("/api/movies")
                 .body(Body::empty())
@@ -129,13 +132,32 @@ async fn movie_list_poster_url_follows_in_memory_store() {
     let arr = listed.as_array().expect("array");
     let heat = arr
         .iter()
-        .find(|movie| movie["id"] == "movie:lib:Heat:1995")
+        .find(|movie| movie["id"] == "movie:lib-1:Heat #2:1995")
         .expect("heat");
     let plain = arr
         .iter()
         .find(|movie| movie["id"] == "movie-plain")
         .expect("plain");
-    assert_eq!(heat["posterUrl"], "/images/movie%3Alib%3AHeat%3A1995");
+    let poster_url = heat["posterUrl"].as_str().expect("poster url");
+    assert_eq!(
+        poster_url,
+        "/images/movie%3Alib-1%3AHeat%20%232%3A1995"
+    );
+
+    let image = tower::ServiceExt::ready(&mut server)
+        .await
+        .unwrap()
+        .call(
+            Request::builder()
+                .uri(poster_url)
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(image.status(), StatusCode::OK);
+    let body = image.into_body().collect().await.unwrap().to_bytes();
+    assert_eq!(&body[..], FAKE_JPEG);
     assert!(plain["posterUrl"].is_null());
 }
 
@@ -156,4 +178,53 @@ async fn get_image_without_bearer_is_unauthorized_when_lan_enabled() {
         .unwrap();
 
     assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+}
+
+#[tokio::test]
+async fn get_image_with_bearer_on_lan_returns_jpeg() {
+    let mut state = test_state().await;
+    state.lan_enabled = true;
+    state.posters.insert("movie-heat", FAKE_JPEG.to_vec());
+    *state.pairing_pin.lock().expect("pin lock") = Some(PairingPin {
+        pin: "654321".into(),
+        expires_at_unix: u64::MAX,
+    });
+    let mut server = app(state).into_service();
+
+    let pair = tower::ServiceExt::ready(&mut server)
+        .await
+        .unwrap()
+        .call(
+            Request::builder()
+                .method("POST")
+                .uri("/api/pairing/complete")
+                .header("content-type", "application/json")
+                .body(Body::from(
+                    r#"{"pin":"654321","deviceName":"Pixel","deviceKind":"phone"}"#,
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(pair.status(), StatusCode::OK);
+    let paired: serde_json::Value =
+        serde_json::from_slice(&pair.into_body().collect().await.unwrap().to_bytes())
+            .expect("pair json");
+    let token = paired["token"].as_str().expect("token");
+
+    let image = tower::ServiceExt::ready(&mut server)
+        .await
+        .unwrap()
+        .call(
+            Request::builder()
+                .uri("/images/movie-heat")
+                .header("authorization", format!("Bearer {token}"))
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(image.status(), StatusCode::OK);
+    let body = image.into_body().collect().await.unwrap().to_bytes();
+    assert_eq!(&body[..], FAKE_JPEG);
 }

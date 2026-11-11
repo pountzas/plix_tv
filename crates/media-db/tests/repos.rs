@@ -255,6 +255,7 @@ async fn music_scan_reads_nested_folders_and_skips_other_files() {
     std::fs::write(nested.join("01 - Radiohead - Airbag.mp3"), b"a").expect("mp3");
     std::fs::write(nested.join("02 - Radiohead - Airbag.mp3"), b"b").expect("second");
     std::fs::write(dir.path().join("notes.txt"), b"skip").expect("text");
+    std::fs::write(nested.join("cover.jpg"), b"skip").expect("cover");
     std::fs::write(dir.path().join("random.mp3"), b"skip").expect("unparsed");
 
     let library = LibraryRecord {

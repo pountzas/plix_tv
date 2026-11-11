@@ -116,6 +116,14 @@ pub async fn scan_library<P: Probe, C: Catalog>(
     library: &ScanLibrary,
     probe: &P,
 ) -> Result<ScanSummary, ScanError> {
+    if library.kind == LibraryKind::Music {
+        return Ok(ScanSummary {
+            files_seen: 0,
+            movies_upserted: 0,
+            episodes_upserted: 0,
+        });
+    }
+
     let root = PathBuf::from(&library.path);
     let files = collect_video_files(&root)?;
     let mut summary = ScanSummary {
@@ -127,9 +135,6 @@ pub async fn scan_library<P: Probe, C: Catalog>(
     for path in files {
         summary.files_seen += 1;
         let path_str = path.display().to_string();
-        if library.kind == LibraryKind::Music {
-            continue;
-        }
         probe.probe(&path).map_err(|source| ScanError::Probe {
             path: path_str.clone(),
             source,
