@@ -1,0 +1,27 @@
+#[derive(Debug, PartialEq, Eq)]
+pub struct ParsedTrack {
+    pub artist: String,
+    pub album: String,
+    pub title: String,
+    pub track_number: Option<u16>,
+}
+
+/// `NN - Artist - Title.ext`. Album is not part of this convention.
+pub fn parse_music_file_name(file_name: &str) -> Option<ParsedTrack> {
+    let stem = file_name
+        .rsplit_once('.')
+        .map(|(stem, _ext)| stem)
+        .unwrap_or(file_name);
+    let (track, rest) = stem.split_once(" - ")?;
+    let (artist, title) = rest.split_once(" - ")?;
+    if title.contains(" - ") || artist.is_empty() || title.is_empty() {
+        return None;
+    }
+    let track_number = track.parse().ok()?;
+    Some(ParsedTrack {
+        artist: artist.to_string(),
+        album: String::new(),
+        title: title.to_string(),
+        track_number: Some(track_number),
+    })
+}
