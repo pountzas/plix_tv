@@ -22,7 +22,7 @@ use crate::player::{MediaPlayer, PlayerError};
 #[cfg(windows)]
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
-const IPC_CONNECT_TIMEOUT: Duration = Duration::from_secs(2);
+const IPC_CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
 
 /// How to start the mpv process. Tests inject a stand-in executable.
 #[derive(Debug, Clone)]
@@ -164,7 +164,26 @@ impl MpvPlayer {
             child,
             exited: false,
         });
-        match connect_with_retry(&self.ipc_path, IPC_CONNECT_TIMEOUT) {
+        let deadline = Instant::now() + IPC_CONNECT_TIMEOUT;
+        let result = loop {
+            match connect_ipc(&self.ipc_path) {
+                Ok(ipc) => break Ok(ipc),
+                Err(err) => {
+                    if !self.is_running()? {
+                        break Err(PlayerError::Message(
+                            "mpv process exited before ipc was ready".into(),
+                        ));
+                    }
+                    if Instant::now() >= deadline {
+                        break Err(PlayerError::Message(format!(
+                            "mpv ipc connect failed: {err}"
+                        )));
+                    }
+                    std::thread::sleep(Duration::from_millis(20));
+                }
+            }
+        };
+        match result {
             Ok(ipc) => {
                 self.ipc = Some(ipc);
                 Ok(())
@@ -216,26 +235,6 @@ impl MediaPlayer for MpvPlayer {
         let seconds = position_ms as f64 / 1000.0;
         self.send(serde_json::json!(["seek", seconds, "absolute"]))
     }
-}
-
-fn connect_with_retry(path: &str, timeout: Duration) -> Result<IpcClient, PlayerError> {
-    let deadline = Instant::now() + timeout;
-    let mut last_error = None;
-    while Instant::now() < deadline {
-        match connect_ipc(path) {
-            Ok(client) => return Ok(client),
-            Err(err) => {
-                last_error = Some(err);
-                std::thread::sleep(Duration::from_millis(20));
-            }
-        }
-    }
-    let detail = last_error
-        .map(|err| err.to_string())
-        .unwrap_or_else(|| "timed out".to_string());
-    Err(PlayerError::Message(format!(
-        "mpv ipc connect failed: {detail}"
-    )))
 }
 
 fn connect_ipc(path: &str) -> std::io::Result<IpcClient> {
@@ -585,6 +584,27 @@ mod tests {
             "{err}"
         );
         drop(server);
+    }
+
+    #[test]
+    fn load_returns_quickly_when_mpv_exits_before_ipc_is_ready() {
+        let ipc_path = test_ipc_path("no-server");
+        let stub = MpvStub::exit_immediately();
+        let mut player = MpvPlayer::with_ipc_path(stub.launch.clone(), &ipc_path);
+        let started = Instant::now();
+        let err = player
+            .load("http://127.0.0.1:32400/stream/abc")
+            .expect_err("exited mpv must not report a successful load");
+        assert!(
+            err.to_string()
+                .contains("mpv process exited before ipc was ready"),
+            "{err}"
+        );
+        assert!(
+            started.elapsed() < Duration::from_secs(3),
+            "waited {:?}",
+            started.elapsed()
+        );
     }
 
     fn wait_for_args(path: &Path, timeout: Duration) -> String {
