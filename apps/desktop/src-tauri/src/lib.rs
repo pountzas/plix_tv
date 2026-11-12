@@ -32,23 +32,41 @@ fn with_player(
 }
 
 #[tauri::command]
-fn player_load(state: tauri::State<'_, AppPlayer>, url: String) -> Result<(), String> {
-    with_player(state, |player| player.load(&url))
+async fn player_load(app: tauri::AppHandle, url: String) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        with_player(app.state::<AppPlayer>(), |player| player.load(&url))
+    })
+    .await
+    .map_err(|err| format!("player task failed: {err}"))?
 }
 
 #[tauri::command]
-fn player_pause(state: tauri::State<'_, AppPlayer>) -> Result<(), String> {
-    with_player(state, |player| player.pause())
+async fn player_pause(app: tauri::AppHandle) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        with_player(app.state::<AppPlayer>(), |player| player.pause())
+    })
+    .await
+    .map_err(|err| format!("player task failed: {err}"))?
 }
 
 #[tauri::command]
-fn player_resume(state: tauri::State<'_, AppPlayer>) -> Result<(), String> {
-    with_player(state, |player| player.resume())
+async fn player_resume(app: tauri::AppHandle) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        with_player(app.state::<AppPlayer>(), |player| player.resume())
+    })
+    .await
+    .map_err(|err| format!("player task failed: {err}"))?
 }
 
 #[tauri::command]
-fn player_seek(state: tauri::State<'_, AppPlayer>, position_ms: u64) -> Result<(), String> {
-    with_player(state, |player| player.seek_ms(position_ms))
+async fn player_seek(app: tauri::AppHandle, position_ms: u64) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        with_player(app.state::<AppPlayer>(), |player| {
+            player.seek_ms(position_ms)
+        })
+    })
+    .await
+    .map_err(|err| format!("player task failed: {err}"))?
 }
 
 #[tauri::command]
