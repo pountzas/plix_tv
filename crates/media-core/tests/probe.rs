@@ -33,6 +33,17 @@ fn probe_result_maps_matroska_format_name_to_mkv() {
 }
 
 #[test]
+fn probe_result_ignores_attached_cover_art() {
+    let json = r#"{"streams":[
+        {"index":0,"codec_type":"audio","codec_name":"mp3"},
+        {"index":1,"codec_type":"video","codec_name":"mjpeg","disposition":{"attached_pic":1}}
+    ],"format":{"format_name":"mp3"}}"#;
+    let result = media_core::probe_result_from_ffprobe_json(json).expect("json");
+    assert!(result.video.is_empty());
+    assert_eq!(result.audio.len(), 1);
+}
+
+#[test]
 fn fake_probe_returns_canned_probe_result() {
     let canned = ProbeResult {
         container: "matroska".to_string(),

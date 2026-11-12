@@ -89,11 +89,19 @@ fn container_from_format_name(name: &str) -> String {
     parts.first().copied().unwrap_or("").to_string()
 }
 
+#[derive(Debug, Default, Deserialize)]
+struct FfprobeDisposition {
+    #[serde(default)]
+    attached_pic: u8,
+}
+
 #[derive(Debug, Deserialize)]
 struct FfprobeStream {
     index: u32,
     codec_type: String,
     codec_name: String,
+    #[serde(default)]
+    disposition: FfprobeDisposition,
 }
 
 pub fn probe_result_from_ffprobe_json(json: &str) -> Result<ProbeResult, ProbeError> {
@@ -105,6 +113,7 @@ pub fn probe_result_from_ffprobe_json(json: &str) -> Result<ProbeResult, ProbeEr
 
     for stream in parsed.streams {
         match stream.codec_type.as_str() {
+            "video" if stream.disposition.attached_pic == 1 => {}
             "video" => video.push(VideoStream {
                 index: stream.index,
                 codec: stream.codec_name,

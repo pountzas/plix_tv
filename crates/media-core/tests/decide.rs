@@ -1,5 +1,6 @@
 use media_core::{
-    decide, AudioStream, ClientCapabilities, HwAccel, PlaybackMode, ProbeResult, VideoStream,
+    decide, probe_result_from_ffprobe_json, AudioStream, ClientCapabilities, HwAccel, PlaybackMode,
+    ProbeResult, VideoStream,
 };
 
 #[test]
@@ -355,4 +356,25 @@ fn flac_without_video_is_unavailable_without_a_video_encoder() {
     assert_eq!(plan.reason.as_deref(), Some("audio_codec_unsupported"));
     assert_eq!(plan.video_encoder, None);
     assert_eq!(plan.hw_accel, HwAccel::None);
+}
+
+#[test]
+fn m4a_with_cover_art_direct_plays() {
+    let json = r#"{"streams":[
+        {"index":0,"codec_type":"audio","codec_name":"aac"},
+        {"index":1,"codec_type":"video","codec_name":"mjpeg","disposition":{"attached_pic":1}}
+    ],"format":{"format_name":"mov,mp4,m4a,3gp,3g2,mj2"}}"#;
+    let file = probe_result_from_ffprobe_json(json).expect("json");
+    let caps = ClientCapabilities {
+        video: vec!["h264".into()],
+        audio: vec!["aac".into()],
+        containers: vec!["mp4".into()],
+        max_width: None,
+        hdr: vec![],
+        ..Default::default()
+    };
+    let plan = decide(&file, &caps, "m1");
+    assert_eq!(plan.mode, PlaybackMode::DirectPlay);
+    assert_eq!(plan.url_path.as_deref(), Some("/stream/m1"));
+    assert_eq!(plan.video_encoder, None);
 }
