@@ -1,0 +1,43 @@
+import { existsSync, readFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+
+const here = dirname(fileURLToPath(import.meta.url))
+const workflowPath = join(here, 'security.yml')
+
+test('security.yml scans code, dependencies, and secrets on pull requests and a weekly schedule', () => {
+  assert.equal(existsSync(workflowPath), true, 'security.yml must exist')
+  const yaml = readFileSync(workflowPath, 'utf8')
+
+  assert.match(yaml, /pull_request/)
+  assert.match(yaml, /\bdev\b/)
+  assert.match(yaml, /\bmain\b/)
+  assert.match(yaml, /schedule/)
+  assert.match(yaml, /cron:/)
+
+  assert.match(yaml, /github\/codeql-action/)
+  assert.match(yaml, /javascript-typescript/)
+  assert.match(yaml, /language:\s*rust\b/)
+  assert.match(yaml, /build-mode:\s*none/)
+
+  assert.match(yaml, /cargo audit/)
+  assert.match(yaml, /npm audit --audit-level=high/)
+  assert.match(yaml, /apps\/desktop/)
+  assert.match(yaml, /apps\/mobile/)
+  assert.match(yaml, /packages\/api-spec/)
+  assert.match(yaml, /apps\/desktop\/src-tauri/)
+
+  assert.match(yaml, /gitleaks\/gitleaks-action/)
+  assert.match(yaml, /security\.yml\.test\.mjs/)
+  assert.match(yaml, /dependabot\.yml\.test\.mjs/)
+
+  assert.match(yaml, /continue-on-error:/)
+  assert.match(yaml, /head\.repo\.fork/)
+
+  assert.doesNotMatch(yaml, /TAURI_SIGNING/)
+  assert.doesNotMatch(yaml, /EXPO_TOKEN/)
+  assert.doesNotMatch(yaml, /ANDROID_KEYSTORE/)
+  assert.doesNotMatch(yaml, /continue-on-error:\s*true/)
+})
