@@ -9,6 +9,10 @@ interface PlixApi {
 
     suspend fun listMovies(): List<MovieDto>
 
+    suspend fun listShows(): List<ShowDto>
+
+    suspend fun listShowEpisodes(showId: String): List<EpisodeDto>
+
     suspend fun createPlaybackSession(mediaId: String, mediaKind: String): PlaybackSessionDto
 
     suspend fun putDeviceCapabilities(deviceId: String, capabilities: ReportedCapabilities)

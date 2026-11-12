@@ -80,6 +80,44 @@ class OkHttpPlixApiTest {
     }
 
     @Test
+    fun listShows_sendsBearerAndDecodesCatalog() = runTest {
+        tokenStore.save(StoredDevice(baseUrl = "http://localhost", token = "secret-token", deviceId = "dev1"))
+        server.enqueue(
+            MockResponse()
+                .setResponseCode(200)
+                .setBody("""[{"id":"show-bear","title":"The Bear","libraryId":"lib-tv","posterUrl":"/images/show-bear"}]"""),
+        )
+
+        val shows = api.listShows()
+
+        assertEquals("The Bear", shows.single().title)
+        assertEquals("/images/show-bear", shows.single().posterUrl)
+        val recorded = server.takeRequest()
+        assertEquals("GET", recorded.method)
+        assertEquals("/api/shows", recorded.path)
+        assertEquals("Bearer secret-token", recorded.getHeader("Authorization"))
+    }
+
+    @Test
+    fun listShowEpisodes_sendsBearerAndDecodesEpisodes() = runTest {
+        tokenStore.save(StoredDevice(baseUrl = "http://localhost", token = "secret-token", deviceId = "dev1"))
+        server.enqueue(
+            MockResponse()
+                .setResponseCode(200)
+                .setBody("""[{"id":"ep-bear","seasonNumber":2,"episodeNumber":4,"title":null}]"""),
+        )
+
+        val episodes = api.listShowEpisodes("show/bear")
+
+        assertEquals(2, episodes.single().seasonNumber)
+        assertEquals(4, episodes.single().episodeNumber)
+        val recorded = server.takeRequest()
+        assertEquals("GET", recorded.method)
+        assertEquals("/api/shows/show%2Fbear/episodes", recorded.path)
+        assertEquals("Bearer secret-token", recorded.getHeader("Authorization"))
+    }
+
+    @Test
     fun createPlaybackSession_postsMediaFieldsWithBearer() = runTest {
         tokenStore.save(StoredDevice(baseUrl = "http://localhost", token = "tok", deviceId = "dev1"))
         server.enqueue(
