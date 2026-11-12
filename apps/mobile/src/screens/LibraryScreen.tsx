@@ -11,12 +11,20 @@ import {
   View,
 } from 'react-native'
 import { createClient } from '../api/client'
-import type { EpisodeDto, MediaKindDto, MovieDto, ShowDto, TrackDto } from '../api/types'
+import type {
+  DeviceDto,
+  EpisodeDto,
+  MediaKindDto,
+  MovieDto,
+  ShowDto,
+  TrackDto,
+} from '../api/types'
 import { moviePosterSource, musicSection, showsSection } from './libraryRows'
 import { ShowsSection } from './ShowsSection'
 import { pickTv } from '../cast/pickTv'
 import {
   loadPairing,
+  loadSelectedTv,
   type KeyValueStore,
   type PairingState,
 } from '../pairing/pairingStore'
@@ -43,11 +51,13 @@ export function LibraryScreen({
   const [pairing, setPairing] = useState<PairingState | undefined>(undefined)
   const [selected, setSelected] = useState<SelectedMedia | null>(null)
   const [openShowId, setOpenShowId] = useState<string | null>(null)
+  const [selectedTvId, setSelectedTvId] = useState<string | null>(null)
 
   useEffect(() => {
     let cancelled = false
     void (async () => {
-      const loaded = await loadPairing(store ?? createSecureStoreAdapter())
+      const kv = store ?? createSecureStoreAdapter()
+      const loaded = await loadPairing(kv)
       if (cancelled) {
         return
       }
@@ -55,6 +65,11 @@ export function LibraryScreen({
         onNeedPair()
         return
       }
+      const storedTvId = await loadSelectedTv(kv)
+      if (cancelled) {
+        return
+      }
+      setSelectedTvId(storedTvId)
       setPairing(loaded)
     })()
     return () => {
@@ -140,7 +155,10 @@ export function LibraryScreen({
     },
   })
 
-  const tv = pickTv(devicesQuery.data ?? [])
+  const devices = devicesQuery.data ?? []
+  const tv = pickTv(devices, selectedTvId ?? undefined)
+  const castTitle = castButtonTitle(tv, devices)
+  const castEnabled = tv !== undefined || devices.some((device) => device.kind === 'tv')
 
   if (pairing === undefined || pairing === null) {
     return (
@@ -154,8 +172,8 @@ export function LibraryScreen({
     <View style={styles.container}>
       <Text style={styles.title}>Library</Text>
       <Button
-        title={tv === undefined ? 'Play on TV' : `Play on TV (${tv.name})`}
-        disabled={tv === undefined || selected === null}
+        title={castTitle}
+        disabled={!castEnabled || selected === null}
         onPress={() => {
           if (selected !== null) {
             onPlayOnTv(selected.mediaId, selected.mediaKind)
@@ -248,6 +266,19 @@ export function LibraryScreen({
       />
     </View>
   )
+}
+
+function castButtonTitle(
+  tv: DeviceDto | undefined,
+  devices: DeviceDto[],
+): string {
+  if (tv !== undefined) {
+    return `Play on TV (${tv.name})`
+  }
+  if (devices.some((device) => device.kind === 'tv')) {
+    return 'Choose a TV'
+  }
+  return 'Play on TV'
 }
 
 function MovieRow({
