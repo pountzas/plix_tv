@@ -23,9 +23,13 @@ import androidx.tv.material3.Button
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
+import tv.plix.api.EpisodeDto
 import tv.plix.api.MovieDto
+import tv.plix.api.PlixApi
 import tv.plix.api.PlixClients
+import tv.plix.api.ShowDto
 import tv.plix.capabilities.TvCapabilities
 import tv.plix.discovery.PlixNsdBrowser
 import tv.plix.pairing.PrefsTokenStore
@@ -39,9 +43,11 @@ import tv.plix.player.Media3Player
 import tv.plix.player.MediaPlayer
 import tv.plix.player.RemotePlayerController
 import tv.plix.player.reportSessionProgress
+import tv.plix.ui.EpisodePlayRow
 import tv.plix.ui.HomeScreen
 import tv.plix.ui.PairingScreen
 import tv.plix.ui.PlayerScreen
+import tv.plix.ui.ShowEpisodesScreen
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -70,10 +76,13 @@ private sealed interface AppRoute {
 
     data object Home : AppRoute
 
+    data class Episodes(val show: ShowDto) : AppRoute
+
     data class Player(
         val url: String,
         val sessionId: String?,
         val startPositionMs: Long = 0L,
+        val returnTo: AppRoute = AppRoute.Home,
     ) : AppRoute
 }
 
@@ -95,6 +104,9 @@ fun PlixTvApp(
     var pairingError by remember { mutableStateOf<String?>(null) }
     var pairingBusy by remember { mutableStateOf(false) }
     var movies by remember { mutableStateOf<List<MovieDto>>(emptyList()) }
+    var shows by remember { mutableStateOf<List<ShowDto>>(emptyList()) }
+    var episodeList by remember { mutableStateOf<List<EpisodeDto>>(emptyList()) }
+    var episodesLoading by remember { mutableStateOf(false) }
     var homeError by remember { mutableStateOf<String?>(null) }
 
     val clients =
@@ -225,13 +237,24 @@ fun PlixTvApp(
 
         AppRoute.Home -> {
             LaunchedEffect(clients.baseUrl) {
+                val failures = mutableListOf<String>()
                 try {
                     movies = api.listMovies()
-                    homeError = null
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
                 } catch (e: Exception) {
-                    homeError = e.message ?: "Failed to load movies"
+                    failures += e.message ?: "Failed to load movies"
                     movies = emptyList()
                 }
+                try {
+                    shows = api.listShows()
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (e: Exception) {
+                    failures += e.message ?: "Failed to load shows"
+                    shows = emptyList()
+                }
+                homeError = failures.firstOrNull()
             }
             MaterialTheme {
                 Column(modifier = Modifier.fillMaxSize()) {
@@ -255,48 +278,72 @@ fun PlixTvApp(
                     }
                     HomeScreen(
                         movies = movies,
+                        shows = shows,
                         baseUrl = clients.baseUrl,
                         token = tokenStore.read()?.token.orEmpty(),
                         onPlay = { movie ->
-                            scope.launch {
-                                try {
-                                    val session =
-                                        api.createPlaybackSession(
-                                            mediaId = movie.id,
-                                            mediaKind = "movie",
-                                        )
-                                    when (
-                                        val decision =
-                                            mapSession(
-                                                jsonMode = session.mode,
-                                                url = session.url,
-                                                reason = session.reason,
-                                                baseUrl = clients.baseUrl,
-                                            )
-                                    ) {
-                                        is PlaybackDecision.DirectPlay -> {
-                                            homeError = null
-                                            route = AppRoute.Player(decision.url, session.sessionId)
-                                        }
-                                        is PlaybackDecision.Transcode -> {
-                                            homeError = null
-                                            route = AppRoute.Player(decision.url, session.sessionId)
-                                        }
-                                        is PlaybackDecision.Unavailable -> {
-                                            homeError = decision.reason
-                                        }
-                                        is PlaybackDecision.Unsupported -> {
-                                            homeError = decision.reason
-                                        }
-                                    }
-                                } catch (e: Exception) {
-                                    homeError = e.message ?: "Playback session failed"
-                                }
-                            }
+                            playMedia(
+                                scope = scope,
+                                api = api,
+                                baseUrl = clients.baseUrl,
+                                mediaId = movie.id,
+                                mediaKind = "movie",
+                                onPlayer = { url, sessionId ->
+                                    homeError = null
+                                    route = AppRoute.Player(url, sessionId)
+                                },
+                                onError = { homeError = it },
+                            )
+                        },
+                        onOpenShow = { show ->
+                            episodeList = emptyList()
+                            episodesLoading = true
+                            homeError = null
+                            route = AppRoute.Episodes(show)
                         },
                     )
                 }
             }
+        }
+
+        is AppRoute.Episodes -> {
+            val show = current.show
+            LaunchedEffect(show.id) {
+                episodesLoading = true
+                try {
+                    episodeList = api.listShowEpisodes(show.id)
+                    homeError = null
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (e: Exception) {
+                    episodeList = emptyList()
+                    homeError = e.message ?: "Failed to load episodes"
+                } finally {
+                    episodesLoading = false
+                }
+            }
+            BackHandler { route = AppRoute.Home }
+            ShowEpisodesScreen(
+                showTitle = show.title,
+                episodes = episodeList,
+                loading = episodesLoading,
+                error = homeError,
+                onPlay = { episode: EpisodePlayRow ->
+                    playMedia(
+                        scope = scope,
+                        api = api,
+                        baseUrl = clients.baseUrl,
+                        mediaId = episode.mediaId,
+                        mediaKind = episode.mediaKind,
+                        onPlayer = { url, sessionId ->
+                            homeError = null
+                            route = AppRoute.Player(url, sessionId, returnTo = AppRoute.Episodes(show))
+                        },
+                        onError = { homeError = it },
+                    )
+                },
+                modifier = Modifier.fillMaxSize(),
+            )
         }
 
         is AppRoute.Player -> {
@@ -307,7 +354,7 @@ fun PlixTvApp(
                     mediaPlayer.release()
                 }
             }
-            BackHandler { route = AppRoute.Home }
+            BackHandler { route = current.returnTo }
             LaunchedEffect(current.url, current.sessionId, current.startPositionMs) {
                 mediaPlayer.load(current.url, current.sessionId, current.startPositionMs)
                 remote.attach(mediaPlayer)
@@ -337,6 +384,50 @@ fun PlixTvApp(
                 player = mediaPlayer.player,
                 modifier = Modifier.fillMaxSize(),
             )
+        }
+    }
+}
+
+private fun playMedia(
+    scope: CoroutineScope,
+    api: PlixApi,
+    baseUrl: String,
+    mediaId: String,
+    mediaKind: String,
+    onPlayer: (url: String, sessionId: String?) -> Unit,
+    onError: (String) -> Unit,
+) {
+    scope.launch {
+        try {
+            val session = api.createPlaybackSession(mediaId = mediaId, mediaKind = mediaKind)
+            val streamUrl =
+                when (
+                    val decision =
+                        mapSession(
+                            jsonMode = session.mode,
+                            url = session.url,
+                            reason = session.reason,
+                            baseUrl = baseUrl,
+                        )
+                ) {
+                    is PlaybackDecision.DirectPlay -> decision.url
+                    is PlaybackDecision.Transcode -> decision.url
+                    is PlaybackDecision.Unavailable -> {
+                        onError(decision.reason)
+                        null
+                    }
+                    is PlaybackDecision.Unsupported -> {
+                        onError(decision.reason)
+                        null
+                    }
+                }
+            if (streamUrl != null) {
+                onPlayer(streamUrl, session.sessionId)
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            onError(error.message ?: "Playback session failed")
         }
     }
 }

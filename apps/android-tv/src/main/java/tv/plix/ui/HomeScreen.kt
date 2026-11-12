@@ -34,6 +34,7 @@ import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.StandardCardContainer
 import androidx.tv.material3.Text
 import tv.plix.api.MovieDto
+import tv.plix.api.ShowDto
 
 /**
  * Compose for TV home browse — Movies row with [LazyRow] + [StandardCardContainer].
@@ -44,14 +45,16 @@ import tv.plix.api.MovieDto
 @Composable
 fun HomeScreen(
     movies: List<MovieDto>,
+    shows: List<ShowDto>,
     baseUrl: String,
     token: String,
     onPlay: (MovieDto) -> Unit,
+    onOpenShow: (ShowDto) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val firstFocus = remember { FocusRequester() }
-    LaunchedEffect(movies) {
-        if (movies.isNotEmpty()) {
+    LaunchedEffect(movies, shows) {
+        if (movies.isNotEmpty() || shows.isNotEmpty()) {
             firstFocus.requestFocus()
         }
     }
@@ -62,6 +65,14 @@ fun HomeScreen(
             contentPadding = PaddingValues(24.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
+            if (movies.isEmpty() && shows.isEmpty()) {
+                item {
+                    Text(
+                        text = "No movies or shows in library",
+                        style = MaterialTheme.typography.headlineSmall,
+                    )
+                }
+            }
             if (movies.isNotEmpty()) {
                 item {
                     MoviesRow(
@@ -73,11 +84,15 @@ fun HomeScreen(
                         firstFocus = firstFocus,
                     )
                 }
-            } else {
+            }
+            if (shows.isNotEmpty()) {
                 item {
-                    Text(
-                        text = "No movies in library",
-                        style = MaterialTheme.typography.headlineSmall,
+                    ShowsRow(
+                        shows = shows,
+                        baseUrl = baseUrl,
+                        token = token,
+                        onOpenShow = onOpenShow,
+                        firstFocus = if (movies.isEmpty()) firstFocus else null,
                     )
                 }
             }
@@ -124,6 +139,53 @@ private fun MoviesRow(
                     subtitle = {
                         movie.year?.let { year -> Text(year.toString()) }
                     },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ShowsRow(
+    shows: List<ShowDto>,
+    baseUrl: String,
+    token: String,
+    onOpenShow: (ShowDto) -> Unit,
+    firstFocus: FocusRequester?,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(text = "Shows", style = MaterialTheme.typography.headlineSmall)
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            items(shows, key = { it.id }) { show ->
+                val focus = firstFocus
+                StandardCardContainer(
+                    imageCard = { interactionSource ->
+                        Card(
+                            onClick = { onOpenShow(show) },
+                            modifier =
+                                Modifier
+                                    .width(140.dp)
+                                    .height(210.dp)
+                                    .then(
+                                        if (focus != null && show.id == shows.first().id) {
+                                            Modifier.focusRequester(focus)
+                                        } else {
+                                            Modifier
+                                        },
+                                    ),
+                            interactionSource = interactionSource,
+                        ) {
+                            MoviePoster(
+                                request = moviePosterRequest(show.posterUrl, baseUrl, token),
+                                contentDescription = show.title,
+                                modifier =
+                                    Modifier
+                                        .width(140.dp)
+                                        .height(210.dp),
+                            )
+                        }
+                    },
+                    title = { Text(show.title) },
                 )
             }
         }
