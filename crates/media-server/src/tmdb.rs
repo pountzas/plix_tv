@@ -4,6 +4,10 @@ use std::time::Duration;
 
 use crate::artwork::ArtworkSource;
 
+/// Environment variable for the TMDB v4 API Read Access Token.
+///
+/// The value must be the long `eyJ…` JWT from TMDB's API settings. The short
+/// v3 API key is rejected with HTTP 401, and posters stay empty.
 pub const TMDB_API_KEY_ENV: &str = "TMDB_API_KEY";
 const API_BASE: &str = "https://api.themoviedb.org/3";
 const IMAGE_BASE: &str = "https://image.tmdb.org/t/p/w500";
@@ -73,6 +77,15 @@ impl TmdbClient {
             .send()
             .await
             .ok()?;
+        if response.status() == reqwest::StatusCode::UNAUTHORIZED {
+            static WARNED: std::sync::Once = std::sync::Once::new();
+            WARNED.call_once(|| {
+                eprintln!(
+                    "TMDB rejected TMDB_API_KEY (401); it must be the v4 API Read Access Token. Posters are disabled."
+                );
+            });
+            return None;
+        }
         if !response.status().is_success() {
             return None;
         }
@@ -214,21 +227,24 @@ mod tests {
         hits: Arc<Mutex<Vec<Hit>>>,
         fail_search: bool,
         delay: Option<Duration>,
+        unauthorized: bool,
     }
 
     async fn spawn_fake(fail_search: bool) -> (String, Arc<Mutex<Vec<Hit>>>) {
-        spawn_fake_with(fail_search, None).await
+        spawn_fake_with(fail_search, None, false).await
     }
 
     async fn spawn_fake_with(
         fail_search: bool,
         delay: Option<Duration>,
+        unauthorized: bool,
     ) -> (String, Arc<Mutex<Vec<Hit>>>) {
         let hits = Arc::new(Mutex::new(Vec::new()));
         let state = FakeState {
             hits: hits.clone(),
             fail_search,
             delay,
+            unauthorized,
         };
         let app = Router::new()
             .route("/search/movie", get(search))
@@ -256,6 +272,9 @@ mod tests {
             path: path.clone(),
             authorization,
         });
+        if state.unauthorized {
+            return StatusCode::UNAUTHORIZED.into_response();
+        }
         if state.fail_search {
             return StatusCode::INTERNAL_SERVER_ERROR.into_response();
         }
@@ -358,9 +377,17 @@ mod tests {
 
     #[tokio::test]
     async fn slow_search_returns_no_poster() {
-        let (base, _) = spawn_fake_with(false, Some(Duration::from_secs(1))).await;
+        let (base, _) = spawn_fake_with(false, Some(Duration::from_secs(1)), false).await;
         let client = TmdbClient::with_bases(&base, &base, Some("header-key".into()))
             .with_timeout(Duration::from_millis(200));
         assert!(client.fetch_poster("Heat", Some(1995)).await.is_none());
+    }
+
+    #[tokio::test]
+    async fn unauthorized_token_returns_no_poster() {
+        let (base, hits) = spawn_fake_with(false, None, true).await;
+        let client = TmdbClient::with_bases(&base, &base, Some("v3-key-not-logged".into()));
+        assert!(client.fetch_poster("Heat", Some(1995)).await.is_none());
+        assert_eq!(hits.lock().expect("hits").len(), 1);
     }
 }

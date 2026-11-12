@@ -7,7 +7,7 @@ pub struct ServerConfig {
     pub lan_enabled: bool,
     /// Directory for poster files. `None` keeps posters in memory for tests.
     pub poster_dir: Option<PathBuf>,
-    /// TMDB read token. `None` or blank skips artwork lookup.
+    /// TMDB v4 API Read Access Token. `None`, blank, or a rejected token skips artwork.
     pub tmdb_api_key: Option<String>,
 }
 
