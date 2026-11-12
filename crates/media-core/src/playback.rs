@@ -35,20 +35,50 @@ pub fn decide(file: &ProbeResult, caps: &ClientCapabilities, media_id: &str) -> 
         };
     }
 
-    let video_codec = file
-        .video
-        .first()
-        .map(|stream| stream.codec.as_str())
-        .unwrap_or("");
     let audio_codec = file
         .audio
         .first()
         .map(|stream| stream.codec.as_str())
         .unwrap_or("");
-
-    let video_ok = caps_list_contains(&caps.video, video_codec);
     let audio_ok = file.audio.is_empty() || caps_list_contains(&caps.audio, audio_codec);
     let container_ok = caps_list_contains(&caps.containers, &file.container);
+
+    // No video stream is not an unsupported video codec. Transcode always
+    // attaches a video encoder, so unsupported audio-only stays unavailable.
+    if file.video.is_empty() && !file.audio.is_empty() {
+        if audio_ok && container_ok {
+            return PlaybackPlan {
+                mode: PlaybackMode::DirectPlay,
+                url_path: Some(format!("/stream/{}", encode_path_segment(media_id))),
+                reason: None,
+                video_encoder: None,
+                hw_accel: HwAccel::None,
+            };
+        }
+        if audio_ok {
+            return PlaybackPlan {
+                mode: PlaybackMode::Remux,
+                url_path: None,
+                reason: None,
+                video_encoder: None,
+                hw_accel: HwAccel::None,
+            };
+        }
+        return PlaybackPlan {
+            mode: PlaybackMode::Unavailable,
+            url_path: None,
+            reason: Some("audio_codec_unsupported".to_string()),
+            video_encoder: None,
+            hw_accel: HwAccel::None,
+        };
+    }
+
+    let video_codec = file
+        .video
+        .first()
+        .map(|stream| stream.codec.as_str())
+        .unwrap_or("");
+    let video_ok = caps_list_contains(&caps.video, video_codec);
 
     if video_ok && audio_ok && container_ok {
         return PlaybackPlan {
