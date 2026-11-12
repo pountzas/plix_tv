@@ -43,11 +43,11 @@ export default function App() {
 
   const goPair = useCallback(() => setScreen({ name: 'pair' }), [])
   const goLibrary = useCallback(() => setScreen({ name: 'library' }), [])
-  const playMovie = useCallback((mediaId: string) => {
-    setScreen({ name: 'player', mediaId, mediaKind: 'movie' })
+  const playMedia = useCallback((mediaId: string, mediaKind: MediaKindDto) => {
+    setScreen({ name: 'player', mediaId, mediaKind })
   }, [])
-  const playOnTv = useCallback((mediaId: string) => {
-    setScreen({ name: 'remote', mediaId, mediaKind: 'movie' })
+  const playOnTv = useCallback((mediaId: string, mediaKind: MediaKindDto) => {
+    setScreen({ name: 'remote', mediaId, mediaKind })
   }, [])
 
   let body
@@ -66,7 +66,7 @@ export default function App() {
       body = (
         <LibraryScreen
           onNeedPair={goPair}
-          onPlayMovie={playMovie}
+          onPlay={playMedia}
           onPlayOnTv={playOnTv}
         />
       )
