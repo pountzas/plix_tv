@@ -114,6 +114,8 @@ enum PlaylistTiming {
     Immediate,
     Delayed(Duration),
     ExitedBeforePlaylist,
+    /// Files are written on the first `status` call, then the session is exited.
+    ExitedAfterPlaylist,
 }
 
 pub struct FakeFfmpeg {
@@ -121,6 +123,7 @@ pub struct FakeFfmpeg {
     stopped: Mutex<Vec<String>>,
     modes: Mutex<Vec<PlaybackMode>>,
     statuses: Mutex<HashMap<String, FfmpegStatus>>,
+    pending_outputs: Mutex<HashMap<String, PathBuf>>,
     timing: PlaylistTiming,
 }
 
@@ -140,12 +143,19 @@ impl FakeFfmpeg {
         Self::with_timing(PlaylistTiming::ExitedBeforePlaylist)
     }
 
+    /// Writes the playlist and segment, then reports exit code 0.
+    /// The files appear on the first status check, which is the gap after a missed read.
+    pub fn exited_after_playlist() -> Self {
+        Self::with_timing(PlaylistTiming::ExitedAfterPlaylist)
+    }
+
     fn with_timing(timing: PlaylistTiming) -> Self {
         Self {
             next_id: Mutex::new(1),
             stopped: Mutex::new(Vec::new()),
             modes: Mutex::new(Vec::new()),
             statuses: Mutex::new(HashMap::new()),
+            pending_outputs: Mutex::new(HashMap::new()),
             timing,
         }
     }
@@ -197,6 +207,7 @@ impl Ffmpeg for FakeFfmpeg {
                 FfmpegStatus::Running
             }
             PlaylistTiming::ExitedBeforePlaylist => FfmpegStatus::Exited { code: Some(1) },
+            PlaylistTiming::ExitedAfterPlaylist => FfmpegStatus::Exited { code: Some(0) },
         };
         let mut next = self
             .next_id
@@ -205,6 +216,12 @@ impl Ffmpeg for FakeFfmpeg {
         let id = next.to_string();
         *next += 1;
         drop(next);
+        if matches!(self.timing, PlaylistTiming::ExitedAfterPlaylist) {
+            self.pending_outputs
+                .lock()
+                .map_err(|_| FfmpegError::new("ffmpeg fake lock poisoned"))?
+                .insert(id.clone(), out_dir.to_path_buf());
+        }
         self.statuses
             .lock()
             .map_err(|_| FfmpegError::new("ffmpeg fake lock poisoned"))?
@@ -221,6 +238,14 @@ impl Ffmpeg for FakeFfmpeg {
     }
 
     fn status(&self, session: &FfmpegSession) -> Result<FfmpegStatus, FfmpegError> {
+        let pending = self
+            .pending_outputs
+            .lock()
+            .map_err(|_| FfmpegError::new("ffmpeg fake lock poisoned"))?
+            .remove(&session.id);
+        if let Some(dir) = pending {
+            write_hls_files(&dir)?;
+        }
         self.statuses
             .lock()
             .map_err(|_| FfmpegError::new("ffmpeg fake lock poisoned"))?

@@ -60,7 +60,12 @@ async fn wait_for_playlist(
             return PlaylistWait::Ready(bytes);
         }
         match ffmpeg.status(session) {
-            Ok(FfmpegStatus::Exited { code }) => return PlaylistWait::FfmpegExited { code },
+            Ok(FfmpegStatus::Exited { code }) => {
+                if let Ok(bytes) = tokio::fs::read(playlist).await {
+                    return PlaylistWait::Ready(bytes);
+                }
+                return PlaylistWait::FfmpegExited { code };
+            }
             Ok(FfmpegStatus::Running) => {}
             Err(_) => return PlaylistWait::StatusFailed,
         }

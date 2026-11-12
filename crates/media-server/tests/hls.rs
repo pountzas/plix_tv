@@ -249,6 +249,59 @@ async fn master_playlist_errors_when_ffmpeg_exits_before_it_exists() {
 }
 
 #[tokio::test]
+async fn master_playlist_serves_when_ffmpeg_exits_after_writing() {
+    let mut state = test_state().await;
+    state.probe = Arc::new(FakeProbe::new(hevc_probe()));
+    state.ffmpeg = Arc::new(FakeFfmpeg::exited_after_playlist());
+    seed_hevc(&state).await;
+
+    let app = app(state);
+    let created = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/playback/session")
+                .header("content-type", "application/json")
+                .body(Body::from(HEVC_SESSION))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(created.status(), StatusCode::OK);
+    let body: serde_json::Value =
+        serde_json::from_slice(&created.into_body().collect().await.unwrap().to_bytes())
+            .expect("session json");
+    let url = body["url"].as_str().expect("url");
+
+    let playlist = app
+        .oneshot(
+            Request::builder()
+                .method("GET")
+                .uri(url)
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(playlist.status(), StatusCode::OK);
+    let text = String::from_utf8(
+        playlist
+            .into_body()
+            .collect()
+            .await
+            .unwrap()
+            .to_bytes()
+            .to_vec(),
+    )
+    .expect("utf8 playlist");
+    assert!(
+        text.contains("#EXTM3U"),
+        "playlist should contain #EXTM3U, got {text}"
+    );
+}
+
+#[tokio::test]
 async fn transcode_session_serves_segment() {
     let mut state = test_state().await;
     state.probe = Arc::new(FakeProbe::new(hevc_probe()));
