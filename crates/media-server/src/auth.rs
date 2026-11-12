@@ -148,6 +148,7 @@ mod tests {
                 name: "Living room".into(),
                 kind: DeviceKind::Tv,
                 token_hash: hash_token("secret-token"),
+                capabilities_json: None,
             },
         )
         .await

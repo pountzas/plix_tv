@@ -1,6 +1,7 @@
 package tv.plix.pairing
 
 import tv.plix.api.PlixApi
+import tv.plix.capabilities.TvCapabilities
 
 class PairingRepository(
     private val api: PlixApi,
@@ -21,6 +22,12 @@ class PairingRepository(
                 deviceId = result.deviceId,
             ),
         )
+        runCatching { publishReportedCapabilities() }
+    }
+
+    suspend fun publishReportedCapabilities() {
+        val stored = tokenStore.read() ?: return
+        api.putDeviceCapabilities(stored.deviceId, TvCapabilities.report())
     }
 }
 

@@ -170,6 +170,7 @@ async fn insert_and_find_device_by_token_hash() {
         name: "Pixel".to_string(),
         kind: DeviceKind::Phone,
         token_hash: "abc".to_string(),
+        capabilities_json: None,
     };
 
     insert_device(&pool, &rec).await.expect("insert device");
@@ -188,12 +189,14 @@ async fn list_and_delete_devices() {
         name: "Pixel".to_string(),
         kind: DeviceKind::Phone,
         token_hash: "hash-phone".to_string(),
+        capabilities_json: None,
     };
     let tv = DeviceRecord {
         id: "dev-tv".to_string(),
         name: "Living Room".to_string(),
         kind: DeviceKind::Tv,
         token_hash: "hash-tv".to_string(),
+        capabilities_json: None,
     };
 
     insert_device(&pool, &phone).await.expect("insert phone");

@@ -182,7 +182,7 @@ async function startCast(
     throw new Error('No paired TV')
   }
   const session = await client.createPlaybackSession(
-    castSessionBody(mediaId, mediaKind, tv.id),
+    castSessionBody(mediaId, mediaKind, tv.id, tv.capabilities),
   )
   if (session.sessionId === undefined || session.sessionId === null || session.sessionId === '') {
     throw new Error('Server did not return sessionId')

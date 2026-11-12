@@ -158,12 +158,14 @@ fun PlixTvApp(
     val pairedDeviceId = tokenStore.read()?.deviceId
     LaunchedEffect(pairedDeviceId, clients.baseUrl) {
         val stored = tokenStore.read()
-        val deviceId = stored?.deviceId
-        if (deviceId.isNullOrBlank()) {
+        if (stored == null || stored.deviceId.isBlank()) {
             return@LaunchedEffect
         }
+        launch {
+            runCatching { pairingRepository.publishReportedCapabilities() }
+        }
         eventClient.collect(
-            deviceId = deviceId,
+            deviceId = stored.deviceId,
             token = stored.token,
             player = mainThreadRemote,
         )

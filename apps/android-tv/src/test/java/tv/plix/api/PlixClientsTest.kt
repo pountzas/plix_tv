@@ -26,8 +26,11 @@ class PlixClientsTest {
         clients.pairing.pair("123456")
 
         assertEquals(
-            "http://192.168.1.20:32400/api/pairing/complete",
-            requested.single(),
+            listOf(
+                "http://192.168.1.20:32400/api/pairing/complete",
+                "http://192.168.1.20:32400/api/devices/dev-1/capabilities",
+            ),
+            requested,
         )
         assertEquals("http://192.168.1.20:32400", tokenStore.read()?.baseUrl)
         assertEquals(
@@ -52,8 +55,11 @@ class PlixClientsTest {
         clients.pairing.pair("654321")
 
         assertEquals(
-            "http://192.168.1.50:32400/api/pairing/complete",
-            requested.single(),
+            listOf(
+                "http://192.168.1.50:32400/api/pairing/complete",
+                "http://192.168.1.50:32400/api/devices/dev-1/capabilities",
+            ),
+            requested,
         )
         assertEquals("http://192.168.1.50:32400", tokenStore.read()?.baseUrl)
         assertEquals(
@@ -78,8 +84,11 @@ class PlixClientsTest {
 
         assertEquals("http://192.168.1.20:32400", clients.baseUrl)
         assertEquals(
-            "http://192.168.1.20:32400/api/pairing/complete",
-            requested.single(),
+            listOf(
+                "http://192.168.1.20:32400/api/pairing/complete",
+                "http://192.168.1.20:32400/api/devices/dev-1/capabilities",
+            ),
+            requested,
         )
         assertEquals("http://192.168.1.20:32400", tokenStore.read()?.baseUrl)
     }

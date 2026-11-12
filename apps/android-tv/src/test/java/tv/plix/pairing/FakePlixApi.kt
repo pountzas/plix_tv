@@ -4,6 +4,7 @@ import tv.plix.api.MovieDto
 import tv.plix.api.PairingComplete
 import tv.plix.api.PlaybackSessionDto
 import tv.plix.api.PlixApi
+import tv.plix.capabilities.ReportedCapabilities
 
 class FakePlixApi(
     private val response: PairingComplete,
@@ -24,6 +25,11 @@ class FakePlixApi(
     var deletedSessionId: String? = null
         private set
     var reportedPosition: Pair<String, Long>? = null
+        private set
+    var failCapabilities: Boolean = false
+    var reportedCapabilitiesDeviceId: String? = null
+        private set
+    var reportedCapabilities: ReportedCapabilities? = null
         private set
 
     override suspend fun completePairing(
@@ -46,6 +52,17 @@ class FakePlixApi(
         lastSessionMediaId = mediaId
         lastSessionMediaKind = mediaKind
         return session
+    }
+
+    override suspend fun putDeviceCapabilities(
+        deviceId: String,
+        capabilities: ReportedCapabilities,
+    ) {
+        if (failCapabilities) {
+            error("capabilities report failed")
+        }
+        reportedCapabilitiesDeviceId = deviceId
+        reportedCapabilities = capabilities
     }
 
     override suspend fun deletePlaybackSession(sessionId: String) {

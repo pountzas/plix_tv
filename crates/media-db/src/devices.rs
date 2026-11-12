@@ -9,6 +9,7 @@ pub struct DeviceRecord {
     pub name: String,
     pub kind: DeviceKind,
     pub token_hash: String,
+    pub capabilities_json: Option<String>,
 }
 
 fn kind_to_db(kind: DeviceKind) -> &'static str {
@@ -17,6 +18,19 @@ fn kind_to_db(kind: DeviceKind) -> &'static str {
         DeviceKind::Tv => "tv",
         DeviceKind::Desktop => "desktop",
     }
+}
+
+type DeviceRow = (String, String, String, String, Option<String>);
+
+fn record_from_row(row: DeviceRow) -> Result<DeviceRecord, DbError> {
+    let (id, name, kind, token_hash, capabilities_json) = row;
+    Ok(DeviceRecord {
+        id,
+        name,
+        kind: kind_from_db(&kind)?,
+        token_hash,
+        capabilities_json,
+    })
 }
 
 fn kind_from_db(value: &str) -> Result<DeviceKind, DbError> {
@@ -30,75 +44,74 @@ fn kind_from_db(value: &str) -> Result<DeviceKind, DbError> {
 
 pub async fn insert_device(pool: &SqlitePool, rec: &DeviceRecord) -> Result<(), DbError> {
     sqlx::query(
-        "INSERT INTO devices (id, name, kind, token_hash) VALUES ($1, $2, $3, $4)",
+        "INSERT INTO devices (id, name, kind, token_hash, capabilities_json) VALUES ($1, $2, $3, $4, $5)",
     )
     .bind(&rec.id)
     .bind(&rec.name)
     .bind(kind_to_db(rec.kind))
     .bind(&rec.token_hash)
+    .bind(&rec.capabilities_json)
     .execute(pool)
     .await?;
     Ok(())
+}
+
+pub async fn set_device_capabilities(
+    pool: &SqlitePool,
+    id: &str,
+    capabilities_json: &str,
+) -> Result<bool, DbError> {
+    let result = sqlx::query("UPDATE devices SET capabilities_json = $1 WHERE id = $2")
+        .bind(capabilities_json)
+        .bind(id)
+        .execute(pool)
+        .await?;
+    Ok(result.rows_affected() > 0)
 }
 
 pub async fn find_device_by_token_hash(
     pool: &SqlitePool,
     token_hash: &str,
 ) -> Result<Option<DeviceRecord>, DbError> {
-    let row: Option<(String, String, String, String)> = sqlx::query_as(
-        "SELECT id, name, kind, token_hash FROM devices WHERE token_hash = $1",
+    let row: Option<DeviceRow> = sqlx::query_as(
+        "SELECT id, name, kind, token_hash, capabilities_json FROM devices WHERE token_hash = $1",
     )
     .bind(token_hash)
     .fetch_optional(pool)
     .await?;
 
-    Ok(match row {
-        Some((id, name, kind, token_hash)) => Some(DeviceRecord {
-            id,
-            name,
-            kind: kind_from_db(&kind)?,
-            token_hash,
-        }),
-        None => None,
-    })
+    match row {
+        Some(row) => Ok(Some(record_from_row(row)?)),
+        None => Ok(None),
+    }
 }
 
 pub async fn list_devices(pool: &SqlitePool) -> Result<Vec<DeviceRecord>, DbError> {
-    let rows: Vec<(String, String, String, String)> = sqlx::query_as(
-        "SELECT id, name, kind, token_hash FROM devices ORDER BY name",
+    let rows: Vec<DeviceRow> = sqlx::query_as(
+        "SELECT id, name, kind, token_hash, capabilities_json FROM devices ORDER BY name",
     )
     .fetch_all(pool)
     .await?;
 
     let mut out = Vec::with_capacity(rows.len());
-    for (id, name, kind, token_hash) in rows {
-        out.push(DeviceRecord {
-            id,
-            name,
-            kind: kind_from_db(&kind)?,
-            token_hash,
-        });
+    for row in rows {
+        out.push(record_from_row(row)?);
     }
     Ok(out)
 }
 
 pub async fn get_device(pool: &SqlitePool, id: &str) -> Result<Option<DeviceRecord>, DbError> {
-    let row: Option<(String, String, String, String)> = sqlx::query_as(
-        "SELECT id, name, kind, token_hash FROM devices WHERE id = $1",
+    let row: Option<DeviceRow> = sqlx::query_as(
+        "SELECT id, name, kind, token_hash, capabilities_json FROM devices WHERE id = $1",
     )
     .bind(id)
     .fetch_optional(pool)
     .await?;
 
-    Ok(match row {
-        Some((id, name, kind, token_hash)) => Some(DeviceRecord {
-            id,
-            name,
-            kind: kind_from_db(&kind)?,
-            token_hash,
-        }),
-        None => None,
-    })
+    match row {
+        Some(row) => Ok(Some(record_from_row(row)?)),
+        None => Ok(None),
+    }
 }
 
 pub async fn delete_device(pool: &SqlitePool, id: &str) -> Result<(), DbError> {

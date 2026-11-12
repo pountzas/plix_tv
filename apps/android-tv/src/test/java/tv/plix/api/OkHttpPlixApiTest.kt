@@ -5,8 +5,12 @@ import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
+import tv.plix.capabilities.ReportedCapabilities
+import tv.plix.capabilities.TvCapabilities
 import tv.plix.pairing.FakeTokenStore
 import tv.plix.pairing.StoredDevice
 
@@ -94,9 +98,30 @@ class OkHttpPlixApiTest {
         assertEquals("/api/playback/session", recorded.path)
         assertEquals("Bearer tok", recorded.getHeader("Authorization"))
         assertEquals(
-            """{"mediaId":"m1","mediaKind":"movie","clientCapabilities":{"video":["h264"],"audio":["aac"],"containers":["mp4"]}}""",
+            """{"mediaId":"m1","mediaKind":"movie","clientCapabilities":${Json.encodeToString(TvCapabilities.report())}}""",
             recorded.body.readUtf8(),
         )
+    }
+
+    @Test
+    fun putDeviceCapabilities_putsTheReportedProfileWithBearer() = runTest {
+        tokenStore.save(StoredDevice(baseUrl = "http://localhost", token = "tok", deviceId = "dev1"))
+        server.enqueue(MockResponse().setResponseCode(204))
+        val reported =
+            ReportedCapabilities(
+                video = listOf("h264", "hevc"),
+                audio = listOf("aac", "ac3", "eac3"),
+                containers = listOf("mp4", "mkv"),
+            )
+
+        api.putDeviceCapabilities(deviceId = "dev-1", capabilities = reported)
+
+        val recorded = server.takeRequest()
+        assertEquals("PUT", recorded.method)
+        assertEquals("/api/devices/dev-1/capabilities", recorded.path)
+        assertEquals("Bearer tok", recorded.getHeader("Authorization"))
+        assertEquals("application/json; charset=utf-8", recorded.getHeader("Content-Type"))
+        assertEquals(Json.encodeToString(reported), recorded.body.readUtf8())
     }
 
     @Test

@@ -241,39 +241,6 @@ pub async fn playback_command(
     Ok(StatusCode::NO_CONTENT)
 }
 
-#[derive(Debug, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-struct ClientCapabilitiesDto {
-    #[serde(default)]
-    video: Vec<String>,
-    #[serde(default)]
-    audio: Vec<String>,
-    #[serde(default)]
-    containers: Vec<String>,
-    #[serde(default)]
-    max_width: Option<u32>,
-    #[serde(default)]
-    hdr: Vec<String>,
-    #[serde(default)]
-    hw_accel: Option<String>,
-}
-
-impl From<ClientCapabilitiesDto> for ClientCapabilities {
-    fn from(dto: ClientCapabilitiesDto) -> Self {
-        Self {
-            video: dto.video,
-            audio: dto.audio,
-            containers: dto.containers,
-            max_width: dto.max_width,
-            hdr: dto.hdr,
-            hw_accel: {
-                let _ignored = dto.hw_accel;
-                media_core::HwAccel::None
-            },
-        }
-    }
-}
-
 pub(crate) fn spawn_idle_sweeper(state: AppState) {
     let interval = sweep_interval(state.session_idle_timeout);
     tokio::spawn(async move {
@@ -397,9 +364,9 @@ async fn expire_idle_sessions(state: &AppState) {
                     let _ = cleaned;
                     return;
                 };
-                sessions.values().any(|session| {
-                    session.target_device_id.as_deref() == Some(device_id.as_str())
-                })
+                sessions
+                    .values()
+                    .any(|session| session.target_device_id.as_deref() == Some(device_id.as_str()))
             };
             if !replaced {
                 let _ = state.hub.send(&device_id, DeviceEvent::Stop).await;
@@ -494,7 +461,7 @@ async fn resolve_playback_plan(
     let caps = match capabilities {
         None => None,
         Some(value) => Some(ClientCapabilities::from(
-            serde_json::from_value::<ClientCapabilitiesDto>(value.clone())
+            serde_json::from_value::<super::capabilities::ClientCapabilitiesBody>(value.clone())
                 .map_err(|_| StatusCode::BAD_REQUEST)?,
         )),
     };
