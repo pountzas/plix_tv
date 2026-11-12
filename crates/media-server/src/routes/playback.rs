@@ -157,21 +157,26 @@ pub async fn create_playback_session(
             let _ = stop_hls_job(&state, &session_id).await;
             return Err(StatusCode::SERVICE_UNAVAILABLE);
         }
-        // The new Play replaces whatever this TV was showing. Do not send
-        // Stop; that would interrupt the cast that just started.
-        supersede_other_sessions(&state, device_id, &session_id).await;
+        // Store the new session in the same lock that drops the old ones,
+        // before awaiting ffmpeg. Otherwise an idle sweep can send Stop
+        // after this Play.
+        let stale = replace_tv_sessions(&state, device_id, &session_id)?;
+        for id in stale {
+            let _ = stop_hls_job(&state, &id).await;
+        }
+    } else {
+        state
+            .sessions
+            .lock()
+            .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
+            .insert(
+                session_id.clone(),
+                PlaybackSession {
+                    target_device_id: target,
+                    last_activity: Instant::now(),
+                },
+            );
     }
-    state
-        .sessions
-        .lock()
-        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
-        .insert(
-            session_id.clone(),
-            PlaybackSession {
-                target_device_id: target,
-                last_activity: Instant::now(),
-            },
-        );
     let mut response = PlaybackSessionResponse::from(plan);
     response.session_id = Some(session_id);
     Ok(Json(response))
@@ -289,30 +294,33 @@ fn sweep_interval(idle: Duration) -> Duration {
     }
 }
 
-async fn supersede_other_sessions(state: &AppState, device_id: &str, keep: &str) {
-    let stale = {
-        let Ok(sessions) = state.sessions.lock() else {
-            return;
-        };
-        sessions
-            .iter()
-            .filter(|(id, session)| {
-                id.as_str() != keep && session.target_device_id.as_deref() == Some(device_id)
-            })
-            .map(|(id, _)| id.clone())
-            .collect::<Vec<_>>()
-    };
-    for session_id in stale {
-        let removed = {
-            let Ok(mut sessions) = state.sessions.lock() else {
-                return;
-            };
-            sessions.remove(&session_id).is_some()
-        };
-        if removed {
-            let _ = stop_hls_job(state, &session_id).await;
-        }
+fn replace_tv_sessions(
+    state: &AppState,
+    device_id: &str,
+    session_id: &str,
+) -> Result<Vec<String>, StatusCode> {
+    let mut sessions = state
+        .sessions
+        .lock()
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    let stale: Vec<String> = sessions
+        .iter()
+        .filter(|(id, session)| {
+            id.as_str() != session_id && session.target_device_id.as_deref() == Some(device_id)
+        })
+        .map(|(id, _)| id.clone())
+        .collect();
+    for id in &stale {
+        sessions.remove(id);
     }
+    sessions.insert(
+        session_id.to_string(),
+        PlaybackSession {
+            target_device_id: Some(device_id.to_string()),
+            last_activity: Instant::now(),
+        },
+    );
+    Ok(stale)
 }
 
 fn keep_connected_direct_play(

@@ -866,3 +866,127 @@ async fn hls_temp_dir_is_removed_when_ffmpeg_stop_fails() {
         "temp dir should be removed even when ffmpeg stop fails"
     );
 }
+
+struct BlockingStop {
+    inner: FakeFfmpeg,
+    entered: std::sync::Mutex<Option<std::sync::mpsc::SyncSender<()>>>,
+    release: std::sync::Mutex<Option<std::sync::mpsc::Receiver<()>>>,
+}
+
+impl Ffmpeg for BlockingStop {
+    fn start_hls(
+        &self,
+        mode: PlaybackMode,
+        input: &Path,
+        out_dir: &Path,
+        hw_accel: HwAccel,
+    ) -> Result<FfmpegSession, FfmpegError> {
+        self.inner.start_hls(mode, input, out_dir, hw_accel)
+    }
+
+    fn stop(&self, session: FfmpegSession) -> Result<(), FfmpegError> {
+        self.inner.stop(session)?;
+        if let Some(tx) = self
+            .entered
+            .lock()
+            .expect("entered lock")
+            .take()
+        {
+            let _ = tx.send(());
+        }
+        if let Some(rx) = self.release.lock().expect("release lock").take() {
+            let _ = rx.recv();
+        }
+        Ok(())
+    }
+}
+
+struct ReleaseOnDrop(Option<std::sync::mpsc::Sender<()>>);
+
+impl Drop for ReleaseOnDrop {
+    fn drop(&mut self) {
+        if let Some(tx) = self.0.take() {
+            let _ = tx.send(());
+        }
+    }
+}
+
+#[tokio::test]
+async fn new_cast_is_stored_before_previous_hls_stops() {
+    let mut state = test_state().await;
+    state.probe = Arc::new(FakeProbe::new(hevc_probe()));
+    let (entered_tx, entered_rx) = std::sync::mpsc::sync_channel(1);
+    let (release_tx, release_rx) = std::sync::mpsc::channel();
+    state.ffmpeg = Arc::new(BlockingStop {
+        inner: FakeFfmpeg::new(),
+        entered: std::sync::Mutex::new(Some(entered_tx)),
+        release: std::sync::Mutex::new(Some(release_rx)),
+    });
+    seed_file(&state, "hevc-1").await;
+    seed_device(&state, "tv-1", DeviceKind::Tv).await;
+    let mut rx = state.hub.connect("tv-1");
+    let sessions = state.sessions.clone();
+    let router = app(state);
+
+    let first = router
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/playback/session")
+                .header("content-type", "application/json")
+                .body(Body::from(HEVC_CAST))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(first.status(), StatusCode::OK);
+    let first_body: serde_json::Value =
+        serde_json::from_slice(&first.into_body().collect().await.unwrap().to_bytes()).unwrap();
+    let first_id = first_body["sessionId"]
+        .as_str()
+        .expect("sessionId")
+        .to_string();
+    assert!(matches!(rx.recv().await, Some(DeviceEvent::Play { .. })));
+
+    let second = tokio::spawn({
+        let router = router.clone();
+        async move {
+            router
+                .oneshot(
+                    Request::builder()
+                        .method("POST")
+                        .uri("/api/playback/session")
+                        .header("content-type", "application/json")
+                        .body(Body::from(HEVC_CAST))
+                        .unwrap(),
+                )
+                .await
+                .unwrap()
+                .status()
+        }
+    });
+
+    let entered = tokio::task::spawn_blocking(move || {
+        entered_rx.recv_timeout(Duration::from_secs(3))
+    })
+    .await
+    .expect("join entered")
+    .expect("previous ffmpeg stop did not start");
+    let _ = entered;
+    {
+        let _release = ReleaseOnDrop(Some(release_tx));
+        let guard = sessions.lock().expect("sessions");
+        assert!(
+            !guard.contains_key(&first_id),
+            "the previous session should already be gone"
+        );
+        assert_eq!(
+            guard.len(),
+            1,
+            "the new session must be stored before the previous ffmpeg stop returns"
+        );
+    }
+
+    assert_eq!(second.await.expect("join cast"), StatusCode::OK);
+}
