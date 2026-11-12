@@ -87,7 +87,7 @@ async fn movie_list_poster_url_follows_in_memory_store() {
             id: "lib-1".to_string(),
             name: "Films".to_string(),
             kind: LibraryKind::Movies,
-            path: r"C:\Media\Movies".to_string(),
+            path: "/media/movies".to_string(),
         },
     )
     .await

@@ -66,7 +66,7 @@ async fn session_hevc_becomes_transcode() {
             id: "lib-1".to_string(),
             name: "Films".to_string(),
             kind: LibraryKind::Movies,
-            path: r"C:\Media\Movies".to_string(),
+            path: "/media/movies".to_string(),
         },
     )
     .await
@@ -203,7 +203,7 @@ async fn seed_like(state: &AppState, media_id: &str) {
             id: "lib-1".into(),
             name: "Films".into(),
             kind: LibraryKind::Movies,
-            path: r"C:\Media\Movies".into(),
+            path: "/media/movies".into(),
         },
     )
     .await

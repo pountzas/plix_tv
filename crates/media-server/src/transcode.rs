@@ -383,8 +383,8 @@ mod tests {
     fn transcode_argv_uses_h264_nvenc_when_hw_accel_is_nvenc() {
         let args = hls_argv(
             PlaybackMode::Transcode,
-            Path::new(r"C:\media\in.mkv"),
-            Path::new(r"C:\out"),
+            Path::new("media/in.mkv"),
+            Path::new("out"),
             HwAccel::Nvenc,
         );
         assert!(args.windows(2).any(|pair| pair == ["-c:v", "h264_nvenc"]));
@@ -395,8 +395,8 @@ mod tests {
     fn transcode_argv_uses_h264_qsv_when_hw_accel_is_qsv() {
         let args = hls_argv(
             PlaybackMode::Transcode,
-            Path::new(r"C:\media\in.mkv"),
-            Path::new(r"C:\out"),
+            Path::new("media/in.mkv"),
+            Path::new("out"),
             HwAccel::Qsv,
         );
         assert!(args.windows(2).any(|pair| pair == ["-c:v", "h264_qsv"]));
@@ -407,8 +407,8 @@ mod tests {
     fn direct_play_argv_does_not_add_encoder_flag() {
         let args = hls_argv(
             PlaybackMode::DirectPlay,
-            Path::new(r"C:\media\in.mkv"),
-            Path::new(r"C:\out"),
+            Path::new("media/in.mkv"),
+            Path::new("out"),
             HwAccel::Nvenc,
         );
         assert!(!args.iter().any(|arg| arg == "-c:v" || arg == "h264_nvenc" || arg == "libx264"));

@@ -39,7 +39,7 @@ async fn stream_range_first_five_bytes() {
             id: "lib-1".to_string(),
             name: "Films".to_string(),
             kind: LibraryKind::Movies,
-            path: r"C:\Media\Movies".to_string(),
+            path: "/media/movies".to_string(),
         },
     )
     .await
@@ -105,7 +105,7 @@ async fn stream_range_resolves_track_id() {
             id: "lib-music".to_string(),
             name: "Music".to_string(),
             kind: LibraryKind::Music,
-            path: r"C:\Music".to_string(),
+            path: "/music".to_string(),
         },
     )
     .await

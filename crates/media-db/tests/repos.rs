@@ -35,7 +35,7 @@ async fn insert_then_list_libraries() {
         id: "lib-1".to_string(),
         name: "Films".to_string(),
         kind: LibraryKind::Movies,
-        path: r"C:\Media\Movies".to_string(),
+        path: "/media/movies".to_string(),
     };
 
     insert_library(&pool, &rec).await.expect("insert");
@@ -51,7 +51,7 @@ async fn upsert_then_get_movie_heat() {
         id: "lib-movies".to_string(),
         name: "Movies".to_string(),
         kind: LibraryKind::Movies,
-        path: r"C:\Media\Movies".to_string(),
+        path: "/media/movies".to_string(),
     };
     insert_library(&pool, &library).await.expect("insert library");
 
@@ -74,7 +74,7 @@ async fn upsert_show_tree_lands_show_season_episode() {
         id: "lib-tv".to_string(),
         name: "TV".to_string(),
         kind: LibraryKind::Tv,
-        path: r"C:\Media\Shows".to_string(),
+        path: "/media/shows".to_string(),
     };
     insert_library(&pool, &library).await.expect("insert library");
 
@@ -119,7 +119,7 @@ async fn upsert_show_tree_rolls_back_when_episode_insert_fails() {
         id: "lib-tv-rollback".to_string(),
         name: "TV".to_string(),
         kind: LibraryKind::Tv,
-        path: r"C:\Media\Shows".to_string(),
+        path: "/media/shows".to_string(),
     };
     insert_library(&pool, &library).await.expect("insert library");
 
@@ -394,14 +394,14 @@ async fn music_scan_fills_album_and_keeps_unnumbered_tracks() {
 async fn list_music_returns_radiohead_airbag() {
     let pool = temp_pool().await;
     let file_name = "01 - Radiohead - Airbag.mp3";
-    let path = format!(r"C:\Music\{file_name}");
+    let path = format!("/music/{file_name}");
     insert_library(
         &pool,
         &LibraryRecord {
             id: "lib-music".to_string(),
             name: "Music".to_string(),
             kind: LibraryKind::Music,
-            path: r"C:\Music".to_string(),
+            path: "/music".to_string(),
         },
     )
     .await

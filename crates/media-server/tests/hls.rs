@@ -60,7 +60,7 @@ async fn seed_hevc(state: &AppState) {
             id: "lib-1".to_string(),
             name: "Films".to_string(),
             kind: LibraryKind::Movies,
-            path: r"C:\Media\Movies".to_string(),
+            path: "/media/movies".to_string(),
         },
     )
     .await

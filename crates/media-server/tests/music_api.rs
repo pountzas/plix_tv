@@ -48,14 +48,14 @@ where
 async fn list_music_catalog_routes() {
     let state = test_state().await;
     let file_name = "01 - Radiohead - Airbag.mp3";
-    let path = format!(r"C:\Music\{file_name}");
+    let path = format!("/music/{file_name}");
     insert_library(
         &state.pool,
         &LibraryRecord {
             id: "lib-music".to_string(),
             name: "Music".to_string(),
             kind: LibraryKind::Music,
-            path: r"C:\Music".to_string(),
+            path: "/music".to_string(),
         },
     )
     .await

@@ -40,10 +40,8 @@ mod tests {
 
     #[test]
     fn poster_dir_sits_beside_the_database() {
-        assert_eq!(
-            poster_dir_for(Path::new(r"C:\data\media.db")),
-            PathBuf::from(r"C:\data\posters")
-        );
+        let data = Path::new("data");
+        assert_eq!(poster_dir_for(&data.join("media.db")), data.join("posters"));
         assert_eq!(
             poster_dir_for(Path::new("media.db")),
             PathBuf::from("posters")

@@ -86,7 +86,7 @@ describe('browse and play UI', () => {
       target: { value: 'Films' },
     })
     fireEvent.change(screen.getByLabelText('Path'), {
-      target: { value: 'C:/Movies' },
+      target: { value: '/movies' },
     })
     fireEvent.change(screen.getByLabelText('Kind'), {
       target: { value: 'movies' },
@@ -94,7 +94,7 @@ describe('browse and play UI', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Add library' }))
 
     expect(await screen.findByText('Films')).toBeTruthy()
-    expect(screen.getByText('C:/Movies')).toBeTruthy()
+    expect(screen.getByText('/movies')).toBeTruthy()
   })
 
   it('adds a music library', async () => {
@@ -102,7 +102,7 @@ describe('browse and play UI', () => {
       id: 'lib-music',
       name: 'Songs',
       kind: 'music',
-      path: 'C:/Music',
+      path: '/music',
     })
     const client = createFakeClient({
       listLibraries: vi.fn().mockResolvedValue([]),
@@ -115,7 +115,7 @@ describe('browse and play UI', () => {
       target: { value: 'Songs' },
     })
     fireEvent.change(screen.getByLabelText('Path'), {
-      target: { value: 'C:/Music' },
+      target: { value: '/music' },
     })
     fireEvent.change(screen.getByLabelText('Kind'), {
       target: { value: 'music' },
@@ -126,7 +126,7 @@ describe('browse and play UI', () => {
       expect(createLibrary).toHaveBeenCalledWith({
         name: 'Songs',
         kind: 'music',
-        path: 'C:/Music',
+        path: '/music',
       })
     })
   })
@@ -176,7 +176,7 @@ describe('browse and play UI', () => {
           albumId: 'album-1',
           title: 'So What',
           trackNumber: 1,
-          path: 'C:/Music/so-what.mp3',
+          path: '/music/so-what.mp3',
         },
       ]),
       createPlaybackSession,
@@ -240,7 +240,7 @@ describe('browse and play UI', () => {
           id: 'lib-1',
           name: 'Films',
           kind: 'movies',
-          path: 'C:/Movies',
+          path: '/movies',
         },
       ]),
       scanLibrary,

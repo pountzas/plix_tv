@@ -228,30 +228,30 @@ mod tests {
 
     #[test]
     fn media_server_env_omits_lan_when_disabled() {
-        let env = media_server_env(r"C:\data\media.db", false, None);
+        let env = media_server_env("data/media.db", false, None);
         assert_eq!(
             env,
-            vec![("PLIX_DB_PATH".into(), r"C:\data\media.db".into())]
+            vec![("PLIX_DB_PATH".into(), "data/media.db".into())]
         );
     }
 
     #[test]
     fn media_server_env_sets_lan_when_enabled() {
-        let env = media_server_env(r"C:\data\media.db", true, None);
+        let env = media_server_env("data/media.db", true, None);
         assert!(env
             .iter()
-            .any(|(k, v)| k == "PLIX_DB_PATH" && v == r"C:\data\media.db"));
+            .any(|(k, v)| k == "PLIX_DB_PATH" && v == "data/media.db"));
         assert!(env.iter().any(|(k, v)| k == "PLIX_LAN_ENABLED" && v == "1"));
         assert!(!env.iter().any(|(k, _)| k == "TMDB_API_KEY"));
     }
 
     #[test]
     fn media_server_env_forwards_tmdb_key_when_present() {
-        let env = media_server_env(r"C:\data\media.db", false, Some("  test-key  "));
+        let env = media_server_env("data/media.db", false, Some("  test-key  "));
         assert!(env
             .iter()
             .any(|(k, v)| k == "TMDB_API_KEY" && v == "test-key"));
-        let omitted = media_server_env(r"C:\data\media.db", false, Some("   "));
+        let omitted = media_server_env("data/media.db", false, Some("   "));
         assert!(!omitted.iter().any(|(k, _)| k == "TMDB_API_KEY"));
     }
 

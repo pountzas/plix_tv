@@ -73,7 +73,8 @@ test('release-desktop.yml ships a signed updater build on main, not on pull requ
 test('pull request ci does not bump versions or build a signed desktop release', () => {
   const ci = readFileSync(ciPath, 'utf8')
   assert.match(ci, /pull_request/)
-  assert.doesNotMatch(ci, /release-please/)
+  const ciWithoutContractTests = ci.replaceAll('.github/release-please-config.test.mjs', '')
+  assert.doesNotMatch(ciWithoutContractTests, /release-please/)
   assert.doesNotMatch(ci, /TAURI_SIGNING_PRIVATE_KEY/)
   assert.doesNotMatch(ci, /tauri build/)
   assert.doesNotMatch(ci, /assembleRelease/)

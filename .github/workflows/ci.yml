@@ -28,7 +28,7 @@ jobs:
         run: cargo test --workspace
 
       - name: workflow contract
-        run: node --test .github/workflows/ci.yml.test.mjs
+        run: node --test .github/workflows/ci.yml.test.mjs .github/workflows/release-desktop.yml.test.mjs .github/workflows/release-mobile.yml.test.mjs .github/workflows/release-android-tv.yml.test.mjs .github/release-please-config.test.mjs .github/scripts/decide-release.test.mjs .github/scripts/generate-latest-json.test.mjs
 
       - uses: actions/setup-java@v4
         with:

@@ -13,7 +13,7 @@ describe('PlixClient', () => {
       vi.fn().mockResolvedValue({
         ok: true,
         json: async () => [
-          { id: '1', name: 'Films', kind: 'movies', path: 'C:/M' },
+          { id: '1', name: 'Films', kind: 'movies', path: '/media' },
         ],
       }),
     )
@@ -33,7 +33,7 @@ describe('PlixClient', () => {
           id: '1',
           name: 'Films',
           kind: 'movies',
-          path: 'C:/M',
+          path: '/media',
         }),
       }),
     )
@@ -42,7 +42,7 @@ describe('PlixClient', () => {
     const library = await client.createLibrary({
       name: 'Films',
       kind: 'movies',
-      path: 'C:/M',
+      path: '/media',
     })
 
     expect(library.name).toBe('Films')
@@ -159,7 +159,7 @@ describe('PlixClient', () => {
           albumId: 'al-1',
           title: 'So What',
           trackNumber: 1,
-          path: 'C:/Music/so-what.flac',
+          path: '/music/so-what.flac',
         },
       ],
     })
