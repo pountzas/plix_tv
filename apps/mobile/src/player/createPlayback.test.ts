@@ -15,6 +15,9 @@ function fakeClient(session: PlaybackSessionResponse): {
     listMovies: async () => {
       throw new Error('not implemented')
     },
+    listTracks: async () => {
+      throw new Error('not implemented')
+    },
     createPlaybackSession: async (body) => {
       requests.push(body)
       return session

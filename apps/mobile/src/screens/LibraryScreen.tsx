@@ -150,7 +150,7 @@ export function LibraryScreen({
         data={moviesQuery.data ?? []}
         keyExtractor={(item) => item.id}
         renderItem={({ item }) => (
-          pairing === undefined ? null : (
+          pairing === null ? null : (
           <MovieRow
             movie={item}
             pairing={pairing}

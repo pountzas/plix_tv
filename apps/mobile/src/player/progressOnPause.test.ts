@@ -15,6 +15,9 @@ function fakeClient(): PlixClient & {
     listMovies: async () => {
       throw new Error('not implemented')
     },
+    listTracks: async () => {
+      throw new Error('not implemented')
+    },
     createPlaybackSession: async () => {
       throw new Error('not implemented')
     },
