@@ -168,8 +168,8 @@ fun PlixTvApp(
                     scope.launch { remote.seekMs(positionMs) }
                 }
 
-                override fun stop() {
-                    scope.launch { remote.stop() }
+                override fun stop(sessionId: String?) {
+                    scope.launch { remote.stop(sessionId) }
                 }
             }
         }
@@ -356,6 +356,7 @@ fun PlixTvApp(
             }
             BackHandler { route = current.returnTo }
             LaunchedEffect(current.url, current.sessionId, current.startPositionMs) {
+                remote.showing(current.sessionId)
                 mediaPlayer.load(current.url, current.sessionId, current.startPositionMs)
                 remote.attach(mediaPlayer)
             }

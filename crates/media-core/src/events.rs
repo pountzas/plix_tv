@@ -16,5 +16,8 @@ pub enum DeviceEvent {
         #[serde(rename = "positionMs")]
         position_ms: u64,
     },
-    Stop,
+    Stop {
+        #[serde(rename = "sessionId")]
+        session_id: String,
+    },
 }

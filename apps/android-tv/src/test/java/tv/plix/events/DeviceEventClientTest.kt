@@ -149,6 +149,6 @@ class DeviceEventClientTest {
 
             override fun seekMs(positionMs: Long) {}
 
-            override fun stop() {}
+            override fun stop(sessionId: String?) {}
         }
 }

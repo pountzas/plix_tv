@@ -78,14 +78,45 @@ class DeviceEventParserTest {
     }
 
     @Test
+    fun stopWithSessionIdParsesSession() {
+        val body = buildJsonObject { put("sessionId", "sess-b") }
+
+        val event = parseDeviceEvent("Stop", body)
+
+        val stop = assertIs<DeviceEvent.Stop>(event)
+        assertEquals("sess-b", stop.sessionId)
+    }
+
+    @Test
+    fun stopWithoutSessionIdParsesNull() {
+        val event = parseDeviceEvent("Stop", buildJsonObject {})
+
+        val stop = assertIs<DeviceEvent.Stop>(event)
+        assertEquals(null, stop.sessionId)
+    }
+
+    @Test
     fun stopForwardsToPlayer() {
         val player = FakeMediaPlayer()
         onDeviceEvent(
             player,
             serverBase = "http://10.0.2.2:32400",
-            event = DeviceEvent.Stop,
+            event = DeviceEvent.Stop(sessionId = null),
         )
         assertEquals(true, player.stopped)
+        assertEquals(null, player.lastStopSessionId)
+    }
+
+    @Test
+    fun stopForwardsSessionIdToPlayer() {
+        val player = FakeMediaPlayer()
+        onDeviceEvent(
+            player,
+            serverBase = "http://10.0.2.2:32400",
+            event = DeviceEvent.Stop(sessionId = "sess-b"),
+        )
+        assertEquals(true, player.stopped)
+        assertEquals("sess-b", player.lastStopSessionId)
     }
 
     @Test

@@ -53,6 +53,35 @@ class RemotePlayerControllerTest {
     }
 
     @Test
+    fun stopForAnotherSessionDoesNotStopTheCurrentCast() {
+        val player = FakeMediaPlayer()
+        controller.load("http://h/stream/b", "sess-b", 0L)
+        controller.attach(player)
+
+        controller.stop("sess-a")
+
+        assertFalse(player.stopped)
+        assertEquals(0, stopCalls)
+
+        controller.stop("sess-b")
+
+        assertTrue(player.stopped)
+        assertEquals(1, stopCalls)
+    }
+
+    @Test
+    fun stopWithoutSessionIdStopsPlayback() {
+        val player = FakeMediaPlayer()
+        controller.load("http://h/stream/b", "sess-b", 0L)
+        controller.attach(player)
+
+        controller.stop(null)
+
+        assertTrue(player.stopped)
+        assertEquals(1, stopCalls)
+    }
+
+    @Test
     fun newPlayClearsPendingCommands() {
         controller.seekMs(9_000L)
         controller.load("http://h/stream/b", "sess-2", 0L)
@@ -60,6 +89,31 @@ class RemotePlayerControllerTest {
         controller.attach(player)
         assertNull(player.lastSeekMs)
         assertFalse(player.paused)
+    }
+
+    @Test
+    fun staleStopDoesNotEndTvInitiatedPlayback() {
+        val player = FakeMediaPlayer()
+        controller.load("http://h/stream/a", "sess-a", 0L)
+        controller.showing("sess-local")
+        controller.attach(player)
+
+        controller.stop("sess-a")
+
+        assertFalse(player.stopped)
+        assertEquals(0, stopCalls)
+    }
+
+    @Test
+    fun detachClearsTheShownSession() {
+        val player = FakeMediaPlayer()
+        controller.load("http://h/stream/a", "sess-a", 0L)
+        controller.attach(player)
+        controller.detach(player)
+
+        controller.stop("sess-a")
+
+        assertEquals(0, stopCalls)
     }
 
     @Test
