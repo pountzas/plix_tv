@@ -25,6 +25,8 @@ fn lan_cors_layer() -> CorsLayer {
 }
 
 pub fn app(state: AppState) -> Router {
+    playback::spawn_idle_sweeper(state.clone());
+
     let public = Router::new()
         .route("/health", get(health::health))
         .route("/api/pairing/start", post(pairing::start_pairing))

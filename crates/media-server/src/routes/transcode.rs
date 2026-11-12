@@ -24,6 +24,7 @@ pub async fn master_playlist(
         let job = jobs.get(&session_id).ok_or(StatusCode::NOT_FOUND)?;
         (job.out_dir.clone(), job.ffmpeg_session.clone())
     };
+    state.note_playback_activity(&session_id);
     match wait_for_playlist(
         state.ffmpeg.as_ref(),
         &ffmpeg_session,
@@ -116,12 +117,9 @@ pub async fn hls_segment(
     if path.parent() != Some(out_dir.as_path()) {
         return Err(StatusCode::NOT_FOUND);
     }
+    state.note_playback_activity(&session_id);
     let bytes = tokio::fs::read(&path)
         .await
         .map_err(|_| StatusCode::NOT_FOUND)?;
-    Ok((
-        [(header::CONTENT_TYPE, "video/mp2t")],
-        Body::from(bytes),
-    )
-        .into_response())
+    Ok(([(header::CONTENT_TYPE, "video/mp2t")], Body::from(bytes)).into_response())
 }
