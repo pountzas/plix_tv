@@ -38,7 +38,18 @@ pub async fn master_playlist(
             .into_response()),
         PlaylistWait::FfmpegExited { code } => Ok(ffmpeg_exited_response(code)),
         PlaylistWait::TimedOut => Err(StatusCode::NOT_FOUND),
-        PlaylistWait::StatusFailed => Err(StatusCode::INTERNAL_SERVER_ERROR),
+        PlaylistWait::StatusFailed => {
+            let still_there = state
+                .hls_jobs
+                .lock()
+                .map(|jobs| jobs.contains_key(&session_id))
+                .unwrap_or(true);
+            Err(if still_there {
+                StatusCode::INTERNAL_SERVER_ERROR
+            } else {
+                StatusCode::NOT_FOUND
+            })
+        }
     }
 }
 

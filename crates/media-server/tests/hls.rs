@@ -302,6 +302,122 @@ async fn master_playlist_serves_playlist_when_ffmpeg_already_finished() {
 }
 
 #[tokio::test]
+async fn master_playlist_is_not_found_when_session_stops_during_wait() {
+    let mut state = test_state().await;
+    state.probe = Arc::new(FakeProbe::new(hevc_probe()));
+    let fake = Arc::new(FakeFfmpeg::running_without_output());
+    state.ffmpeg = fake.clone();
+    seed_hevc(&state).await;
+
+    let app = app(state);
+    let created = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/playback/session")
+                .header("content-type", "application/json")
+                .body(Body::from(HEVC_SESSION))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(created.status(), StatusCode::OK);
+    let body: serde_json::Value =
+        serde_json::from_slice(&created.into_body().collect().await.unwrap().to_bytes())
+            .expect("session json");
+    let session_id = body["sessionId"].as_str().expect("sessionId").to_string();
+    let url = body["url"].as_str().expect("url").to_string();
+
+    let started = Instant::now();
+    let app_for_get = app.clone();
+    let pending = tokio::spawn(async move {
+        app_for_get
+            .oneshot(
+                Request::builder()
+                    .method("GET")
+                    .uri(url)
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap()
+    });
+    let deadline = Instant::now() + Duration::from_secs(2);
+    while fake.status_checks() == 0 {
+        assert!(
+            Instant::now() < deadline,
+            "playlist wait never polled ffmpeg"
+        );
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+
+    let deleted = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("DELETE")
+                .uri(format!("/api/playback/session/{session_id}"))
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(deleted.status(), StatusCode::NO_CONTENT);
+
+    let playlist = pending.await.expect("playlist task");
+    assert_eq!(playlist.status(), StatusCode::NOT_FOUND);
+    assert!(
+        started.elapsed() < Duration::from_secs(2),
+        "a stopped session should not wait out the playlist budget"
+    );
+}
+
+#[tokio::test]
+async fn master_playlist_is_server_error_when_ffmpeg_status_fails() {
+    let mut state = test_state().await;
+    state.probe = Arc::new(FakeProbe::new(hevc_probe()));
+    state.ffmpeg = Arc::new(FakeFfmpeg::unknown_status());
+    seed_hevc(&state).await;
+
+    let app = app(state);
+    let created = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/playback/session")
+                .header("content-type", "application/json")
+                .body(Body::from(HEVC_SESSION))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(created.status(), StatusCode::OK);
+    let body: serde_json::Value =
+        serde_json::from_slice(&created.into_body().collect().await.unwrap().to_bytes())
+            .expect("session json");
+    let url = body["url"].as_str().expect("url");
+
+    let started = Instant::now();
+    let playlist = app
+        .oneshot(
+            Request::builder()
+                .method("GET")
+                .uri(url)
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(playlist.status(), StatusCode::INTERNAL_SERVER_ERROR);
+    assert!(
+        started.elapsed() < Duration::from_secs(2),
+        "a status failure should not wait out the playlist budget"
+    );
+}
+
+#[tokio::test]
 async fn transcode_session_serves_segment() {
     let mut state = test_state().await;
     state.probe = Arc::new(FakeProbe::new(hevc_probe()));

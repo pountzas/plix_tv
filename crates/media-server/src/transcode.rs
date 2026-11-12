@@ -1,6 +1,7 @@
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Mutex;
 use std::time::Duration;
 
@@ -116,6 +117,10 @@ enum PlaylistTiming {
     ExitedBeforePlaylist,
     /// Files are written on the first `status` call, then the session is exited.
     ExitedAfterPlaylist,
+    /// Stays running and never writes a playlist.
+    Hold,
+    /// Session id is not recorded, so `status` fails while the job still exists.
+    Untracked,
 }
 
 pub struct FakeFfmpeg {
@@ -124,6 +129,7 @@ pub struct FakeFfmpeg {
     modes: Mutex<Vec<PlaybackMode>>,
     statuses: Mutex<HashMap<String, FfmpegStatus>>,
     pending_outputs: Mutex<HashMap<String, PathBuf>>,
+    status_checks: AtomicU64,
     timing: PlaylistTiming,
 }
 
@@ -149,6 +155,16 @@ impl FakeFfmpeg {
         Self::with_timing(PlaylistTiming::ExitedAfterPlaylist)
     }
 
+    /// Keeps the session running and does not write a playlist.
+    pub fn running_without_output() -> Self {
+        Self::with_timing(PlaylistTiming::Hold)
+    }
+
+    /// `status` fails even though playback still has the job.
+    pub fn unknown_status() -> Self {
+        Self::with_timing(PlaylistTiming::Untracked)
+    }
+
     fn with_timing(timing: PlaylistTiming) -> Self {
         Self {
             next_id: Mutex::new(1),
@@ -156,6 +172,7 @@ impl FakeFfmpeg {
             modes: Mutex::new(Vec::new()),
             statuses: Mutex::new(HashMap::new()),
             pending_outputs: Mutex::new(HashMap::new()),
+            status_checks: AtomicU64::new(0),
             timing,
         }
     }
@@ -165,6 +182,10 @@ impl FakeFfmpeg {
             .lock()
             .map(|modes| modes.clone())
             .map_err(|_| FfmpegError::new("ffmpeg fake lock poisoned"))
+    }
+
+    pub fn status_checks(&self) -> u64 {
+        self.status_checks.load(Ordering::Relaxed)
     }
 
     pub fn stopped_ids(&self) -> Result<Vec<String>, FfmpegError> {
@@ -208,6 +229,8 @@ impl Ffmpeg for FakeFfmpeg {
             }
             PlaylistTiming::ExitedBeforePlaylist => FfmpegStatus::Exited { code: Some(1) },
             PlaylistTiming::ExitedAfterPlaylist => FfmpegStatus::Exited { code: Some(0) },
+            PlaylistTiming::Hold => FfmpegStatus::Running,
+            PlaylistTiming::Untracked => FfmpegStatus::Running,
         };
         let mut next = self
             .next_id
@@ -222,10 +245,12 @@ impl Ffmpeg for FakeFfmpeg {
                 .map_err(|_| FfmpegError::new("ffmpeg fake lock poisoned"))?
                 .insert(id.clone(), out_dir.to_path_buf());
         }
-        self.statuses
-            .lock()
-            .map_err(|_| FfmpegError::new("ffmpeg fake lock poisoned"))?
-            .insert(id.clone(), run);
+        if !matches!(self.timing, PlaylistTiming::Untracked) {
+            self.statuses
+                .lock()
+                .map_err(|_| FfmpegError::new("ffmpeg fake lock poisoned"))?
+                .insert(id.clone(), run);
+        }
         Ok(FfmpegSession { id })
     }
 
@@ -233,11 +258,16 @@ impl Ffmpeg for FakeFfmpeg {
         self.stopped
             .lock()
             .map_err(|_| FfmpegError::new("ffmpeg fake lock poisoned"))?
-            .push(session.id);
+            .push(session.id.clone());
+        self.statuses
+            .lock()
+            .map_err(|_| FfmpegError::new("ffmpeg fake lock poisoned"))?
+            .remove(&session.id);
         Ok(())
     }
 
     fn status(&self, session: &FfmpegSession) -> Result<FfmpegStatus, FfmpegError> {
+        self.status_checks.fetch_add(1, Ordering::Relaxed);
         let pending = self
             .pending_outputs
             .lock()
