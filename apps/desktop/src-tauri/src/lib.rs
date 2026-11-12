@@ -1,27 +1,54 @@
 mod player;
+mod player_mpv;
 mod sidecar;
 
 use std::path::PathBuf;
 use std::sync::Mutex;
 
-use player::{FakePlayer, MediaPlayer, PlayerError};
+use player::{MediaPlayer, PlayerError};
+use player_mpv::{MpvLaunch, MpvPlayer};
 use sidecar::{CloseAction, Killable, SidecarChild, SidecarManager};
 use tauri::menu::{MenuBuilder, MenuItemBuilder};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{Manager, WindowEvent};
 
-struct AppPlayer(Mutex<FakePlayer>);
+struct AppPlayer(Mutex<MpvPlayer>);
+
+fn desktop_player(exe_dir: Option<&std::path::Path>) -> MpvPlayer {
+    MpvPlayer::new(MpvLaunch::binary(sidecar::resolve_mpv_binary(exe_dir)))
+}
 
 struct AppSidecar(Mutex<SidecarManager<SidecarChild>>);
 
-#[tauri::command]
-fn player_load(state: tauri::State<'_, AppPlayer>, url: String) -> Result<(), String> {
-    state
+fn with_player(
+    state: tauri::State<'_, AppPlayer>,
+    action: impl FnOnce(&mut MpvPlayer) -> Result<(), PlayerError>,
+) -> Result<(), String> {
+    let mut player = state
         .0
         .lock()
-        .map_err(|_| "player lock poisoned".to_string())?
-        .load(&url)
-        .map_err(|e: PlayerError| e.to_string())
+        .map_err(|_| "player lock poisoned".to_string())?;
+    action(&mut player).map_err(|err| err.to_string())
+}
+
+#[tauri::command]
+fn player_load(state: tauri::State<'_, AppPlayer>, url: String) -> Result<(), String> {
+    with_player(state, |player| player.load(&url))
+}
+
+#[tauri::command]
+fn player_pause(state: tauri::State<'_, AppPlayer>) -> Result<(), String> {
+    with_player(state, |player| player.pause())
+}
+
+#[tauri::command]
+fn player_resume(state: tauri::State<'_, AppPlayer>) -> Result<(), String> {
+    with_player(state, |player| player.resume())
+}
+
+#[tauri::command]
+fn player_seek(state: tauri::State<'_, AppPlayer>, position_ms: u64) -> Result<(), String> {
+    with_player(state, |player| player.seek_ms(position_ms))
 }
 
 #[tauri::command]
@@ -67,6 +94,9 @@ fn show_main_window(app: &tauri::AppHandle) {
 }
 
 fn quit_app(app: &tauri::AppHandle) {
+    if let Ok(mut player) = app.state::<AppPlayer>().0.lock() {
+        player.shutdown();
+    }
     if let Ok(mut manager) = app.state::<AppSidecar>().0.lock() {
         manager.keep_alive = false;
         let _ = manager.handle_close_requested();
@@ -78,10 +108,15 @@ fn quit_app(app: &tauri::AppHandle) {
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_shell::init())
-        .manage(AppPlayer(Mutex::new(FakePlayer::new())))
+        .manage(AppPlayer(Mutex::new(desktop_player(
+            sidecar::bundled_dir().as_deref(),
+        ))))
         .manage(AppSidecar(Mutex::new(SidecarManager::empty(true))))
         .invoke_handler(tauri::generate_handler![
             player_load,
+            player_pause,
+            player_resume,
+            player_seek,
             get_lan_enabled,
             set_lan_enabled
         ])
@@ -165,4 +200,21 @@ pub fn run() {
         })
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn desktop_player_uses_the_bundled_mpv_binary() {
+        let dir = std::env::temp_dir().join(format!("plix-desktop-player-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("temp dir");
+        let mpv = dir.join("mpv.exe");
+        std::fs::write(&mpv, b"mpv").expect("write mpv");
+        let player = desktop_player(Some(&dir));
+        assert_eq!(player.program(), mpv.as_path());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }
