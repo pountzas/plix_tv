@@ -6,7 +6,9 @@ use http_body_util::BodyExt;
 use media_core::{
     encode_path_segment, stable_episode_id, stable_season_id, stable_show_id, LibraryKind,
 };
-use media_db::{insert_library, LibraryRecord};
+use media_db::{
+    insert_library, upsert_show_tree, EpisodeRecord, LibraryRecord, SeasonRecord, ShowRecord,
+};
 use media_server::{app, AppState};
 use sqlx::sqlite::{SqliteConnectOptions, SqlitePool};
 use tower::ServiceExt;
@@ -154,6 +156,75 @@ async fn get_show_episodes_after_scan_lists_bear_s02e04() {
     assert_eq!(episodes[0]["seasonNumber"], 2);
     assert_eq!(episodes[0]["episodeNumber"], 4);
     assert!(episodes[0]["title"].is_null());
+}
+
+#[tokio::test]
+async fn get_show_episodes_orders_by_season_then_episode() {
+    let state = test_state().await;
+    let library_id = "lib-tv".to_string();
+    insert_library(
+        &state.pool,
+        &LibraryRecord {
+            id: library_id.clone(),
+            name: "TV".to_string(),
+            kind: LibraryKind::Tv,
+            path: shows_fixture_path().to_string_lossy().into_owned(),
+        },
+    )
+    .await
+    .expect("insert library");
+
+    let show = ShowRecord {
+        id: stable_show_id(&library_id, "Order Show"),
+        library_id: library_id.clone(),
+        title: "Order Show".to_string(),
+    };
+    // Inserted deliberately out of order: S02E01, S01E10, S01E02.
+    for (season_number, episode_number) in [(2, 1), (1, 10), (1, 2)] {
+        let season = SeasonRecord {
+            id: stable_season_id(&show.id, season_number),
+            show_id: show.id.clone(),
+            season_number,
+        };
+        let episode = EpisodeRecord {
+            id: stable_episode_id(&season.id, episode_number),
+            season_id: season.id.clone(),
+            episode_number,
+            title: None,
+        };
+        upsert_show_tree(&state.pool, &show, &season, &episode)
+            .await
+            .expect("upsert");
+    }
+
+    let response = app(state)
+        .oneshot(
+            Request::builder()
+                .uri(format!(
+                    "/api/shows/{}/episodes",
+                    encode_path_segment(&show.id)
+                ))
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    let listed: serde_json::Value =
+        serde_json::from_slice(&response.into_body().collect().await.unwrap().to_bytes())
+            .expect("episodes json");
+    let order: Vec<(i64, i64)> = listed
+        .as_array()
+        .expect("array")
+        .iter()
+        .map(|episode| {
+            (
+                episode["seasonNumber"].as_i64().unwrap(),
+                episode["episodeNumber"].as_i64().unwrap(),
+            )
+        })
+        .collect();
+    assert_eq!(order, vec![(1, 2), (1, 10), (2, 1)]);
 }
 
 #[tokio::test]
