@@ -7,6 +7,8 @@ import tv.plix.api.PairingComplete
 import tv.plix.capabilities.TvCapabilities
 
 class PairingRepositoryTest {
+    private val capabilities = { TvCapabilities.report { true } }
+
     @Test
     fun pair_callsApiWithDeviceKindTv_andSavesToken() = runTest {
         val api = FakePlixApi(PairingComplete(deviceId = "dev1", token = "tok"))
@@ -15,6 +17,7 @@ class PairingRepositoryTest {
             api = api,
             tokenStore = tokenStore,
             baseUrl = "http://192.168.1.9:32400",
+            capabilities = capabilities,
         )
 
         repository.pair("123456")
@@ -34,7 +37,9 @@ class PairingRepositoryTest {
             ),
         )
         assertEquals("dev1", api.reportedCapabilitiesDeviceId)
-        assertEquals(TvCapabilities.report(), api.reportedCapabilities)
+        assertEquals(TvCapabilities.report { true }, api.reportedCapabilities)
+        repository.publishReportedCapabilities()
+        assertEquals(1, api.capabilityReportCount)
     }
 
     @Test
@@ -46,6 +51,7 @@ class PairingRepositoryTest {
             api = api,
             tokenStore = tokenStore,
             baseUrl = "http://192.168.1.9:32400",
+            capabilities = capabilities,
         )
 
         repository.pair("123456")
@@ -69,11 +75,38 @@ class PairingRepositoryTest {
             api = api,
             tokenStore = tokenStore,
             baseUrl = "http://192.168.1.9:32400",
+            capabilities = capabilities,
         )
 
         repository.publishReportedCapabilities()
 
         assertEquals("dev1", api.reportedCapabilitiesDeviceId)
-        assertEquals(TvCapabilities.report(), api.reportedCapabilities)
+        assertEquals(TvCapabilities.report { true }, api.reportedCapabilities)
+    }
+
+    @Test
+    fun publishReportedCapabilities_skipsADeviceAlreadyReportedByAnotherRepository() = runTest {
+        val api = FakePlixApi(PairingComplete(deviceId = "dev1", token = "tok"))
+        val tokenStore = FakeTokenStore()
+        val memory = ReportedDevice()
+        val first = PairingRepository(
+            api = api,
+            tokenStore = tokenStore,
+            baseUrl = "http://192.168.1.9:32400",
+            capabilities = capabilities,
+            reportedDevice = memory,
+        )
+        val second = PairingRepository(
+            api = api,
+            tokenStore = tokenStore,
+            baseUrl = "http://192.168.1.9:32400",
+            capabilities = capabilities,
+            reportedDevice = memory,
+        )
+
+        first.pair("123456")
+        second.publishReportedCapabilities()
+
+        assertEquals(1, api.capabilityReportCount)
     }
 }

@@ -8,6 +8,7 @@ import okhttp3.OkHttpClient
 import okhttp3.Protocol
 import okhttp3.Response
 import okhttp3.ResponseBody.Companion.toResponseBody
+import tv.plix.capabilities.TvCapabilities
 import tv.plix.pairing.FakeTokenStore
 
 class PlixClientsTest {
@@ -19,6 +20,7 @@ class PlixClientsTest {
             PlixClients(
                 initialBaseUrl = "http://10.0.2.2:32400",
                 tokenStore = tokenStore,
+                capabilities = { TvCapabilities.report { true } },
                 httpClient = recordingClient(requested),
             )
 
@@ -47,6 +49,7 @@ class PlixClientsTest {
             PlixClients(
                 initialBaseUrl = "http://10.0.2.2:32400",
                 tokenStore = tokenStore,
+                capabilities = { TvCapabilities.report { true } },
                 httpClient = recordingClient(requested),
             )
 
@@ -76,6 +79,7 @@ class PlixClientsTest {
             PlixClients(
                 initialBaseUrl = "http://10.0.2.2:32400",
                 tokenStore = tokenStore,
+                capabilities = { TvCapabilities.report { true } },
                 httpClient = recordingClient(requested),
             )
 

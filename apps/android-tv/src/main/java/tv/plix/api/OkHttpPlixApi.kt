@@ -10,12 +10,12 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import tv.plix.capabilities.ReportedCapabilities
-import tv.plix.capabilities.TvCapabilities
 import tv.plix.pairing.TokenStore
 
 class OkHttpPlixApi(
     private val baseUrl: String,
     private val tokenStore: TokenStore,
+    private val capabilities: () -> ReportedCapabilities,
     private val client: OkHttpClient = OkHttpClient(),
     private val json: Json = Json { ignoreUnknownKeys = true },
 ) : PlixApi {
@@ -61,7 +61,7 @@ class OkHttpPlixApi(
                     PlaybackSessionRequest(
                         mediaId = mediaId,
                         mediaKind = mediaKind,
-                        clientCapabilities = TvCapabilities.report(),
+                        clientCapabilities = capabilities(),
                     ),
                 )
             val request =

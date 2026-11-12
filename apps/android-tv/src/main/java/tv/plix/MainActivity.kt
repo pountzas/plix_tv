@@ -22,13 +22,16 @@ import androidx.compose.ui.unit.dp
 import androidx.tv.material3.Button
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import tv.plix.api.MovieDto
 import tv.plix.api.PlixClients
+import tv.plix.capabilities.TvCapabilities
 import tv.plix.discovery.PlixNsdBrowser
 import tv.plix.pairing.PrefsTokenStore
 import tv.plix.pairing.ServerUrlSelection
 import tv.plix.pairing.TokenStore
+import tv.plix.pairing.logCapabilityReportFailure
 import tv.plix.pairing.resolveServerUrl
 import tv.plix.playback.PlaybackDecision
 import tv.plix.playback.mapSession
@@ -96,7 +99,11 @@ fun PlixTvApp(
 
     val clients =
         remember(tokenStore) {
-            PlixClients(initialBaseUrl = baseUrl, tokenStore = tokenStore)
+            PlixClients(
+                initialBaseUrl = baseUrl,
+                tokenStore = tokenStore,
+                capabilities = TvCapabilities::detect,
+            )
         }
     val api =
         remember(serverUrl) {
@@ -162,7 +169,13 @@ fun PlixTvApp(
             return@LaunchedEffect
         }
         launch {
-            runCatching { pairingRepository.publishReportedCapabilities() }
+            try {
+                pairingRepository.publishReportedCapabilities()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                logCapabilityReportFailure(error)
+            }
         }
         eventClient.collect(
             deviceId = stored.deviceId,

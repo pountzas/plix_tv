@@ -1,13 +1,22 @@
 package tv.plix.pairing
 
+import android.util.Log
+import kotlinx.coroutines.CancellationException
 import tv.plix.api.PlixApi
-import tv.plix.capabilities.TvCapabilities
+import tv.plix.capabilities.ReportedCapabilities
+
+/** Device id whose profile was already published, shared across repository instances. */
+class ReportedDevice {
+    var id: String? = null
+}
 
 class PairingRepository(
     private val api: PlixApi,
     private val tokenStore: TokenStore,
     private val baseUrl: String,
+    private val capabilities: () -> ReportedCapabilities,
     private val deviceName: String = "Android TV",
+    private val reportedDevice: ReportedDevice = ReportedDevice(),
 ) {
     suspend fun pair(pin: String) {
         val result = api.completePairing(
@@ -22,12 +31,30 @@ class PairingRepository(
                 deviceId = result.deviceId,
             ),
         )
-        runCatching { publishReportedCapabilities() }
+        try {
+            publishReportedCapabilities()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            logCapabilityReportFailure(error)
+        }
     }
 
     suspend fun publishReportedCapabilities() {
         val stored = tokenStore.read() ?: return
-        api.putDeviceCapabilities(stored.deviceId, TvCapabilities.report())
+        if (stored.deviceId.isBlank() || reportedDevice.id == stored.deviceId) {
+            return
+        }
+        api.putDeviceCapabilities(stored.deviceId, capabilities())
+        reportedDevice.id = stored.deviceId
+    }
+}
+
+internal fun logCapabilityReportFailure(error: Throwable) {
+    try {
+        Log.w("PlixTv", "TV capability report failed", error)
+    } catch (_: RuntimeException) {
+        // android.util.Log is a stub in JVM unit tests.
     }
 }
 

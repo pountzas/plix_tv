@@ -31,6 +31,8 @@ class FakePlixApi(
         private set
     var reportedCapabilities: ReportedCapabilities? = null
         private set
+    var capabilityReportCount: Int = 0
+        private set
 
     override suspend fun completePairing(
         pin: String,
@@ -58,6 +60,7 @@ class FakePlixApi(
         deviceId: String,
         capabilities: ReportedCapabilities,
     ) {
+        capabilityReportCount += 1
         if (failCapabilities) {
             error("capabilities report failed")
         }

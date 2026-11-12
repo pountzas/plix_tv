@@ -28,6 +28,7 @@ class OkHttpPlixApiTest {
             OkHttpPlixApi(
                 baseUrl = server.url("/").toString().trimEnd('/'),
                 tokenStore = tokenStore,
+                capabilities = { TvCapabilities.report { true } },
             )
     }
 
@@ -98,7 +99,7 @@ class OkHttpPlixApiTest {
         assertEquals("/api/playback/session", recorded.path)
         assertEquals("Bearer tok", recorded.getHeader("Authorization"))
         assertEquals(
-            """{"mediaId":"m1","mediaKind":"movie","clientCapabilities":${Json.encodeToString(TvCapabilities.report())}}""",
+            """{"mediaId":"m1","mediaKind":"movie","clientCapabilities":${Json.encodeToString(TvCapabilities.report { true })}}""",
             recorded.body.readUtf8(),
         )
     }
