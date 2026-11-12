@@ -274,3 +274,85 @@ fn h264_mp4_without_audio_direct_plays() {
     let plan = decide(&file, &caps, "m1");
     assert_eq!(plan.mode, PlaybackMode::DirectPlay);
 }
+
+#[test]
+fn aac_mp4_without_video_direct_plays() {
+    let file = ProbeResult {
+        container: "mp4".into(),
+        duration_ms: Some(1000),
+        video: vec![],
+        audio: vec![AudioStream {
+            index: 0,
+            codec: "aac".into(),
+            language: None,
+        }],
+        subtitles: vec![],
+    };
+    let caps = ClientCapabilities {
+        video: vec!["h264".into()],
+        audio: vec!["aac".into()],
+        containers: vec!["mp4".into()],
+        max_width: None,
+        hdr: vec![],
+        ..Default::default()
+    };
+    let plan = decide(&file, &caps, "m1");
+    assert_eq!(plan.mode, PlaybackMode::DirectPlay);
+    assert_eq!(plan.url_path.as_deref(), Some("/stream/m1"));
+    assert_eq!(plan.video_encoder, None);
+}
+
+#[test]
+fn aac_mkv_without_video_remuxes_for_mp4_only_client() {
+    let file = ProbeResult {
+        container: "mkv".into(),
+        duration_ms: Some(1000),
+        video: vec![],
+        audio: vec![AudioStream {
+            index: 0,
+            codec: "aac".into(),
+            language: None,
+        }],
+        subtitles: vec![],
+    };
+    let caps = ClientCapabilities {
+        video: vec!["h264".into()],
+        audio: vec!["aac".into()],
+        containers: vec!["mp4".into()],
+        max_width: None,
+        hdr: vec![],
+        ..Default::default()
+    };
+    let plan = decide(&file, &caps, "m1");
+    assert_eq!(plan.mode, PlaybackMode::Remux);
+    assert_eq!(plan.url_path, None);
+    assert_eq!(plan.video_encoder, None);
+}
+
+#[test]
+fn flac_without_video_is_unavailable_without_a_video_encoder() {
+    let file = ProbeResult {
+        container: "mp4".into(),
+        duration_ms: Some(1000),
+        video: vec![],
+        audio: vec![AudioStream {
+            index: 0,
+            codec: "flac".into(),
+            language: None,
+        }],
+        subtitles: vec![],
+    };
+    let caps = ClientCapabilities {
+        video: vec!["h264".into()],
+        audio: vec!["aac".into()],
+        containers: vec!["mp4".into()],
+        max_width: None,
+        hdr: vec![],
+        hw_accel: HwAccel::Nvenc,
+    };
+    let plan = decide(&file, &caps, "m1");
+    assert_eq!(plan.mode, PlaybackMode::Unavailable);
+    assert_eq!(plan.reason.as_deref(), Some("audio_codec_unsupported"));
+    assert_eq!(plan.video_encoder, None);
+    assert_eq!(plan.hw_accel, HwAccel::None);
+}
