@@ -198,7 +198,7 @@ pub async fn list_episodes_for_show(
 
 pub async fn list_shows(pool: &SqlitePool) -> Result<Vec<ShowRecord>, DbError> {
     let rows: Vec<(String, String, String)> = sqlx::query_as(
-        "SELECT id, library_id, title FROM shows ORDER BY title",
+        "SELECT id, library_id, title FROM shows ORDER BY title, id",
     )
     .fetch_all(pool)
     .await?;
