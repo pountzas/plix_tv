@@ -30,3 +30,20 @@ export async function loadPairing(store: KeyValueStore): Promise<PairingState> {
   }
   return JSON.parse(raw) as Exclude<PairingState, null>
 }
+
+export const SELECTED_TV_KEY = 'plix.selectedTv'
+
+export async function saveSelectedTv(
+  tvId: string,
+  store: KeyValueStore,
+): Promise<void> {
+  await store.setItem(SELECTED_TV_KEY, tvId)
+}
+
+export async function loadSelectedTv(store: KeyValueStore): Promise<string | null> {
+  const raw = await store.getItem(SELECTED_TV_KEY)
+  if (raw === null || raw === '') {
+    return null
+  }
+  return raw
+}
