@@ -240,6 +240,8 @@ fun PlixTvApp(
                     }
                     HomeScreen(
                         movies = movies,
+                        baseUrl = clients.baseUrl,
+                        token = tokenStore.read()?.token.orEmpty(),
                         onPlay = { movie ->
                             scope.launch {
                                 try {

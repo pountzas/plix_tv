@@ -79,9 +79,7 @@ pub struct SidecarChild {
 
 impl SidecarChild {
     pub fn from_command_child(child: CommandChild) -> Self {
-        Self {
-            inner: Some(child),
-        }
+        Self { inner: Some(child) }
     }
 }
 
@@ -128,10 +126,17 @@ pub fn write_lan_enabled(app_data_dir: &Path, enabled: bool) -> Result<(), Sidec
 }
 
 /// Env vars passed to the media-server sidecar.
-pub fn media_server_env(db_path: &str, lan_enabled: bool) -> Vec<(String, String)> {
+pub fn media_server_env(
+    db_path: &str,
+    lan_enabled: bool,
+    tmdb_api_key: Option<&str>,
+) -> Vec<(String, String)> {
     let mut env = vec![("PLIX_DB_PATH".into(), db_path.to_string())];
     if lan_enabled {
         env.push(("PLIX_LAN_ENABLED".into(), "1".into()));
+    }
+    if let Some(key) = tmdb_api_key.map(str::trim).filter(|key| !key.is_empty()) {
+        env.push(("TMDB_API_KEY".into(), key.to_string()));
     }
     env
 }
@@ -151,7 +156,8 @@ pub fn spawn_media_server(
         .sidecar(SIDECAR_NAME)
         .map_err(|e| SidecarError::Spawn(e.to_string()))?;
 
-    for (key, value) in media_server_env(&db_path, lan_enabled) {
+    let tmdb_api_key = std::env::var("TMDB_API_KEY").ok();
+    for (key, value) in media_server_env(&db_path, lan_enabled, tmdb_api_key.as_deref()) {
         command = command.env(key, value);
     }
 
@@ -185,7 +191,7 @@ mod tests {
 
     #[test]
     fn media_server_env_omits_lan_when_disabled() {
-        let env = media_server_env(r"C:\data\media.db", false);
+        let env = media_server_env(r"C:\data\media.db", false, None);
         assert_eq!(
             env,
             vec![("PLIX_DB_PATH".into(), r"C:\data\media.db".into())]
@@ -194,17 +200,27 @@ mod tests {
 
     #[test]
     fn media_server_env_sets_lan_when_enabled() {
-        let env = media_server_env(r"C:\data\media.db", true);
-        assert!(env.iter().any(|(k, v)| k == "PLIX_DB_PATH" && v == r"C:\data\media.db"));
+        let env = media_server_env(r"C:\data\media.db", true, None);
+        assert!(env
+            .iter()
+            .any(|(k, v)| k == "PLIX_DB_PATH" && v == r"C:\data\media.db"));
         assert!(env.iter().any(|(k, v)| k == "PLIX_LAN_ENABLED" && v == "1"));
+        assert!(!env.iter().any(|(k, _)| k == "TMDB_API_KEY"));
+    }
+
+    #[test]
+    fn media_server_env_forwards_tmdb_key_when_present() {
+        let env = media_server_env(r"C:\data\media.db", false, Some("  test-key  "));
+        assert!(env
+            .iter()
+            .any(|(k, v)| k == "TMDB_API_KEY" && v == "test-key"));
+        let omitted = media_server_env(r"C:\data\media.db", false, Some("   "));
+        assert!(!omitted.iter().any(|(k, _)| k == "TMDB_API_KEY"));
     }
 
     #[test]
     fn lan_pref_round_trip() {
-        let dir = std::env::temp_dir().join(format!(
-            "plix-lan-pref-{}",
-            std::process::id()
-        ));
+        let dir = std::env::temp_dir().join(format!("plix-lan-pref-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).expect("temp dir");
         assert!(!read_lan_enabled(&dir));

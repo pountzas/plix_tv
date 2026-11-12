@@ -1,5 +1,7 @@
 package tv.plix.ui
 
+import android.graphics.BitmapFactory
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -13,12 +15,19 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.tv.material3.Card
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.StandardCardContainer
@@ -34,6 +43,8 @@ import tv.plix.api.MovieDto
 @Composable
 fun HomeScreen(
     movies: List<MovieDto>,
+    baseUrl: String,
+    token: String,
     onPlay: (MovieDto) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -55,6 +66,8 @@ fun HomeScreen(
                     MoviesRow(
                         title = "Movies",
                         movies = movies,
+                        baseUrl = baseUrl,
+                        token = token,
                         onPlay = onPlay,
                         firstFocus = firstFocus,
                     )
@@ -75,6 +88,8 @@ fun HomeScreen(
 private fun MoviesRow(
     title: String,
     movies: List<MovieDto>,
+    baseUrl: String,
+    token: String,
     onPlay: (MovieDto) -> Unit,
     firstFocus: FocusRequester,
 ) {
@@ -94,12 +109,13 @@ private fun MoviesRow(
                                     .then(if (isFirst) Modifier.focusRequester(firstFocus) else Modifier),
                             interactionSource = interactionSource,
                         ) {
-                            Box(
+                            MoviePoster(
+                                request = moviePosterRequest(movie.posterUrl, baseUrl, token),
+                                contentDescription = movie.title,
                                 modifier =
                                     Modifier
                                         .width(140.dp)
-                                        .height(210.dp)
-                                        .background(Color.DarkGray),
+                                        .height(210.dp),
                             )
                         }
                     },
@@ -110,5 +126,38 @@ private fun MoviesRow(
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun MoviePoster(
+    request: MoviePosterRequest?,
+    contentDescription: String,
+    modifier: Modifier = Modifier,
+) {
+    var bytes by remember(request) { mutableStateOf<ByteArray?>(null) }
+    LaunchedEffect(request) {
+        bytes =
+            if (request == null) {
+                null
+            } else {
+                withContext(Dispatchers.IO) {
+                    runCatching { fetchPosterBytes(request) }.getOrNull()
+                }
+            }
+    }
+    val bitmap =
+        bytes
+            ?.let { BitmapFactory.decodeByteArray(it, 0, it.size) }
+            ?.asImageBitmap()
+    if (bitmap != null) {
+        Image(
+            bitmap = bitmap,
+            contentDescription = contentDescription,
+            modifier = modifier,
+            contentScale = ContentScale.Crop,
+        )
+    } else {
+        Box(modifier = modifier.background(Color.DarkGray))
     }
 }

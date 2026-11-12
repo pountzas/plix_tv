@@ -68,6 +68,8 @@ async fn serve_advertises_bound_port_only_when_lan_enabled() {
             bind_host: "127.0.0.1".into(),
             port: 0,
             lan_enabled: false,
+            poster_dir: None,
+            tmdb_api_key: None,
         },
         off.clone(),
     ));
@@ -85,6 +87,8 @@ async fn serve_advertises_bound_port_only_when_lan_enabled() {
             bind_host: "127.0.0.1".into(),
             port: 0,
             lan_enabled: true,
+            poster_dir: None,
+            tmdb_api_key: None,
         },
         on.clone(),
     ));
@@ -97,6 +101,8 @@ async fn serve_advertises_bound_port_only_when_lan_enabled() {
             bind_host: "127.0.0.1".into(),
             port: 0,
             lan_enabled: true,
+            poster_dir: None,
+            tmdb_api_key: None,
         },
         DenyAdvertise,
     ));
