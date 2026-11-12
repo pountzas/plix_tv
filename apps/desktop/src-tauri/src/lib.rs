@@ -112,9 +112,6 @@ fn show_main_window(app: &tauri::AppHandle) {
 }
 
 fn quit_app(app: &tauri::AppHandle) {
-    if let Ok(mut player) = app.state::<AppPlayer>().0.lock() {
-        player.shutdown();
-    }
     if let Ok(mut manager) = app.state::<AppSidecar>().0.lock() {
         manager.keep_alive = false;
         let _ = manager.handle_close_requested();
@@ -216,8 +213,15 @@ pub fn run() {
 
             Ok(())
         })
-        .run(tauri::generate_context!())
-        .expect("error while running tauri application");
+        .build(tauri::generate_context!())
+        .expect("error while building tauri application")
+        .run(|app, event| {
+            if let tauri::RunEvent::Exit = event {
+                if let Ok(mut player) = app.state::<AppPlayer>().0.lock() {
+                    player.shutdown();
+                }
+            }
+        });
 }
 
 #[cfg(test)]
