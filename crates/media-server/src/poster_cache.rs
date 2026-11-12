@@ -35,28 +35,27 @@ impl PosterCache {
                 let _ = std::fs::remove_file(&path);
                 let _ = std::fs::rename(&tmp, &path);
             }
+            return;
         }
         self.inner.lock().expect("poster cache").insert(id, bytes);
     }
 
     pub fn contains(&self, id: &str) -> bool {
-        self.get(id).is_some()
+        match &self.dir {
+            Some(dir) => std::fs::metadata(poster_path(dir, id))
+                .map(|meta| meta.is_file() && meta.len() > 0)
+                .unwrap_or(false),
+            None => self.inner.lock().expect("poster cache").contains_key(id),
+        }
     }
 
     pub fn get(&self, id: &str) -> Option<Vec<u8>> {
-        if let Some(bytes) = self.inner.lock().expect("poster cache").get(id).cloned() {
-            return Some(bytes);
+        match &self.dir {
+            Some(dir) => std::fs::read(poster_path(dir, id))
+                .ok()
+                .filter(|bytes| !bytes.is_empty()),
+            None => self.inner.lock().expect("poster cache").get(id).cloned(),
         }
-        let dir = self.dir.as_ref()?;
-        let bytes = std::fs::read(poster_path(dir, id)).ok()?;
-        if bytes.is_empty() {
-            return None;
-        }
-        self.inner
-            .lock()
-            .expect("poster cache")
-            .insert(id.to_string(), bytes.clone());
-        Some(bytes)
     }
 }
 
