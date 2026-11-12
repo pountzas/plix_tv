@@ -32,5 +32,5 @@ Release `9.0.2` from [Martin Riedl](https://ffmpeg.martin-riedl.de/). One zip pe
 - Release: `v0.42.0` (not the moving `git-release` tag)
 - Assets: `mpv-v0.42.0-macos-15-arm.zip`, `mpv-v0.42.0-macos-15-intel.zip`
 - URLs: https://github.com/mpv-player/mpv/releases/download/v0.42.0/mpv-v0.42.0-macos-15-arm.zip and https://github.com/mpv-player/mpv/releases/download/v0.42.0/mpv-v0.42.0-macos-15-intel.zip
-- File: `mpv.app/Contents/MacOS/mpv` inside `mpv.tar.gz` inside the zip. The dylibs next to that binary are not copied.
+- File: `mpv.app/Contents/MacOS/mpv` inside `mpv.tar.gz` inside the zip, plus `mpv.app/Contents/MacOS/lib/` (dylibs loaded from `@executable_path/lib`).
 - License: GPL-2.0-or-later (`GPL-2.0.txt`)
