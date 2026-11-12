@@ -10,7 +10,7 @@ use tokio::sync::mpsc;
 use tokio_stream::wrappers::ReceiverStream;
 use tokio_stream::{Stream, StreamExt};
 
-use crate::auth::BearerDevice;
+use crate::auth::{BearerDevice, TrustedLocal};
 use crate::AppState;
 
 /// Shorter than OkHttp's historical 10s read timeout, so a quiet stream still sends bytes.
@@ -20,9 +20,15 @@ pub async fn device_events(
     State(state): State<AppState>,
     Path(id): Path<String>,
     bearer: Option<Extension<BearerDevice>>,
+    trusted: Option<Extension<TrustedLocal>>,
 ) -> Result<Sse<impl Stream<Item = Result<Event, Infallible>> + Send>, StatusCode> {
-    if let Some(Extension(device)) = bearer {
-        if device.id != id {
+    if state.lan_enabled {
+        let allowed = match (&bearer, &trusted) {
+            (Some(Extension(device)), _) => device.id == id,
+            (None, Some(Extension(TrustedLocal))) => true,
+            (None, None) => false,
+        };
+        if !allowed {
             return Err(StatusCode::FORBIDDEN);
         }
     }
