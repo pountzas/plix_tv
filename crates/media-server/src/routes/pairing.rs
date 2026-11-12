@@ -196,6 +196,9 @@ pub async fn put_device_capabilities(
         }
     }
 
+    if !body.is_complete() {
+        return Err(StatusCode::UNPROCESSABLE_ENTITY);
+    }
     let stored = body
         .to_json()
         .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;

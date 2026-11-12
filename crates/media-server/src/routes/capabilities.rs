@@ -20,6 +20,10 @@ pub(crate) struct ClientCapabilitiesBody {
 }
 
 impl ClientCapabilitiesBody {
+    pub(crate) fn is_complete(&self) -> bool {
+        !self.video.is_empty() && !self.audio.is_empty() && !self.containers.is_empty()
+    }
+
     pub(crate) fn to_json(&self) -> Result<String, serde_json::Error> {
         serde_json::to_string(self)
     }

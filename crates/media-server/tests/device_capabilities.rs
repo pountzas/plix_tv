@@ -209,6 +209,62 @@ async fn known_device_stores_a_report_and_an_unknown_device_is_not_found() {
 }
 
 #[tokio::test]
+async fn incomplete_capability_report_is_rejected_and_not_stored() {
+    let state = test_state().await;
+    insert_device(
+        &state.pool,
+        &DeviceRecord {
+            id: "tv-1".into(),
+            name: "Living room".into(),
+            kind: DeviceKind::Tv,
+            token_hash: "hash-tv-1".into(),
+            capabilities_json: None,
+        },
+    )
+    .await
+    .expect("seed tv");
+    let mut service = app(state).into_service();
+
+    for body in [r#"{}"#, r#"{"video":["h264"]}"#] {
+        let rejected = ServiceExt::<Request<Body>>::ready(&mut service)
+            .await
+            .expect("put ready")
+            .call(
+                Request::builder()
+                    .method("PUT")
+                    .uri("/api/devices/tv-1/capabilities")
+                    .header("content-type", "application/json")
+                    .body(Body::from(body))
+                    .unwrap(),
+            )
+            .await
+            .expect("put response");
+        assert_eq!(rejected.status(), StatusCode::UNPROCESSABLE_ENTITY);
+    }
+
+    let listed = ServiceExt::<Request<Body>>::ready(&mut service)
+        .await
+        .expect("list ready")
+        .call(
+            Request::builder()
+                .uri("/api/devices")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .expect("list response");
+    assert_eq!(listed.status(), StatusCode::OK);
+    let devices: Vec<serde_json::Value> =
+        serde_json::from_slice(&listed.into_body().collect().await.unwrap().to_bytes())
+            .expect("devices json");
+    let tv = devices
+        .iter()
+        .find(|device| device["id"] == "tv-1")
+        .expect("tv in list");
+    assert!(tv["capabilities"].is_null());
+}
+
+#[tokio::test]
 async fn malformed_capability_report_is_rejected() {
     let state = test_state().await;
     let response = app(state)

@@ -557,7 +557,13 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/ClientCapabilities'
+              allOf:
+                - $ref: '#/components/schemas/ClientCapabilities'
+                - type: object
+                  required: [video, audio, containers]
+                  description: >
+                    video, audio, and containers must each contain at least one
+                    entry. An empty list is rejected with 422 and is not stored.
       responses:
         '204':
           description: Profile stored
@@ -568,7 +574,9 @@ paths:
         '404':
           description: Unknown device id
         '422':
-          description: Capability report is not a valid profile
+          description: >
+            Capability report is not a valid profile, or video, audio, or
+            containers is missing or empty. Nothing is stored.
         '500':
           $ref: '#/components/responses/InternalError'
 
