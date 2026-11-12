@@ -2,11 +2,10 @@ import { useEffect, useRef, useState } from 'react'
 import { ActivityIndicator, Button, StyleSheet, Text, View } from 'react-native'
 import { createClient } from '../api/client'
 import type { DeviceDto, MediaKindDto } from '../api/types'
-import { prepareCast, startCast, type PreparedCast } from '../cast/startCast'
+import { prepareCast, switchCast, type PreparedCast } from '../cast/startCast'
 import {
   loadPairing,
   loadSelectedTv,
-  saveSelectedTv,
   type KeyValueStore,
   type PairingState,
 } from '../pairing/pairingStore'
@@ -41,6 +40,7 @@ export function NowPlayingScreen({
   const [pairedTvs, setPairedTvs] = useState<DeviceDto[]>([])
   const lastSeek = useRef<LastSeek | null>(null)
   const sessionRef = useRef<string | null>(null)
+  const currentTvRef = useRef<string | null>(null)
   const castGeneration = useRef(0)
 
   useEffect(() => {
@@ -105,8 +105,9 @@ export function NowPlayingScreen({
       castGeneration.current += 1
       const id = sessionRef.current
       sessionRef.current = null
+      currentTvRef.current = null
       if (id !== null && id !== '') {
-        void client.deletePlaybackSession(id)
+        void client.deletePlaybackSession(id).catch(() => undefined)
       }
     }
   }, [mediaId, mediaKind, pairing, store])
@@ -115,6 +116,7 @@ export function NowPlayingScreen({
     switch (prepared.type) {
       case 'started':
         sessionRef.current = prepared.sessionId
+        currentTvRef.current = prepared.tvId
         setSessionId(prepared.sessionId)
         setTvName(prepared.tvName)
         setPairedTvs(prepared.tvs)
@@ -122,12 +124,14 @@ export function NowPlayingScreen({
         setError(null)
         break
       case 'choose':
+        currentTvRef.current = null
         setPairedTvs(prepared.tvs)
         setChoices(prepared.tvs)
         setTvName(null)
         setSessionId(null)
         break
       case 'none':
+        currentTvRef.current = null
         setPairedTvs([])
         setChoices(null)
         setError('No paired TV')
@@ -150,22 +154,34 @@ export function NowPlayingScreen({
       baseUrl: pairing.baseUrl,
       token: pairing.token,
     })
-    const previous = sessionRef.current
-    sessionRef.current = null
-    setSessionId(null)
+    const sessionIdNow = sessionRef.current
+    const tvIdNow = currentTvRef.current
     try {
-      if (previous !== null && previous !== '') {
-        await client.deletePlaybackSession(previous)
-      }
-      await saveSelectedTv(tvId, store ?? createSecureStoreAdapter())
-      const started = await startCast(client, mediaId, mediaKind, tvId)
+      const switched = await switchCast({
+        client,
+        store: store ?? createSecureStoreAdapter(),
+        mediaId,
+        mediaKind,
+        tvId,
+        current:
+          sessionIdNow !== null && sessionIdNow !== '' && tvIdNow !== null
+            ? { tvId: tvIdNow, sessionId: sessionIdNow }
+            : null,
+      })
       if (generation !== castGeneration.current) {
-        void client.deletePlaybackSession(started.sessionId)
+        if (switched !== 'unchanged') {
+          void client.deletePlaybackSession(switched.sessionId).catch(() => undefined)
+        }
         return
       }
-      sessionRef.current = started.sessionId
-      setSessionId(started.sessionId)
-      setTvName(started.tvName)
+      if (switched === 'unchanged') {
+        setChoices(null)
+        return
+      }
+      sessionRef.current = switched.sessionId
+      currentTvRef.current = switched.tvId
+      setSessionId(switched.sessionId)
+      setTvName(switched.tvName)
       setChoices(null)
       setError(null)
     } catch (err) {
