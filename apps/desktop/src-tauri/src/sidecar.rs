@@ -1,5 +1,5 @@
 use std::net::TcpStream;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use tauri::AppHandle;
@@ -79,9 +79,7 @@ pub struct SidecarChild {
 
 impl SidecarChild {
     pub fn from_command_child(child: CommandChild) -> Self {
-        Self {
-            inner: Some(child),
-        }
+        Self { inner: Some(child) }
     }
 }
 
@@ -128,12 +126,54 @@ pub fn write_lan_enabled(app_data_dir: &Path, enabled: bool) -> Result<(), Sidec
 }
 
 /// Env vars passed to the media-server sidecar.
-pub fn media_server_env(db_path: &str, lan_enabled: bool) -> Vec<(String, String)> {
+pub fn media_server_env(
+    db_path: &str,
+    lan_enabled: bool,
+    tmdb_api_key: Option<&str>,
+) -> Vec<(String, String)> {
     let mut env = vec![("PLIX_DB_PATH".into(), db_path.to_string())];
     if lan_enabled {
         env.push(("PLIX_LAN_ENABLED".into(), "1".into()));
     }
+    if let Some(key) = tmdb_api_key.map(str::trim).filter(|key| !key.is_empty()) {
+        env.push(("TMDB_API_KEY".into(), key.to_string()));
+    }
     env
+}
+
+pub fn bundled_dir() -> Option<PathBuf> {
+    std::env::current_exe()
+        .ok()
+        .and_then(|path| path.parent().map(Path::to_path_buf))
+}
+
+/// Locate `mpv` the way the media server locates ffmpeg: beside the running
+/// executable, then on `PATH`. Also accepts Tauri's pre-install triple suffix.
+pub fn resolve_mpv_binary(dir: Option<&Path>) -> PathBuf {
+    if let Some(dir) = dir {
+        let with_exe = dir.join("mpv.exe");
+        if with_exe.is_file() {
+            return with_exe;
+        }
+        let plain = dir.join("mpv");
+        if plain.is_file() {
+            return plain;
+        }
+        let triple = dir.join(mpv_target_filename());
+        if triple.is_file() {
+            return triple;
+        }
+    }
+    PathBuf::from("mpv")
+}
+
+fn mpv_target_filename() -> String {
+    let triple = env!("PLIX_TARGET_TRIPLE");
+    if cfg!(windows) {
+        format!("mpv-{triple}.exe")
+    } else {
+        format!("mpv-{triple}")
+    }
 }
 
 pub fn spawn_media_server(
@@ -151,7 +191,8 @@ pub fn spawn_media_server(
         .sidecar(SIDECAR_NAME)
         .map_err(|e| SidecarError::Spawn(e.to_string()))?;
 
-    for (key, value) in media_server_env(&db_path, lan_enabled) {
+    let tmdb_api_key = std::env::var("TMDB_API_KEY").ok();
+    for (key, value) in media_server_env(&db_path, lan_enabled, tmdb_api_key.as_deref()) {
         command = command.env(key, value);
     }
 
@@ -165,6 +206,8 @@ pub fn spawn_media_server(
 
 #[cfg(test)]
 mod tests {
+    use std::path::PathBuf;
+
     use super::*;
 
     #[derive(Debug, Default)]
@@ -185,26 +228,36 @@ mod tests {
 
     #[test]
     fn media_server_env_omits_lan_when_disabled() {
-        let env = media_server_env(r"C:\data\media.db", false);
+        let env = media_server_env("data/media.db", false, None);
         assert_eq!(
             env,
-            vec![("PLIX_DB_PATH".into(), r"C:\data\media.db".into())]
+            vec![("PLIX_DB_PATH".into(), "data/media.db".into())]
         );
     }
 
     #[test]
     fn media_server_env_sets_lan_when_enabled() {
-        let env = media_server_env(r"C:\data\media.db", true);
-        assert!(env.iter().any(|(k, v)| k == "PLIX_DB_PATH" && v == r"C:\data\media.db"));
+        let env = media_server_env("data/media.db", true, None);
+        assert!(env
+            .iter()
+            .any(|(k, v)| k == "PLIX_DB_PATH" && v == "data/media.db"));
         assert!(env.iter().any(|(k, v)| k == "PLIX_LAN_ENABLED" && v == "1"));
+        assert!(!env.iter().any(|(k, _)| k == "TMDB_API_KEY"));
+    }
+
+    #[test]
+    fn media_server_env_forwards_tmdb_key_when_present() {
+        let env = media_server_env("data/media.db", false, Some("  test-key  "));
+        assert!(env
+            .iter()
+            .any(|(k, v)| k == "TMDB_API_KEY" && v == "test-key"));
+        let omitted = media_server_env("data/media.db", false, Some("   "));
+        assert!(!omitted.iter().any(|(k, _)| k == "TMDB_API_KEY"));
     }
 
     #[test]
     fn lan_pref_round_trip() {
-        let dir = std::env::temp_dir().join(format!(
-            "plix-lan-pref-{}",
-            std::process::id()
-        ));
+        let dir = std::env::temp_dir().join(format!("plix-lan-pref-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).expect("temp dir");
         assert!(!read_lan_enabled(&dir));
@@ -221,6 +274,53 @@ mod tests {
         let action = manager.handle_close_requested();
         assert_eq!(action, CloseAction::Hide);
         assert_eq!(manager.child.as_ref().map(|c| c.killed), Some(false));
+    }
+
+    #[test]
+    fn resolve_mpv_binary_prefers_mpv_exe_beside_the_directory() {
+        let dir = temp_dir("mpv-exe");
+        let exe = dir.join("mpv.exe");
+        let plain = dir.join("mpv");
+        std::fs::write(&exe, b"exe").expect("write mpv.exe");
+        std::fs::write(&plain, b"plain").expect("write mpv");
+        assert_eq!(resolve_mpv_binary(Some(&dir)), exe);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn resolve_mpv_binary_uses_plain_name_when_exe_is_absent() {
+        let dir = temp_dir("mpv-plain");
+        let plain = dir.join("mpv");
+        std::fs::write(&plain, b"plain").expect("write mpv");
+        assert_eq!(resolve_mpv_binary(Some(&dir)), plain);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn resolve_mpv_binary_uses_target_triple_name_before_path() {
+        let dir = temp_dir("mpv-triple");
+        let triple = dir.join(super::mpv_target_filename());
+        std::fs::write(&triple, b"triple").expect("write triple mpv");
+        assert_eq!(resolve_mpv_binary(Some(&dir)), triple);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn resolve_mpv_binary_falls_back_to_path_name() {
+        let dir = temp_dir("mpv-missing");
+        assert_eq!(resolve_mpv_binary(Some(&dir)), PathBuf::from("mpv"));
+        assert_eq!(resolve_mpv_binary(None), PathBuf::from("mpv"));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    fn temp_dir(label: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!(
+            "plix-{label}-{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("temp dir");
+        dir
     }
 
     #[test]

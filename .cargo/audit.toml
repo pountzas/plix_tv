@@ -1,0 +1,5 @@
+[advisories]
+ignore = [
+  # RUSTSEC-2026-0459: libsqlite3-sys 0.37.0 via sqlx 0.9. Patched in >=0.39.0, which `cargo update -p libsqlite3-sys` cannot reach. Expires 2027-02-01.
+  "RUSTSEC-2026-0459",
+]

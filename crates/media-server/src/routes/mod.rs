@@ -1,3 +1,4 @@
+mod capabilities;
 pub mod catalog;
 pub mod events;
 pub mod health;
@@ -9,5 +10,6 @@ pub mod pairing;
 pub mod playback;
 pub mod progress;
 pub mod scan;
+pub mod shows;
 pub mod stream;
 pub mod transcode;

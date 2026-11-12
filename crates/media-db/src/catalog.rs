@@ -32,6 +32,15 @@ pub struct EpisodeRecord {
     pub title: Option<String>,
 }
 
+/// One episode row for `GET /api/shows/{id}/episodes`, including its season number.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ShowEpisodeRecord {
+    pub id: String,
+    pub season_number: i32,
+    pub episode_number: i32,
+    pub title: Option<String>,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MediaFileRecord {
     pub id: String,
@@ -159,6 +168,49 @@ pub async fn upsert_show_tree(
 
     tx.commit().await?;
     Ok(())
+}
+
+pub async fn list_episodes_for_show(
+    pool: &SqlitePool,
+    show_id: &str,
+) -> Result<Vec<ShowEpisodeRecord>, DbError> {
+    let rows: Vec<(String, i32, i32, Option<String>)> = sqlx::query_as(
+        "SELECT e.id, s.season_number, e.episode_number, e.title
+         FROM episodes e
+         INNER JOIN seasons s ON s.id = e.season_id
+         WHERE s.show_id = $1
+         ORDER BY s.season_number, e.episode_number",
+    )
+    .bind(show_id)
+    .fetch_all(pool)
+    .await?;
+
+    Ok(rows
+        .into_iter()
+        .map(|(id, season_number, episode_number, title)| ShowEpisodeRecord {
+            id,
+            season_number,
+            episode_number,
+            title,
+        })
+        .collect())
+}
+
+pub async fn list_shows(pool: &SqlitePool) -> Result<Vec<ShowRecord>, DbError> {
+    let rows: Vec<(String, String, String)> = sqlx::query_as(
+        "SELECT id, library_id, title FROM shows ORDER BY title, id",
+    )
+    .fetch_all(pool)
+    .await?;
+
+    Ok(rows
+        .into_iter()
+        .map(|(id, library_id, title)| ShowRecord {
+            id,
+            library_id,
+            title,
+        })
+        .collect())
 }
 
 pub async fn get_show(pool: &SqlitePool, id: &str) -> Result<Option<ShowRecord>, DbError> {

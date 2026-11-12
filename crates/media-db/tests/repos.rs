@@ -35,7 +35,7 @@ async fn insert_then_list_libraries() {
         id: "lib-1".to_string(),
         name: "Films".to_string(),
         kind: LibraryKind::Movies,
-        path: r"C:\Media\Movies".to_string(),
+        path: "/media/movies".to_string(),
     };
 
     insert_library(&pool, &rec).await.expect("insert");
@@ -51,7 +51,7 @@ async fn upsert_then_get_movie_heat() {
         id: "lib-movies".to_string(),
         name: "Movies".to_string(),
         kind: LibraryKind::Movies,
-        path: r"C:\Media\Movies".to_string(),
+        path: "/media/movies".to_string(),
     };
     insert_library(&pool, &library).await.expect("insert library");
 
@@ -74,7 +74,7 @@ async fn upsert_show_tree_lands_show_season_episode() {
         id: "lib-tv".to_string(),
         name: "TV".to_string(),
         kind: LibraryKind::Tv,
-        path: r"C:\Media\Shows".to_string(),
+        path: "/media/shows".to_string(),
     };
     insert_library(&pool, &library).await.expect("insert library");
 
@@ -119,7 +119,7 @@ async fn upsert_show_tree_rolls_back_when_episode_insert_fails() {
         id: "lib-tv-rollback".to_string(),
         name: "TV".to_string(),
         kind: LibraryKind::Tv,
-        path: r"C:\Media\Shows".to_string(),
+        path: "/media/shows".to_string(),
     };
     insert_library(&pool, &library).await.expect("insert library");
 
@@ -170,6 +170,7 @@ async fn insert_and_find_device_by_token_hash() {
         name: "Pixel".to_string(),
         kind: DeviceKind::Phone,
         token_hash: "abc".to_string(),
+        capabilities_json: None,
     };
 
     insert_device(&pool, &rec).await.expect("insert device");
@@ -188,12 +189,14 @@ async fn list_and_delete_devices() {
         name: "Pixel".to_string(),
         kind: DeviceKind::Phone,
         token_hash: "hash-phone".to_string(),
+        capabilities_json: None,
     };
     let tv = DeviceRecord {
         id: "dev-tv".to_string(),
         name: "Living Room".to_string(),
         kind: DeviceKind::Tv,
         token_hash: "hash-tv".to_string(),
+        capabilities_json: None,
     };
 
     insert_device(&pool, &phone).await.expect("insert phone");
@@ -278,17 +281,127 @@ async fn music_scan_reads_nested_folders_and_skips_other_files() {
 }
 
 #[tokio::test]
+async fn music_scan_ignores_artist_folder_as_album() {
+    let pool = temp_pool().await;
+    let dir = tempfile::tempdir().expect("tempdir");
+    let artist_dir = dir.path().join("Radiohead");
+    std::fs::create_dir_all(&artist_dir).expect("artist dir");
+    std::fs::write(artist_dir.join("Radiohead - Airbag.mp3"), b"a").expect("track");
+    let library = LibraryRecord {
+        id: "lib-music".to_string(),
+        name: "Music".to_string(),
+        kind: LibraryKind::Music,
+        path: dir.path().display().to_string(),
+    };
+    insert_library(&pool, &library).await.expect("insert library");
+    assert_eq!(scan_music_library(&pool, &library).await.expect("scan"), 1);
+    let track = get_track_by_title(&pool, "Airbag")
+        .await
+        .expect("track")
+        .expect("row");
+    let album = get_album(&pool, &track.album_id)
+        .await
+        .expect("album")
+        .expect("album row");
+    assert_eq!(album.name, "Unknown");
+}
+
+#[tokio::test]
+async fn music_scan_fills_album_and_keeps_unnumbered_tracks() {
+    let pool = temp_pool().await;
+    let dir = tempfile::tempdir().expect("tempdir");
+    let album_dir = dir.path().join("Radiohead").join("OK Computer");
+    std::fs::create_dir_all(&album_dir).expect("album dir");
+    std::fs::write(album_dir.join("01 - Radiohead - Airbag.mp3"), b"a").expect("numbered");
+    std::fs::write(
+        album_dir.join("Radiohead - Subterranean Homesick Alien.mp3"),
+        b"b",
+    )
+    .expect("unnumbered");
+    std::fs::write(dir.path().join("random.mp3"), b"skip").expect("unparsed");
+    std::fs::write(
+        dir.path().join("Radiohead - In Rainbows - Weird Fishes.mp3"),
+        b"c",
+    )
+    .expect("filename album");
+    let other_album = dir.path().join("Kid A");
+    std::fs::create_dir_all(&other_album).expect("other album");
+    std::fs::write(
+        other_album.join("Radiohead - OK Computer - Paranoid Android.mp3"),
+        b"d",
+    )
+    .expect("filename album wins");
+
+    let library = LibraryRecord {
+        id: "lib-music".to_string(),
+        name: "Music".to_string(),
+        kind: LibraryKind::Music,
+        path: dir.path().display().to_string(),
+    };
+    insert_library(&pool, &library).await.expect("insert library");
+
+    let upserted = scan_music_library(&pool, &library).await.expect("scan");
+    assert_eq!(upserted, 4);
+
+    let airbag = get_track_by_title(&pool, "Airbag")
+        .await
+        .expect("airbag")
+        .expect("airbag row");
+    assert_eq!(airbag.track_number, Some(1));
+    let airbag_album = get_album(&pool, &airbag.album_id)
+        .await
+        .expect("airbag album")
+        .expect("airbag album row");
+    assert_eq!(airbag_album.name, "OK Computer");
+
+    let alien = get_track_by_title(&pool, "Subterranean Homesick Alien")
+        .await
+        .expect("alien")
+        .expect("alien row");
+    assert_eq!(alien.track_number, None);
+    let alien_album = get_album(&pool, &alien.album_id)
+        .await
+        .expect("alien album")
+        .expect("alien album row");
+    assert_eq!(alien_album.name, "OK Computer");
+    assert_eq!(alien_album.id, airbag_album.id);
+
+    let fishes = get_track_by_title(&pool, "Weird Fishes")
+        .await
+        .expect("fishes")
+        .expect("fishes row");
+    assert_eq!(fishes.track_number, None);
+    let fishes_album = get_album(&pool, &fishes.album_id)
+        .await
+        .expect("fishes album")
+        .expect("fishes album row");
+    assert_eq!(fishes_album.name, "In Rainbows");
+
+    let paranoid = get_track_by_title(&pool, "Paranoid Android")
+        .await
+        .expect("paranoid")
+        .expect("paranoid row");
+    assert_eq!(paranoid.track_number, None);
+    let paranoid_album = get_album(&pool, &paranoid.album_id)
+        .await
+        .expect("paranoid album")
+        .expect("paranoid album row");
+    assert_eq!(paranoid_album.name, "OK Computer");
+    assert_eq!(paranoid_album.id, airbag_album.id);
+}
+
+#[tokio::test]
 async fn list_music_returns_radiohead_airbag() {
     let pool = temp_pool().await;
     let file_name = "01 - Radiohead - Airbag.mp3";
-    let path = format!(r"C:\Music\{file_name}");
+    let path = format!("/music/{file_name}");
     insert_library(
         &pool,
         &LibraryRecord {
             id: "lib-music".to_string(),
             name: "Music".to_string(),
             kind: LibraryKind::Music,
-            path: r"C:\Music".to_string(),
+            path: "/music".to_string(),
         },
     )
     .await

@@ -5,8 +5,12 @@ import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
+import tv.plix.capabilities.ReportedCapabilities
+import tv.plix.capabilities.TvCapabilities
 import tv.plix.pairing.FakeTokenStore
 import tv.plix.pairing.StoredDevice
 
@@ -24,6 +28,7 @@ class OkHttpPlixApiTest {
             OkHttpPlixApi(
                 baseUrl = server.url("/").toString().trimEnd('/'),
                 tokenStore = tokenStore,
+                capabilities = { TvCapabilities.report { true } },
             )
     }
 
@@ -75,6 +80,44 @@ class OkHttpPlixApiTest {
     }
 
     @Test
+    fun listShows_sendsBearerAndDecodesCatalog() = runTest {
+        tokenStore.save(StoredDevice(baseUrl = "http://localhost", token = "secret-token", deviceId = "dev1"))
+        server.enqueue(
+            MockResponse()
+                .setResponseCode(200)
+                .setBody("""[{"id":"show-bear","title":"The Bear","libraryId":"lib-tv","posterUrl":"/images/show-bear"}]"""),
+        )
+
+        val shows = api.listShows()
+
+        assertEquals("The Bear", shows.single().title)
+        assertEquals("/images/show-bear", shows.single().posterUrl)
+        val recorded = server.takeRequest()
+        assertEquals("GET", recorded.method)
+        assertEquals("/api/shows", recorded.path)
+        assertEquals("Bearer secret-token", recorded.getHeader("Authorization"))
+    }
+
+    @Test
+    fun listShowEpisodes_sendsBearerAndDecodesEpisodes() = runTest {
+        tokenStore.save(StoredDevice(baseUrl = "http://localhost", token = "secret-token", deviceId = "dev1"))
+        server.enqueue(
+            MockResponse()
+                .setResponseCode(200)
+                .setBody("""[{"id":"ep-bear","seasonNumber":2,"episodeNumber":4,"title":null}]"""),
+        )
+
+        val episodes = api.listShowEpisodes("show/bear")
+
+        assertEquals(2, episodes.single().seasonNumber)
+        assertEquals(4, episodes.single().episodeNumber)
+        val recorded = server.takeRequest()
+        assertEquals("GET", recorded.method)
+        assertEquals("/api/shows/show%2Fbear/episodes", recorded.path)
+        assertEquals("Bearer secret-token", recorded.getHeader("Authorization"))
+    }
+
+    @Test
     fun createPlaybackSession_postsMediaFieldsWithBearer() = runTest {
         tokenStore.save(StoredDevice(baseUrl = "http://localhost", token = "tok", deviceId = "dev1"))
         server.enqueue(
@@ -94,9 +137,30 @@ class OkHttpPlixApiTest {
         assertEquals("/api/playback/session", recorded.path)
         assertEquals("Bearer tok", recorded.getHeader("Authorization"))
         assertEquals(
-            """{"mediaId":"m1","mediaKind":"movie","clientCapabilities":{"video":["h264"],"audio":["aac"],"containers":["mp4"]}}""",
+            """{"mediaId":"m1","mediaKind":"movie","clientCapabilities":${Json.encodeToString(TvCapabilities.report { true })}}""",
             recorded.body.readUtf8(),
         )
+    }
+
+    @Test
+    fun putDeviceCapabilities_putsTheReportedProfileWithBearer() = runTest {
+        tokenStore.save(StoredDevice(baseUrl = "http://localhost", token = "tok", deviceId = "dev1"))
+        server.enqueue(MockResponse().setResponseCode(204))
+        val reported =
+            ReportedCapabilities(
+                video = listOf("h264", "hevc"),
+                audio = listOf("aac", "ac3", "eac3"),
+                containers = listOf("mp4", "mkv"),
+            )
+
+        api.putDeviceCapabilities(deviceId = "dev-1", capabilities = reported)
+
+        val recorded = server.takeRequest()
+        assertEquals("PUT", recorded.method)
+        assertEquals("/api/devices/dev-1/capabilities", recorded.path)
+        assertEquals("Bearer tok", recorded.getHeader("Authorization"))
+        assertEquals("application/json; charset=utf-8", recorded.getHeader("Content-Type"))
+        assertEquals(Json.encodeToString(reported), recorded.body.readUtf8())
     }
 
     @Test
@@ -110,5 +174,20 @@ class OkHttpPlixApiTest {
         assertEquals("DELETE", recorded.method)
         assertEquals("/api/playback/session/sess-1", recorded.path)
         assertEquals("Bearer tok", recorded.getHeader("Authorization"))
+    }
+
+    @Test
+    fun putSessionPosition_putsPositionJsonWithBearer() = runTest {
+        tokenStore.save(StoredDevice(baseUrl = "http://localhost", token = "tok", deviceId = "dev1"))
+        server.enqueue(MockResponse().setResponseCode(204))
+
+        api.putSessionPosition(sessionId = "sess-1", positionMs = 42_000L)
+
+        val recorded = server.takeRequest()
+        assertEquals("PUT", recorded.method)
+        assertEquals("/api/playback/sess-1/position", recorded.path)
+        assertEquals("Bearer tok", recorded.getHeader("Authorization"))
+        assertEquals("application/json; charset=utf-8", recorded.getHeader("Content-Type"))
+        assertEquals("""{"positionMs":42000}""", recorded.body.readUtf8())
     }
 }

@@ -56,7 +56,7 @@ async fn create_then_list_libraries_movies_kind() {
         .uri("/api/libraries")
         .header("content-type", "application/json")
         .body(Body::from(
-            r#"{"name":"Films","kind":"movies","path":"C:/Media/Movies"}"#,
+            r#"{"name":"Films","kind":"movies","path":"/media/movies"}"#,
         ))
         .unwrap();
 
@@ -72,7 +72,7 @@ async fn create_then_list_libraries_movies_kind() {
             .expect("create json");
     assert_eq!(created["name"], "Films");
     assert_eq!(created["kind"], "movies");
-    assert_eq!(created["path"], "C:/Media/Movies");
+    assert_eq!(created["path"], "/media/movies");
     assert!(created["id"].as_str().is_some_and(|id| !id.is_empty()));
 
     let list = Request::builder()
@@ -105,7 +105,7 @@ async fn list_movies_after_insert() {
             id: "lib-1".to_string(),
             name: "Films".to_string(),
             kind: LibraryKind::Movies,
-            path: r"C:\Media\Movies".to_string(),
+            path: "/media/movies".to_string(),
         },
     )
     .await
@@ -151,6 +151,8 @@ fn loopback_when_lan_disabled() {
         bind_host: "127.0.0.1".into(),
         port: 32400,
         lan_enabled: false,
+        poster_dir: None,
+        tmdb_api_key: None,
     };
     assert_eq!(cfg.listen_addr().to_string(), "127.0.0.1:32400");
 }
@@ -161,6 +163,8 @@ fn lan_enabled_listens_all() {
         bind_host: "127.0.0.1".into(),
         port: 32400,
         lan_enabled: true,
+        poster_dir: None,
+        tmdb_api_key: None,
     };
     assert_eq!(cfg.listen_addr().to_string(), "0.0.0.0:32400");
 }

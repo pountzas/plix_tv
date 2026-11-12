@@ -1,8 +1,11 @@
 package tv.plix.ui
 
+import android.graphics.BitmapFactory
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
@@ -12,17 +15,26 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.tv.material3.Card
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.StandardCardContainer
 import androidx.tv.material3.Text
 import tv.plix.api.MovieDto
+import tv.plix.api.ShowDto
 
 /**
  * Compose for TV home browse — Movies row with [LazyRow] + [StandardCardContainer].
@@ -33,12 +45,16 @@ import tv.plix.api.MovieDto
 @Composable
 fun HomeScreen(
     movies: List<MovieDto>,
+    shows: List<ShowDto>,
+    baseUrl: String,
+    token: String,
     onPlay: (MovieDto) -> Unit,
+    onOpenShow: (ShowDto) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val firstFocus = remember { FocusRequester() }
-    LaunchedEffect(movies) {
-        if (movies.isNotEmpty()) {
+    LaunchedEffect(movies, shows) {
+        if (movies.isNotEmpty() || shows.isNotEmpty()) {
             firstFocus.requestFocus()
         }
     }
@@ -49,20 +65,34 @@ fun HomeScreen(
             contentPadding = PaddingValues(24.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
+            if (movies.isEmpty() && shows.isEmpty()) {
+                item {
+                    Text(
+                        text = "No movies or shows in library",
+                        style = MaterialTheme.typography.headlineSmall,
+                    )
+                }
+            }
             if (movies.isNotEmpty()) {
                 item {
                     MoviesRow(
                         title = "Movies",
                         movies = movies,
+                        baseUrl = baseUrl,
+                        token = token,
                         onPlay = onPlay,
                         firstFocus = firstFocus,
                     )
                 }
-            } else {
+            }
+            if (shows.isNotEmpty()) {
                 item {
-                    Text(
-                        text = "No movies in library",
-                        style = MaterialTheme.typography.headlineSmall,
+                    ShowsRow(
+                        shows = shows,
+                        baseUrl = baseUrl,
+                        token = token,
+                        onOpenShow = onOpenShow,
+                        firstFocus = if (movies.isEmpty()) firstFocus else null,
                     )
                 }
             }
@@ -74,6 +104,8 @@ fun HomeScreen(
 private fun MoviesRow(
     title: String,
     movies: List<MovieDto>,
+    baseUrl: String,
+    token: String,
     onPlay: (MovieDto) -> Unit,
     firstFocus: FocusRequester,
 ) {
@@ -93,12 +125,13 @@ private fun MoviesRow(
                                     .then(if (isFirst) Modifier.focusRequester(firstFocus) else Modifier),
                             interactionSource = interactionSource,
                         ) {
-                            Box(
+                            MoviePoster(
+                                request = moviePosterRequest(movie.posterUrl, baseUrl, token),
+                                contentDescription = movie.title,
                                 modifier =
                                     Modifier
                                         .width(140.dp)
-                                        .height(210.dp)
-                                        .background(Color.DarkGray),
+                                        .height(210.dp),
                             )
                         }
                     },
@@ -109,5 +142,86 @@ private fun MoviesRow(
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun ShowsRow(
+    shows: List<ShowDto>,
+    baseUrl: String,
+    token: String,
+    onOpenShow: (ShowDto) -> Unit,
+    firstFocus: FocusRequester?,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(text = "Shows", style = MaterialTheme.typography.headlineSmall)
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            items(shows, key = { it.id }) { show ->
+                val focus = firstFocus
+                StandardCardContainer(
+                    imageCard = { interactionSource ->
+                        Card(
+                            onClick = { onOpenShow(show) },
+                            modifier =
+                                Modifier
+                                    .width(140.dp)
+                                    .height(210.dp)
+                                    .then(
+                                        if (focus != null && show.id == shows.first().id) {
+                                            Modifier.focusRequester(focus)
+                                        } else {
+                                            Modifier
+                                        },
+                                    ),
+                            interactionSource = interactionSource,
+                        ) {
+                            MoviePoster(
+                                request = moviePosterRequest(show.posterUrl, baseUrl, token),
+                                contentDescription = show.title,
+                                modifier =
+                                    Modifier
+                                        .width(140.dp)
+                                        .height(210.dp),
+                            )
+                        }
+                    },
+                    title = { Text(show.title) },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun MoviePoster(
+    request: MoviePosterRequest?,
+    contentDescription: String,
+    modifier: Modifier = Modifier,
+) {
+    var bitmap by remember(request) { mutableStateOf<ImageBitmap?>(null) }
+    LaunchedEffect(request) {
+        bitmap =
+            if (request == null) {
+                null
+            } else {
+                withContext(Dispatchers.IO) {
+                    runCatching {
+                        fetchPosterBytes(request)
+                            ?.let { BitmapFactory.decodeByteArray(it, 0, it.size) }
+                            ?.asImageBitmap()
+                    }.getOrNull()
+                }
+            }
+    }
+    val decoded = bitmap
+    if (decoded != null) {
+        Image(
+            bitmap = decoded,
+            contentDescription = contentDescription,
+            modifier = modifier,
+            contentScale = ContentScale.Crop,
+        )
+    } else {
+        Box(modifier = modifier.background(Color.DarkGray))
     }
 }

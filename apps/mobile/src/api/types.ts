@@ -15,6 +15,20 @@ export type MovieDto = {
   posterUrl?: string | null
 }
 
+export type ShowDto = {
+  id: string
+  title: string
+  libraryId: string
+  posterUrl?: string | null
+}
+
+export type EpisodeDto = {
+  id: string
+  seasonNumber: number
+  episodeNumber: number
+  title: string | null
+}
+
 export type TrackDto = {
   id: string
   libraryId: string
@@ -27,11 +41,20 @@ export type TrackDto = {
 
 export type MediaKindDto = 'movie' | 'episode'
 
+export type ClientCapabilities = {
+  video: string[]
+  audio: string[]
+  containers: string[]
+  maxWidth?: number | null
+  hdr?: string[]
+  hwAccel?: string | null
+}
+
 export type PlaybackSessionRequest = {
   mediaId: string
   mediaKind: MediaKindDto
   targetDeviceId?: string
-  clientCapabilities?: Record<string, unknown> | null
+  clientCapabilities?: ClientCapabilities | null
 }
 
 export type PlaybackModeDto = 'direct_play' | 'unavailable' | 'transcode' | 'remux'
@@ -47,6 +70,7 @@ export type DeviceDto = {
   id: string
   name: string
   kind: DeviceKindDto
+  capabilities?: ClientCapabilities | null
 }
 
 export type PlaybackCommand =
@@ -69,6 +93,8 @@ export type PlixClient = {
     deviceKind: DeviceKindDto
   }) => Promise<PairingCompleteResponse>
   listMovies: () => Promise<MovieDto[]>
+  listShows: () => Promise<ShowDto[]>
+  listShowEpisodes: (showId: string) => Promise<EpisodeDto[]>
   listTracks: () => Promise<TrackDto[]>
   createPlaybackSession: (
     input: PlaybackSessionRequest,
@@ -81,4 +107,5 @@ export type PlixClient = {
   deletePlaybackSession: (sessionId: string) => Promise<void>
   putProgress: (mediaId: string, positionMs: number) => Promise<void>
   getProgress: (mediaId: string) => Promise<number | null>
+  getSessionPosition: (sessionId: string) => Promise<number | null>
 }

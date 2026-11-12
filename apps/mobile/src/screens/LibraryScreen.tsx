@@ -11,36 +11,53 @@ import {
   View,
 } from 'react-native'
 import { createClient } from '../api/client'
-import type { MovieDto, TrackDto } from '../api/types'
-import { moviePosterSource, musicSection } from './libraryRows'
+import type {
+  DeviceDto,
+  EpisodeDto,
+  MediaKindDto,
+  MovieDto,
+  ShowDto,
+  TrackDto,
+} from '../api/types'
+import { moviePosterSource, musicSection, showsSection } from './libraryRows'
+import { ShowsSection } from './ShowsSection'
 import { pickTv } from '../cast/pickTv'
 import {
   loadPairing,
+  loadSelectedTv,
   type KeyValueStore,
   type PairingState,
 } from '../pairing/pairingStore'
 import { createSecureStoreAdapter } from '../pairing/secureStoreAdapter'
 
+type SelectedMedia = {
+  mediaId: string
+  mediaKind: MediaKindDto
+}
+
 type LibraryScreenProps = {
   onNeedPair: () => void
-  onPlayMovie: (mediaId: string) => void
-  onPlayOnTv: (mediaId: string) => void
+  onPlay: (mediaId: string, mediaKind: MediaKindDto) => void
+  onPlayOnTv: (mediaId: string, mediaKind: MediaKindDto) => void
   store?: KeyValueStore
 }
 
 export function LibraryScreen({
   onNeedPair,
-  onPlayMovie,
+  onPlay,
   onPlayOnTv,
   store,
 }: LibraryScreenProps) {
   const [pairing, setPairing] = useState<PairingState | undefined>(undefined)
-  const [selectedMovieId, setSelectedMovieId] = useState<string | null>(null)
+  const [selected, setSelected] = useState<SelectedMedia | null>(null)
+  const [openShowId, setOpenShowId] = useState<string | null>(null)
+  const [selectedTvId, setSelectedTvId] = useState<string | null>(null)
 
   useEffect(() => {
     let cancelled = false
     void (async () => {
-      const loaded = await loadPairing(store ?? createSecureStoreAdapter())
+      const kv = store ?? createSecureStoreAdapter()
+      const loaded = await loadPairing(kv)
       if (cancelled) {
         return
       }
@@ -48,6 +65,11 @@ export function LibraryScreen({
         onNeedPair()
         return
       }
+      const storedTvId = await loadSelectedTv(kv)
+      if (cancelled) {
+        return
+      }
+      setSelectedTvId(storedTvId)
       setPairing(loaded)
     })()
     return () => {
@@ -70,6 +92,36 @@ export function LibraryScreen({
     },
   })
 
+  const showsQuery = useQuery({
+    queryKey: ['shows', pairing?.baseUrl, pairing?.token],
+    enabled: pairing !== undefined && pairing !== null,
+    queryFn: async (): Promise<ShowDto[]> => {
+      if (pairing === undefined || pairing === null) {
+        return []
+      }
+      const client = createClient({
+        baseUrl: pairing.baseUrl,
+        token: pairing.token,
+      })
+      return client.listShows()
+    },
+  })
+
+  const episodesQuery = useQuery({
+    queryKey: ['show-episodes', pairing?.baseUrl, pairing?.token, openShowId],
+    enabled: pairing !== undefined && pairing !== null && openShowId !== null,
+    queryFn: async (): Promise<EpisodeDto[]> => {
+      if (pairing === undefined || pairing === null || openShowId === null) {
+        return []
+      }
+      const client = createClient({
+        baseUrl: pairing.baseUrl,
+        token: pairing.token,
+      })
+      return client.listShowEpisodes(openShowId)
+    },
+  })
+
   const tracksQuery = useQuery({
     queryKey: ['tracks', pairing?.baseUrl, pairing?.token],
     enabled: pairing !== undefined && pairing !== null,
@@ -86,6 +138,7 @@ export function LibraryScreen({
   })
 
   const music = musicSection(tracksQuery.data ?? [])
+  const shows = showsSection(showsQuery.data ?? [])
 
   const devicesQuery = useQuery({
     queryKey: ['devices', pairing?.baseUrl, pairing?.token],
@@ -102,9 +155,12 @@ export function LibraryScreen({
     },
   })
 
-  const tv = pickTv(devicesQuery.data ?? [])
+  const devices = devicesQuery.data ?? []
+  const tv = pickTv(devices, selectedTvId ?? undefined)
+  const castTitle = castButtonTitle(tv, devices)
+  const castEnabled = tv !== undefined || devices.some((device) => device.kind === 'tv')
 
-  if (pairing === undefined) {
+  if (pairing === undefined || pairing === null) {
     return (
       <View style={styles.centered}>
         <ActivityIndicator />
@@ -116,16 +172,18 @@ export function LibraryScreen({
     <View style={styles.container}>
       <Text style={styles.title}>Library</Text>
       <Button
-        title={tv === undefined ? 'Play on TV' : `Play on TV (${tv.name})`}
-        disabled={tv === undefined || selectedMovieId === null}
+        title={castTitle}
+        disabled={!castEnabled || selected === null}
         onPress={() => {
-          if (selectedMovieId !== null) {
-            onPlayOnTv(selectedMovieId)
+          if (selected !== null) {
+            onPlayOnTv(selected.mediaId, selected.mediaKind)
           }
         }}
       />
-      {selectedMovieId === null ? (
-        <Text style={styles.hint}>Select a movie, then Play on TV. Tap Play for this phone.</Text>
+      {selected === null ? (
+        <Text style={styles.hint}>
+          Select a movie or episode, then Play on TV. Tap Play for this phone.
+        </Text>
       ) : null}
       {moviesQuery.isPending ? <ActivityIndicator /> : null}
       {moviesQuery.isError ? (
@@ -136,41 +194,91 @@ export function LibraryScreen({
         </Text>
       ) : null}
       <FlatList
+        style={styles.list}
         data={moviesQuery.data ?? []}
         keyExtractor={(item) => item.id}
         renderItem={({ item }) => (
-          pairing === undefined ? null : (
           <MovieRow
             movie={item}
             pairing={pairing}
-            selected={item.id === selectedMovieId}
-            onSelect={() => setSelectedMovieId(item.id)}
-            onPlay={() => onPlayMovie(item.id)}
+            selected={selected?.mediaId === item.id && selected.mediaKind === 'movie'}
+            onSelect={() => setSelected({ mediaId: item.id, mediaKind: 'movie' })}
+            onPlay={() => onPlay(item.id, 'movie')}
           />
-          )
         )}
         ListEmptyComponent={
           moviesQuery.isPending ? null : (
             <Text style={styles.empty}>No movies yet</Text>
           )
         }
-      />
-      {music === null ? null : (
-        <View>
-          <Text style={styles.title}>{music.heading}</Text>
-          {music.titles.map((title, index) => (
-            <View key={music.playIds[index]} style={styles.row}>
-              <Text style={styles.rowTitle}>{title}</Text>
-              <Button
-                title="Play"
-                onPress={() => onPlayMovie(music.playIds[index] ?? '')}
+        ListFooterComponent={
+          <View>
+            {showsQuery.isPending ? <ActivityIndicator /> : null}
+            {showsQuery.isError ? (
+              <Text style={styles.error}>
+                {showsQuery.error instanceof Error
+                  ? showsQuery.error.message
+                  : 'Failed to load shows'}
+              </Text>
+            ) : null}
+            {shows === null ? null : (
+              <ShowsSection
+                heading={shows.heading}
+                shows={shows.shows}
+                pairing={pairing}
+                openShowId={openShowId}
+                episodes={episodesQuery.data ?? []}
+                episodesPending={episodesQuery.isLoading}
+                episodesError={
+                  episodesQuery.isError
+                    ? episodesQuery.error instanceof Error
+                      ? episodesQuery.error.message
+                      : 'Failed to load episodes'
+                    : null
+                }
+                selectedEpisodeId={selected?.mediaKind === 'episode' ? selected.mediaId : null}
+                onOpenShow={(showId) => {
+                  setOpenShowId((current) => (current === showId ? null : showId))
+                  setSelected((current) => (current?.mediaKind === 'episode' ? null : current))
+                }}
+                onSelectEpisode={(episodeId) =>
+                  setSelected({ mediaId: episodeId, mediaKind: 'episode' })
+                }
+                onPlayEpisode={(episodeId) => onPlay(episodeId, 'episode')}
               />
-            </View>
-          ))}
-        </View>
-      )}
+            )}
+            {music === null ? null : (
+              <View>
+                <Text style={styles.title}>{music.heading}</Text>
+                {music.titles.map((title, index) => (
+                  <View key={music.playIds[index]} style={styles.row}>
+                    <Text style={styles.rowTitle}>{title}</Text>
+                    <Button
+                      title="Play"
+                      onPress={() => onPlay(music.playIds[index] ?? '', 'movie')}
+                    />
+                  </View>
+                ))}
+              </View>
+            )}
+          </View>
+        }
+      />
     </View>
   )
+}
+
+function castButtonTitle(
+  tv: DeviceDto | undefined,
+  devices: DeviceDto[],
+): string {
+  if (tv !== undefined) {
+    return `Play on TV (${tv.name})`
+  }
+  if (devices.some((device) => device.kind === 'tv')) {
+    return 'Choose a TV'
+  }
+  return 'Play on TV'
 }
 
 function MovieRow({
@@ -210,6 +318,9 @@ const styles = StyleSheet.create({
     flex: 1,
     padding: 16,
     backgroundColor: '#fff',
+  },
+  list: {
+    flex: 1,
   },
   centered: {
     flex: 1,

@@ -16,3 +16,21 @@ fn play_json_type_is_play() {
     let back: DeviceEvent = serde_json::from_value(json).expect("deserialize");
     assert_eq!(back, event);
 }
+
+#[test]
+fn stop_json_includes_session_id() {
+    let event = DeviceEvent::Stop {
+        session_id: "sess-a".to_string(),
+    };
+    let json = serde_json::to_value(&event).expect("serialize");
+    assert_eq!(
+        json,
+        serde_json::json!({
+            "type": "Stop",
+            "sessionId": "sess-a",
+        })
+    );
+
+    let back: DeviceEvent = serde_json::from_value(json).expect("deserialize");
+    assert_eq!(back, event);
+}

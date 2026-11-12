@@ -1,13 +1,13 @@
 use axum::http::{header, Method};
 use axum::middleware;
-use axum::routing::{delete, get, post};
+use axum::routing::{delete, get, post, put};
 use axum::Router;
 use tower_http::cors::{Any, CorsLayer};
 
 use crate::auth;
 use crate::routes::{
-    catalog, events, health, images, libraries, music, pairing, playback, progress, scan, stream,
-    transcode,
+    catalog, events, health, images, libraries, music, pairing, playback, progress, scan, shows,
+    stream, transcode,
 };
 use crate::AppState;
 
@@ -25,6 +25,8 @@ fn lan_cors_layer() -> CorsLayer {
 }
 
 pub fn app(state: AppState) -> Router {
+    playback::spawn_idle_sweeper(state.clone());
+
     let public = Router::new()
         .route("/health", get(health::health))
         .route("/api/pairing/start", post(pairing::start_pairing))
@@ -36,6 +38,11 @@ pub fn app(state: AppState) -> Router {
             get(libraries::list_libraries_handler).post(libraries::create_library),
         )
         .route("/api/movies", get(catalog::list_movies_handler))
+        .route("/api/shows", get(shows::list_shows_handler))
+        .route(
+            "/api/shows/{id}/episodes",
+            get(shows::list_show_episodes_handler),
+        )
         .route("/api/music/artists", get(music::list_artists_handler))
         .route("/api/music/albums", get(music::list_albums_handler))
         .route("/api/music/tracks", get(music::list_tracks_handler))
@@ -54,12 +61,20 @@ pub fn app(state: AppState) -> Router {
             post(playback::playback_command),
         )
         .route(
+            "/api/playback/{sessionId}/position",
+            get(progress::get_session_position).put(progress::put_session_position),
+        )
+        .route(
             "/api/progress/{mediaId}",
             get(progress::get_progress_handler).put(progress::put_progress_handler),
         )
         .route("/stream/{id}", get(stream::stream_media))
         .route("/api/devices", get(pairing::list_devices_handler))
         .route("/api/devices/{id}", delete(pairing::delete_device_handler))
+        .route(
+            "/api/devices/{id}/capabilities",
+            put(pairing::put_device_capabilities),
+        )
         .route("/api/devices/{id}/events", get(events::device_events))
         .route(
             "/transcode/{sessionId}/master.m3u8",

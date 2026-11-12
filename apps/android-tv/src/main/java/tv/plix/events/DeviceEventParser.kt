@@ -22,7 +22,10 @@ fun parseDeviceEvent(type: String, body: JsonObject): DeviceEvent? =
             val positionMs = body["positionMs"]?.jsonPrimitive?.longOrNull ?: return null
             DeviceEvent.Seek(positionMs = positionMs)
         }
-        "Stop" -> DeviceEvent.Stop
+        "Stop" ->
+            DeviceEvent.Stop(
+                sessionId = body["sessionId"]?.jsonPrimitive?.contentOrNull,
+            )
         else -> null
     }
 
@@ -51,10 +54,15 @@ fun absolutePlaybackUrl(serverBase: String, eventUrl: String): String {
 
 fun onDeviceEvent(player: MediaPlayer, serverBase: String, event: DeviceEvent) {
     when (event) {
-        is DeviceEvent.Play -> player.load(absolutePlaybackUrl(serverBase, event.url))
+        is DeviceEvent.Play ->
+            player.load(
+                absolutePlaybackUrl(serverBase, event.url),
+                sessionId = event.sessionId,
+                startPositionMs = event.startPositionMs,
+            )
         DeviceEvent.Pause -> player.pause()
         DeviceEvent.Resume -> player.resume()
         is DeviceEvent.Seek -> player.seekMs(event.positionMs)
-        DeviceEvent.Stop -> Unit
+        is DeviceEvent.Stop -> player.stop(event.sessionId)
     }
 }

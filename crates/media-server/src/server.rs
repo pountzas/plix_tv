@@ -32,9 +32,8 @@ pub fn prepare_bind(cfg: &ServerConfig) -> anyhow::Result<SocketAddr> {
 pub async fn connect_pool(db_path: &Path) -> anyhow::Result<SqlitePool> {
     if let Some(parent) = db_path.parent() {
         if !parent.as_os_str().is_empty() {
-            std::fs::create_dir_all(parent).with_context(|| {
-                format!("create database directory {}", parent.display())
-            })?;
+            std::fs::create_dir_all(parent)
+                .with_context(|| format!("create database directory {}", parent.display()))?;
         }
     }
 
@@ -86,9 +85,12 @@ pub async fn serve_with(
     }
 
     let state = AppState::from_config(pool, &cfg);
-    axum::serve(listener, app(state))
-        .await
-        .context("serve media-server")?;
+    axum::serve(
+        listener,
+        app(state).into_make_service_with_connect_info::<SocketAddr>(),
+    )
+    .await
+    .context("serve media-server")?;
     Ok(())
 }
 

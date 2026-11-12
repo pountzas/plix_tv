@@ -13,12 +13,15 @@ const REQUIRED_PATHS = new Set([
   '/api/libraries',
   '/api/libraries/{id}/scan',
   '/api/movies',
+  '/api/shows',
+  '/api/shows/{id}/episodes',
   '/api/music/artists',
   '/api/music/albums',
   '/api/music/tracks',
   '/api/playback/session',
   '/api/playback/session/{sessionId}',
   '/api/playback/{sessionId}/command',
+  '/api/playback/{sessionId}/position',
   '/api/progress/{mediaId}',
   '/stream/{id}',
   '/transcode/{sessionId}/master.m3u8',
@@ -28,6 +31,7 @@ const REQUIRED_PATHS = new Set([
   '/api/devices',
   '/api/devices/{id}',
   '/api/devices/{id}/events',
+  '/api/devices/{id}/capabilities',
 ])
 
 const REQUIRED_SCHEMAS = new Set([
@@ -36,6 +40,8 @@ const REQUIRED_SCHEMAS = new Set([
   'CreateLibraryRequest',
   'ScanSummaryDto',
   'MovieDto',
+  'ShowDto',
+  'EpisodeDto',
   'PlaybackSessionRequest',
   'PlaybackSessionResponse',
   'PairingStartResponse',
@@ -86,6 +92,31 @@ test('openapi documents Slice 1–3 routes with shared DTO schemas', () => {
 
   assert.deepEqual(Object.keys(schemas.ProgressDto?.properties ?? {}), [
     'positionMs',
+  ])
+
+  assert.deepEqual(Object.keys(schemas.ShowDto?.properties ?? {}).sort(), [
+    'id',
+    'libraryId',
+    'posterUrl',
+    'title',
+  ])
+  assert.deepEqual(schemas.ShowDto.required?.sort(), [
+    'id',
+    'libraryId',
+    'posterUrl',
+    'title',
+  ])
+  assert.deepEqual(Object.keys(schemas.EpisodeDto?.properties ?? {}).sort(), [
+    'episodeNumber',
+    'id',
+    'seasonNumber',
+    'title',
+  ])
+  assert.deepEqual(schemas.EpisodeDto.required?.sort(), [
+    'episodeNumber',
+    'id',
+    'seasonNumber',
+    'title',
   ])
 
   assert.deepEqual(schemas.LibraryKind?.enum?.sort(), ['movies', 'tv'])

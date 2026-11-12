@@ -1,13 +1,18 @@
 package tv.plix.pairing
 
+import tv.plix.api.EpisodeDto
 import tv.plix.api.MovieDto
 import tv.plix.api.PairingComplete
 import tv.plix.api.PlaybackSessionDto
 import tv.plix.api.PlixApi
+import tv.plix.api.ShowDto
+import tv.plix.capabilities.ReportedCapabilities
 
 class FakePlixApi(
     private val response: PairingComplete,
     private val movies: List<MovieDto> = emptyList(),
+    private val shows: List<ShowDto> = emptyList(),
+    private val episodes: List<EpisodeDto> = emptyList(),
     private val session: PlaybackSessionDto =
         PlaybackSessionDto(mode = "direct_play", url = "/stream/m1", reason = null),
 ) : PlixApi {
@@ -23,6 +28,15 @@ class FakePlixApi(
         private set
     var deletedSessionId: String? = null
         private set
+    var reportedPosition: Pair<String, Long>? = null
+        private set
+    var failCapabilities: Boolean = false
+    var reportedCapabilitiesDeviceId: String? = null
+        private set
+    var reportedCapabilities: ReportedCapabilities? = null
+        private set
+    var capabilityReportCount: Int = 0
+        private set
 
     override suspend fun completePairing(
         pin: String,
@@ -37,6 +51,10 @@ class FakePlixApi(
 
     override suspend fun listMovies(): List<MovieDto> = movies
 
+    override suspend fun listShows(): List<ShowDto> = shows
+
+    override suspend fun listShowEpisodes(showId: String): List<EpisodeDto> = episodes
+
     override suspend fun createPlaybackSession(
         mediaId: String,
         mediaKind: String,
@@ -46,7 +64,23 @@ class FakePlixApi(
         return session
     }
 
+    override suspend fun putDeviceCapabilities(
+        deviceId: String,
+        capabilities: ReportedCapabilities,
+    ) {
+        capabilityReportCount += 1
+        if (failCapabilities) {
+            error("capabilities report failed")
+        }
+        reportedCapabilitiesDeviceId = deviceId
+        reportedCapabilities = capabilities
+    }
+
     override suspend fun deletePlaybackSession(sessionId: String) {
         deletedSessionId = sessionId
+    }
+
+    override suspend fun putSessionPosition(sessionId: String, positionMs: Long) {
+        reportedPosition = sessionId to positionMs
     }
 }

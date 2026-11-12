@@ -70,6 +70,35 @@ test('getProgress returns positionMs on 200', async () => {
   expect(position).toBe(4500)
 })
 
+test('getSessionPosition GETs the session position and returns positionMs', async () => {
+  let url = ''
+  let authHeader: string | null = null
+  const fetchImpl: typeof fetch = async (input, init) => {
+    url = String(input)
+    authHeader = new Headers(init?.headers).get('Authorization')
+    return new Response(JSON.stringify({ positionMs: 42000 }), { status: 200 })
+  }
+  const client = createClient({
+    baseUrl: 'http://192.168.1.5:32400',
+    fetchImpl,
+    token: 'tok_abc',
+  })
+  const position = await client.getSessionPosition('sess-1')
+  expect(url).toBe('http://192.168.1.5:32400/api/playback/sess-1/position')
+  expect(authHeader).toBe('Bearer tok_abc')
+  expect(position).toBe(42000)
+})
+
+test('getSessionPosition returns null on 404', async () => {
+  const fetchImpl: typeof fetch = async () => new Response(null, { status: 404 })
+  const client = createClient({
+    baseUrl: 'http://192.168.1.5:32400',
+    fetchImpl,
+    token: 'tok_abc',
+  })
+  expect(await client.getSessionPosition('sess-missing')).toBeNull()
+})
+
 test('getProgress returns null on 404', async () => {
   const fetchImpl: typeof fetch = async () => new Response(null, { status: 404 })
   const client = createClient({
@@ -192,6 +221,78 @@ test('createPlaybackSession sends targetDeviceId', async () => {
     targetDeviceId: 'tv-1',
   })
   expect(session.sessionId).toBe('sess-1')
+})
+
+test('listShows GETs /api/shows and returns the show array', async () => {
+  let url = ''
+  let authHeader: string | null = null
+  const fetchImpl: typeof fetch = async (input, init) => {
+    url = String(input)
+    authHeader = new Headers(init?.headers).get('Authorization')
+    return new Response(
+      JSON.stringify([
+        {
+          id: 'show-bear',
+          title: 'The Bear',
+          libraryId: 'lib-tv',
+          posterUrl: '/images/show-bear',
+        },
+      ]),
+      { status: 200 },
+    )
+  }
+  const client = createClient({
+    baseUrl: 'http://192.168.1.5:32400',
+    fetchImpl,
+    token: 'tok_abc',
+  })
+  const shows = await client.listShows()
+  expect(url).toBe('http://192.168.1.5:32400/api/shows')
+  expect(authHeader).toBe('Bearer tok_abc')
+  expect(shows).toEqual([
+    {
+      id: 'show-bear',
+      title: 'The Bear',
+      libraryId: 'lib-tv',
+      posterUrl: '/images/show-bear',
+    },
+  ])
+})
+
+test('listShowEpisodes GETs episodes for a show', async () => {
+  let url = ''
+  let authHeader: string | null = null
+  const fetchImpl: typeof fetch = async (input, init) => {
+    url = String(input)
+    authHeader = new Headers(init?.headers).get('Authorization')
+    return new Response(
+      JSON.stringify([
+        {
+          id: 'ep-bear-s2e4',
+          seasonNumber: 2,
+          episodeNumber: 4,
+          title: null,
+        },
+      ]),
+      { status: 200 },
+    )
+  }
+  const client = createClient({
+    baseUrl: 'http://192.168.1.5:32400',
+    fetchImpl,
+    token: 'tok_abc',
+  })
+  const episodes = await client.listShowEpisodes('show/bear')
+  expect(url).toBe('http://192.168.1.5:32400/api/shows/show%2Fbear/episodes')
+  expect(authHeader).toBe('Bearer tok_abc')
+  expect(episodes).toEqual([
+    {
+      id: 'ep-bear-s2e4',
+      seasonNumber: 2,
+      episodeNumber: 4,
+      title: null,
+    },
+  ])
 })
 
 test('listTracks GETs /api/music/tracks and returns the track array', async () => {

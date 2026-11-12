@@ -16,10 +16,17 @@ info:
 
     Protected catalog/playback routes include `GET/PUT /api/progress/{mediaId}` for resume position.
 
+    **Shows:** `GET /api/shows` lists scanned shows (`ShowDto`). `GET /api/shows/{id}/episodes`
+    lists that show's episodes (`EpisodeDto`), ordered by season then episode. Percent-encode
+    `id` (ids contain `:` and may contain spaces). Play an episode with
+    `POST /api/playback/session` and `mediaKind: episode`, using the episode `id` as `mediaId`.
+    `posterUrl` is null until a poster is stored for that show id.
+
     **Slice 5** adds optional `targetDeviceId` and `clientCapabilities` on
     `PlaybackSessionRequest` without renaming `mediaId` or `mediaKind`. A targeted
     session returns `sessionId`. `POST /api/playback/{sessionId}/command` forwards
     Pause, Resume, Seek, and Stop to the TV that owns that session.
+    The Stop event sent to the TV includes that `sessionId`.
 
     **Discovery:** when LAN is on, the server advertises Bonjour/mDNS service type `_plix._tcp`.
     Clients still complete pairing with a PIN. The advertised name is `Plix`.
@@ -191,6 +198,61 @@ paths:
         '500':
           $ref: '#/components/responses/InternalError'
 
+  /api/shows:
+    get:
+      operationId: listShows
+      summary: Show catalog
+      description: |
+        Scanned shows, ordered by title. `posterUrl` is null when no poster is cached
+        for that show id. When present it is `/images/{percent-encoded show id}`.
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Shows
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ShowDto'
+        '401':
+          description: Missing or invalid bearer (LAN on)
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /api/shows/{id}/episodes:
+    get:
+      operationId: listShowEpisodes
+      summary: Episodes for one show
+      description: |
+        Episodes for the show `id`, ordered by season number then episode number.
+        Percent-encode `id`. Use each episode `id` as `mediaId` with `mediaKind: episode`.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: Show id from `GET /api/shows`. Percent-encode it.
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Episodes
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/EpisodeDto'
+        '401':
+          description: Missing or invalid bearer (LAN on)
+        '404':
+          description: Unknown show id
+        '500':
+          $ref: '#/components/responses/InternalError'
+
   /api/playback/session:
     post:
       operationId: createPlaybackSession
@@ -252,6 +314,58 @@ paths:
           description: Unknown session id
         '503':
           description: TV is not connected to the device hub
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /api/playback/{sessionId}/position:
+    get:
+      operationId: getSessionPosition
+      summary: Read the live playback position reported for this session
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: sessionId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Last position the player reported for this session
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProgressDto'
+        '401':
+          description: Missing or invalid bearer (LAN on)
+        '404':
+          description: Unknown session, or the player has not reported a position yet
+        '500':
+          $ref: '#/components/responses/InternalError'
+    put:
+      operationId: putSessionPosition
+      summary: Report the player's current position for this session
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: sessionId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProgressDto'
+      responses:
+        '204':
+          description: Position stored for this session
+        '401':
+          description: Missing or invalid bearer (LAN on)
+        '404':
+          description: Unknown session id
         '500':
           $ref: '#/components/responses/InternalError'
 
@@ -457,7 +571,10 @@ paths:
         Axum 0.8 already exposes axum::response::sse, so this route is
         text/event-stream rather than a WebSocket. Each SSE data line is one
         DeviceEvent JSON object. The first event is not required. type is
-        Play, Pause, Resume, Seek, or Stop.
+        Play, Pause, Resume, Seek, or Stop. Stop is
+        {"type":"Stop","sessionId":"<id of the session being stopped>"}.
+        The TV ignores a Stop whose sessionId is not the cast it has loaded.
+        A Stop with no sessionId still stops playback.
       security:
         - bearerAuth: []
       parameters:
@@ -476,8 +593,55 @@ paths:
                 description: SSE data lines of DeviceEvent JSON
         '401':
           description: Missing or invalid bearer (LAN on)
+        '403':
+          description: Bearer token belongs to a different device (or the id is unknown); LAN on
         '404':
           description: Unknown device id
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /api/devices/{id}/capabilities:
+    put:
+      operationId: putDeviceCapabilities
+      summary: Store the playback profile reported by a device
+      description: >
+        The device that owns `id` publishes the codecs and containers it can
+        play. A phone reads this from `GET /api/devices` and sends it as
+        `clientCapabilities` when casting to that TV. When LAN is on, a token
+        for a different device is forbidden.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/ClientCapabilities'
+                - type: object
+                  required: [video, audio, containers]
+                  description: >
+                    video, audio, and containers must each contain at least one
+                    entry. An empty list is rejected with 422 and is not stored.
+      responses:
+        '204':
+          description: Profile stored
+        '401':
+          description: Missing or invalid bearer (LAN on)
+        '403':
+          description: Bearer token belongs to a different device (LAN on)
+        '404':
+          description: Unknown device id
+        '422':
+          description: >
+            Capability report is not a valid profile, or video, audio, or
+            containers is missing or empty. Nothing is stored.
         '500':
           $ref: '#/components/responses/InternalError'
 
@@ -592,6 +756,43 @@ components:
         libraryId:
           type: string
 
+    ShowDto:
+      type: object
+      required: [id, title, libraryId, posterUrl]
+      properties:
+        id:
+          type: string
+          description: Stable id, `show:{libraryId}:{title}`.
+          example: "show:lib-tv:The Bear"
+        title:
+          type: string
+          example: The Bear
+        libraryId:
+          type: string
+        posterUrl:
+          type: string
+          nullable: true
+          description: Null when no poster is cached. Otherwise a path under `/images/`.
+
+    EpisodeDto:
+      type: object
+      required: [id, seasonNumber, episodeNumber, title]
+      properties:
+        id:
+          type: string
+          description: Pass as `mediaId` with `mediaKind` `episode`.
+          example: "episode:season:show:lib-tv:The Bear:2:4"
+        seasonNumber:
+          type: integer
+          example: 2
+        episodeNumber:
+          type: integer
+          example: 4
+        title:
+          type: string
+          nullable: true
+          description: Null when the filename scan did not include an episode title.
+
     ProgressDto:
       type: object
       required: [positionMs]
@@ -618,37 +819,13 @@ components:
           nullable: true
           description: Paired TV device id. Omit or null for local playback.
         clientCapabilities:
-          type: object
+          allOf:
+            - $ref: '#/components/schemas/ClientCapabilities'
           nullable: true
           description: |
             When present, the server probes the file and chooses direct_play, remux,
             transcode, or unavailable. When omitted, an existing file is direct_play
             at /stream/{mediaId} and a missing file is unavailable (file_not_found).
-          properties:
-            video:
-              type: array
-              items:
-                type: string
-              description: Video codecs the client can decode, such as h264 or hevc.
-            audio:
-              type: array
-              items:
-                type: string
-            containers:
-              type: array
-              items:
-                type: string
-            maxWidth:
-              type: number
-              nullable: true
-            hdr:
-              type: array
-              items:
-                type: string
-            hwAccel:
-              type: string
-              enum: [nvenc, qsv, none]
-              description: GPU encoder for a transcode. Omitted or unknown means libx264.
       description: |
         Optional `targetDeviceId` and `clientCapabilities` do not rename `mediaId` or `mediaKind`.
 
@@ -757,3 +934,39 @@ components:
           type: string
         kind:
           $ref: '#/components/schemas/DeviceKind'
+        capabilities:
+          allOf:
+            - $ref: '#/components/schemas/ClientCapabilities'
+          nullable: true
+          description: >
+            Profile this device reported. Omitted when it has not reported yet.
+            Phone cast sends this object as clientCapabilities, and falls back
+            to h264 / aac / mp4 when it is missing.
+
+    ClientCapabilities:
+      type: object
+      properties:
+        video:
+          type: array
+          items:
+            type: string
+          description: Video codecs the client can decode, such as h264 or hevc.
+        audio:
+          type: array
+          items:
+            type: string
+        containers:
+          type: array
+          items:
+            type: string
+        maxWidth:
+          type: number
+          nullable: true
+        hdr:
+          type: array
+          items:
+            type: string
+        hwAccel:
+          type: string
+          enum: [nvenc, qsv, none]
+          description: GPU encoder for a transcode. Omitted or unknown means libx264.

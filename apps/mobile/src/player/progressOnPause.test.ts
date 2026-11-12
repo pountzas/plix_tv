@@ -15,6 +15,15 @@ function fakeClient(): PlixClient & {
     listMovies: async () => {
       throw new Error('not implemented')
     },
+    listShows: async () => {
+      throw new Error('not implemented')
+    },
+    listShowEpisodes: async () => {
+      throw new Error('not implemented')
+    },
+    listTracks: async () => {
+      throw new Error('not implemented')
+    },
     createPlaybackSession: async () => {
       throw new Error('not implemented')
     },
@@ -29,6 +38,9 @@ function fakeClient(): PlixClient & {
       putProgressCalls.push([mediaId, positionMs])
     },
     getProgress: async () => {
+      throw new Error('not implemented')
+    },
+    getSessionPosition: async () => {
       throw new Error('not implemented')
     },
   }

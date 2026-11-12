@@ -1,5 +1,6 @@
 package tv.plix.api
 
+import java.net.URLEncoder
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
@@ -9,11 +10,13 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import tv.plix.capabilities.ReportedCapabilities
 import tv.plix.pairing.TokenStore
 
 class OkHttpPlixApi(
     private val baseUrl: String,
     private val tokenStore: TokenStore,
+    private val capabilities: () -> ReportedCapabilities,
     private val client: OkHttpClient = OkHttpClient(),
     private val json: Json = Json { ignoreUnknownKeys = true },
 ) : PlixApi {
@@ -49,6 +52,29 @@ class OkHttpPlixApi(
             execute(request) { text -> json.decodeFromString(text) }
         }
 
+    override suspend fun listShows(): List<ShowDto> =
+        withContext(Dispatchers.IO) {
+            val request =
+                Request.Builder()
+                    .url(joinUrl("/api/shows"))
+                    .get()
+                    .applyAuth()
+                    .build()
+            execute(request) { text -> json.decodeFromString(text) }
+        }
+
+    override suspend fun listShowEpisodes(showId: String): List<EpisodeDto> =
+        withContext(Dispatchers.IO) {
+            val encodedId = URLEncoder.encode(showId, Charsets.UTF_8.name())
+            val request =
+                Request.Builder()
+                    .url(joinUrl("/api/shows/$encodedId/episodes"))
+                    .get()
+                    .applyAuth()
+                    .build()
+            execute(request) { text -> json.decodeFromString(text) }
+        }
+
     override suspend fun createPlaybackSession(
         mediaId: String,
         mediaKind: String,
@@ -59,12 +85,7 @@ class OkHttpPlixApi(
                     PlaybackSessionRequest(
                         mediaId = mediaId,
                         mediaKind = mediaKind,
-                        clientCapabilities =
-                            ClientCapabilities(
-                                video = listOf("h264"),
-                                audio = listOf("aac"),
-                                containers = listOf("mp4"),
-                            ),
+                        clientCapabilities = capabilities(),
                     ),
                 )
             val request =
@@ -76,12 +97,41 @@ class OkHttpPlixApi(
             execute(request) { text -> json.decodeFromString(text) }
         }
 
+    override suspend fun putDeviceCapabilities(
+        deviceId: String,
+        capabilities: ReportedCapabilities,
+    ) {
+        withContext(Dispatchers.IO) {
+            val body = json.encodeToString(capabilities)
+            val request =
+                Request.Builder()
+                    .url(joinUrl("/api/devices/$deviceId/capabilities"))
+                    .put(body.toRequestBody(JSON))
+                    .applyAuth()
+                    .build()
+            execute(request) { }
+        }
+    }
+
     override suspend fun deletePlaybackSession(sessionId: String) {
         withContext(Dispatchers.IO) {
             val request =
                 Request.Builder()
                     .url(joinUrl("/api/playback/session/$sessionId"))
                     .delete()
+                    .applyAuth()
+                    .build()
+            execute(request) { }
+        }
+    }
+
+    override suspend fun putSessionPosition(sessionId: String, positionMs: Long) {
+        withContext(Dispatchers.IO) {
+            val body = json.encodeToString(ProgressBody(positionMs = positionMs))
+            val request =
+                Request.Builder()
+                    .url(joinUrl("/api/playback/$sessionId/position"))
+                    .put(body.toRequestBody(JSON))
                     .applyAuth()
                     .build()
             execute(request) { }
@@ -133,15 +183,13 @@ private data class PairingCompleteResponse(
 )
 
 @Serializable
-private data class ClientCapabilities(
-    val video: List<String>,
-    val audio: List<String>,
-    val containers: List<String>,
+private data class ProgressBody(
+    val positionMs: Long,
 )
 
 @Serializable
 private data class PlaybackSessionRequest(
     val mediaId: String,
     val mediaKind: String,
-    val clientCapabilities: ClientCapabilities,
+    val clientCapabilities: ReportedCapabilities,
 )

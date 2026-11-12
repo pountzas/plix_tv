@@ -2,7 +2,7 @@ use axum::body::Body;
 use axum::http::{Request, StatusCode};
 use http_body_util::BodyExt;
 use media_core::{parse_music_file_name, LibraryKind};
-use media_db::{insert_library, upsert_parsed_track, LibraryRecord};
+use media_db::{insert_library, scan_music_library, upsert_parsed_track, LibraryRecord};
 use media_server::{app, AppState};
 use sqlx::sqlite::{SqliteConnectOptions, SqlitePool};
 use tower::Service;
@@ -48,14 +48,14 @@ where
 async fn list_music_catalog_routes() {
     let state = test_state().await;
     let file_name = "01 - Radiohead - Airbag.mp3";
-    let path = format!(r"C:\Music\{file_name}");
+    let path = format!("/music/{file_name}");
     insert_library(
         &state.pool,
         &LibraryRecord {
             id: "lib-music".to_string(),
             name: "Music".to_string(),
             kind: LibraryKind::Music,
-            path: r"C:\Music".to_string(),
+            path: "/music".to_string(),
         },
     )
     .await
@@ -89,4 +89,53 @@ async fn list_music_catalog_routes() {
     assert_eq!(tracks[0]["title"], "Airbag");
     assert_eq!(tracks[0]["trackNumber"], 1);
     assert_eq!(tracks[0]["path"], path);
+}
+
+#[tokio::test]
+async fn list_music_catalog_shows_album_and_unnumbered_tracks() {
+    let state = test_state().await;
+    let dir = tempfile::tempdir().expect("tempdir");
+    let album_dir = dir.path().join("Radiohead").join("OK Computer");
+    std::fs::create_dir_all(&album_dir).expect("album dir");
+    std::fs::write(album_dir.join("01 - Radiohead - Airbag.mp3"), b"a").expect("numbered");
+    std::fs::write(
+        album_dir.join("Radiohead - Subterranean Homesick Alien.mp3"),
+        b"b",
+    )
+    .expect("unnumbered");
+    let library = LibraryRecord {
+        id: "lib-music".to_string(),
+        name: "Music".to_string(),
+        kind: LibraryKind::Music,
+        path: dir.path().display().to_string(),
+    };
+    insert_library(&state.pool, &library)
+        .await
+        .expect("insert library");
+    let upserted = scan_music_library(&state.pool, &library)
+        .await
+        .expect("scan");
+    assert_eq!(upserted, 2);
+
+    let mut app = app(state).into_service();
+    let albums = get_json(&mut app, "/api/music/albums").await;
+    let albums = albums.as_array().expect("albums");
+    assert_eq!(albums.len(), 1);
+    assert_eq!(albums[0]["name"], "OK Computer");
+
+    let tracks = get_json(&mut app, "/api/music/tracks").await;
+    let tracks = tracks.as_array().expect("tracks");
+    assert_eq!(tracks.len(), 2);
+    let airbag = tracks
+        .iter()
+        .find(|track| track["title"] == "Airbag")
+        .expect("airbag");
+    assert_eq!(airbag["trackNumber"], 1);
+    assert_eq!(airbag["albumId"], albums[0]["id"]);
+    let alien = tracks
+        .iter()
+        .find(|track| track["title"] == "Subterranean Homesick Alien")
+        .expect("unnumbered track");
+    assert!(alien["trackNumber"].is_null());
+    assert_eq!(alien["albumId"], albums[0]["id"]);
 }
