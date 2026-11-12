@@ -1,7 +1,9 @@
 use std::convert::Infallible;
+use std::net::SocketAddr;
 use std::time::Duration;
 
 use axum::body::Body;
+use axum::extract::ConnectInfo;
 use axum::http::{Request, StatusCode};
 use axum::response::Response;
 use http_body_util::BodyExt;
@@ -400,6 +402,29 @@ async fn phone_token_can_still_list_devices() {
         text.contains(&tv.id),
         "phone should still see paired devices, body: {text}"
     );
+}
+
+#[tokio::test]
+async fn trusted_loopback_without_bearer_can_open_a_device_event_stream() {
+    let state = test_state_lan().await;
+    seed_device(&state, "tv-1", DeviceKind::Tv).await;
+
+    let response = tokio::time::timeout(
+        Duration::from_secs(2),
+        app(state).oneshot(
+            Request::builder()
+                .uri("/api/devices/tv-1/events")
+                .header("host", "127.0.0.1:32400")
+                .extension(ConnectInfo(SocketAddr::from(([127, 0, 0, 1], 50000))))
+                .body(Body::empty())
+                .unwrap(),
+        ),
+    )
+    .await
+    .expect("response headers")
+    .expect("events response");
+
+    assert_eq!(response.status(), StatusCode::OK);
 }
 
 async fn collect_sse_until(response: Response, needle: &str) -> String {
