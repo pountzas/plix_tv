@@ -278,6 +278,32 @@ async fn music_scan_reads_nested_folders_and_skips_other_files() {
 }
 
 #[tokio::test]
+async fn music_scan_ignores_artist_folder_as_album() {
+    let pool = temp_pool().await;
+    let dir = tempfile::tempdir().expect("tempdir");
+    let artist_dir = dir.path().join("Radiohead");
+    std::fs::create_dir_all(&artist_dir).expect("artist dir");
+    std::fs::write(artist_dir.join("Radiohead - Airbag.mp3"), b"a").expect("track");
+    let library = LibraryRecord {
+        id: "lib-music".to_string(),
+        name: "Music".to_string(),
+        kind: LibraryKind::Music,
+        path: dir.path().display().to_string(),
+    };
+    insert_library(&pool, &library).await.expect("insert library");
+    assert_eq!(scan_music_library(&pool, &library).await.expect("scan"), 1);
+    let track = get_track_by_title(&pool, "Airbag")
+        .await
+        .expect("track")
+        .expect("row");
+    let album = get_album(&pool, &track.album_id)
+        .await
+        .expect("album")
+        .expect("album row");
+    assert_eq!(album.name, "Unknown");
+}
+
+#[tokio::test]
 async fn music_scan_fills_album_and_keeps_unnumbered_tracks() {
     let pool = temp_pool().await;
     let dir = tempfile::tempdir().expect("tempdir");

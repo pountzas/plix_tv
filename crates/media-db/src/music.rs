@@ -250,7 +250,9 @@ async fn scan_music_dir(
         };
         if parsed.album.is_empty() {
             if let Some(album) = parent_folder_album(Path::new(&library.path), &path) {
-                parsed.album = album;
+                if album.to_lowercase() != parsed.artist.to_lowercase() {
+                    parsed.album = album;
+                }
             }
         }
         upsert_parsed_track(pool, &library.id, &path.display().to_string(), &parsed).await?;
