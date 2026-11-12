@@ -1,5 +1,6 @@
 use std::future::Future;
 use std::pin::Pin;
+use std::time::Duration;
 
 use crate::artwork::ArtworkSource;
 
@@ -8,6 +9,8 @@ const API_BASE: &str = "https://api.themoviedb.org/3";
 const IMAGE_BASE: &str = "https://image.tmdb.org/t/p/w500";
 
 const MAX_POSTER_BYTES: usize = 8 * 1024 * 1024;
+const CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
+const REQUEST_TIMEOUT: Duration = Duration::from_secs(10);
 
 /// TMDB movie search. The API key is copied from the environment or passed in.
 /// It is sent as an `Authorization` header and is omitted from [`Debug`].
@@ -39,6 +42,11 @@ impl TmdbClient {
             image_base: trim_base(image_base.into()),
             api_key: api_key.and_then(normalize_key),
         }
+    }
+
+    pub fn with_timeout(mut self, timeout: Duration) -> Self {
+        self.http = http_client_with(timeout);
+        self
     }
 
     #[cfg(test)]
@@ -127,8 +135,14 @@ fn poster_path_ok(path: &str) -> bool {
 }
 
 fn http_client() -> reqwest::Client {
+    http_client_with(REQUEST_TIMEOUT)
+}
+
+fn http_client_with(timeout: Duration) -> reqwest::Client {
     reqwest::Client::builder()
         .user_agent("plix-tv")
+        .connect_timeout(CONNECT_TIMEOUT)
+        .timeout(timeout)
         .build()
         .expect("tmdb http client")
 }
@@ -173,6 +187,7 @@ fn trim_base(base: String) -> String {
 #[cfg(test)]
 mod tests {
     use std::sync::{Arc, Mutex};
+    use std::time::Duration;
 
     use axum::body::Body;
     use axum::extract::{Request, State};
@@ -198,13 +213,22 @@ mod tests {
     struct FakeState {
         hits: Arc<Mutex<Vec<Hit>>>,
         fail_search: bool,
+        delay: Option<Duration>,
     }
 
     async fn spawn_fake(fail_search: bool) -> (String, Arc<Mutex<Vec<Hit>>>) {
+        spawn_fake_with(fail_search, None).await
+    }
+
+    async fn spawn_fake_with(
+        fail_search: bool,
+        delay: Option<Duration>,
+    ) -> (String, Arc<Mutex<Vec<Hit>>>) {
         let hits = Arc::new(Mutex::new(Vec::new()));
         let state = FakeState {
             hits: hits.clone(),
             fail_search,
+            delay,
         };
         let app = Router::new()
             .route("/search/movie", get(search))
@@ -219,6 +243,9 @@ mod tests {
     }
 
     async fn search(State(state): State<FakeState>, request: Request) -> Response {
+        if let Some(delay) = state.delay {
+            tokio::time::sleep(delay).await;
+        }
         let path = request.uri().to_string();
         let authorization = request
             .headers()
@@ -327,5 +354,13 @@ mod tests {
         assert_eq!(hits.len(), 1);
         assert!(hits[0].path.starts_with("/search/movie"));
         assert!(hits[0].path.contains("query=Other"));
+    }
+
+    #[tokio::test]
+    async fn slow_search_returns_no_poster() {
+        let (base, _) = spawn_fake_with(false, Some(Duration::from_secs(1))).await;
+        let client = TmdbClient::with_bases(&base, &base, Some("header-key".into()))
+            .with_timeout(Duration::from_millis(200));
+        assert!(client.fetch_poster("Heat", Some(1995)).await.is_none());
     }
 }
