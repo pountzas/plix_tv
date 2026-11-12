@@ -1,7 +1,9 @@
 import type {
   DeviceDto,
+  EpisodeDto,
   MovieDto,
   PairingCompleteResponse,
+  ShowDto,
   TrackDto,
   PlaybackCommand,
   PlaybackSessionRequest,
@@ -51,6 +53,25 @@ export function createClient(opts: {
         throw new Error(`listMovies failed: ${response.status}`)
       }
       return (await response.json()) as MovieDto[]
+    },
+    listShows: async (): Promise<ShowDto[]> => {
+      const response = await fetchFn(joinUrl(opts.baseUrl, '/api/shows'), {
+        headers: authHeaders(),
+      })
+      if (!response.ok) {
+        throw new Error(`listShows failed: ${response.status}`)
+      }
+      return (await response.json()) as ShowDto[]
+    },
+    listShowEpisodes: async (showId): Promise<EpisodeDto[]> => {
+      const response = await fetchFn(
+        joinUrl(opts.baseUrl, `/api/shows/${encodeURIComponent(showId)}/episodes`),
+        { headers: authHeaders() },
+      )
+      if (!response.ok) {
+        throw new Error(`listShowEpisodes failed: ${response.status}`)
+      }
+      return (await response.json()) as EpisodeDto[]
     },
     listTracks: async (): Promise<TrackDto[]> => {
       const response = await fetchFn(joinUrl(opts.baseUrl, '/api/music/tracks'), {
