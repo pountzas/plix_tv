@@ -13,6 +13,7 @@ pub trait MediaPlayer {
     fn seek_ms(&mut self, position_ms: u64) -> Result<(), PlayerError>;
 }
 
+#[cfg(test)]
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
 pub struct FakePlayer {
     pub loaded_url: Option<String>,
@@ -20,12 +21,14 @@ pub struct FakePlayer {
     pub seek_ms: Option<u64>,
 }
 
+#[cfg(test)]
 impl FakePlayer {
     pub fn new() -> Self {
         Self::default()
     }
 }
 
+#[cfg(test)]
 impl MediaPlayer for FakePlayer {
     fn load(&mut self, url: &str) -> Result<(), PlayerError> {
         self.loaded_url = Some(url.to_string());
