@@ -1,5 +1,6 @@
 package tv.plix.api
 
+import java.net.URLEncoder
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
@@ -45,6 +46,29 @@ class OkHttpPlixApi(
             val request =
                 Request.Builder()
                     .url(joinUrl("/api/movies"))
+                    .get()
+                    .applyAuth()
+                    .build()
+            execute(request) { text -> json.decodeFromString(text) }
+        }
+
+    override suspend fun listShows(): List<ShowDto> =
+        withContext(Dispatchers.IO) {
+            val request =
+                Request.Builder()
+                    .url(joinUrl("/api/shows"))
+                    .get()
+                    .applyAuth()
+                    .build()
+            execute(request) { text -> json.decodeFromString(text) }
+        }
+
+    override suspend fun listShowEpisodes(showId: String): List<EpisodeDto> =
+        withContext(Dispatchers.IO) {
+            val encodedId = URLEncoder.encode(showId, Charsets.UTF_8.name())
+            val request =
+                Request.Builder()
+                    .url(joinUrl("/api/shows/$encodedId/episodes"))
                     .get()
                     .applyAuth()
                     .build()

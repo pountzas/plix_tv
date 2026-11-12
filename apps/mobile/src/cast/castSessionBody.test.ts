@@ -27,6 +27,15 @@ test('cast session body falls back to h264 aac mp4 when the reported profile is 
   })
 })
 
+test('cast session body sends mediaKind episode', () => {
+  const caps = {
+    video: ['h264'],
+    audio: ['aac'],
+    containers: ['mp4'],
+  }
+  expect(castSessionBody('ep-1', 'episode', 'tv-1', caps).mediaKind).toBe('episode')
+})
+
 test('cast session body sends the selected TV profile when that TV has reported capabilities', () => {
   const reported = {
     video: ['h264', 'hevc'],
