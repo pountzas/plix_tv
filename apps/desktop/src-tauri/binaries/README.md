@@ -54,4 +54,35 @@ After `tauri build`, Tauri strips the target triple. The installed names beside 
 
 ## macOS playback sidecars
 
-macOS playback sidecars live in `tauri.macos.conf.json`. On disk the files are `name-$TARGET_TRIPLE` for `aarch64-apple-darwin` and `x86_64-apple-darwin`. Download them on a Mac with `node scripts/download-mac-sidecars.mjs src-tauri/binaries` after setting `PLIX_URL_<FILE_NAME>` (hyphens become underscores). `media-server` runs `ffmpeg` and `ffprobe` from the directory that contains its own executable when those files are present, and otherwise uses `PATH`.
+`tauri.macos.conf.json` lists the same four `externalBin` entries. On disk there is no `.exe`. The names are `name-$TARGET_TRIPLE` for `aarch64-apple-darwin` and `x86_64-apple-darwin`:
+
+- `ffmpeg-aarch64-apple-darwin` and `ffmpeg-x86_64-apple-darwin`
+- `ffprobe-aarch64-apple-darwin` and `ffprobe-x86_64-apple-darwin`
+- `mpv-aarch64-apple-darwin` and `mpv-x86_64-apple-darwin`
+
+From `apps/desktop`, print the paths or the pinned sources (URL, SHA-256 of the downloaded archive, and the unpack steps):
+
+```
+node scripts/download-mac-sidecars.mjs --print src-tauri/binaries
+node scripts/download-mac-sidecars.mjs --print-sources
+```
+
+Download with no `PLIX_URL_*` set. The script fetches the pinned HTTPS URLs, checks the SHA-256 of each archive while streaming into `<file>.part`, and only then extracts the binary onto the sidecar name:
+
+```
+node scripts/download-mac-sidecars.mjs src-tauri/binaries
+```
+
+Hyphens in the file stem become underscores. An env var overrides that one field:
+
+- `PLIX_URL_*` is the raw sidecar bytes, not a zip, unless `PLIX_UNPACK_*` is also set. Overriding the URL drops the pinned unpack steps.
+- `PLIX_SHA256_*` is the SHA-256 of those downloaded bytes. Overriding the URL without this uses the pinned archive hash, so the check fails closed.
+- `PLIX_UNPACK_*` is space-separated `zip:<entry>` and `tar.gz:<entry>` steps, applied after the hash matches. Example: `zip:mpv.tar.gz tar.gz:mpv.app/Contents/MacOS/mpv`.
+- `PLIX_LIB_PREFIX_*` extracts every regular file under that tar path into `lib-<triple>/` next to the sidecar. Overriding the URL drops the pinned prefix unless this is set.
+
+Where the builds come from (pinned, not `latest`):
+
+- **ffmpeg and ffprobe:** [Martin Riedl's FFmpeg builds](https://ffmpeg.martin-riedl.de/), release `9.0.2`. BtbN's pinned Windows tag has no macOS artifacts. These zips are one binary each (`ffmpeg` or `ffprobe`). The build is `--enable-gpl --enable-version3 --enable-libx264` (and OpenSSL), so it is GPL-3.0, not the LGPL Windows build. `licenses/GPL-3.0.txt` ships with the bundle for that reason. Arm64 id `1789931890_9.0.2`, Intel id `1789931006_9.0.2`.
+- **mpv:** [mpv v0.42.0](https://github.com/mpv-player/mpv/releases/tag/v0.42.0) first-party CI assets `mpv-v0.42.0-macos-15-arm.zip` and `mpv-v0.42.0-macos-15-intel.zip` (not the moving `git-release` tag). Each zip contains `mpv.tar.gz`. The script extracts `mpv.app/Contents/MacOS/mpv` and every file under `mpv.app/Contents/MacOS/lib/` into `lib-<triple>/` (`lib-aarch64-apple-darwin` or `lib-x86_64-apple-darwin`). Those dylibs are loaded as `@executable_path/lib/...`. On a Mac, the script also copies the host triple's directory onto `lib/`. `bundle.macOS.files` maps `binaries/lib` to `Contents/MacOS/lib`. Before a build for the other arch, copy that arch's `lib-<triple>` onto `lib`. mpv is GPL-2.0-or-later. The sidecars are chmod `0755` after download.
+
+`media-server` runs `ffmpeg` and `ffprobe` from the directory that contains its own executable when those files are present, and otherwise uses `PATH`.
