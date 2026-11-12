@@ -15,6 +15,10 @@ pub struct BearerDevice {
     pub id: String,
 }
 
+/// `require_bearer` skipped the token because the peer is trusted-local.
+#[derive(Clone, Copy, Debug)]
+pub struct TrustedLocal;
+
 const TRUSTED_ORIGINS: &[&str] = &[
     "tauri://localhost",
     "http://tauri.localhost",
@@ -79,6 +83,7 @@ pub async fn require_bearer(
     next: Next,
 ) -> Result<Response, StatusCode> {
     if request_is_trusted_local(&req) {
+        req.extensions_mut().insert(TrustedLocal);
         return Ok(next.run(req).await);
     }
 
