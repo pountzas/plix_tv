@@ -1,6 +1,9 @@
 name: CI
 
 on:
+  push:
+    branches:
+      - dev
   pull_request:
     branches:
       - dev
@@ -34,8 +37,8 @@ jobs:
 
       - uses: android-actions/setup-android@v4
 
-      - name: android tv discovery unit test
-        run: bash ./gradlew :android-tv:testDebugUnitTest --tests tv.plix.discovery.BrowsePlixTest
+      - name: android tv unit tests
+        run: bash ./gradlew :android-tv:testDebugUnitTest
 
       - name: npm test mobile
         working-directory: apps/mobile
