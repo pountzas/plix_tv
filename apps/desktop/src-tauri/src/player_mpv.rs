@@ -157,9 +157,9 @@ impl MpvPlayer {
         {
             command.creation_flags(CREATE_NO_WINDOW);
         }
-        let child = command.spawn().map_err(|err| {
-            PlayerError::Message(format!("mpv process failed to start: {err}"))
-        })?;
+        let child = command
+            .spawn()
+            .map_err(|err| PlayerError::Message(format!("mpv process failed to start: {err}")))?;
         self.child = Some(RunningProcess {
             child,
             exited: false,
@@ -198,9 +198,10 @@ impl MpvPlayer {
     fn send(&mut self, command: serde_json::Value) -> Result<(), PlayerError> {
         let line = serde_json::to_string(&serde_json::json!({ "command": command }))
             .map_err(|err| PlayerError::Message(format!("mpv ipc encode failed: {err}")))?;
-        let ipc = self.ipc.as_mut().ok_or_else(|| {
-            PlayerError::Message("mpv ipc is not connected".into())
-        })?;
+        let ipc = self
+            .ipc
+            .as_mut()
+            .ok_or_else(|| PlayerError::Message("mpv ipc is not connected".into()))?;
         ipc.send_line(&format!("{line}\n"))
             .map_err(|err| PlayerError::Message(format!("mpv ipc write failed: {err}")))
     }
@@ -252,7 +253,10 @@ fn connect_ipc(path: &str) -> std::io::Result<IpcClient> {
     #[cfg(windows)]
     {
         let file = Arc::new(std::sync::Mutex::new(
-            std::fs::OpenOptions::new().read(true).write(true).open(path)?,
+            std::fs::OpenOptions::new()
+                .read(true)
+                .write(true)
+                .open(path)?,
         ));
         spawn_windows_drain(Arc::clone(&file), Arc::clone(&stop_drain));
         Ok(IpcClient {
@@ -352,22 +356,22 @@ mod tests {
     #[cfg(unix)]
     use std::os::unix::net::UnixListener;
     use std::path::{Path, PathBuf};
+    use std::sync::atomic::{AtomicU64, Ordering};
     #[cfg(windows)]
     use std::sync::mpsc::channel;
+    use std::sync::{Arc, Condvar, Mutex};
+    use std::time::{Duration, Instant};
     #[cfg(windows)]
     use windows_sys::Win32::Foundation::{
-        CloseHandle, GetLastError, ERROR_PIPE_CONNECTED, INVALID_HANDLE_VALUE,
+        CloseHandle, GetLastError, ERROR_PIPE_CONNECTED, HANDLE, INVALID_HANDLE_VALUE,
     };
     #[cfg(windows)]
     use windows_sys::Win32::Storage::FileSystem::{ReadFile, PIPE_ACCESS_DUPLEX};
     #[cfg(windows)]
     use windows_sys::Win32::System::Pipes::{
         ConnectNamedPipe, CreateNamedPipeW, PIPE_READMODE_BYTE, PIPE_REJECT_REMOTE_CLIENTS,
-        PIPE_TYPE_BYTE, PIPE_WAIT,
+        PIPE_TYPE_BYTE, PIPE_UNLIMITED_INSTANCES, PIPE_WAIT,
     };
-    use std::sync::atomic::{AtomicU64, Ordering};
-    use std::sync::{Arc, Condvar, Mutex};
-    use std::time::{Duration, Instant};
 
     use serde_json::{json, Value};
 
@@ -393,11 +397,13 @@ mod tests {
         fn create(exit_immediately: bool) -> Self {
             static N: AtomicU64 = AtomicU64::new(0);
             let n = N.fetch_add(1, Ordering::Relaxed);
-            let dir = std::env::temp_dir().join(format!("plix-mpv-stub-{}-{n}", std::process::id()));
+            let dir =
+                std::env::temp_dir().join(format!("plix-mpv-stub-{}-{n}", std::process::id()));
             std::fs::create_dir_all(&dir).expect("stub dir");
             let args_file = dir.join("args.txt");
             let script = dir.join(if cfg!(windows) { "stub.ps1" } else { "stub.sh" });
-            std::fs::write(&script, stub_script(&args_file, exit_immediately)).expect("stub script");
+            std::fs::write(&script, stub_script(&args_file, exit_immediately))
+                .expect("stub script");
             let launch = shell_launch(&script);
             Self {
                 dir,
@@ -447,8 +453,7 @@ mod tests {
 
     impl Drop for FakeIpc {
         fn drop(&mut self) {
-            self.stop
-                .store(true, std::sync::atomic::Ordering::Relaxed);
+            self.stop.store(true, std::sync::atomic::Ordering::Relaxed);
         }
     }
 
@@ -494,13 +499,12 @@ mod tests {
 
         let lines = server.wait_lines(2, Duration::from_secs(3));
         assert_eq!(
-            lines.iter().map(|line| ipc_command(line)).collect::<Vec<_>>(),
+            lines
+                .iter()
+                .map(|line| ipc_command(line))
+                .collect::<Vec<_>>(),
             vec![
-                json!([
-                    "loadfile",
-                    "http://127.0.0.1:32400/stream/abc",
-                    "replace"
-                ]),
+                json!(["loadfile", "http://127.0.0.1:32400/stream/abc", "replace"]),
                 json!([
                     "loadfile",
                     "http://127.0.0.1:32400/transcode/sess/master.m3u8",
@@ -579,10 +583,7 @@ mod tests {
                 }
             }
         };
-        assert!(
-            err.to_string().contains("mpv process exited"),
-            "{err}"
-        );
+        assert!(err.to_string().contains("mpv process exited"), "{err}");
         drop(server);
     }
 
@@ -604,6 +605,51 @@ mod tests {
             started.elapsed() < Duration::from_secs(3),
             "waited {:?}",
             started.elapsed()
+        );
+    }
+
+    #[test]
+    fn load_starts_a_new_mpv_after_the_previous_one_exited() {
+        let ipc_path = test_ipc_path("respawn");
+        let server = FakeIpc::listen(&ipc_path).expect("ipc server");
+        let stub = MpvStub::exit_immediately();
+        let mut player = MpvPlayer::with_ipc_path(stub.launch.clone(), &ipc_path);
+        player
+            .load("http://127.0.0.1:32400/stream/abc")
+            .expect("first load");
+
+        let deadline = Instant::now() + Duration::from_secs(3);
+        loop {
+            match player.pause() {
+                Err(err) => {
+                    assert!(err.to_string().contains("mpv process exited"), "{err}");
+                    break;
+                }
+                Ok(()) => {
+                    if Instant::now() >= deadline {
+                        panic!("pause kept succeeding after the mpv process exited");
+                    }
+                    std::thread::sleep(Duration::from_millis(20));
+                }
+            }
+        }
+
+        let already = server.wait_lines(0, Duration::from_millis(0)).len();
+        player
+            .load("http://127.0.0.1:32400/stream/second")
+            .expect("second load");
+        let lines = server.wait_lines(already + 1, Duration::from_secs(3));
+        let commands: Vec<Value> = lines.iter().map(|line| ipc_command(line)).collect();
+        assert!(
+            commands.iter().any(|command| {
+                command
+                    == &json!([
+                        "loadfile",
+                        "http://127.0.0.1:32400/stream/second",
+                        "replace"
+                    ])
+            }),
+            "{commands:?}"
         );
     }
 
@@ -641,10 +687,7 @@ mod tests {
         }
         #[cfg(not(windows))]
         {
-            MpvLaunch::with_leading_args(
-                "/bin/sh",
-                vec![script.as_os_str().to_os_string()],
-            )
+            MpvLaunch::with_leading_args("/bin/sh", vec![script.as_os_str().to_os_string()])
         }
     }
 
@@ -718,8 +761,8 @@ mod tests {
                 match listener.accept() {
                     Ok((stream, _)) => {
                         let _ = stream.set_nonblocking(false);
-                        collect_lines(stream, &commands);
-                        break;
+                        let commands = Arc::clone(&commands);
+                        std::thread::spawn(move || collect_lines(stream, &commands));
                     }
                     Err(err) if err.kind() == std::io::ErrorKind::WouldBlock => {
                         std::thread::sleep(Duration::from_millis(10));
@@ -737,75 +780,95 @@ mod tests {
     fn start_windows_server(
         path: &str,
         commands: CommandLog,
-        _stop: Arc<std::sync::atomic::AtomicBool>,
+        stop: Arc<std::sync::atomic::AtomicBool>,
     ) -> std::io::Result<()> {
         let (ready_tx, ready_rx) = channel();
         let path = path.to_string();
         std::thread::spawn(move || {
             let wide: Vec<u16> = path.encode_utf16().chain(std::iter::once(0)).collect();
-            let handle = unsafe {
-                CreateNamedPipeW(
-                    wide.as_ptr(),
-                    PIPE_ACCESS_DUPLEX,
-                    PIPE_TYPE_BYTE | PIPE_READMODE_BYTE | PIPE_WAIT | PIPE_REJECT_REMOTE_CLIENTS,
-                    1,
-                    65_536,
-                    65_536,
-                    0,
-                    std::ptr::null(),
-                )
-            };
-            if handle == INVALID_HANDLE_VALUE {
-                let err = std::io::Error::from_raw_os_error(unsafe { GetLastError() } as i32);
-                let _ = ready_tx.send(Err(err));
-                return;
-            }
-            if ready_tx.send(Ok(())).is_err() {
-                unsafe { CloseHandle(handle) };
-                return;
-            }
-            let connected = unsafe { ConnectNamedPipe(handle, std::ptr::null_mut()) };
-            if connected == 0 {
-                let err = unsafe { GetLastError() };
-                if err != ERROR_PIPE_CONNECTED {
-                    unsafe { CloseHandle(handle) };
-                    return;
-                }
-            }
-            let mut pending: Vec<u8> = Vec::new();
-            let mut buf = [0u8; 1024];
+            let mut announced = false;
             loop {
-                let mut read = 0u32;
-                let ok = unsafe {
-                    ReadFile(
-                        handle,
-                        buf.as_mut_ptr().cast(),
-                        buf.len() as u32,
-                        &mut read,
-                        std::ptr::null_mut(),
-                    )
-                };
-                if ok == 0 || read == 0 {
+                if stop.load(std::sync::atomic::Ordering::Relaxed) {
                     break;
                 }
-                pending.extend_from_slice(&buf[..read as usize]);
-                while let Some(pos) = pending.iter().position(|byte| *byte == b'\n') {
-                    let line = pending.drain(..=pos).collect::<Vec<u8>>();
-                    let text = String::from_utf8_lossy(&line);
-                    let trimmed = text.trim_end_matches(['\r', '\n']).to_string();
-                    if trimmed.is_empty() {
-                        continue;
+                let handle = unsafe {
+                    CreateNamedPipeW(
+                        wide.as_ptr(),
+                        PIPE_ACCESS_DUPLEX,
+                        PIPE_TYPE_BYTE
+                            | PIPE_READMODE_BYTE
+                            | PIPE_WAIT
+                            | PIPE_REJECT_REMOTE_CLIENTS,
+                        PIPE_UNLIMITED_INSTANCES,
+                        65_536,
+                        65_536,
+                        0,
+                        std::ptr::null(),
+                    )
+                };
+                if handle == INVALID_HANDLE_VALUE {
+                    if !announced {
+                        let err =
+                            std::io::Error::from_raw_os_error(unsafe { GetLastError() } as i32);
+                        let _ = ready_tx.send(Err(err));
                     }
-                    let (lock, cv) = &*commands;
-                    lock.lock().expect("command log").push(trimmed);
-                    cv.notify_all();
+                    return;
                 }
+                if !announced {
+                    announced = true;
+                    if ready_tx.send(Ok(())).is_err() {
+                        unsafe { CloseHandle(handle) };
+                        return;
+                    }
+                }
+                let connected = unsafe { ConnectNamedPipe(handle, std::ptr::null_mut()) };
+                if connected == 0 {
+                    let err = unsafe { GetLastError() };
+                    if err != ERROR_PIPE_CONNECTED {
+                        unsafe { CloseHandle(handle) };
+                        return;
+                    }
+                }
+                read_pipe_lines(handle, &commands);
+                unsafe { CloseHandle(handle) };
             }
-            unsafe { CloseHandle(handle) };
         });
         match ready_rx.recv() {
             Ok(result) => result,
             Err(_) => Err(std::io::Error::other("mpv ipc server stopped")),
+        }
+    }
+
+    #[cfg(windows)]
+    fn read_pipe_lines(handle: HANDLE, commands: &CommandLog) {
+        let mut pending: Vec<u8> = Vec::new();
+        let mut buf = [0u8; 1024];
+        loop {
+            let mut read = 0u32;
+            let ok = unsafe {
+                ReadFile(
+                    handle,
+                    buf.as_mut_ptr().cast(),
+                    buf.len() as u32,
+                    &mut read,
+                    std::ptr::null_mut(),
+                )
+            };
+            if ok == 0 || read == 0 {
+                break;
+            }
+            pending.extend_from_slice(&buf[..read as usize]);
+            while let Some(pos) = pending.iter().position(|byte| *byte == b'\n') {
+                let line = pending.drain(..=pos).collect::<Vec<u8>>();
+                let text = String::from_utf8_lossy(&line);
+                let trimmed = text.trim_end_matches(['\r', '\n']).to_string();
+                if trimmed.is_empty() {
+                    continue;
+                }
+                let (lock, cv) = &**commands;
+                lock.lock().expect("command log").push(trimmed);
+                cv.notify_all();
+            }
         }
     }
 }
