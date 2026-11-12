@@ -23,6 +23,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
@@ -135,24 +136,25 @@ private fun MoviePoster(
     contentDescription: String,
     modifier: Modifier = Modifier,
 ) {
-    var bytes by remember(request) { mutableStateOf<ByteArray?>(null) }
+    var bitmap by remember(request) { mutableStateOf<ImageBitmap?>(null) }
     LaunchedEffect(request) {
-        bytes =
+        bitmap =
             if (request == null) {
                 null
             } else {
                 withContext(Dispatchers.IO) {
-                    runCatching { fetchPosterBytes(request) }.getOrNull()
+                    runCatching {
+                        fetchPosterBytes(request)
+                            ?.let { BitmapFactory.decodeByteArray(it, 0, it.size) }
+                            ?.asImageBitmap()
+                    }.getOrNull()
                 }
             }
     }
-    val bitmap =
-        bytes
-            ?.let { BitmapFactory.decodeByteArray(it, 0, it.size) }
-            ?.asImageBitmap()
-    if (bitmap != null) {
+    val decoded = bitmap
+    if (decoded != null) {
         Image(
-            bitmap = bitmap,
+            bitmap = decoded,
             contentDescription = contentDescription,
             modifier = modifier,
             contentScale = ContentScale.Crop,
