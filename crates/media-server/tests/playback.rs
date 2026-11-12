@@ -1,6 +1,6 @@
 use std::path::Path;
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use axum::body::Body;
 use axum::http::{Request, StatusCode};
@@ -10,7 +10,9 @@ use media_core::{
     PlaybackMode, ProbeResult, VideoStream,
 };
 use media_db::{insert_device, insert_library, upsert_parsed_track, DeviceRecord, LibraryRecord};
-use media_server::{app, AppState, FakeFfmpeg, Ffmpeg, FfmpegError, FfmpegSession};
+use media_server::{
+    app, AppState, FakeFfmpeg, Ffmpeg, FfmpegError, FfmpegSession, HlsJob, PlaybackSession,
+};
 use sqlx::sqlite::{SqliteConnectOptions, SqlitePool};
 use tower::ServiceExt;
 
@@ -989,4 +991,86 @@ async fn new_cast_is_stored_before_previous_hls_stops() {
     }
 
     assert_eq!(second.await.expect("join cast"), StatusCode::OK);
+}
+
+#[tokio::test]
+async fn idle_expiry_skips_stop_when_a_newer_cast_targets_the_tv() {
+    let mut state = test_state().await;
+    state.session_idle_timeout = Duration::from_millis(200);
+    let fake = Arc::new(FakeFfmpeg::new());
+    state.ffmpeg = fake.clone();
+    seed_file(&state, "abc").await;
+    seed_device(&state, "tv-1", DeviceKind::Tv).await;
+    let mut rx = state.hub.connect("tv-1");
+    let sessions = state.sessions.clone();
+    let jobs = state.hls_jobs.clone();
+    let router = app(state);
+
+    let current = router
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/playback/session")
+                .header("content-type", "application/json")
+                .body(Body::from(
+                    r#"{"mediaId":"abc","mediaKind":"movie","targetDeviceId":"tv-1"}"#,
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(current.status(), StatusCode::OK);
+    let body: serde_json::Value =
+        serde_json::from_slice(&current.into_body().collect().await.unwrap().to_bytes()).unwrap();
+    let current_id = body["sessionId"].as_str().expect("sessionId").to_string();
+    assert!(matches!(rx.recv().await, Some(DeviceEvent::Play { .. })));
+
+    let idle_at = Instant::now()
+        .checked_sub(Duration::from_secs(60))
+        .expect("clock");
+    let old_dir = std::env::temp_dir().join("plix-hls-old-cast");
+    std::fs::create_dir_all(&old_dir).expect("old hls dir");
+    sessions.lock().expect("sessions").insert(
+        "old-cast".to_string(),
+        PlaybackSession {
+            target_device_id: Some("tv-1".to_string()),
+            last_activity: idle_at,
+        },
+    );
+    jobs.lock().expect("jobs").insert(
+        "old-cast".to_string(),
+        HlsJob {
+            out_dir: old_dir.clone(),
+            ffmpeg_session: FfmpegSession {
+                id: "old-ffmpeg".to_string(),
+            },
+            last_activity: idle_at,
+        },
+    );
+
+    let stop = tokio::time::timeout(Duration::from_secs(1), rx.recv()).await;
+    assert!(
+        stop.is_err(),
+        "idle expiry sent Stop while a newer cast targets the TV"
+    );
+    let stopped = fake.stopped_ids().expect("stopped ids");
+    assert_eq!(
+        stopped,
+        vec!["old-ffmpeg".to_string()],
+        "the idle job should still be stopped, got {stopped:?}"
+    );
+    assert!(!old_dir.exists());
+
+    let kept = router
+        .oneshot(
+            Request::builder()
+                .method("DELETE")
+                .uri(format!("/api/playback/session/{current_id}"))
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(kept.status(), StatusCode::NO_CONTENT);
 }

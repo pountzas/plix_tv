@@ -383,11 +383,22 @@ async fn expire_idle_sessions(state: &AppState) {
         if !removed {
             continue;
         }
-        // Finish ffmpeg and the temp dir before Stop, so a receiver that
-        // observes Stop can treat the session as fully cleaned up.
+        // Finish ffmpeg and the temp dir before deciding on Stop. A newer
+        // cast may have taken this TV while stop was in flight.
         let cleaned = stop_hls_job(state, &session_id).await;
         if let Some(device_id) = target {
-            let _ = state.hub.send(&device_id, DeviceEvent::Stop).await;
+            let replaced = {
+                let Ok(sessions) = state.sessions.lock() else {
+                    let _ = cleaned;
+                    return;
+                };
+                sessions.values().any(|session| {
+                    session.target_device_id.as_deref() == Some(device_id.as_str())
+                })
+            };
+            if !replaced {
+                let _ = state.hub.send(&device_id, DeviceEvent::Stop).await;
+            }
         }
         let _ = cleaned;
     }
