@@ -6,8 +6,8 @@ use tower_http::cors::{Any, CorsLayer};
 
 use crate::auth;
 use crate::routes::{
-    catalog, events, health, images, libraries, music, pairing, playback, progress, scan, stream,
-    transcode,
+    catalog, events, health, images, libraries, music, pairing, playback, progress, scan, shows,
+    stream, transcode,
 };
 use crate::AppState;
 
@@ -38,6 +38,11 @@ pub fn app(state: AppState) -> Router {
             get(libraries::list_libraries_handler).post(libraries::create_library),
         )
         .route("/api/movies", get(catalog::list_movies_handler))
+        .route("/api/shows", get(shows::list_shows_handler))
+        .route(
+            "/api/shows/{id}/episodes",
+            get(shows::list_show_episodes_handler),
+        )
         .route("/api/music/artists", get(music::list_artists_handler))
         .route("/api/music/albums", get(music::list_albums_handler))
         .route("/api/music/tracks", get(music::list_tracks_handler))
