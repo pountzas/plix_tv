@@ -1,5 +1,5 @@
 use std::net::TcpStream;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use tauri::AppHandle;
@@ -141,6 +141,41 @@ pub fn media_server_env(
     env
 }
 
+pub fn bundled_dir() -> Option<PathBuf> {
+    std::env::current_exe()
+        .ok()
+        .and_then(|path| path.parent().map(Path::to_path_buf))
+}
+
+/// Locate `mpv` the way the media server locates ffmpeg: beside the running
+/// executable, then on `PATH`. Also accepts Tauri's pre-install triple suffix.
+pub fn resolve_mpv_binary(dir: Option<&Path>) -> PathBuf {
+    if let Some(dir) = dir {
+        let with_exe = dir.join("mpv.exe");
+        if with_exe.is_file() {
+            return with_exe;
+        }
+        let plain = dir.join("mpv");
+        if plain.is_file() {
+            return plain;
+        }
+        let triple = dir.join(mpv_target_filename());
+        if triple.is_file() {
+            return triple;
+        }
+    }
+    PathBuf::from("mpv")
+}
+
+fn mpv_target_filename() -> String {
+    let triple = env!("PLIX_TARGET_TRIPLE");
+    if cfg!(windows) {
+        format!("mpv-{triple}.exe")
+    } else {
+        format!("mpv-{triple}")
+    }
+}
+
 pub fn spawn_media_server(
     app: &AppHandle,
     db_path: &Path,
@@ -171,6 +206,8 @@ pub fn spawn_media_server(
 
 #[cfg(test)]
 mod tests {
+    use std::path::PathBuf;
+
     use super::*;
 
     #[derive(Debug, Default)]
@@ -237,6 +274,53 @@ mod tests {
         let action = manager.handle_close_requested();
         assert_eq!(action, CloseAction::Hide);
         assert_eq!(manager.child.as_ref().map(|c| c.killed), Some(false));
+    }
+
+    #[test]
+    fn resolve_mpv_binary_prefers_mpv_exe_beside_the_directory() {
+        let dir = temp_dir("mpv-exe");
+        let exe = dir.join("mpv.exe");
+        let plain = dir.join("mpv");
+        std::fs::write(&exe, b"exe").expect("write mpv.exe");
+        std::fs::write(&plain, b"plain").expect("write mpv");
+        assert_eq!(resolve_mpv_binary(Some(&dir)), exe);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn resolve_mpv_binary_uses_plain_name_when_exe_is_absent() {
+        let dir = temp_dir("mpv-plain");
+        let plain = dir.join("mpv");
+        std::fs::write(&plain, b"plain").expect("write mpv");
+        assert_eq!(resolve_mpv_binary(Some(&dir)), plain);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn resolve_mpv_binary_uses_target_triple_name_before_path() {
+        let dir = temp_dir("mpv-triple");
+        let triple = dir.join(super::mpv_target_filename());
+        std::fs::write(&triple, b"triple").expect("write triple mpv");
+        assert_eq!(resolve_mpv_binary(Some(&dir)), triple);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn resolve_mpv_binary_falls_back_to_path_name() {
+        let dir = temp_dir("mpv-missing");
+        assert_eq!(resolve_mpv_binary(Some(&dir)), PathBuf::from("mpv"));
+        assert_eq!(resolve_mpv_binary(None), PathBuf::from("mpv"));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    fn temp_dir(label: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!(
+            "plix-{label}-{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("temp dir");
+        dir
     }
 
     #[test]

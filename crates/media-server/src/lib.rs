@@ -25,4 +25,4 @@ pub use server::{
 pub use state::{AppState, HlsJob, PlaybackSession};
 pub use tmdb::{api_key_from_env, TmdbClient, TMDB_API_KEY_ENV};
 pub use tools::{bundled_dir, encoders_from_ffmpeg_list, resolve_tool};
-pub use transcode::{FakeFfmpeg, Ffmpeg, FfmpegError, FfmpegSession};
+pub use transcode::{FakeFfmpeg, Ffmpeg, FfmpegError, FfmpegSession, FfmpegStatus};

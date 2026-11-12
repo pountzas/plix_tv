@@ -1,7 +1,9 @@
+use std::time::Instant;
+
 use axum::body::Body;
 use axum::http::{Request, StatusCode};
 use http_body_util::BodyExt;
-use media_server::{app, AppState};
+use media_server::{app, AppState, PlaybackSession};
 use sqlx::sqlite::{SqliteConnectOptions, SqlitePool};
 use tower::Service;
 use tower::ServiceExt;
@@ -68,7 +70,13 @@ async fn put_then_get_session_position() {
         .sessions
         .lock()
         .expect("sessions")
-        .insert("sess-1".into(), Some("tv-1".into()));
+        .insert(
+            "sess-1".into(),
+            PlaybackSession {
+                target_device_id: Some("tv-1".into()),
+                last_activity: Instant::now(),
+            },
+        );
     let mut app = app(state).into_service();
 
     let put = Request::builder()
@@ -128,7 +136,13 @@ async fn get_session_position_before_a_report_returns_404() {
         .sessions
         .lock()
         .expect("sessions")
-        .insert("sess-1".into(), Some("tv-1".into()));
+        .insert(
+            "sess-1".into(),
+            PlaybackSession {
+                target_device_id: Some("tv-1".into()),
+                last_activity: Instant::now(),
+            },
+        );
     let app = app(state);
     let response = app
         .oneshot(
@@ -149,7 +163,13 @@ async fn delete_session_drops_reported_position() {
         .sessions
         .lock()
         .expect("sessions")
-        .insert("sess-1".into(), Some("tv-1".into()));
+        .insert(
+            "sess-1".into(),
+            PlaybackSession {
+                target_device_id: Some("tv-1".into()),
+                last_activity: Instant::now(),
+            },
+        );
     let mut app = app(state).into_service();
 
     let put = Request::builder()
