@@ -12,6 +12,7 @@ import { browsePlix } from '../discovery/browsePlix'
 import { discoverServerUrl, type DiscoveredService } from '../discovery/pickServer'
 import { savePairing, type KeyValueStore } from '../pairing/pairingStore'
 import { createSecureStoreAdapter } from '../pairing/secureStoreAdapter'
+import { PHONE_PAIRING_DEFAULT_BASE_URL } from './phonePairingDefault'
 
 type PairScreenProps = {
   onPaired: () => void
@@ -21,7 +22,7 @@ type PairScreenProps = {
 }
 
 export function PairScreen({ onPaired, store, browse, serviceRecords }: PairScreenProps) {
-  const [baseUrl, setBaseUrl] = useState('http://10.0.2.2:8787')
+  const [baseUrl, setBaseUrl] = useState(PHONE_PAIRING_DEFAULT_BASE_URL)
 
   useEffect(() => {
     if (browse) {
