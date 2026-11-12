@@ -528,6 +528,8 @@ paths:
                 description: SSE data lines of DeviceEvent JSON
         '401':
           description: Missing or invalid bearer (LAN on)
+        '403':
+          description: Bearer token belongs to a different device (or the id is unknown); LAN on
         '404':
           description: Unknown device id
         '500':
