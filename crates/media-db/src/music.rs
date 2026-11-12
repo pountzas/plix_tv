@@ -40,6 +40,22 @@ fn album_name(parsed: &ParsedTrack) -> &str {
     }
 }
 
+/// Immediate parent directory, when the file is nested under the library root.
+/// `Artist/Album/track` yields `Album`. A file in the library root has no folder album.
+fn parent_folder_album(library_root: &Path, file: &Path) -> Option<String> {
+    let relative = file.strip_prefix(library_root).ok()?;
+    let parent = relative.parent()?;
+    if parent.as_os_str().is_empty() {
+        return None;
+    }
+    let name = parent.file_name()?.to_str()?.trim();
+    if name.is_empty() {
+        None
+    } else {
+        Some(name.to_string())
+    }
+}
+
 pub async fn upsert_parsed_track(
     pool: &SqlitePool,
     library_id: &str,
@@ -229,9 +245,14 @@ async fn scan_music_dir(
         let Some(file_name) = path.file_name().and_then(|name| name.to_str()) else {
             continue;
         };
-        let Some(parsed) = parse_music_file_name(file_name) else {
+        let Some(mut parsed) = parse_music_file_name(file_name) else {
             continue;
         };
+        if parsed.album.is_empty() {
+            if let Some(album) = parent_folder_album(Path::new(&library.path), &path) {
+                parsed.album = album;
+            }
+        }
         upsert_parsed_track(pool, &library.id, &path.display().to_string(), &parsed).await?;
         *upserted += 1;
     }
