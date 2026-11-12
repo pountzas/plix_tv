@@ -20,5 +20,5 @@ pub use tools::{bundled_dir, encoders_from_ffmpeg_list, resolve_tool};
 pub use hub::{DeviceHub, HubError};
 pub use mdns::{advertise_lan, Bonjour, FakeBonjour, MdnsAdvertiser, MdnsError, ServiceInfo};
 pub use poster_cache::PosterCache;
-pub use state::AppState;
+pub use state::{AppState, HlsJob, PlaybackSession};
 pub use transcode::{FakeFfmpeg, Ffmpeg, FfmpegError, FfmpegSession};

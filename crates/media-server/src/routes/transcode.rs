@@ -20,6 +20,7 @@ pub async fn master_playlist(
             .map(|job| job.out_dir.clone())
             .ok_or(StatusCode::NOT_FOUND)?
     };
+    state.note_playback_activity(&session_id);
     let playlist = out_dir.join("master.m3u8");
     let mut bytes = None;
     for _ in 0..20 {
@@ -59,12 +60,9 @@ pub async fn hls_segment(
     if path.parent() != Some(out_dir.as_path()) {
         return Err(StatusCode::NOT_FOUND);
     }
+    state.note_playback_activity(&session_id);
     let bytes = tokio::fs::read(&path)
         .await
         .map_err(|_| StatusCode::NOT_FOUND)?;
-    Ok((
-        [(header::CONTENT_TYPE, "video/mp2t")],
-        Body::from(bytes),
-    )
-        .into_response())
+    Ok(([(header::CONTENT_TYPE, "video/mp2t")], Body::from(bytes)).into_response())
 }
