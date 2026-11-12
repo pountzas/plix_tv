@@ -41,6 +41,7 @@ impl TmdbClient {
         }
     }
 
+    #[cfg(test)]
     fn rebase(mut self, api_base: impl Into<String>, image_base: impl Into<String>) -> Self {
         self.api_base = trim_base(api_base.into());
         self.image_base = trim_base(image_base.into());
