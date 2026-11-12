@@ -21,7 +21,7 @@ test('release-please config lists each app with a component tag', () => {
     const entry = config.packages[path]
     assert.equal(entry['include-component-in-tag'], true)
     assert.equal(entry.component, component)
-    assert.match(entry['pull-request-title-pattern'], /\[skip ci\]/)
+    assert.doesNotMatch(entry['pull-request-title-pattern'], /\[skip ci\]/)
   }
 
   assert.equal(config.packages['apps/desktop']['release-type'], 'node')

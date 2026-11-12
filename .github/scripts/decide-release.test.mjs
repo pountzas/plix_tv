@@ -104,6 +104,20 @@ test('a desktop-only feat does not publish a mobile release', () => {
   }
 })
 
+test('a feat that edits app.json is an apk', () => {
+  const repo = initRepo()
+  try {
+    writeFileSync(join(repo, 'apps/mobile/app.json'), '{"expo":{"version":"1.0.0"}}\n')
+    git(repo, ['add', '.'])
+    git(repo, ['commit', '-m', 'feat: add a mobile plugin'])
+    const decision = decide(repo)
+    assert.equal(decision.mode, 'apk')
+    assert.equal(decision.newVersion, '1.1.0')
+  } finally {
+    rmSync(repo, { recursive: true, force: true })
+  }
+})
+
 test('an apk marker wins over an ota marker', () => {
   const repo = initRepo()
   try {

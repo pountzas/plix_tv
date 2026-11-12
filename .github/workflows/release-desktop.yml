@@ -16,7 +16,6 @@ concurrency:
 
 jobs:
   release-please:
-    if: ${{ !contains(github.event.head_commit.message, '[skip ci]') }}
     runs-on: ubuntu-latest
     outputs:
       release_created: ${{ steps.release.outputs['apps/desktop--release_created'] }}
@@ -132,10 +131,6 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-        with:
-          persist-credentials: true
-          fetch-depth: 0
-          ref: main
 
       - name: Download Windows updater artifact
         uses: actions/download-artifact@v4
@@ -161,26 +156,6 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: gh release upload "${{ needs.release-please.outputs.tag_name }}" latest.json --clobber
-
-      - name: Publish updater/latest.json
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          set -euo pipefail
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git remote set-url origin "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
-          git fetch origin main
-          git checkout -B main origin/main
-          mkdir -p updater
-          cp latest.json updater/latest.json
-          git add updater/latest.json
-          if git diff --cached --quiet; then
-            echo "updater/latest.json unchanged"
-            exit 0
-          fi
-          git commit -m "chore: sync updater/latest.json for ${{ needs.release-please.outputs.tag_name }}"
-          git push origin main
 
   dispatch-component-releases:
     needs: release-please

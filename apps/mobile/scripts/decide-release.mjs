@@ -9,6 +9,7 @@ const repoRoot =
 
 const nativeFiles = new Set([
   'apps/mobile/app.config.ts',
+  'apps/mobile/app.json',
   'apps/mobile/eas.json',
   'apps/mobile/package.json',
   'apps/mobile/package-lock.json',

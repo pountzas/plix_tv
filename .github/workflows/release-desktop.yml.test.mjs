@@ -52,9 +52,19 @@ test('release-desktop.yml ships a signed updater build on main, not on pull requ
   assert.match(yaml, /media-server-x86_64-pc-windows-msvc\.exe/)
   assert.match(yaml, /download-windows-sidecars\.mjs/)
   assert.match(yaml, /npm run tauri build/)
+  assert.doesNotMatch(yaml, /\[skip ci\]/)
+
+  const tauriConf = JSON.parse(
+    readFileSync(join(here, '..', '..', 'apps', 'desktop', 'src-tauri', 'tauri.conf.json'), 'utf8'),
+  )
+  assert.equal(tauriConf.bundle.createUpdaterArtifacts, true)
 
   const updater = jobBlock(yaml, 'publish-updater-metadata')
-  assert.match(updater, /updater\/latest\.json/)
+  assert.match(updater, /generate-latest-json\.mjs/)
+  assert.match(updater, /gh release upload/)
+  assert.match(updater, /latest\.json/)
+  assert.doesNotMatch(updater, /updater\/latest\.json/)
+  assert.doesNotMatch(updater, /git push/)
   assert.doesNotMatch(updater, /\[skip ci\]/)
   assert.doesNotMatch(updater, /upload-to-blob/)
   assert.doesNotMatch(yaml, /BLOB_READ_WRITE_TOKEN/)

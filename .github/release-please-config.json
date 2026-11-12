@@ -8,7 +8,7 @@
       "component": "desktop",
       "include-component-in-tag": true,
       "include-v-in-tag": true,
-      "pull-request-title-pattern": "chore${scope}: release${component} ${version} [skip ci]",
+      "pull-request-title-pattern": "chore${scope}: release${component} ${version}",
       "extra-files": [
         {
           "type": "json",
@@ -32,7 +32,7 @@
       "component": "mobile",
       "include-component-in-tag": true,
       "include-v-in-tag": true,
-      "pull-request-title-pattern": "chore${scope}: release${component} ${version} [skip ci]",
+      "pull-request-title-pattern": "chore${scope}: release${component} ${version}",
       "exclude-paths": ["src", "App.tsx", "index.ts", "tsconfig.json"],
       "extra-files": [
         {
@@ -47,7 +47,7 @@
       "component": "android-tv",
       "include-component-in-tag": true,
       "include-v-in-tag": true,
-      "pull-request-title-pattern": "chore${scope}: release${component} ${version} [skip ci]",
+      "pull-request-title-pattern": "chore${scope}: release${component} ${version}",
       "extra-files": [
         {
           "type": "generic",
