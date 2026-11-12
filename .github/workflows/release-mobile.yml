@@ -1,0 +1,144 @@
+name: Release mobile
+
+on:
+  push:
+    branches: [main]
+    tags:
+      - mobile-v*
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: mobile-v tag created by release-please
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-mobile-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  decide:
+    if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    outputs:
+      mode: ${{ steps.decide.outputs.mode }}
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Decide OTA or APK
+        id: decide
+        run: node apps/mobile/scripts/decide-release.mjs --check
+
+      - name: Read current mobile version
+        id: version
+        run: echo "version=$(node -p "require('./apps/mobile/package.json').version")" >> "$GITHUB_OUTPUT"
+
+  publish-ota:
+    needs: decide
+    if: needs.decide.outputs.mode == 'ota'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: true
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: apps/mobile/package-lock.json
+
+      - name: Require EXPO_TOKEN
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: |
+          if [ -z "$EXPO_TOKEN" ]; then
+            echo "::error::EXPO_TOKEN is not configured in repository secrets."
+            exit 1
+          fi
+
+      - name: Install mobile dependencies
+        working-directory: apps/mobile
+        run: npm ci
+
+      - name: eas update
+        working-directory: apps/mobile
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: npx eas-cli update --channel production --platform android --non-interactive --message "mobile ota"
+
+      - name: Tag the OTA
+        env:
+          VERSION: ${{ needs.decide.outputs.version }}
+        run: |
+          git tag "mobile-ota-${VERSION}-${GITHUB_RUN_ID}"
+          git push origin "mobile-ota-${VERSION}-${GITHUB_RUN_ID}"
+
+  build-apk:
+    if: ${{ github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/mobile-v') }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref }}
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: apps/mobile/package-lock.json
+
+      - name: Require EXPO_TOKEN
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: |
+          if [ -z "$EXPO_TOKEN" ]; then
+            echo "::error::EXPO_TOKEN is not configured in repository secrets."
+            exit 1
+          fi
+
+      - name: Install mobile dependencies
+        working-directory: apps/mobile
+        run: npm ci
+
+      - name: eas build
+        id: build
+        working-directory: apps/mobile
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: |
+          BUILD_JSON=$(npx eas-cli build --platform android --profile production --non-interactive --wait --json)
+          echo "$BUILD_JSON" > build-output.json
+          BUILD_URL=$(node -e "const d=JSON.parse(require('fs').readFileSync('build-output.json','utf8')); const b=Array.isArray(d)?d[0]:d; console.log(b.artifacts?.buildUrl||b.artifacts?.applicationArchiveUrl||'');")
+          if [ -z "$BUILD_URL" ]; then
+            echo "::error::EAS build finished but no APK artifact URL was found"
+            exit 1
+          fi
+          echo "build_url=$BUILD_URL" >> "$GITHUB_OUTPUT"
+
+      - name: Upload APK to GitHub Release
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          BUILD_URL: ${{ steps.build.outputs.build_url }}
+        run: |
+          TAG="${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}"
+          VERSION="${TAG#mobile-v}"
+          APK="plix-mobile-${VERSION}.apk"
+          curl -fL --retry 3 -o "$APK" "$BUILD_URL"
+          if ! unzip -t "$APK" >/dev/null; then
+            echo "::error::Downloaded artifact is not a valid APK"
+            exit 1
+          fi
+          gh release upload "$TAG" "$APK" --clobber
