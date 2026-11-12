@@ -22,9 +22,13 @@ test('dependabot.yml groups weekly minor and patch updates for npm, cargo, and g
   assert.match(yaml, /directory:\s*"\/apps\/desktop\/src-tauri"/)
   assert.match(yaml, /directory:\s*"\/"\s*$/m)
 
-  assert.match(yaml, /interval:\s*weekly/)
-  assert.match(yaml, /groups:/)
-  assert.match(yaml, /update-types:/)
-  assert.match(yaml, /- minor/)
-  assert.match(yaml, /- patch/)
+  const blocks = yaml.split(/^\s*- package-ecosystem:/m).slice(1)
+  assert.equal(blocks.length, 6, 'expected six update entries')
+  for (const block of blocks) {
+    assert.match(block, /interval:\s*weekly/)
+    assert.match(block, /groups:/)
+    assert.match(block, /update-types:/)
+    assert.match(block, /- minor/)
+    assert.match(block, /- patch/)
+  }
 })

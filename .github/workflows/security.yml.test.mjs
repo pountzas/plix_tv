@@ -33,8 +33,16 @@ test('security.yml scans code, dependencies, and secrets on pull requests and a 
   assert.match(yaml, /security\.yml\.test\.mjs/)
   assert.match(yaml, /dependabot\.yml\.test\.mjs/)
 
-  assert.match(yaml, /continue-on-error:/)
-  assert.match(yaml, /head\.repo\.fork/)
+  assert.match(yaml, /upload:\s*never/)
+  assert.match(yaml, /output:\s*codeql-results/)
+  assert.match(yaml, /actions\/upload-artifact@v4/)
+  assert.match(yaml, /if:\s*always\(\)/)
+  assert.match(yaml, /codeql-sarif-\$\{\{\s*matrix\.language\s*\}\}/)
+  assert.match(yaml, /path:\s*codeql-results/)
+  assert.match(yaml, /select\(\.level == "error"\)/)
+  assert.doesNotMatch(yaml, /security-events:\s*write/)
+  assert.doesNotMatch(yaml, /continue-on-error/)
+  assert.doesNotMatch(yaml, /head\.repo\.fork/)
 
   assert.doesNotMatch(yaml, /TAURI_SIGNING/)
   assert.doesNotMatch(yaml, /EXPO_TOKEN/)
