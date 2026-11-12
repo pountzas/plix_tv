@@ -596,6 +596,51 @@ paths:
         '500':
           $ref: '#/components/responses/InternalError'
 
+  /api/devices/{id}/capabilities:
+    put:
+      operationId: putDeviceCapabilities
+      summary: Store the playback profile reported by a device
+      description: >
+        The device that owns `id` publishes the codecs and containers it can
+        play. A phone reads this from `GET /api/devices` and sends it as
+        `clientCapabilities` when casting to that TV. When LAN is on, a token
+        for a different device is forbidden.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/ClientCapabilities'
+                - type: object
+                  required: [video, audio, containers]
+                  description: >
+                    video, audio, and containers must each contain at least one
+                    entry. An empty list is rejected with 422 and is not stored.
+      responses:
+        '204':
+          description: Profile stored
+        '401':
+          description: Missing or invalid bearer (LAN on)
+        '403':
+          description: Bearer token belongs to a different device (LAN on)
+        '404':
+          description: Unknown device id
+        '422':
+          description: >
+            Capability report is not a valid profile, or video, audio, or
+            containers is missing or empty. Nothing is stored.
+        '500':
+          $ref: '#/components/responses/InternalError'
+
 components:
   securitySchemes:
     bearerAuth:
@@ -770,37 +815,13 @@ components:
           nullable: true
           description: Paired TV device id. Omit or null for local playback.
         clientCapabilities:
-          type: object
+          allOf:
+            - $ref: '#/components/schemas/ClientCapabilities'
           nullable: true
           description: |
             When present, the server probes the file and chooses direct_play, remux,
             transcode, or unavailable. When omitted, an existing file is direct_play
             at /stream/{mediaId} and a missing file is unavailable (file_not_found).
-          properties:
-            video:
-              type: array
-              items:
-                type: string
-              description: Video codecs the client can decode, such as h264 or hevc.
-            audio:
-              type: array
-              items:
-                type: string
-            containers:
-              type: array
-              items:
-                type: string
-            maxWidth:
-              type: number
-              nullable: true
-            hdr:
-              type: array
-              items:
-                type: string
-            hwAccel:
-              type: string
-              enum: [nvenc, qsv, none]
-              description: GPU encoder for a transcode. Omitted or unknown means libx264.
       description: |
         Optional `targetDeviceId` and `clientCapabilities` do not rename `mediaId` or `mediaKind`.
 
@@ -909,3 +930,39 @@ components:
           type: string
         kind:
           $ref: '#/components/schemas/DeviceKind'
+        capabilities:
+          allOf:
+            - $ref: '#/components/schemas/ClientCapabilities'
+          nullable: true
+          description: >
+            Profile this device reported. Omitted when it has not reported yet.
+            Phone cast sends this object as clientCapabilities, and falls back
+            to h264 / aac / mp4 when it is missing.
+
+    ClientCapabilities:
+      type: object
+      properties:
+        video:
+          type: array
+          items:
+            type: string
+          description: Video codecs the client can decode, such as h264 or hevc.
+        audio:
+          type: array
+          items:
+            type: string
+        containers:
+          type: array
+          items:
+            type: string
+        maxWidth:
+          type: number
+          nullable: true
+        hdr:
+          type: array
+          items:
+            type: string
+        hwAccel:
+          type: string
+          enum: [nvenc, qsv, none]
+          description: GPU encoder for a transcode. Omitted or unknown means libx264.

@@ -1,3 +1,4 @@
+mod capabilities;
 pub mod catalog;
 pub mod events;
 pub mod health;

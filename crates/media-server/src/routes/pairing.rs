@@ -1,12 +1,15 @@
-use axum::extract::{Path, Request, State};
+use axum::extract::{Extension, Path, Request, State};
 use axum::http::StatusCode;
 use axum::Json;
 use media_core::{new_pairing_pin, pin_matches, DeviceKind, PairingError};
-use media_db::{delete_device, insert_device, list_devices, DeviceRecord};
+use media_db::{delete_device, insert_device, list_devices, set_device_capabilities, DeviceRecord};
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 use sha2::{Digest, Sha256};
 use uuid::Uuid;
 
+use super::capabilities::ClientCapabilitiesBody;
+use crate::auth::{BearerDevice, TrustedLocal};
 use crate::AppState;
 
 const PAIRING_TTL_SECS: u64 = 300;
@@ -67,6 +70,8 @@ pub struct DeviceDto {
     pub id: String,
     pub name: String,
     pub kind: DeviceKindDto,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub capabilities: Option<Value>,
 }
 
 fn now_unix() -> u64 {
@@ -141,6 +146,7 @@ pub async fn complete_pairing(
         name: body.device_name,
         kind: body.device_kind.into(),
         token_hash: hash_token(&token),
+        capabilities_json: None,
     };
     insert_device(&state.pool, &rec)
         .await
@@ -160,15 +166,58 @@ pub async fn list_devices_handler(
     let rows = list_devices(&state.pool)
         .await
         .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
-    Ok(Json(
-        rows.into_iter()
-            .map(|r| DeviceDto {
-                id: r.id,
-                name: r.name,
-                kind: r.kind.into(),
-            })
-            .collect(),
-    ))
+    let mut devices = Vec::with_capacity(rows.len());
+    for row in rows {
+        devices.push(DeviceDto {
+            id: row.id,
+            name: row.name,
+            kind: row.kind.into(),
+            capabilities: capabilities_value(row.capabilities_json)?,
+        });
+    }
+    Ok(Json(devices))
+}
+
+pub async fn put_device_capabilities(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    bearer: Option<Extension<BearerDevice>>,
+    trusted: Option<Extension<TrustedLocal>>,
+    Json(body): Json<ClientCapabilitiesBody>,
+) -> Result<StatusCode, StatusCode> {
+    if state.lan_enabled {
+        let allowed = match (&bearer, &trusted) {
+            (Some(Extension(device)), _) => device.id == id,
+            (None, Some(Extension(TrustedLocal))) => true,
+            (None, None) => false,
+        };
+        if !allowed {
+            return Err(StatusCode::FORBIDDEN);
+        }
+    }
+
+    if !body.is_complete() {
+        return Err(StatusCode::UNPROCESSABLE_ENTITY);
+    }
+    let stored = body
+        .to_json()
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    let updated = set_device_capabilities(&state.pool, &id, &stored)
+        .await
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    if !updated {
+        return Err(StatusCode::NOT_FOUND);
+    }
+    Ok(StatusCode::NO_CONTENT)
+}
+
+fn capabilities_value(raw: Option<String>) -> Result<Option<Value>, StatusCode> {
+    let Some(raw) = raw.filter(|value| !value.is_empty()) else {
+        return Ok(None);
+    };
+    serde_json::from_str(&raw)
+        .map(Some)
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)
 }
 
 pub async fn delete_device_handler(

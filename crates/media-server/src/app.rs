@@ -1,6 +1,6 @@
 use axum::http::{header, Method};
 use axum::middleware;
-use axum::routing::{delete, get, post};
+use axum::routing::{delete, get, post, put};
 use axum::Router;
 use tower_http::cors::{Any, CorsLayer};
 
@@ -71,6 +71,10 @@ pub fn app(state: AppState) -> Router {
         .route("/stream/{id}", get(stream::stream_media))
         .route("/api/devices", get(pairing::list_devices_handler))
         .route("/api/devices/{id}", delete(pairing::delete_device_handler))
+        .route(
+            "/api/devices/{id}/capabilities",
+            put(pairing::put_device_capabilities),
+        )
         .route("/api/devices/{id}/events", get(events::device_events))
         .route(
             "/transcode/{sessionId}/master.m3u8",

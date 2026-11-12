@@ -27,11 +27,20 @@ export type TrackDto = {
 
 export type MediaKindDto = 'movie' | 'episode'
 
+export type ClientCapabilities = {
+  video: string[]
+  audio: string[]
+  containers: string[]
+  maxWidth?: number | null
+  hdr?: string[]
+  hwAccel?: string | null
+}
+
 export type PlaybackSessionRequest = {
   mediaId: string
   mediaKind: MediaKindDto
   targetDeviceId?: string
-  clientCapabilities?: Record<string, unknown> | null
+  clientCapabilities?: ClientCapabilities | null
 }
 
 export type PlaybackModeDto = 'direct_play' | 'unavailable' | 'transcode' | 'remux'
@@ -47,6 +56,7 @@ export type DeviceDto = {
   id: string
   name: string
   kind: DeviceKindDto
+  capabilities?: ClientCapabilities | null
 }
 
 export type PlaybackCommand =

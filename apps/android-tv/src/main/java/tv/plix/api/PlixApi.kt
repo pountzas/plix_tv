@@ -1,5 +1,7 @@
 package tv.plix.api
 
+import tv.plix.capabilities.ReportedCapabilities
+
 data class PairingComplete(val deviceId: String, val token: String)
 
 interface PlixApi {
@@ -8,6 +10,8 @@ interface PlixApi {
     suspend fun listMovies(): List<MovieDto>
 
     suspend fun createPlaybackSession(mediaId: String, mediaKind: String): PlaybackSessionDto
+
+    suspend fun putDeviceCapabilities(deviceId: String, capabilities: ReportedCapabilities)
 
     suspend fun deletePlaybackSession(sessionId: String)
 
