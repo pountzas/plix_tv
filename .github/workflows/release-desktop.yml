@@ -1,0 +1,206 @@
+name: Release desktop
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+  issues: write
+  pull-requests: write
+  actions: write
+
+concurrency:
+  group: release-please
+  cancel-in-progress: false
+
+jobs:
+  release-please:
+    if: ${{ !contains(github.event.head_commit.message, '[skip ci]') }}
+    runs-on: ubuntu-latest
+    outputs:
+      release_created: ${{ steps.release.outputs['apps/desktop--release_created'] }}
+      tag_name: ${{ steps.release.outputs['apps/desktop--tag_name'] }}
+      sha: ${{ steps.release.outputs['apps/desktop--sha'] }}
+      mobile_release_created: ${{ steps.release.outputs['apps/mobile--release_created'] }}
+      mobile_tag: ${{ steps.release.outputs['apps/mobile--tag_name'] }}
+      android_tv_release_created: ${{ steps.release.outputs['apps/android-tv--release_created'] }}
+      android_tv_tag: ${{ steps.release.outputs['apps/android-tv--tag_name'] }}
+    steps:
+      - uses: googleapis/release-please-action@45996ed1f6d02564a971a2fa1b5860e934307cf7 # v5.0.0
+        id: release
+        with:
+          token: ${{ secrets.RELEASE_PLEASE_TOKEN || github.token }}
+          config-file: .github/release-please-config.json
+          manifest-file: .release-please-manifest.json
+          include-component-in-tag: true
+
+  validate-release-secrets:
+    needs: release-please
+    if: ${{ needs.release-please.outputs.release_created == 'true' }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Verify updater signing secrets
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          if [ -z "$TAURI_SIGNING_PRIVATE_KEY" ]; then
+            echo "::error::TAURI_SIGNING_PRIVATE_KEY is not configured in repository secrets."
+            echo "Signed updater artifacts are required. Generate a minisign keypair and store the private key and password as Actions secrets."
+            exit 1
+          fi
+          echo "Updater signing secret is present."
+
+  build-windows:
+    needs: [release-please, validate-release-secrets]
+    if: ${{ needs.release-please.outputs.release_created == 'true' }}
+    runs-on: windows-latest
+    steps:
+      - name: Checkout release commit
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.release-please.outputs.sha }}
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: apps/desktop/package-lock.json
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Build media-server sidecar
+        run: cargo build --release -p media-server
+
+      - name: Stage media-server sidecar
+        shell: pwsh
+        run: |
+          $dest = "apps/desktop/src-tauri/binaries/media-server-x86_64-pc-windows-msvc.exe"
+          New-Item -ItemType Directory -Force -Path (Split-Path $dest) | Out-Null
+          Copy-Item "target/release/media-server.exe" $dest -Force
+          if (-not (Test-Path $dest)) { throw "media-server sidecar was not produced" }
+
+      - name: Download playback sidecars
+        working-directory: apps/desktop
+        env:
+          PLIX_URL_FFMPEG_X86_64_PC_WINDOWS_MSVC: ${{ secrets.PLIX_URL_FFMPEG_X86_64_PC_WINDOWS_MSVC }}
+          PLIX_SHA256_FFMPEG_X86_64_PC_WINDOWS_MSVC: ${{ secrets.PLIX_SHA256_FFMPEG_X86_64_PC_WINDOWS_MSVC }}
+          PLIX_URL_FFPROBE_X86_64_PC_WINDOWS_MSVC: ${{ secrets.PLIX_URL_FFPROBE_X86_64_PC_WINDOWS_MSVC }}
+          PLIX_SHA256_FFPROBE_X86_64_PC_WINDOWS_MSVC: ${{ secrets.PLIX_SHA256_FFPROBE_X86_64_PC_WINDOWS_MSVC }}
+          PLIX_URL_MPV_X86_64_PC_WINDOWS_MSVC: ${{ secrets.PLIX_URL_MPV_X86_64_PC_WINDOWS_MSVC }}
+          PLIX_SHA256_MPV_X86_64_PC_WINDOWS_MSVC: ${{ secrets.PLIX_SHA256_MPV_X86_64_PC_WINDOWS_MSVC }}
+        run: node scripts/download-windows-sidecars.mjs src-tauri/binaries
+
+      - name: Install desktop dependencies
+        working-directory: apps/desktop
+        run: npm ci
+
+      - name: Build signed Tauri installer
+        working-directory: apps/desktop
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: npm run tauri build
+
+      - name: Upload installers to GitHub Release
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: pwsh
+        run: |
+          gh release upload ${{ needs.release-please.outputs.tag_name }} `
+            apps/desktop/src-tauri/target/release/bundle/msi/*.msi `
+            apps/desktop/src-tauri/target/release/bundle/nsis/*.exe `
+            apps/desktop/src-tauri/target/release/bundle/nsis/*.exe.sig `
+            --clobber
+
+      - name: Upload Windows updater artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: updater-windows
+          path: |
+            apps/desktop/src-tauri/target/release/bundle/nsis/*-setup.exe
+            apps/desktop/src-tauri/target/release/bundle/nsis/*-setup.exe.sig
+
+  publish-updater-metadata:
+    needs: [release-please, build-windows]
+    if: ${{ needs.release-please.outputs.release_created == 'true' }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: true
+          fetch-depth: 0
+          ref: main
+
+      - name: Download Windows updater artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: updater-windows
+          path: artifacts/windows
+
+      - name: Generate latest.json
+        env:
+          RELEASE_TAG: ${{ needs.release-please.outputs.tag_name }}
+        run: |
+          WIN_EXE=$(find artifacts/windows -name '*-setup.exe' | head -n 1)
+          WIN_SIG=$(find artifacts/windows -name '*-setup.exe.sig' | head -n 1)
+          if [ -z "$WIN_EXE" ] || [ -z "$WIN_SIG" ]; then
+            echo "Missing Windows updater artifacts"
+            exit 1
+          fi
+          export WINDOWS_INSTALLER="$WIN_EXE"
+          export WINDOWS_SIG="$WIN_SIG"
+          node .github/scripts/generate-latest-json.mjs
+
+      - name: Upload latest.json to GitHub Release
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release upload "${{ needs.release-please.outputs.tag_name }}" latest.json --clobber
+
+      - name: Publish updater/latest.json
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git remote set-url origin "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          git fetch origin main
+          git checkout -B main origin/main
+          mkdir -p updater
+          cp latest.json updater/latest.json
+          git add updater/latest.json
+          if git diff --cached --quiet; then
+            echo "updater/latest.json unchanged"
+            exit 0
+          fi
+          git commit -m "chore: sync updater/latest.json for ${{ needs.release-please.outputs.tag_name }}"
+          git push origin main
+
+  dispatch-component-releases:
+    needs: release-please
+    if: ${{ needs.release-please.outputs.mobile_release_created == 'true' || needs.release-please.outputs.android_tv_release_created == 'true' }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Dispatch mobile release
+        if: needs.release-please.outputs.mobile_release_created == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api --method POST "repos/${GITHUB_REPOSITORY}/actions/workflows/release-mobile.yml/dispatches" \
+            -f ref="main" \
+            -f "inputs[tag]=${{ needs.release-please.outputs.mobile_tag }}"
+
+      - name: Dispatch Android TV release
+        if: needs.release-please.outputs.android_tv_release_created == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api --method POST "repos/${GITHUB_REPOSITORY}/actions/workflows/release-android-tv.yml/dispatches" \
+            -f ref="main" \
+            -f "inputs[tag]=${{ needs.release-please.outputs.android_tv_tag }}"

@@ -5,6 +5,8 @@ plugins {
     kotlin("plugin.compose")
 }
 
+val plixVersionCode = (findProperty("plixVersionCode") as String?)?.toIntOrNull() ?: 1
+
 android {
     namespace = "tv.plix"
     compileSdk = 35
@@ -13,10 +15,16 @@ android {
         applicationId = "tv.plix"
         minSdk = 23
         targetSdk = 35
-        versionCode = 1
-        versionName = "0.4.0"
+        versionCode = plixVersionCode
+        versionName = "0.4.0" // x-release-please-version
 
         buildConfigField("String", "DEFAULT_BASE_URL", "\"http://10.0.2.2:32400\"")
+    }
+
+    buildTypes {
+        release {
+            signingConfig = signingConfigs.getByName("debug")
+        }
     }
 
     compileOptions {

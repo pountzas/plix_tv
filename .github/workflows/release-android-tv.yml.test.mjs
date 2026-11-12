@@ -1,0 +1,34 @@
+import { existsSync, readFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+
+const here = dirname(fileURLToPath(import.meta.url))
+const workflowPath = join(here, 'release-android-tv.yml')
+const gradlePath = join(here, '..', '..', 'apps', 'android-tv', 'build.gradle.kts')
+const ciPath = join(here, 'ci.yml')
+
+test('release-android-tv.yml assembles a release apk from an android-tv tag', () => {
+  assert.equal(existsSync(workflowPath), true, 'release-android-tv.yml must exist')
+  const yaml = readFileSync(workflowPath, 'utf8')
+
+  assert.doesNotMatch(yaml, /pull_request/)
+  assert.match(yaml, /android-tv-v\*/)
+  assert.match(yaml, /workflow_dispatch/)
+  assert.match(yaml, /:android-tv:assembleRelease/)
+  assert.match(yaml, /plixVersionCode/)
+  assert.match(yaml, /java-version:\s*21\b/)
+  assert.match(yaml, /gh release upload/)
+  assert.doesNotMatch(yaml, /continue-on-error:\s*true/)
+  assert.doesNotMatch(yaml, /npm version/)
+})
+
+test('android tv versionCode changes only when the release workflow passes it', () => {
+  const gradle = readFileSync(gradlePath, 'utf8')
+  assert.match(gradle, /plixVersionCode/)
+  assert.match(gradle, /x-release-please-version/)
+  const ci = readFileSync(ciPath, 'utf8')
+  assert.doesNotMatch(ci, /plixVersionCode/)
+  assert.doesNotMatch(ci, /assembleRelease/)
+})
