@@ -8,8 +8,9 @@ pub mod music;
 pub mod progress;
 
 pub use catalog::{
-    get_episode, get_movie, get_season, get_show, list_movies, upsert_media_file, upsert_movie,
-    upsert_show_tree, EpisodeRecord, MediaFileRecord, MovieRecord, SeasonRecord, ShowRecord,
+    get_episode, get_movie, get_season, get_show, list_episodes_for_show, list_movies, list_shows,
+    upsert_media_file, upsert_movie, upsert_show_tree, EpisodeRecord, MediaFileRecord, MovieRecord,
+    SeasonRecord, ShowEpisodeRecord, ShowRecord,
 };
 pub use devices::{
     delete_device, find_device_by_token_hash, get_device, insert_device, list_devices,

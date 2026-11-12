@@ -16,6 +16,12 @@ info:
 
     Protected catalog/playback routes include `GET/PUT /api/progress/{mediaId}` for resume position.
 
+    **Shows:** `GET /api/shows` lists scanned shows (`ShowDto`). `GET /api/shows/{id}/episodes`
+    lists that show's episodes (`EpisodeDto`), ordered by season then episode. Percent-encode
+    `id` (ids contain `:` and may contain spaces). Play an episode with
+    `POST /api/playback/session` and `mediaKind: episode`, using the episode `id` as `mediaId`.
+    `posterUrl` is null until a poster is stored for that show id.
+
     **Slice 5** adds optional `targetDeviceId` and `clientCapabilities` on
     `PlaybackSessionRequest` without renaming `mediaId` or `mediaKind`. A targeted
     session returns `sessionId`. `POST /api/playback/{sessionId}/command` forwards
@@ -188,6 +194,61 @@ paths:
                   $ref: '#/components/schemas/MovieDto'
         '401':
           description: Missing or invalid bearer (LAN on)
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /api/shows:
+    get:
+      operationId: listShows
+      summary: Show catalog
+      description: |
+        Scanned shows, ordered by title. `posterUrl` is null when no poster is cached
+        for that show id. When present it is `/images/{percent-encoded show id}`.
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Shows
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ShowDto'
+        '401':
+          description: Missing or invalid bearer (LAN on)
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /api/shows/{id}/episodes:
+    get:
+      operationId: listShowEpisodes
+      summary: Episodes for one show
+      description: |
+        Episodes for the show `id`, ordered by season number then episode number.
+        Percent-encode `id`. Use each episode `id` as `mediaId` with `mediaKind: episode`.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: Show id from `GET /api/shows`. Percent-encode it.
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Episodes
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/EpisodeDto'
+        '401':
+          description: Missing or invalid bearer (LAN on)
+        '404':
+          description: Unknown show id
         '500':
           $ref: '#/components/responses/InternalError'
 
@@ -645,6 +706,43 @@ components:
           nullable: true
         libraryId:
           type: string
+
+    ShowDto:
+      type: object
+      required: [id, title, libraryId, posterUrl]
+      properties:
+        id:
+          type: string
+          description: Stable id, `show:{libraryId}:{title}`.
+          example: "show:lib-tv:The Bear"
+        title:
+          type: string
+          example: The Bear
+        libraryId:
+          type: string
+        posterUrl:
+          type: string
+          nullable: true
+          description: Null when no poster is cached. Otherwise a path under `/images/`.
+
+    EpisodeDto:
+      type: object
+      required: [id, seasonNumber, episodeNumber, title]
+      properties:
+        id:
+          type: string
+          description: Pass as `mediaId` with `mediaKind` `episode`.
+          example: "episode:season:show:lib-tv:The Bear:2:4"
+        seasonNumber:
+          type: integer
+          example: 2
+        episodeNumber:
+          type: integer
+          example: 4
+        title:
+          type: string
+          nullable: true
+          description: Null when the filename scan did not include an episode title.
 
     ProgressDto:
       type: object
