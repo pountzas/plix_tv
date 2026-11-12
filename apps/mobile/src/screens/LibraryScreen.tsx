@@ -219,9 +219,10 @@ export function LibraryScreen({
                     : null
                 }
                 selectedEpisodeId={selected?.mediaKind === 'episode' ? selected.mediaId : null}
-                onOpenShow={(showId) =>
+                onOpenShow={(showId) => {
                   setOpenShowId((current) => (current === showId ? null : showId))
-                }
+                  setSelected((current) => (current?.mediaKind === 'episode' ? null : current))
+                }}
                 onSelectEpisode={(episodeId) =>
                   setSelected({ mediaId: episodeId, mediaKind: 'episode' })
                 }

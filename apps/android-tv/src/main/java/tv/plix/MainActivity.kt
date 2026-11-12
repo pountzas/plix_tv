@@ -82,6 +82,7 @@ private sealed interface AppRoute {
         val url: String,
         val sessionId: String?,
         val startPositionMs: Long = 0L,
+        val returnTo: AppRoute = AppRoute.Home,
     ) : AppRoute
 }
 
@@ -336,7 +337,7 @@ fun PlixTvApp(
                         mediaKind = episode.mediaKind,
                         onPlayer = { url, sessionId ->
                             homeError = null
-                            route = AppRoute.Player(url, sessionId)
+                            route = AppRoute.Player(url, sessionId, returnTo = AppRoute.Episodes(show))
                         },
                         onError = { homeError = it },
                     )
@@ -353,7 +354,7 @@ fun PlixTvApp(
                     mediaPlayer.release()
                 }
             }
-            BackHandler { route = AppRoute.Home }
+            BackHandler { route = current.returnTo }
             LaunchedEffect(current.url, current.sessionId, current.startPositionMs) {
                 mediaPlayer.load(current.url, current.sessionId, current.startPositionMs)
                 remote.attach(mediaPlayer)

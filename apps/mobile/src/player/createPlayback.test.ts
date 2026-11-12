@@ -152,3 +152,18 @@ test('local playback posts the h264 aac mp4 client profile', async () => {
     },
   ])
 })
+
+test('local episode playback posts mediaKind episode', async () => {
+  const { client, requests } = fakeClient({
+    mode: 'direct_play',
+    url: '/stream/ep',
+    reason: null,
+  })
+  const player = new FakePlayer()
+
+  await startLocalPlayback(client, player, 'ep-bear-s2e4', 'episode', BASE_URL)
+
+  expect(requests).toHaveLength(1)
+  expect(requests[0]?.mediaId).toBe('ep-bear-s2e4')
+  expect(requests[0]?.mediaKind).toBe('episode')
+})

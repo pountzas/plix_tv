@@ -68,7 +68,7 @@ fun HomeScreen(
             if (movies.isEmpty() && shows.isEmpty()) {
                 item {
                     Text(
-                        text = "No movies in library",
+                        text = "No movies or shows in library",
                         style = MaterialTheme.typography.headlineSmall,
                     )
                 }
