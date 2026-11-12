@@ -11,7 +11,8 @@ use media_core::{
 };
 use media_db::{insert_device, insert_library, upsert_parsed_track, DeviceRecord, LibraryRecord};
 use media_server::{
-    app, AppState, FakeFfmpeg, Ffmpeg, FfmpegError, FfmpegSession, HlsJob, PlaybackSession,
+    app, AppState, FakeFfmpeg, Ffmpeg, FfmpegError, FfmpegSession, FfmpegStatus, HlsJob,
+    PlaybackSession,
 };
 use sqlx::sqlite::{SqliteConnectOptions, SqlitePool};
 use tower::ServiceExt;
@@ -821,6 +822,10 @@ impl Ffmpeg for FailingStop {
             message: "stop failed".to_string(),
         })
     }
+
+    fn status(&self, session: &FfmpegSession) -> Result<FfmpegStatus, FfmpegError> {
+        self.inner.status(session)
+    }
 }
 
 #[tokio::test]
@@ -900,6 +905,10 @@ impl Ffmpeg for BlockingStop {
             let _ = rx.recv();
         }
         Ok(())
+    }
+
+    fn status(&self, session: &FfmpegSession) -> Result<FfmpegStatus, FfmpegError> {
+        self.inner.status(session)
     }
 }
 
