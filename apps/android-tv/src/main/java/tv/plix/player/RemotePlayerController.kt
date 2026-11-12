@@ -10,6 +10,11 @@ class RemotePlayerController(
     private var pendingSeekMs: Long? = null
     private var pendingPaused: Boolean? = null
 
+    /** Record the session the TV is showing, including TV-initiated playback. */
+    fun showing(sessionId: String?) {
+        currentSessionId = sessionId
+    }
+
     /** Call after the player has loaded the current item. */
     fun attach(player: MediaPlayer) {
         active = player
@@ -23,7 +28,10 @@ class RemotePlayerController(
     }
 
     fun detach(player: MediaPlayer) {
-        if (active === player) active = null
+        if (active === player) {
+            active = null
+            currentSessionId = null
+        }
     }
 
     override fun load(url: String, sessionId: String?, startPositionMs: Long) {

@@ -356,6 +356,7 @@ fun PlixTvApp(
             }
             BackHandler { route = current.returnTo }
             LaunchedEffect(current.url, current.sessionId, current.startPositionMs) {
+                remote.showing(current.sessionId)
                 mediaPlayer.load(current.url, current.sessionId, current.startPositionMs)
                 remote.attach(mediaPlayer)
             }

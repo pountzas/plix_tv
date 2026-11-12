@@ -31,6 +31,7 @@ const REQUIRED_PATHS = new Set([
   '/api/devices',
   '/api/devices/{id}',
   '/api/devices/{id}/events',
+  '/api/devices/{id}/capabilities',
 ])
 
 const REQUIRED_SCHEMAS = new Set([
