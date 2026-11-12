@@ -6,7 +6,7 @@ use axum::Json;
 use media_core::{
     scan_library, LibraryKind, Probe, ProbeError, ProbeResult, ScanLibrary, ScanSummary,
 };
-use media_db::{get_library, scan_music_library};
+use media_db::{get_library, list_movies, scan_music_library};
 use serde::Serialize;
 
 use crate::db_catalog::DbCatalog;
@@ -78,8 +78,32 @@ pub async fn scan_library_handler(
     let summary = scan_library(&catalog, &scan_lib, &SkipProbe)
         .await
         .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    let poster_state = state.clone();
+    let library_id = library.id.clone();
+    tokio::spawn(async move {
+        store_movie_posters(&poster_state, &library_id).await;
+    });
 
     Ok(Json(summary.into()))
+}
+
+async fn store_movie_posters(state: &AppState, library_id: &str) {
+    let Ok(movies) = list_movies(&state.pool).await else {
+        return;
+    };
+    for movie in movies
+        .into_iter()
+        .filter(|movie| movie.library_id == library_id)
+    {
+        if state.posters.contains(&movie.id) {
+            continue;
+        }
+        let year = movie.year.and_then(|year| u16::try_from(year).ok());
+        let Some(bytes) = state.artwork.poster_bytes(&movie.title, year).await else {
+            continue;
+        };
+        state.posters.insert(movie.id, bytes);
+    }
 }
 
 #[cfg(test)]

@@ -75,6 +75,7 @@ async fn post_scan_upserts_movies_and_media_files_for_playback() {
         serde_json::from_slice(&movies_response.into_body().collect().await.unwrap().to_bytes())
             .expect("movies json");
     assert_eq!(movies[0]["id"], movie_id);
+    assert!(movies[0]["posterUrl"].is_null());
 
     let session_response = app(state)
         .oneshot(

@@ -77,6 +77,8 @@ async fn loopback_movies_without_bearer_returns_200() {
             bind_host: "127.0.0.1".into(),
             port: 0,
             lan_enabled: true,
+            poster_dir: None,
+            tmdb_api_key: None,
         },
         bonjour.clone(),
     ));

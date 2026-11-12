@@ -1,0 +1,393 @@
+use std::future::Future;
+use std::pin::Pin;
+use std::time::Duration;
+
+use crate::artwork::ArtworkSource;
+
+/// Environment variable for the TMDB v4 API Read Access Token.
+///
+/// The value must be the long `eyJ…` JWT from TMDB's API settings. The short
+/// v3 API key is rejected with HTTP 401, and posters stay empty.
+pub const TMDB_API_KEY_ENV: &str = "TMDB_API_KEY";
+const API_BASE: &str = "https://api.themoviedb.org/3";
+const IMAGE_BASE: &str = "https://image.tmdb.org/t/p/w500";
+
+const MAX_POSTER_BYTES: usize = 8 * 1024 * 1024;
+const CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
+const REQUEST_TIMEOUT: Duration = Duration::from_secs(10);
+
+/// TMDB movie search. The API key is copied from the environment or passed in.
+/// It is sent as an `Authorization` header and is omitted from [`Debug`].
+#[derive(Clone)]
+pub struct TmdbClient {
+    http: reqwest::Client,
+    api_base: String,
+    image_base: String,
+    api_key: Option<String>,
+}
+
+impl TmdbClient {
+    pub fn from_env() -> Self {
+        Self::from_key(api_key_from_env())
+    }
+
+    pub fn from_key(api_key: Option<String>) -> Self {
+        Self::with_bases(API_BASE, IMAGE_BASE, api_key)
+    }
+
+    pub fn with_bases(
+        api_base: impl Into<String>,
+        image_base: impl Into<String>,
+        api_key: Option<String>,
+    ) -> Self {
+        Self {
+            http: http_client(),
+            api_base: trim_base(api_base.into()),
+            image_base: trim_base(image_base.into()),
+            api_key: api_key.and_then(normalize_key),
+        }
+    }
+
+    pub fn with_timeout(mut self, timeout: Duration) -> Self {
+        self.http = http_client_with(timeout);
+        self
+    }
+
+    #[cfg(test)]
+    fn rebase(mut self, api_base: impl Into<String>, image_base: impl Into<String>) -> Self {
+        self.api_base = trim_base(api_base.into());
+        self.image_base = trim_base(image_base.into());
+        self
+    }
+
+    pub async fn fetch_poster(&self, title: &str, year: Option<u16>) -> Option<Vec<u8>> {
+        let key = self.api_key.as_ref()?;
+        let mut url = reqwest::Url::parse(&format!("{}/search/movie", self.api_base)).ok()?;
+        {
+            let mut pairs = url.query_pairs_mut();
+            pairs.append_pair("query", title);
+            if let Some(year) = year {
+                pairs.append_pair("year", &year.to_string());
+            }
+        }
+        let response = self
+            .http
+            .get(url)
+            .header(reqwest::header::AUTHORIZATION, format!("Bearer {key}"))
+            .send()
+            .await
+            .ok()?;
+        if response.status() == reqwest::StatusCode::UNAUTHORIZED {
+            static WARNED: std::sync::Once = std::sync::Once::new();
+            WARNED.call_once(|| {
+                eprintln!(
+                    "TMDB rejected TMDB_API_KEY (401); it must be the v4 API Read Access Token. Posters are disabled."
+                );
+            });
+            return None;
+        }
+        if !response.status().is_success() {
+            return None;
+        }
+        let body = response.text().await.ok()?;
+        let parsed: SearchResponse = serde_json::from_str(&body).ok()?;
+        let poster_path = choose_poster_path(parsed.results, year)?;
+        let image_url = format!("{}{poster_path}", self.image_base);
+        let image = self.http.get(image_url).send().await.ok()?;
+        if !image.status().is_success() {
+            return None;
+        }
+        let bytes = image.bytes().await.ok()?;
+        if bytes.is_empty() || bytes.len() > MAX_POSTER_BYTES {
+            return None;
+        }
+        Some(bytes.to_vec())
+    }
+}
+
+#[derive(serde::Deserialize)]
+struct SearchResponse {
+    results: Vec<SearchHit>,
+}
+
+#[derive(serde::Deserialize)]
+struct SearchHit {
+    release_date: Option<String>,
+    poster_path: Option<String>,
+}
+
+fn choose_poster_path(results: Vec<SearchHit>, year: Option<u16>) -> Option<String> {
+    let with_poster: Vec<(Option<String>, String)> = results
+        .into_iter()
+        .filter_map(|hit| {
+            let path = hit.poster_path?;
+            poster_path_ok(&path).then_some((hit.release_date, path))
+        })
+        .collect();
+    if let Some(year) = year {
+        let prefix = year.to_string();
+        if let Some((_, path)) = with_poster.iter().find(|(date, _)| {
+            date.as_ref()
+                .is_some_and(|value| value.starts_with(&prefix))
+        }) {
+            return Some(path.clone());
+        }
+    }
+    with_poster.into_iter().next().map(|(_, path)| path)
+}
+
+fn poster_path_ok(path: &str) -> bool {
+    let Some(rest) = path.strip_prefix('/') else {
+        return false;
+    };
+    !rest.is_empty()
+        && !rest.contains("..")
+        && !rest.contains('\\')
+        && !rest.contains('/')
+        && !rest.contains(':')
+}
+
+fn http_client() -> reqwest::Client {
+    http_client_with(REQUEST_TIMEOUT)
+}
+
+fn http_client_with(timeout: Duration) -> reqwest::Client {
+    reqwest::Client::builder()
+        .user_agent("plix-tv")
+        .connect_timeout(CONNECT_TIMEOUT)
+        .timeout(timeout)
+        .build()
+        .expect("tmdb http client")
+}
+
+impl ArtworkSource for TmdbClient {
+    fn poster_bytes<'a>(
+        &'a self,
+        title: &'a str,
+        year: Option<u16>,
+    ) -> Pin<Box<dyn Future<Output = Option<Vec<u8>>> + Send + 'a>> {
+        Box::pin(async move { self.fetch_poster(title, year).await })
+    }
+}
+
+impl std::fmt::Debug for TmdbClient {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("TmdbClient")
+            .field("api_base", &self.api_base)
+            .field("image_base", &self.image_base)
+            .field("has_api_key", &self.api_key.is_some())
+            .finish()
+    }
+}
+
+pub fn api_key_from_env() -> Option<String> {
+    std::env::var(TMDB_API_KEY_ENV).ok().and_then(normalize_key)
+}
+
+fn normalize_key(key: String) -> Option<String> {
+    let trimmed = key.trim();
+    if trimmed.is_empty() {
+        None
+    } else {
+        Some(trimmed.to_string())
+    }
+}
+
+fn trim_base(base: String) -> String {
+    base.trim_end_matches('/').to_string()
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::{Arc, Mutex};
+    use std::time::Duration;
+
+    use axum::body::Body;
+    use axum::extract::{Request, State};
+    use axum::http::{header, StatusCode};
+    use axum::response::{IntoResponse, Response};
+    use axum::routing::get;
+    use axum::Router;
+    use tokio::net::TcpListener;
+
+    use super::{TmdbClient, TMDB_API_KEY_ENV};
+
+    const FAKE_JPEG: &[u8] = b"\xff\xd8fake";
+
+    static ENV_LOCK: Mutex<()> = Mutex::new(());
+
+    #[derive(Clone)]
+    struct Hit {
+        path: String,
+        authorization: Option<String>,
+    }
+
+    #[derive(Clone)]
+    struct FakeState {
+        hits: Arc<Mutex<Vec<Hit>>>,
+        fail_search: bool,
+        delay: Option<Duration>,
+        unauthorized: bool,
+    }
+
+    async fn spawn_fake(fail_search: bool) -> (String, Arc<Mutex<Vec<Hit>>>) {
+        spawn_fake_with(fail_search, None, false).await
+    }
+
+    async fn spawn_fake_with(
+        fail_search: bool,
+        delay: Option<Duration>,
+        unauthorized: bool,
+    ) -> (String, Arc<Mutex<Vec<Hit>>>) {
+        let hits = Arc::new(Mutex::new(Vec::new()));
+        let state = FakeState {
+            hits: hits.clone(),
+            fail_search,
+            delay,
+            unauthorized,
+        };
+        let app = Router::new()
+            .route("/search/movie", get(search))
+            .route("/poster.jpg", get(poster))
+            .with_state(state);
+        let listener = TcpListener::bind("127.0.0.1:0").await.expect("bind");
+        let addr = listener.local_addr().expect("addr");
+        tokio::spawn(async move {
+            let _ = axum::serve(listener, app).await;
+        });
+        (format!("http://{addr}"), hits)
+    }
+
+    async fn search(State(state): State<FakeState>, request: Request) -> Response {
+        if let Some(delay) = state.delay {
+            tokio::time::sleep(delay).await;
+        }
+        let path = request.uri().to_string();
+        let authorization = request
+            .headers()
+            .get(header::AUTHORIZATION)
+            .and_then(|value| value.to_str().ok())
+            .map(str::to_string);
+        state.hits.lock().expect("hits").push(Hit {
+            path: path.clone(),
+            authorization,
+        });
+        if state.unauthorized {
+            return StatusCode::UNAUTHORIZED.into_response();
+        }
+        if state.fail_search {
+            return StatusCode::INTERNAL_SERVER_ERROR.into_response();
+        }
+        let body = if path.contains("query=Heat") {
+            r#"{"results":[{"title":"Heat","release_date":"1995-12-15","poster_path":"/poster.jpg"}]}"#
+        } else {
+            r#"{"results":[]}"#
+        };
+        (
+            StatusCode::OK,
+            [(header::CONTENT_TYPE, "application/json")],
+            Body::from(body),
+        )
+            .into_response()
+    }
+
+    async fn poster(State(state): State<FakeState>, request: Request) -> Response {
+        state.hits.lock().expect("hits").push(Hit {
+            path: request.uri().to_string(),
+            authorization: request
+                .headers()
+                .get(header::AUTHORIZATION)
+                .and_then(|value| value.to_str().ok())
+                .map(str::to_string),
+        });
+        (
+            StatusCode::OK,
+            [(header::CONTENT_TYPE, "image/jpeg")],
+            Body::from(FAKE_JPEG),
+        )
+            .into_response()
+    }
+
+    fn client_from_env(base: &str, key: Option<&str>) -> TmdbClient {
+        let _guard = ENV_LOCK.lock().expect("env lock");
+        let previous = std::env::var(TMDB_API_KEY_ENV).ok();
+        match key {
+            Some(key) => std::env::set_var(TMDB_API_KEY_ENV, key),
+            None => std::env::remove_var(TMDB_API_KEY_ENV),
+        }
+        let client = TmdbClient::from_env().rebase(base, base);
+        match previous {
+            Some(value) => std::env::set_var(TMDB_API_KEY_ENV, value),
+            None => std::env::remove_var(TMDB_API_KEY_ENV),
+        }
+        client
+    }
+
+    #[tokio::test]
+    async fn tmdb_match_downloads_poster_and_sends_env_key_as_header() {
+        let (base, hits) = spawn_fake(false).await;
+        let client = client_from_env(&base, Some("header-key"));
+        let bytes = client.fetch_poster("Heat", Some(1995)).await;
+
+        assert_eq!(bytes.as_deref(), Some(FAKE_JPEG));
+        let hits = hits.lock().expect("hits");
+        let search = hits
+            .iter()
+            .find(|hit| hit.path.starts_with("/search/movie"))
+            .expect("search request");
+        assert_eq!(search.authorization.as_deref(), Some("Bearer header-key"));
+        assert!(search.path.contains("query=Heat"));
+        assert!(search.path.contains("year=1995"));
+        let poster = hits
+            .iter()
+            .find(|hit| hit.path == "/poster.jpg")
+            .expect("poster download");
+        assert!(poster.authorization.is_none());
+        let rendered = format!("{client:?}");
+        assert!(rendered.contains(&base));
+        assert!(!rendered.contains("themoviedb.org"));
+        assert!(!rendered.contains("header-key"));
+    }
+
+    #[tokio::test]
+    async fn missing_or_blank_key_skips_tmdb() {
+        let (base, hits) = spawn_fake(false).await;
+        let missing = client_from_env(&base, None);
+        assert!(missing.fetch_poster("Heat", Some(1995)).await.is_none());
+        let blank = TmdbClient::with_bases(&base, &base, Some("   ".into()));
+        assert!(blank.fetch_poster("Heat", Some(1995)).await.is_none());
+        assert!(hits.lock().expect("hits").is_empty());
+    }
+
+    #[tokio::test]
+    async fn failed_lookup_returns_no_poster_after_the_search() {
+        let (base, failed) = spawn_fake(true).await;
+        let client = TmdbClient::with_bases(&base, &base, Some("header-key".into()));
+        assert!(client.fetch_poster("Heat", Some(1995)).await.is_none());
+        assert_eq!(failed.lock().expect("hits").len(), 1);
+
+        let (base, empty) = spawn_fake(false).await;
+        let client = TmdbClient::with_bases(&base, &base, Some("header-key".into()));
+        assert!(client.fetch_poster("Other", None).await.is_none());
+        let hits = empty.lock().expect("hits");
+        assert_eq!(hits.len(), 1);
+        assert!(hits[0].path.starts_with("/search/movie"));
+        assert!(hits[0].path.contains("query=Other"));
+    }
+
+    #[tokio::test]
+    async fn slow_search_returns_no_poster() {
+        let (base, _) = spawn_fake_with(false, Some(Duration::from_secs(1)), false).await;
+        let client = TmdbClient::with_bases(&base, &base, Some("header-key".into()))
+            .with_timeout(Duration::from_millis(200));
+        assert!(client.fetch_poster("Heat", Some(1995)).await.is_none());
+    }
+
+    #[tokio::test]
+    async fn unauthorized_token_returns_no_poster() {
+        let (base, hits) = spawn_fake_with(false, None, true).await;
+        let client = TmdbClient::with_bases(&base, &base, Some("v3-key-not-logged".into()));
+        assert!(client.fetch_poster("Heat", Some(1995)).await.is_none());
+        assert_eq!(hits.lock().expect("hits").len(), 1);
+    }
+}

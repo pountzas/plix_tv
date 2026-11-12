@@ -1,4 +1,5 @@
 mod app;
+mod artwork;
 mod auth;
 mod config;
 mod db_catalog;
@@ -8,17 +9,20 @@ mod poster_cache;
 mod routes;
 mod server;
 mod state;
+mod tmdb;
 mod tools;
 mod transcode;
 
 pub use app::app;
-pub use config::ServerConfig;
-pub use server::{
-    connect_pool, loopback_addr, parse_lan_enabled, prepare_bind, serve, serve_with, LOOPBACK_BIND,
-};
-pub use tools::{bundled_dir, encoders_from_ffmpeg_list, resolve_tool};
+pub use artwork::{ArtworkSource, ProviderArtwork};
+pub use config::{poster_dir_for, ServerConfig};
 pub use hub::{DeviceHub, HubError};
 pub use mdns::{advertise_lan, Bonjour, FakeBonjour, MdnsAdvertiser, MdnsError, ServiceInfo};
 pub use poster_cache::PosterCache;
+pub use server::{
+    connect_pool, loopback_addr, parse_lan_enabled, prepare_bind, serve, serve_with, LOOPBACK_BIND,
+};
 pub use state::{AppState, HlsJob, PlaybackSession};
+pub use tmdb::{api_key_from_env, TmdbClient, TMDB_API_KEY_ENV};
+pub use tools::{bundled_dir, encoders_from_ffmpeg_list, resolve_tool};
 pub use transcode::{FakeFfmpeg, Ffmpeg, FfmpegError, FfmpegSession, FfmpegStatus};

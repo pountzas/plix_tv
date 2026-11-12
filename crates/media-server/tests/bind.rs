@@ -35,6 +35,8 @@ fn prepare_bind_refuses_non_loopback_when_lan_disabled() {
         bind_host: "0.0.0.0".into(),
         port: 32401,
         lan_enabled: false,
+        poster_dir: None,
+        tmdb_api_key: None,
     };
     let err = prepare_bind(&cfg).expect_err("non-loopback bind must fail when LAN off");
     assert!(
@@ -49,6 +51,8 @@ fn prepare_bind_allows_all_interfaces_when_lan_enabled() {
         bind_host: "127.0.0.1".into(),
         port: 32400,
         lan_enabled: true,
+        poster_dir: None,
+        tmdb_api_key: None,
     };
     let addr = prepare_bind(&cfg).expect("LAN bind must be allowed");
     assert_eq!(addr.to_string(), "0.0.0.0:32400");
@@ -72,6 +76,8 @@ async fn app_state_lan_enabled_matches_config() {
         bind_host: "127.0.0.1".into(),
         port: 32400,
         lan_enabled: false,
+        poster_dir: None,
+        tmdb_api_key: None,
     };
     let state_off = AppState::from_config(pool.clone(), &cfg_off);
     assert!(!state_off.lan_enabled);
@@ -80,6 +86,8 @@ async fn app_state_lan_enabled_matches_config() {
         bind_host: "127.0.0.1".into(),
         port: 32400,
         lan_enabled: true,
+        poster_dir: None,
+        tmdb_api_key: None,
     };
     let state_on = AppState::from_config(pool, &cfg_on);
     assert!(state_on.lan_enabled);
@@ -92,6 +100,8 @@ async fn serve_refuses_non_loopback_when_lan_disabled() {
         bind_host: "0.0.0.0".into(),
         port: 32401,
         lan_enabled: false,
+        poster_dir: None,
+        tmdb_api_key: None,
     };
     let err = serve(pool, cfg)
         .await

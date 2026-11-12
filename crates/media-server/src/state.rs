@@ -6,8 +6,10 @@ use std::time::{Duration, Instant};
 use media_core::{probe_result_from_ffprobe_json, HwAccel, PairingPin, Probe, ProbeError};
 use sqlx::SqlitePool;
 
+use crate::artwork::ArtworkSource;
 use crate::hub::DeviceHub;
 use crate::poster_cache::PosterCache;
+use crate::tmdb::TmdbClient;
 use crate::transcode::{CommandFfmpeg, Ffmpeg, FfmpegSession};
 use crate::ServerConfig;
 
@@ -47,6 +49,7 @@ pub struct AppState {
     pub ffmpeg: Arc<dyn Ffmpeg>,
     pub hls_jobs: HlsJobs,
     pub posters: PosterCache,
+    pub artwork: Arc<dyn ArtworkSource>,
     pub hw_accel: HwAccel,
     /// Idle time before a session and its HLS job are stopped and removed.
     pub session_idle_timeout: Duration,
@@ -65,6 +68,7 @@ impl AppState {
             ffmpeg: Arc::new(CommandFfmpeg::new()),
             hls_jobs: Arc::new(Mutex::new(HashMap::new())),
             posters: PosterCache::new(),
+            artwork: Arc::new(TmdbClient::from_key(None)),
             hw_accel: HwAccel::None,
             session_idle_timeout: SESSION_IDLE_TIMEOUT,
         }
@@ -81,7 +85,11 @@ impl AppState {
             probe: Arc::new(DefaultFileProbe::production()),
             ffmpeg: Arc::new(CommandFfmpeg::new()),
             hls_jobs: Arc::new(Mutex::new(HashMap::new())),
-            posters: PosterCache::new(),
+            posters: match &cfg.poster_dir {
+                Some(dir) => PosterCache::open(dir),
+                None => PosterCache::new(),
+            },
+            artwork: Arc::new(TmdbClient::from_key(cfg.tmdb_api_key.clone())),
             hw_accel: crate::tools::server_hw_accel(),
             session_idle_timeout: SESSION_IDLE_TIMEOUT,
         }
@@ -178,7 +186,9 @@ mod tests {
 
     impl FfprobeRunner for FailingRunner {
         fn stdout(&self, _path: &Path) -> Result<String, media_core::ProbeError> {
-            Err(media_core::ProbeError::Ffprobe("ffprobe failed".to_string()))
+            Err(media_core::ProbeError::Ffprobe(
+                "ffprobe failed".to_string(),
+            ))
         }
     }
 
@@ -193,7 +203,9 @@ mod tests {
     #[test]
     fn default_probe_returns_probe_error_when_runner_fails() {
         let probe = DefaultFileProbe::new(FailingRunner);
-        let err = probe.probe(Path::new("movie.mkv")).expect_err("runner failure");
+        let err = probe
+            .probe(Path::new("movie.mkv"))
+            .expect_err("runner failure");
         assert!(matches!(err, media_core::ProbeError::Ffprobe(_)));
     }
 }

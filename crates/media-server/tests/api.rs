@@ -151,6 +151,8 @@ fn loopback_when_lan_disabled() {
         bind_host: "127.0.0.1".into(),
         port: 32400,
         lan_enabled: false,
+        poster_dir: None,
+        tmdb_api_key: None,
     };
     assert_eq!(cfg.listen_addr().to_string(), "127.0.0.1:32400");
 }
@@ -161,6 +163,8 @@ fn lan_enabled_listens_all() {
         bind_host: "127.0.0.1".into(),
         port: 32400,
         lan_enabled: true,
+        poster_dir: None,
+        tmdb_api_key: None,
     };
     assert_eq!(cfg.listen_addr().to_string(), "0.0.0.0:32400");
 }
