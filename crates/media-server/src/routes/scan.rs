@@ -78,7 +78,11 @@ pub async fn scan_library_handler(
     let summary = scan_library(&catalog, &scan_lib, &SkipProbe)
         .await
         .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
-    store_movie_posters(&state, &library.id).await;
+    let poster_state = state.clone();
+    let library_id = library.id.clone();
+    tokio::spawn(async move {
+        store_movie_posters(&poster_state, &library_id).await;
+    });
 
     Ok(Json(summary.into()))
 }

@@ -1,4 +1,5 @@
 use std::sync::Arc;
+use std::time::Duration;
 
 use axum::body::Body;
 use axum::http::{Request, StatusCode};
@@ -315,41 +316,51 @@ async fn scan_with_fake_provider_persists_poster_across_cache_rebuild() {
         .unwrap();
     assert_eq!(scan.status(), StatusCode::OK);
 
+    let heat_id = stable_movie_id(library_id, "Heat", Some(1995));
+    let plain_id = stable_movie_id(library_id, "Plain", Some(2001));
+    let poster_url = format!("/images/{}", encode_path_segment(&heat_id));
+    let mut live = app(state.clone()).into_service();
+    let mut saw_poster = false;
+    for _ in 0..40 {
+        let listed = tower::ServiceExt::ready(&mut live)
+            .await
+            .unwrap()
+            .call(
+                Request::builder()
+                    .uri("/api/movies")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(listed.status(), StatusCode::OK);
+        let movies_json: serde_json::Value =
+            serde_json::from_slice(&listed.into_body().collect().await.unwrap().to_bytes())
+                .expect("movies json");
+        let heat = movies_json
+            .as_array()
+            .expect("array")
+            .iter()
+            .find(|movie| movie["id"] == heat_id)
+            .expect("heat");
+        if heat["posterUrl"] == poster_url {
+            let plain = movies_json
+                .as_array()
+                .expect("array")
+                .iter()
+                .find(|movie| movie["id"] == plain_id)
+                .expect("plain");
+            assert!(plain["posterUrl"].is_null());
+            saw_poster = true;
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    assert!(saw_poster, "poster did not appear within 2s");
+
     let mut rebuilt = AppState::new(state.pool.clone());
     rebuilt.posters = PosterCache::open(&poster_dir);
     let mut server = app(rebuilt).into_service();
-    let listed = tower::ServiceExt::ready(&mut server)
-        .await
-        .unwrap()
-        .call(
-            Request::builder()
-                .uri("/api/movies")
-                .body(Body::empty())
-                .unwrap(),
-        )
-        .await
-        .unwrap();
-    assert_eq!(listed.status(), StatusCode::OK);
-    let movies_json: serde_json::Value =
-        serde_json::from_slice(&listed.into_body().collect().await.unwrap().to_bytes())
-            .expect("movies json");
-    let heat_id = stable_movie_id(library_id, "Heat", Some(1995));
-    let plain_id = stable_movie_id(library_id, "Plain", Some(2001));
-    let heat = movies_json
-        .as_array()
-        .expect("array")
-        .iter()
-        .find(|movie| movie["id"] == heat_id)
-        .expect("heat");
-    let plain = movies_json
-        .as_array()
-        .expect("array")
-        .iter()
-        .find(|movie| movie["id"] == plain_id)
-        .expect("plain");
-    let poster_url = format!("/images/{}", encode_path_segment(&heat_id));
-    assert_eq!(heat["posterUrl"], poster_url);
-    assert!(plain["posterUrl"].is_null());
 
     let image = tower::ServiceExt::ready(&mut server)
         .await
