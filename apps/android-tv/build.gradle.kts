@@ -5,6 +5,8 @@ plugins {
     kotlin("plugin.compose")
 }
 
+val plixVersionCode = (findProperty("plixVersionCode") as String?)?.toIntOrNull() ?: 1
+
 android {
     namespace = "tv.plix"
     compileSdk = 35
@@ -13,10 +15,32 @@ android {
         applicationId = "tv.plix"
         minSdk = 23
         targetSdk = 35
-        versionCode = 1
-        versionName = "0.4.0"
+        versionCode = plixVersionCode
+        versionName = "0.4.0" // x-release-please-version
 
         buildConfigField("String", "DEFAULT_BASE_URL", "\"http://10.0.2.2:32400\"")
+    }
+
+    signingConfigs {
+        create("release") {
+            val store = System.getenv("ANDROID_KEYSTORE_PATH")
+            if (store != null) {
+                storeFile = file(store)
+                storePassword = System.getenv("ANDROID_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("ANDROID_KEY_ALIAS")
+                keyPassword = System.getenv("ANDROID_KEY_PASSWORD") ?: System.getenv("ANDROID_KEYSTORE_PASSWORD")
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            signingConfig = if (System.getenv("ANDROID_KEYSTORE_PATH") != null) {
+                signingConfigs.getByName("release")
+            } else {
+                signingConfigs.getByName("debug")
+            }
+        }
     }
 
     compileOptions {
