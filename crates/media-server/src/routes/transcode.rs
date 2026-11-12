@@ -1,3 +1,4 @@
+use std::path::Path as FsPath;
 use std::time::Duration;
 
 use axum::body::Body;
@@ -5,38 +6,77 @@ use axum::extract::{Path, State};
 use axum::http::{header, StatusCode};
 use axum::response::{IntoResponse, Response};
 
+use crate::transcode::{Ffmpeg, FfmpegSession, FfmpegStatus};
 use crate::AppState;
+
+const PLAYLIST_WAIT: Duration = Duration::from_secs(15);
+const PLAYLIST_POLL: Duration = Duration::from_millis(100);
 
 pub async fn master_playlist(
     State(state): State<AppState>,
     Path(session_id): Path<String>,
 ) -> Result<Response, StatusCode> {
-    let out_dir = {
+    let (out_dir, ffmpeg_session) = {
         let jobs = state
             .hls_jobs
             .lock()
             .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
-        jobs.get(&session_id)
-            .map(|job| job.out_dir.clone())
-            .ok_or(StatusCode::NOT_FOUND)?
+        let job = jobs.get(&session_id).ok_or(StatusCode::NOT_FOUND)?;
+        (job.out_dir.clone(), job.ffmpeg_session.clone())
     };
-    let playlist = out_dir.join("master.m3u8");
-    let mut bytes = None;
-    for _ in 0..20 {
-        match tokio::fs::read(&playlist).await {
-            Ok(read) => {
-                bytes = Some(read);
-                break;
-            }
-            Err(_) => tokio::time::sleep(Duration::from_millis(50)).await,
-        }
-    }
-    let bytes = bytes.ok_or(StatusCode::NOT_FOUND)?;
-    Ok((
-        [(header::CONTENT_TYPE, "application/vnd.apple.mpegurl")],
-        Body::from(bytes),
+    match wait_for_playlist(
+        state.ffmpeg.as_ref(),
+        &ffmpeg_session,
+        &out_dir.join("master.m3u8"),
     )
-        .into_response())
+    .await
+    {
+        PlaylistWait::Ready(bytes) => Ok((
+            [(header::CONTENT_TYPE, "application/vnd.apple.mpegurl")],
+            Body::from(bytes),
+        )
+            .into_response()),
+        PlaylistWait::FfmpegExited { code } => Ok(ffmpeg_exited_response(code)),
+        PlaylistWait::TimedOut => Err(StatusCode::NOT_FOUND),
+        PlaylistWait::StatusFailed => Err(StatusCode::INTERNAL_SERVER_ERROR),
+    }
+}
+
+enum PlaylistWait {
+    Ready(Vec<u8>),
+    FfmpegExited { code: Option<i32> },
+    TimedOut,
+    StatusFailed,
+}
+
+async fn wait_for_playlist(
+    ffmpeg: &dyn Ffmpeg,
+    session: &FfmpegSession,
+    playlist: &FsPath,
+) -> PlaylistWait {
+    let deadline = tokio::time::Instant::now() + PLAYLIST_WAIT;
+    loop {
+        if let Ok(bytes) = tokio::fs::read(playlist).await {
+            return PlaylistWait::Ready(bytes);
+        }
+        match ffmpeg.status(session) {
+            Ok(FfmpegStatus::Exited { code }) => return PlaylistWait::FfmpegExited { code },
+            Ok(FfmpegStatus::Running) => {}
+            Err(_) => return PlaylistWait::StatusFailed,
+        }
+        if tokio::time::Instant::now() >= deadline {
+            return PlaylistWait::TimedOut;
+        }
+        tokio::time::sleep(PLAYLIST_POLL).await;
+    }
+}
+
+fn ffmpeg_exited_response(code: Option<i32>) -> Response {
+    let message = match code {
+        Some(code) => format!("ffmpeg exited ({code})"),
+        None => "ffmpeg exited".to_string(),
+    };
+    (StatusCode::INTERNAL_SERVER_ERROR, message).into_response()
 }
 
 pub async fn hls_segment(

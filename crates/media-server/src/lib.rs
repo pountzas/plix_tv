@@ -21,4 +21,4 @@ pub use hub::{DeviceHub, HubError};
 pub use mdns::{advertise_lan, Bonjour, FakeBonjour, MdnsAdvertiser, MdnsError, ServiceInfo};
 pub use poster_cache::PosterCache;
 pub use state::AppState;
-pub use transcode::{FakeFfmpeg, Ffmpeg, FfmpegError, FfmpegSession};
+pub use transcode::{FakeFfmpeg, Ffmpeg, FfmpegError, FfmpegSession, FfmpegStatus};
