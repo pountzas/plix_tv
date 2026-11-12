@@ -61,6 +61,7 @@ async fn wait_for_playlist(
         }
         match ffmpeg.status(session) {
             Ok(FfmpegStatus::Exited { code }) => {
+                // The process can write the playlist between the miss above and this check.
                 if let Ok(bytes) = tokio::fs::read(playlist).await {
                     return PlaylistWait::Ready(bytes);
                 }

@@ -249,7 +249,7 @@ async fn master_playlist_errors_when_ffmpeg_exits_before_it_exists() {
 }
 
 #[tokio::test]
-async fn master_playlist_serves_when_ffmpeg_exits_after_writing() {
+async fn master_playlist_serves_playlist_when_ffmpeg_already_finished() {
     let mut state = test_state().await;
     state.probe = Arc::new(FakeProbe::new(hevc_probe()));
     state.ffmpeg = Arc::new(FakeFfmpeg::exited_after_playlist());
