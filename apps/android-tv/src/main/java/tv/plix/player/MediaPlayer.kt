@@ -9,7 +9,7 @@ interface MediaPlayer {
 
     fun seekMs(positionMs: Long)
 
-    fun stop()
+    fun stop(sessionId: String? = null)
 }
 
 class FakeMediaPlayer : MediaPlayer {
@@ -23,6 +23,9 @@ class FakeMediaPlayer : MediaPlayer {
         private set
 
     var stopped: Boolean = false
+        private set
+
+    var lastStopSessionId: String? = null
         private set
 
     var paused: Boolean = false
@@ -52,7 +55,8 @@ class FakeMediaPlayer : MediaPlayer {
         lastSeekMs = positionMs
     }
 
-    override fun stop() {
+    override fun stop(sessionId: String?) {
         stopped = true
+        lastStopSessionId = sessionId
     }
 }

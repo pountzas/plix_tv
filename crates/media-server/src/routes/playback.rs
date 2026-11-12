@@ -90,14 +90,14 @@ pub enum PlaybackCommand {
     Stop,
 }
 
-impl From<PlaybackCommand> for DeviceEvent {
-    fn from(command: PlaybackCommand) -> Self {
-        match command {
-            PlaybackCommand::Pause => DeviceEvent::Pause,
-            PlaybackCommand::Resume => DeviceEvent::Resume,
-            PlaybackCommand::Seek { position_ms } => DeviceEvent::Seek { position_ms },
-            PlaybackCommand::Stop => DeviceEvent::Stop,
-        }
+fn to_device_event(command: PlaybackCommand, session_id: &str) -> DeviceEvent {
+    match command {
+        PlaybackCommand::Pause => DeviceEvent::Pause,
+        PlaybackCommand::Resume => DeviceEvent::Resume,
+        PlaybackCommand::Seek { position_ms } => DeviceEvent::Seek { position_ms },
+        PlaybackCommand::Stop => DeviceEvent::Stop {
+            session_id: session_id.to_string(),
+        },
     }
 }
 
@@ -198,7 +198,15 @@ pub async fn delete_playback_session(
     };
     if let Some(device_id) = target.as_deref() {
         // The TV may already be gone. Cleanup still has to finish.
-        let _ = state.hub.send(device_id, DeviceEvent::Stop).await;
+        let _ = state
+            .hub
+            .send(
+                device_id,
+                DeviceEvent::Stop {
+                    session_id: session_id.clone(),
+                },
+            )
+            .await;
     }
     stop_hls_job(&state, &session_id).await?;
     state
@@ -235,7 +243,7 @@ pub async fn playback_command(
     state.note_playback_activity(&session_id);
     state
         .hub
-        .send(&device_id, DeviceEvent::from(command))
+        .send(&device_id, to_device_event(command, &session_id))
         .await
         .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
     Ok(StatusCode::NO_CONTENT)
@@ -369,7 +377,15 @@ async fn expire_idle_sessions(state: &AppState) {
                     .any(|session| session.target_device_id.as_deref() == Some(device_id.as_str()))
             };
             if !replaced {
-                let _ = state.hub.send(&device_id, DeviceEvent::Stop).await;
+                let _ = state
+                    .hub
+                    .send(
+                        &device_id,
+                        DeviceEvent::Stop {
+                            session_id: session_id.clone(),
+                        },
+                    )
+                    .await;
             }
         }
         let _ = cleaned;

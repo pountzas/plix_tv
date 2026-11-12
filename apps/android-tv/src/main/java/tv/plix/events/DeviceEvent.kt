@@ -13,5 +13,5 @@ sealed class DeviceEvent {
 
     data class Seek(val positionMs: Long) : DeviceEvent()
 
-    data object Stop : DeviceEvent()
+    data class Stop(val sessionId: String?) : DeviceEvent()
 }

@@ -402,7 +402,12 @@ async fn command_pause_seek_resume_stop_reach_tv() {
         post_command(router, &session_id, r#"{"type":"Stop"}"#).await,
         StatusCode::NO_CONTENT
     );
-    assert_eq!(rx.recv().await, Some(DeviceEvent::Stop));
+    assert_eq!(
+        rx.recv().await,
+        Some(DeviceEvent::Stop {
+            session_id: session_id.clone(),
+        })
+    );
 }
 
 fn hevc_probe() -> ProbeResult {
@@ -469,7 +474,12 @@ async fn delete_targeted_session_sends_stop_and_removes_hls() {
     let stop = tokio::time::timeout(Duration::from_secs(1), rx.recv())
         .await
         .expect("timed out waiting for Stop");
-    assert_eq!(stop, Some(DeviceEvent::Stop));
+    assert_eq!(
+        stop,
+        Some(DeviceEvent::Stop {
+            session_id: session_id.clone(),
+        })
+    );
     let ids = fake.stopped_ids().expect("stopped ids");
     assert_eq!(ids.len(), 1, "ffmpeg should be stopped, got {ids:?}");
     assert!(!std::env::temp_dir()
@@ -512,7 +522,12 @@ async fn idle_targeted_session_expires_and_stops_tv() {
     let stop = tokio::time::timeout(Duration::from_secs(2), rx.recv())
         .await
         .expect("timed out waiting for idle Stop");
-    assert_eq!(stop, Some(DeviceEvent::Stop));
+    assert_eq!(
+        stop,
+        Some(DeviceEvent::Stop {
+            session_id: session_id.clone(),
+        })
+    );
     let ids = fake.stopped_ids().expect("stopped ids");
     assert_eq!(ids.len(), 1, "ffmpeg should be stopped, got {ids:?}");
     assert!(!std::env::temp_dir()
@@ -586,7 +601,12 @@ async fn hls_read_postpones_idle_expiry() {
     let stop = tokio::time::timeout(Duration::from_secs(2), rx.recv())
         .await
         .expect("timed out waiting for refreshed idle Stop");
-    assert_eq!(stop, Some(DeviceEvent::Stop));
+    assert_eq!(
+        stop,
+        Some(DeviceEvent::Stop {
+            session_id: session_id.to_string(),
+        })
+    );
     assert_eq!(fake.stopped_ids().expect("stopped ids").len(), 1);
 }
 
@@ -635,7 +655,12 @@ async fn playback_command_postpones_idle_expiry() {
     let stop = tokio::time::timeout(Duration::from_secs(2), rx.recv())
         .await
         .expect("timed out waiting for refreshed idle Stop");
-    assert_eq!(stop, Some(DeviceEvent::Stop));
+    assert_eq!(
+        stop,
+        Some(DeviceEvent::Stop {
+            session_id: session_id.clone(),
+        })
+    );
 }
 
 #[tokio::test]
@@ -1077,6 +1102,123 @@ async fn idle_expiry_skips_stop_when_a_newer_cast_targets_the_tv() {
             Request::builder()
                 .method("DELETE")
                 .uri(format!("/api/playback/session/{current_id}"))
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(kept.status(), StatusCode::NO_CONTENT);
+}
+
+#[tokio::test]
+async fn expired_session_stop_names_itself_when_a_newer_cast_starts() {
+    let mut state = test_state().await;
+    state.probe = Arc::new(FakeProbe::new(hevc_probe()));
+    let (entered_tx, entered_rx) = std::sync::mpsc::sync_channel(1);
+    let (release_tx, release_rx) = std::sync::mpsc::channel();
+    state.ffmpeg = Arc::new(BlockingStop {
+        inner: FakeFfmpeg::new(),
+        entered: std::sync::Mutex::new(Some(entered_tx)),
+        release: std::sync::Mutex::new(Some(release_rx)),
+    });
+    state.session_idle_timeout = Duration::from_secs(2);
+    seed_file(&state, "hevc-1").await;
+    seed_device(&state, "tv-1", DeviceKind::Tv).await;
+    let mut rx = state.hub.connect("tv-1");
+    let sessions = state.sessions.clone();
+    let router = app(state);
+
+    let first = router
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/playback/session")
+                .header("content-type", "application/json")
+                .body(Body::from(HEVC_CAST))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(first.status(), StatusCode::OK);
+    let first_body: serde_json::Value =
+        serde_json::from_slice(&first.into_body().collect().await.unwrap().to_bytes()).unwrap();
+    let session_a = first_body["sessionId"]
+        .as_str()
+        .expect("sessionId")
+        .to_string();
+    match rx.recv().await {
+        Some(DeviceEvent::Play { session_id, .. }) => assert_eq!(session_id, session_a),
+        other => panic!("expected Play for the first cast, got {other:?}"),
+    }
+    {
+        let mut guard = sessions.lock().expect("sessions");
+        let session = guard.get_mut(&session_a).expect("session A");
+        session.last_activity = Instant::now()
+            .checked_sub(Duration::from_secs(60))
+            .expect("clock");
+    }
+
+    tokio::task::spawn_blocking(move || entered_rx.recv_timeout(Duration::from_secs(5)))
+        .await
+        .expect("join entered")
+        .expect("idle expiry did not stop the first ffmpeg job");
+
+    let second = router
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/playback/session")
+                .header("content-type", "application/json")
+                .body(Body::from(HEVC_CAST))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(second.status(), StatusCode::OK);
+    let second_body: serde_json::Value =
+        serde_json::from_slice(&second.into_body().collect().await.unwrap().to_bytes()).unwrap();
+    let session_b = second_body["sessionId"]
+        .as_str()
+        .expect("sessionId")
+        .to_string();
+    assert_ne!(session_a, session_b);
+    {
+        let guard = sessions.lock().expect("sessions");
+        assert!(
+            guard.contains_key(&session_b),
+            "the newer cast must be recorded before the stale Stop is sent"
+        );
+        assert!(
+            !guard.contains_key(&session_a),
+            "the expired session must already be gone"
+        );
+    }
+
+    match rx.recv().await {
+        Some(DeviceEvent::Play { session_id, .. }) => assert_eq!(session_id, session_b),
+        other => panic!("expected Play for the newer cast, got {other:?}"),
+    }
+
+    drop(ReleaseOnDrop(Some(release_tx)));
+    match tokio::time::timeout(Duration::from_millis(800), rx.recv()).await {
+        Ok(Some(DeviceEvent::Stop { session_id })) => {
+            assert_eq!(
+                session_id, session_a,
+                "a stale Stop must name the expired session, never the newer cast"
+            );
+        }
+        Ok(Some(other)) => panic!("unexpected event after the newer cast: {other:?}"),
+        Ok(None) => panic!("event channel closed"),
+        Err(_elapsed) => {}
+    }
+
+    let kept = router
+        .oneshot(
+            Request::builder()
+                .method("DELETE")
+                .uri(format!("/api/playback/session/{session_b}"))
                 .body(Body::empty())
                 .unwrap(),
         )

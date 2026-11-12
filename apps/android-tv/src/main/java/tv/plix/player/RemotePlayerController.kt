@@ -6,6 +6,7 @@ class RemotePlayerController(
     private val onStop: () -> Unit,
 ) : MediaPlayer {
     private var active: MediaPlayer? = null
+    private var currentSessionId: String? = null
     private var pendingSeekMs: Long? = null
     private var pendingPaused: Boolean? = null
 
@@ -28,6 +29,7 @@ class RemotePlayerController(
     override fun load(url: String, sessionId: String?, startPositionMs: Long) {
         active = null
         clearPending()
+        currentSessionId = sessionId
         onPlay(url, sessionId, startPositionMs)
     }
 
@@ -46,9 +48,13 @@ class RemotePlayerController(
         if (player != null) player.seekMs(positionMs) else pendingSeekMs = positionMs
     }
 
-    override fun stop() {
+    override fun stop(sessionId: String?) {
+        if (sessionId != null && sessionId != currentSessionId) {
+            return
+        }
         active?.stop()
         clearPending()
+        currentSessionId = null
         onStop()
     }
 

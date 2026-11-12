@@ -26,6 +26,7 @@ info:
     `PlaybackSessionRequest` without renaming `mediaId` or `mediaKind`. A targeted
     session returns `sessionId`. `POST /api/playback/{sessionId}/command` forwards
     Pause, Resume, Seek, and Stop to the TV that owns that session.
+    The Stop event sent to the TV includes that `sessionId`.
 
     **Discovery:** when LAN is on, the server advertises Bonjour/mDNS service type `_plix._tcp`.
     Clients still complete pairing with a PIN. The advertised name is `Plix`.
@@ -570,7 +571,10 @@ paths:
         Axum 0.8 already exposes axum::response::sse, so this route is
         text/event-stream rather than a WebSocket. Each SSE data line is one
         DeviceEvent JSON object. The first event is not required. type is
-        Play, Pause, Resume, Seek, or Stop.
+        Play, Pause, Resume, Seek, or Stop. Stop is
+        {"type":"Stop","sessionId":"<id of the session being stopped>"}.
+        The TV ignores a Stop whose sessionId is not the cast it has loaded.
+        A Stop with no sessionId still stops playback.
       security:
         - bearerAuth: []
       parameters:

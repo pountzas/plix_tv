@@ -22,7 +22,10 @@ fun parseDeviceEvent(type: String, body: JsonObject): DeviceEvent? =
             val positionMs = body["positionMs"]?.jsonPrimitive?.longOrNull ?: return null
             DeviceEvent.Seek(positionMs = positionMs)
         }
-        "Stop" -> DeviceEvent.Stop
+        "Stop" ->
+            DeviceEvent.Stop(
+                sessionId = body["sessionId"]?.jsonPrimitive?.contentOrNull,
+            )
         else -> null
     }
 
@@ -60,6 +63,6 @@ fun onDeviceEvent(player: MediaPlayer, serverBase: String, event: DeviceEvent) {
         DeviceEvent.Pause -> player.pause()
         DeviceEvent.Resume -> player.resume()
         is DeviceEvent.Seek -> player.seekMs(event.positionMs)
-        DeviceEvent.Stop -> player.stop()
+        is DeviceEvent.Stop -> player.stop(event.sessionId)
     }
 }
