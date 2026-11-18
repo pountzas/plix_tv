@@ -7,6 +7,7 @@ import assert from 'node:assert/strict'
 const here = dirname(fileURLToPath(import.meta.url))
 const workflowPath = join(here, 'release-desktop.yml')
 const ciPath = join(here, 'ci.yml')
+const releaseDocPath = join(here, '..', '..', 'docs', 'release.md')
 
 function jobBlock(yaml, job) {
   const lines = yaml.split(/\r?\n/)
@@ -68,6 +69,13 @@ test('release-desktop.yml ships a signed updater build on main, not on pull requ
   assert.doesNotMatch(updater, /\[skip ci\]/)
   assert.doesNotMatch(updater, /upload-to-blob/)
   assert.doesNotMatch(yaml, /BLOB_READ_WRITE_TOKEN/)
+})
+
+test('release docs note disabled updater and a public releases repo if enabled later', () => {
+  assert.equal(existsSync(releaseDocPath), true, 'docs/release.md must exist')
+  const doc = readFileSync(releaseDocPath, 'utf8')
+  assert.match(doc, /tauri-plugin-updater/)
+  assert.match(doc, /plix_tv-releases/)
 })
 
 test('pull request ci does not bump versions or build a signed desktop release', () => {

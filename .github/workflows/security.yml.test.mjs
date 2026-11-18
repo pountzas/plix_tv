@@ -29,7 +29,11 @@ test('security.yml scans code, dependencies, and secrets on pull requests and a 
   assert.match(yaml, /packages\/api-spec/)
   assert.match(yaml, /apps\/desktop\/src-tauri/)
 
-  assert.match(yaml, /gitleaks\/gitleaks-action/)
+  assert.match(yaml, /gitleaks detect/)
+  assert.match(yaml, /GITLEAKS_VERSION:\s*8\.24\.2/)
+  assert.doesNotMatch(yaml, /gitleaks\/gitleaks-action/)
+  assert.match(yaml, /cancel-in-progress:\s*true/)
+  assert.match(yaml, /push:[\s\S]*branches:[\s\S]*-\s*dev/)
   assert.match(yaml, /security\.yml\.test\.mjs/)
   assert.match(yaml, /dependabot\.yml\.test\.mjs/)
 

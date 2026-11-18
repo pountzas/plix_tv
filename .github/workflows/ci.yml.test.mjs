@@ -26,11 +26,30 @@ function eventBlock(yaml, event) {
   return body.join('\n')
 }
 
+function jobBlock(yaml, job) {
+  const lines = yaml.split(/\r?\n/)
+  const start = lines.findIndex((line) => line === `  ${job}:`)
+  assert.ok(start >= 0, `missing job ${job}`)
+  const body = []
+  for (let index = start + 1; index < lines.length; index += 1) {
+    const line = lines[index]
+    if (line.trim() === '') {
+      body.push(line)
+      continue
+    }
+    if (/^  [A-Za-z0-9-]+:\s*$/.test(line)) break
+    body.push(line)
+  }
+  return body.join('\n')
+}
+
 test('ci.yml runs on push to dev', () => {
   const yaml = readFileSync(workflowPath, 'utf8')
   const push = eventBlock(yaml, 'push')
   assert.match(push, /^\s*branches:\s*$/m)
   assert.match(push, /^\s*-\s*dev\s*$/m)
+  assert.match(push, /paths-ignore/)
+  assert.match(push, /docs\/\*\*/)
 })
 
 test('android tv job runs every debug unit test', () => {
@@ -40,7 +59,7 @@ test('android tv job runs every debug unit test', () => {
   assert.doesNotMatch(yaml, /BrowsePlixTest/)
 })
 
-test('PR ci.yml runs cargo and npm tests on ubuntu and macos', () => {
+test('PR ci.yml runs full checks on Linux only; macOS is workflow_dispatch only', () => {
   assert.equal(existsSync(workflowPath), true, 'ci.yml must exist')
   const yaml = readFileSync(workflowPath, 'utf8')
 
@@ -48,13 +67,22 @@ test('PR ci.yml runs cargo and npm tests on ubuntu and macos', () => {
   assert.match(yaml, /\bdev\b/)
   assert.match(yaml, /\bmain\b/)
 
-  assert.match(yaml, /ubuntu-latest/)
-  assert.match(yaml, /macos-latest/)
-  assert.match(yaml, /matrix/)
+  const linux = jobBlock(yaml, 'test-linux')
+  assert.match(linux, /ubuntu-latest/)
+  assert.doesNotMatch(linux, /macos-latest/)
+  assert.match(linux, /cargo test --workspace/)
+
+  const macos = jobBlock(yaml, 'test-macos')
+  assert.match(macos, /macos-latest/)
+  assert.match(macos, /workflow_dispatch/)
+  assert.doesNotMatch(macos, /android-tv:testDebugUnitTest/)
+
+  assert.match(yaml, /cancel-in-progress:\s*true/)
+  assert.match(yaml, /workflow_dispatch/)
+  assert.match(yaml, /paths-ignore/)
 
   assert.match(yaml, /actions\/checkout@/)
   assert.match(yaml, /dtolnay\/rust-toolchain@stable/)
-  assert.match(yaml, /cargo test --workspace/)
 
   assert.match(yaml, /apps\/mobile/)
   assert.match(yaml, /apps\/desktop/)
