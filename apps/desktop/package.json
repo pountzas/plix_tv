@@ -11,9 +11,6 @@
     "tauri": "tauri",
     "test": "vitest run"
   },
-  "overrides": {
-    "picomatch": "4.0.8"
-  },
   "dependencies": {
     "@tanstack/react-query": "^5.103.1",
     "@tauri-apps/api": "^2.11.1",
