@@ -45,3 +45,9 @@ fn new_pairing_pin_is_six_digits_with_ttl_expiry() {
     assert_eq!(pin.expires_at_unix, 1_700_000_300);
 }
 
+#[test]
+fn new_pairing_pin_is_not_deterministic_from_timestamp() {
+    let a = new_pairing_pin(1_700_000_000, 300);
+    let b = new_pairing_pin(1_700_000_000, 300);
+    assert_ne!(a.pin, b.pin, "OS RNG should vary consecutive pins");
+}

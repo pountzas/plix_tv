@@ -61,6 +61,128 @@ async fn pairing_complete_rejects_wrong_pin() {
     let _ = response.into_body().collect().await;
 }
 
+fn pairing_complete_request(pin: &str) -> Request<Body> {
+    let req = Request::builder()
+        .method("POST")
+        .uri("/api/pairing/complete")
+        .header("content-type", "application/json")
+        .body(Body::from(format!(
+            r#"{{"pin":"{pin}","deviceName":"Pixel","deviceKind":"phone"}}"#
+        )))
+        .unwrap();
+    common::lan_peer(req)
+}
+
+#[tokio::test]
+async fn pairing_complete_locks_out_after_five_wrong_pins() {
+    let state = test_state().await;
+    *state.pairing_pin.lock().expect("pin lock") = Some(PairingPin {
+        pin: "123456".into(),
+        expires_at_unix: u64::MAX,
+    });
+    let app = app(state.clone());
+
+    for attempt in 1..=5 {
+        let response = app
+            .clone()
+            .oneshot(pairing_complete_request("000000"))
+            .await
+            .unwrap();
+        assert_eq!(
+            response.status(),
+            StatusCode::UNAUTHORIZED,
+            "wrong attempt {attempt} should stay 401"
+        );
+        let _ = response.into_body().collect().await;
+        if attempt < 5 {
+            assert!(
+                state.pairing_pin.lock().unwrap().is_some(),
+                "PIN should remain until lockout"
+            );
+        }
+    }
+
+    assert!(
+        state.pairing_pin.lock().unwrap().is_none(),
+        "PIN cleared after five failed attempts"
+    );
+
+    let sixth = app
+        .clone()
+        .oneshot(pairing_complete_request("000000"))
+        .await
+        .unwrap();
+    assert_eq!(
+        sixth.status(),
+        StatusCode::UNAUTHORIZED,
+        "sixth wrong attempt must be 401 (PIN already cleared)"
+    );
+    let _ = sixth.into_body().collect().await;
+
+    let correct = app
+        .clone()
+        .oneshot(pairing_complete_request("123456"))
+        .await
+        .unwrap();
+    assert_eq!(
+        correct.status(),
+        StatusCode::UNAUTHORIZED,
+        "correct PIN must fail after lockout"
+    );
+}
+
+#[tokio::test]
+async fn new_pairing_after_lockout_resets_failure_count() {
+    let state = test_state().await;
+    *state.pairing_pin.lock().expect("pin lock") = Some(PairingPin {
+        pin: "123456".into(),
+        expires_at_unix: u64::MAX,
+    });
+    let app = app(state.clone());
+    for _ in 0..5 {
+        let r = app
+            .clone()
+            .oneshot(pairing_complete_request("000000"))
+            .await
+            .unwrap();
+        assert_eq!(r.status(), StatusCode::UNAUTHORIZED);
+        let _ = r.into_body().collect().await;
+    }
+    assert!(state.pairing_pin.lock().unwrap().is_none());
+
+    let start = app
+        .clone()
+        .oneshot(local(
+            Request::builder()
+                .method("POST")
+                .uri("/api/pairing/start")
+                .body(Body::empty())
+                .unwrap(),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(start.status(), StatusCode::OK);
+    let started: serde_json::Value =
+        serde_json::from_slice(&start.into_body().collect().await.unwrap().to_bytes()).unwrap();
+    let pin = started["pin"].as_str().expect("pin").to_string();
+
+    let wrong_pin = if pin == "000000" {
+        "111111"
+    } else {
+        "000000"
+    };
+    let wrong = app
+        .clone()
+        .oneshot(pairing_complete_request(wrong_pin))
+        .await
+        .unwrap();
+    assert_eq!(wrong.status(), StatusCode::UNAUTHORIZED);
+    let _ = wrong.into_body().collect().await;
+
+    let ok = app.clone().oneshot(pairing_complete_request(&pin)).await.unwrap();
+    assert_eq!(ok.status(), StatusCode::OK);
+}
+
 #[tokio::test]
 async fn pairing_complete_returns_token_once() {
     let state = test_state().await;
@@ -139,9 +261,15 @@ async fn movies_with_bearer_on_lan_returns_200() {
         .await
         .unwrap();
     assert_eq!(pair_response.status(), StatusCode::OK);
-    let paired: serde_json::Value =
-        serde_json::from_slice(&pair_response.into_body().collect().await.unwrap().to_bytes())
-            .expect("pair json");
+    let paired: serde_json::Value = serde_json::from_slice(
+        &pair_response
+            .into_body()
+            .collect()
+            .await
+            .unwrap()
+            .to_bytes(),
+    )
+    .expect("pair json");
     let token = paired["token"].as_str().expect("token").to_string();
 
     let movies = Request::builder()

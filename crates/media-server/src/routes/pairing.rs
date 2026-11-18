@@ -112,10 +112,17 @@ pub async fn start_pairing(
         pin: pin.pin.clone(),
         expires_at: unix_to_rfc3339(pin.expires_at_unix),
     };
-    *state
+    // Lock order: pairing_pin → pairing_guard
+    let mut pin_store = state
         .pairing_pin
         .lock()
-        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)? = Some(pin);
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    state
+        .pairing_guard
+        .lock()
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
+        .reset_for_new_pin();
+    *pin_store = Some(pin);
     Ok(Json(response))
 }
 
@@ -123,19 +130,27 @@ pub async fn complete_pairing(
     State(state): State<AppState>,
     Json(body): Json<PairingCompleteRequest>,
 ) -> Result<Json<PairingCompleteResponse>, StatusCode> {
-    let expected = {
-        let guard = state
+    {
+        let mut pin_slot = state
             .pairing_pin
             .lock()
             .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
-        guard.clone()
-    };
-    let expected = expected.ok_or(StatusCode::UNAUTHORIZED)?;
-
-    match pin_matches(&expected, &body.pin, now_unix()) {
-        Ok(()) => {}
-        Err(PairingError::WrongPin | PairingError::Expired) => {
-            return Err(StatusCode::UNAUTHORIZED);
+        let expected = pin_slot.as_ref().ok_or(StatusCode::UNAUTHORIZED)?;
+        match pin_matches(expected, &body.pin, now_unix()) {
+            Ok(()) => {
+                *pin_slot = None;
+            }
+            Err(PairingError::WrongPin | PairingError::Expired) => {
+                let lock_out = state
+                    .pairing_guard
+                    .lock()
+                    .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
+                    .record_failure();
+                if lock_out {
+                    *pin_slot = None;
+                }
+                return Err(StatusCode::UNAUTHORIZED);
+            }
         }
     }
 
@@ -151,11 +166,6 @@ pub async fn complete_pairing(
     insert_device(&state.pool, &rec)
         .await
         .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
-
-    *state
-        .pairing_pin
-        .lock()
-        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)? = None;
 
     Ok(Json(PairingCompleteResponse { device_id, token }))
 }
