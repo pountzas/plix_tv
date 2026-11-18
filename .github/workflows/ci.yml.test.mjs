@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { test } from 'node:test'
@@ -84,7 +84,7 @@ test('PR ci.yml runs full checks on Linux only; macOS is workflow_dispatch only'
   assert.match(yaml, /paths-ignore/)
 
   assert.match(yaml, /actions\/checkout@/)
-  assert.match(yaml, /dtolnay\/rust-toolchain@stable/)
+  assert.match(yaml, /dtolnay\/rust-toolchain@[0-9a-f]{40} # stable/)
 
   assert.match(yaml, /apps\/mobile/)
   assert.match(yaml, /apps\/desktop/)
@@ -95,4 +95,18 @@ test('PR ci.yml runs full checks on Linux only; macOS is workflow_dispatch only'
   assert.doesNotMatch(yaml, /ffmpeg/i)
   assert.doesNotMatch(yaml, /tauri build/)
   assert.doesNotMatch(yaml, /\bsecrets\./)
+})
+
+test('every workflow uses: line is pinned to a 40-char commit SHA with a version comment', () => {
+  const files = readdirSync(here).filter((name) => /\.ya?ml$/.test(name))
+  assert.ok(files.length > 0, 'no workflow files found')
+  for (const file of files) {
+    const yaml = readFileSync(join(here, file), 'utf8')
+    for (const line of yaml.split(/\r?\n/)) {
+      const match = line.match(/^\s*(?:-\s*)?uses:\s*(\S+)(.*)$/)
+      if (!match || match[1].startsWith('./')) continue
+      assert.match(match[1], /@[0-9a-f]{40}$/, `${file}: unpinned action ${match[1]}`)
+      assert.match(match[2], /^\s+#\s*\S+/, `${file}: missing version comment on ${match[1]}`)
+    }
+  }
 })
