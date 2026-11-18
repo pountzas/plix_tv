@@ -9,7 +9,7 @@ use sha2::{Digest, Sha256};
 use uuid::Uuid;
 
 use super::capabilities::ClientCapabilitiesBody;
-use crate::auth::{BearerDevice, TrustedLocal};
+use crate::auth::{authorize_delete_device, BearerDevice, TrustedLocal};
 use crate::AppState;
 
 const PAIRING_TTL_SECS: u64 = 300;
@@ -233,7 +233,10 @@ fn capabilities_value(raw: Option<String>) -> Result<Option<Value>, StatusCode> 
 pub async fn delete_device_handler(
     State(state): State<AppState>,
     Path(id): Path<String>,
+    bearer: Option<Extension<BearerDevice>>,
+    trusted: Option<Extension<TrustedLocal>>,
 ) -> Result<StatusCode, StatusCode> {
+    authorize_delete_device(bearer, trusted, &id)?;
     delete_device(&state.pool, &id)
         .await
         .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
