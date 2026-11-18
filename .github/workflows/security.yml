@@ -144,14 +144,8 @@ jobs:
           if [ "${{ github.event_name }}" = "pull_request" ]; then
             RANGE="${{ github.event.pull_request.base.sha }}..${{ github.sha }}"
             gitleaks detect --source . --redact --log-opts="${RANGE}"
-          elif [ "${{ github.event_name }}" = "push" ]; then
-            BEFORE="${{ github.event.before }}"
-            if [ -z "${BEFORE}" ] || [ "${BEFORE}" = "0000000000000000000000000000000000000000" ] || ! git cat-file -e "${BEFORE}^{commit}" 2>/dev/null; then
-              gitleaks detect --source . --redact
-            else
-              gitleaks detect --source . --redact --log-opts="${BEFORE}..${{ github.sha }}"
-            fi
           else
+            # schedule / workflow_dispatch: full history scan.
             gitleaks detect --source . --redact
           fi
 
