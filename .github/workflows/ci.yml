@@ -1,13 +1,6 @@
 name: CI
 
 on:
-  push:
-    branches:
-      - dev
-    paths-ignore:
-      - docs/**
-      - "**/*.md"
-      - third_party/**
   pull_request:
     branches:
       - dev
