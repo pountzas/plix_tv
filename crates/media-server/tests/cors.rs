@@ -5,6 +5,9 @@ use media_core::PairingPin;
 use media_server::{app, AppState};
 use sqlx::sqlite::{SqliteConnectOptions, SqlitePool};
 use tower::Service;
+
+mod common;
+use common::lan_peer;
 use tower::ServiceExt;
 
 async fn test_state_lan() -> AppState {
@@ -59,12 +62,12 @@ async fn movies_with_origin_and_bearer_returns_cors_headers_when_lan_on() {
     let mut app = app(state).into_service();
     let token = pair_and_get_token(&mut app).await;
 
-    let movies = Request::builder()
+    let movies = lan_peer(Request::builder()
         .uri("/api/movies")
         .header(header::ORIGIN, "http://localhost")
         .header(header::AUTHORIZATION, format!("Bearer {token}"))
         .body(Body::empty())
-        .unwrap();
+        .unwrap());
     let response = ServiceExt::<Request<Body>>::ready(&mut app)
         .await
         .unwrap()

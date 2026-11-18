@@ -13,6 +13,9 @@ use media_server::{app, AppState, PosterCache, ProviderArtwork};
 use sqlx::sqlite::{SqliteConnectOptions, SqlitePool};
 use tower::{Service, ServiceExt};
 
+mod common;
+use common::{lan_peer, local};
+
 const FAKE_JPEG: &[u8] = b"\xff\xd8fake";
 
 async fn test_state() -> AppState {
@@ -42,10 +45,10 @@ async fn get_image_returns_stored_jpeg_bytes() {
 
     let response = app(state)
         .oneshot(
-            Request::builder()
+            local(Request::builder()
                 .uri("/images/movie-heat")
                 .body(Body::empty())
-                .unwrap(),
+                .unwrap()),
         )
         .await
         .unwrap();
@@ -67,10 +70,10 @@ async fn get_image_missing_id_is_not_found() {
     let state = test_state().await;
     let response = app(state)
         .oneshot(
-            Request::builder()
+            local(Request::builder()
                 .uri("/images/missing")
                 .body(Body::empty())
-                .unwrap(),
+                .unwrap()),
         )
         .await
         .unwrap();
@@ -123,10 +126,10 @@ async fn movie_list_poster_url_follows_in_memory_store() {
         .await
         .unwrap()
         .call(
-            Request::builder()
+            local(Request::builder()
                 .uri("/api/movies")
                 .body(Body::empty())
-                .unwrap(),
+                .unwrap()),
         )
         .await
         .unwrap();
@@ -154,10 +157,12 @@ async fn movie_list_poster_url_follows_in_memory_store() {
         .await
         .unwrap()
         .call(
-            Request::builder()
-                .uri(poster_url)
-                .body(Body::empty())
-                .unwrap(),
+            local(
+                Request::builder()
+                    .uri(poster_url)
+                    .body(Body::empty())
+                    .unwrap(),
+            ),
         )
         .await
         .unwrap();
@@ -222,11 +227,13 @@ async fn get_image_with_bearer_on_lan_returns_jpeg() {
         .await
         .unwrap()
         .call(
-            Request::builder()
-                .uri("/images/movie-heat")
-                .header("authorization", format!("Bearer {token}"))
-                .body(Body::empty())
-                .unwrap(),
+            lan_peer(
+                Request::builder()
+                    .uri("/images/movie-heat")
+                    .header("authorization", format!("Bearer {token}"))
+                    .body(Body::empty())
+                    .unwrap(),
+            ),
         )
         .await
         .unwrap();
@@ -306,11 +313,11 @@ async fn scan_with_fake_provider_persists_poster_across_cache_rebuild() {
 
     let scan = app(state.clone())
         .oneshot(
-            Request::builder()
+            local(Request::builder()
                 .method("POST")
                 .uri(format!("/api/libraries/{library_id}/scan"))
                 .body(Body::empty())
-                .unwrap(),
+                .unwrap()),
         )
         .await
         .unwrap();
@@ -326,10 +333,10 @@ async fn scan_with_fake_provider_persists_poster_across_cache_rebuild() {
             .await
             .unwrap()
             .call(
-                Request::builder()
+                local(Request::builder()
                     .uri("/api/movies")
                     .body(Body::empty())
-                    .unwrap(),
+                    .unwrap()),
             )
             .await
             .unwrap();
@@ -366,10 +373,10 @@ async fn scan_with_fake_provider_persists_poster_across_cache_rebuild() {
         .await
         .unwrap()
         .call(
-            Request::builder()
+            local(Request::builder()
                 .uri(&poster_url)
                 .body(Body::empty())
-                .unwrap(),
+                .unwrap()),
         )
         .await
         .unwrap();
@@ -407,11 +414,11 @@ async fn scan_keeps_poster_null_when_lookup_fails() {
 
     let scan = app(state.clone())
         .oneshot(
-            Request::builder()
+            local(Request::builder()
                 .method("POST")
                 .uri(format!("/api/libraries/{library_id}/scan"))
                 .body(Body::empty())
-                .unwrap(),
+                .unwrap()),
         )
         .await
         .unwrap();
@@ -419,10 +426,10 @@ async fn scan_keeps_poster_null_when_lookup_fails() {
 
     let listed = app(state)
         .oneshot(
-            Request::builder()
+            local(Request::builder()
                 .uri("/api/movies")
                 .body(Body::empty())
-                .unwrap(),
+                .unwrap()),
         )
         .await
         .unwrap();

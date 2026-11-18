@@ -6,6 +6,9 @@ use http_body_util::BodyExt;
 use media_server::{app, AppState, PlaybackSession};
 use sqlx::sqlite::{SqliteConnectOptions, SqlitePool};
 use tower::Service;
+
+mod common;
+use common::local;
 use tower::ServiceExt;
 
 async fn test_state() -> AppState {
@@ -31,12 +34,12 @@ async fn put_then_get_progress_via_http() {
     let state = test_state().await;
     let mut app = app(state).into_service();
 
-    let put = Request::builder()
+    let put = local(Request::builder()
         .method("PUT")
         .uri("/api/progress/abc")
         .header("content-type", "application/json")
         .body(Body::from(r#"{"positionMs":1500}"#))
-        .unwrap();
+        .unwrap());
     let put_response = ServiceExt::<Request<Body>>::ready(&mut app)
         .await
         .unwrap()
@@ -46,10 +49,10 @@ async fn put_then_get_progress_via_http() {
     assert_eq!(put_response.status(), StatusCode::NO_CONTENT);
     let _ = put_response.into_body().collect().await;
 
-    let get = Request::builder()
+    let get = local(Request::builder()
         .uri("/api/progress/abc")
         .body(Body::empty())
-        .unwrap();
+        .unwrap());
     let get_response = ServiceExt::<Request<Body>>::ready(&mut app)
         .await
         .unwrap()
@@ -79,12 +82,12 @@ async fn put_then_get_session_position() {
         );
     let mut app = app(state).into_service();
 
-    let put = Request::builder()
+    let put = local(Request::builder()
         .method("PUT")
         .uri("/api/playback/sess-1/position")
         .header("content-type", "application/json")
         .body(Body::from(r#"{"positionMs":42000}"#))
-        .unwrap();
+        .unwrap());
     let put_response = ServiceExt::<Request<Body>>::ready(&mut app)
         .await
         .unwrap()
@@ -94,10 +97,10 @@ async fn put_then_get_session_position() {
     assert_eq!(put_response.status(), StatusCode::NO_CONTENT);
     let _ = put_response.into_body().collect().await;
 
-    let get = Request::builder()
+    let get = local(Request::builder()
         .uri("/api/playback/sess-1/position")
         .body(Body::empty())
-        .unwrap();
+        .unwrap());
     let get_response = ServiceExt::<Request<Body>>::ready(&mut app)
         .await
         .unwrap()
@@ -117,12 +120,12 @@ async fn put_session_position_unknown_session_returns_404() {
     let app = app(state);
     let response = app
         .oneshot(
-            Request::builder()
+            local(Request::builder()
                 .method("PUT")
                 .uri("/api/playback/missing/position")
                 .header("content-type", "application/json")
                 .body(Body::from(r#"{"positionMs":10}"#))
-                .unwrap(),
+                .unwrap()),
         )
         .await
         .unwrap();
@@ -146,10 +149,10 @@ async fn get_session_position_before_a_report_returns_404() {
     let app = app(state);
     let response = app
         .oneshot(
-            Request::builder()
+            local(Request::builder()
                 .uri("/api/playback/sess-1/position")
                 .body(Body::empty())
-                .unwrap(),
+                .unwrap()),
         )
         .await
         .unwrap();
@@ -172,12 +175,12 @@ async fn delete_session_drops_reported_position() {
         );
     let mut app = app(state).into_service();
 
-    let put = Request::builder()
+    let put = local(Request::builder()
         .method("PUT")
         .uri("/api/playback/sess-1/position")
         .header("content-type", "application/json")
         .body(Body::from(r#"{"positionMs":42000}"#))
-        .unwrap();
+        .unwrap());
     let put_response = ServiceExt::<Request<Body>>::ready(&mut app)
         .await
         .unwrap()
@@ -187,11 +190,11 @@ async fn delete_session_drops_reported_position() {
     assert_eq!(put_response.status(), StatusCode::NO_CONTENT);
     let _ = put_response.into_body().collect().await;
 
-    let delete = Request::builder()
+    let delete = local(Request::builder()
         .method("DELETE")
         .uri("/api/playback/session/sess-1")
         .body(Body::empty())
-        .unwrap();
+        .unwrap());
     let delete_response = ServiceExt::<Request<Body>>::ready(&mut app)
         .await
         .unwrap()
@@ -201,10 +204,10 @@ async fn delete_session_drops_reported_position() {
     assert_eq!(delete_response.status(), StatusCode::NO_CONTENT);
     let _ = delete_response.into_body().collect().await;
 
-    let get = Request::builder()
+    let get = local(Request::builder()
         .uri("/api/playback/sess-1/position")
         .body(Body::empty())
-        .unwrap();
+        .unwrap());
     let get_response = ServiceExt::<Request<Body>>::ready(&mut app)
         .await
         .unwrap()
@@ -221,10 +224,10 @@ async fn get_progress_missing_returns_404() {
 
     let response = app
         .oneshot(
-            Request::builder()
+            local(Request::builder()
                 .uri("/api/progress/unknown-media")
                 .body(Body::empty())
-                .unwrap(),
+                .unwrap()),
         )
         .await
         .unwrap();

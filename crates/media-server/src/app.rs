@@ -85,15 +85,10 @@ pub fn app(state: AppState) -> Router {
             get(transcode::hls_segment),
         );
 
-    let protected = protected
-        .route_layer(middleware::from_fn_with_state(
-            state.clone(),
-            auth::require_bearer,
-        ))
-        .route_layer(middleware::from_fn_with_state(
-            state.clone(),
-            auth::synthetic_loopback_connect_info,
-        ));
+    let protected = protected.route_layer(middleware::from_fn_with_state(
+        state.clone(),
+        auth::require_bearer,
+    ));
 
     let router = public.merge(protected).with_state(state.clone());
 

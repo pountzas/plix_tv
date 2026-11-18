@@ -17,6 +17,9 @@ use media_server::{
 use sqlx::sqlite::{SqliteConnectOptions, SqlitePool};
 use tower::ServiceExt;
 
+mod common;
+use common::local;
+
 async fn test_state() -> AppState {
     let dir = tempfile::tempdir().expect("tempdir");
     let db_path = dir.path().join("media.db");
@@ -71,12 +74,12 @@ async fn playback_session_direct_play() {
     let app = app(state);
     let response = app
         .oneshot(
-            Request::builder()
+            local(Request::builder()
                 .method("POST")
                 .uri("/api/playback/session")
                 .header("content-type", "application/json")
                 .body(Body::from(r#"{"mediaId":"abc","mediaKind":"movie"}"#))
-                .unwrap(),
+                .unwrap()),
         )
         .await
         .unwrap();
@@ -114,15 +117,17 @@ async fn playback_session_direct_play_for_track() {
 
     let response = app(state.clone())
         .oneshot(
-            Request::builder()
-                .method("POST")
-                .uri("/api/playback/session")
-                .header("content-type", "application/json")
-                .body(Body::from(format!(
-                    r#"{{"mediaId":{id},"mediaKind":"movie"}}"#,
-                    id = serde_json::to_string(&track_id).unwrap()
-                )))
-                .unwrap(),
+            local(
+                Request::builder()
+                    .method("POST")
+                    .uri("/api/playback/session")
+                    .header("content-type", "application/json")
+                    .body(Body::from(format!(
+                        r#"{{"mediaId":{id},"mediaKind":"movie"}}"#,
+                        id = serde_json::to_string(&track_id).unwrap()
+                    )))
+                    .unwrap(),
+            ),
         )
         .await
         .unwrap();
@@ -135,11 +140,11 @@ async fn playback_session_direct_play_for_track() {
 
     let streamed = app(state)
         .oneshot(
-            Request::builder()
+            local(Request::builder()
                 .uri(url)
                 .header("range", "bytes=0-4")
                 .body(Body::empty())
-                .unwrap(),
+                .unwrap()),
         )
         .await
         .unwrap();
@@ -191,12 +196,12 @@ async fn post_session(state: AppState, body: &str) -> (StatusCode, serde_json::V
     let app = app(state);
     let response = app
         .oneshot(
-            Request::builder()
+            local(Request::builder()
                 .method("POST")
                 .uri("/api/playback/session")
                 .header("content-type", "application/json")
                 .body(Body::from(body.to_string()))
-                .unwrap(),
+                .unwrap()),
         )
         .await
         .unwrap();
@@ -294,12 +299,12 @@ async fn session_delivers_play_to_connected_tv() {
 async fn post_command(app: axum::Router, session_id: &str, body: &str) -> StatusCode {
     let response = app
         .oneshot(
-            Request::builder()
+            local(Request::builder()
                 .method("POST")
                 .uri(format!("/api/playback/{session_id}/command"))
                 .header("content-type", "application/json")
                 .body(Body::from(body.to_string()))
-                .unwrap(),
+                .unwrap()),
         )
         .await
         .unwrap();
@@ -321,12 +326,12 @@ async fn command_local_session_is_400() {
     let response = router
         .clone()
         .oneshot(
-            Request::builder()
+            local(Request::builder()
                 .method("POST")
                 .uri("/api/playback/session")
                 .header("content-type", "application/json")
                 .body(Body::from(r#"{"mediaId":"abc","mediaKind":"movie"}"#))
-                .unwrap(),
+                .unwrap()),
         )
         .await
         .unwrap();
@@ -348,14 +353,14 @@ async fn command_pause_seek_resume_stop_reach_tv() {
     let response = router
         .clone()
         .oneshot(
-            Request::builder()
+            local(Request::builder()
                 .method("POST")
                 .uri("/api/playback/session")
                 .header("content-type", "application/json")
                 .body(Body::from(
                     r#"{"mediaId":"abc","mediaKind":"movie","targetDeviceId":"tv-1"}"#,
                 ))
-                .unwrap(),
+                .unwrap()),
         )
         .await
         .unwrap();
@@ -444,12 +449,12 @@ async fn delete_targeted_session_sends_stop_and_removes_hls() {
     let response = router
         .clone()
         .oneshot(
-            Request::builder()
+            local(Request::builder()
                 .method("POST")
                 .uri("/api/playback/session")
                 .header("content-type", "application/json")
                 .body(Body::from(HEVC_CAST))
-                .unwrap(),
+                .unwrap()),
         )
         .await
         .unwrap();
@@ -462,11 +467,11 @@ async fn delete_targeted_session_sends_stop_and_removes_hls() {
     let deleted = router
         .clone()
         .oneshot(
-            Request::builder()
+            local(Request::builder()
                 .method("DELETE")
                 .uri(format!("/api/playback/session/{session_id}"))
                 .body(Body::empty())
-                .unwrap(),
+                .unwrap()),
         )
         .await
         .unwrap();
@@ -501,12 +506,12 @@ async fn idle_targeted_session_expires_and_stops_tv() {
     let response = router
         .clone()
         .oneshot(
-            Request::builder()
+            local(Request::builder()
                 .method("POST")
                 .uri("/api/playback/session")
                 .header("content-type", "application/json")
                 .body(Body::from(HEVC_CAST))
-                .unwrap(),
+                .unwrap()),
         )
         .await
         .unwrap();
@@ -536,11 +541,11 @@ async fn idle_targeted_session_expires_and_stops_tv() {
 
     let again = router
         .oneshot(
-            Request::builder()
+            local(Request::builder()
                 .method("DELETE")
                 .uri(format!("/api/playback/session/{session_id}"))
                 .body(Body::empty())
-                .unwrap(),
+                .unwrap()),
         )
         .await
         .unwrap();
@@ -561,12 +566,12 @@ async fn hls_read_postpones_idle_expiry() {
     let response = router
         .clone()
         .oneshot(
-            Request::builder()
+            local(Request::builder()
                 .method("POST")
                 .uri("/api/playback/session")
                 .header("content-type", "application/json")
                 .body(Body::from(HEVC_CAST))
-                .unwrap(),
+                .unwrap()),
         )
         .await
         .unwrap();
@@ -581,11 +586,11 @@ async fn hls_read_postpones_idle_expiry() {
     let segment = router
         .clone()
         .oneshot(
-            Request::builder()
+            local(Request::builder()
                 .method("GET")
                 .uri(format!("/transcode/{session_id}/seg0.ts"))
                 .body(Body::empty())
-                .unwrap(),
+                .unwrap()),
         )
         .await
         .unwrap();
@@ -623,12 +628,12 @@ async fn playback_command_postpones_idle_expiry() {
     let response = router
         .clone()
         .oneshot(
-            Request::builder()
+            local(Request::builder()
                 .method("POST")
                 .uri("/api/playback/session")
                 .header("content-type", "application/json")
                 .body(Body::from(HEVC_CAST))
-                .unwrap(),
+                .unwrap()),
         )
         .await
         .unwrap();
@@ -674,14 +679,14 @@ async fn idle_direct_play_cast_is_kept_while_tv_connected() {
     let response = router
         .clone()
         .oneshot(
-            Request::builder()
+            local(Request::builder()
                 .method("POST")
                 .uri("/api/playback/session")
                 .header("content-type", "application/json")
                 .body(Body::from(
                     r#"{"mediaId":"abc","mediaKind":"movie","targetDeviceId":"tv-1"}"#,
                 ))
-                .unwrap(),
+                .unwrap()),
         )
         .await
         .unwrap();
@@ -699,11 +704,11 @@ async fn idle_direct_play_cast_is_kept_while_tv_connected() {
 
     let deleted = router
         .oneshot(
-            Request::builder()
+            local(Request::builder()
                 .method("DELETE")
                 .uri(format!("/api/playback/session/{session_id}"))
                 .body(Body::empty())
-                .unwrap(),
+                .unwrap()),
         )
         .await
         .unwrap();
@@ -724,12 +729,12 @@ async fn new_cast_supersedes_previous_session_for_same_tv() {
     let first = router
         .clone()
         .oneshot(
-            Request::builder()
+            local(Request::builder()
                 .method("POST")
                 .uri("/api/playback/session")
                 .header("content-type", "application/json")
                 .body(Body::from(HEVC_CAST))
-                .unwrap(),
+                .unwrap()),
         )
         .await
         .unwrap();
@@ -745,12 +750,12 @@ async fn new_cast_supersedes_previous_session_for_same_tv() {
     let second = router
         .clone()
         .oneshot(
-            Request::builder()
+            local(Request::builder()
                 .method("POST")
                 .uri("/api/playback/session")
                 .header("content-type", "application/json")
                 .body(Body::from(HEVC_CAST))
-                .unwrap(),
+                .unwrap()),
         )
         .await
         .unwrap();
@@ -784,11 +789,11 @@ async fn new_cast_supersedes_previous_session_for_same_tv() {
     let gone = router
         .clone()
         .oneshot(
-            Request::builder()
+            local(Request::builder()
                 .method("DELETE")
                 .uri(format!("/api/playback/session/{first_id}"))
                 .body(Body::empty())
-                .unwrap(),
+                .unwrap()),
         )
         .await
         .unwrap();
@@ -796,11 +801,11 @@ async fn new_cast_supersedes_previous_session_for_same_tv() {
 
     let kept = router
         .oneshot(
-            Request::builder()
+            local(Request::builder()
                 .method("DELETE")
                 .uri(format!("/api/playback/session/{second_id}"))
                 .body(Body::empty())
-                .unwrap(),
+                .unwrap()),
         )
         .await
         .unwrap();
@@ -866,14 +871,14 @@ async fn hls_temp_dir_is_removed_when_ffmpeg_stop_fails() {
     let created = router
         .clone()
         .oneshot(
-            Request::builder()
+            local(Request::builder()
                 .method("POST")
                 .uri("/api/playback/session")
                 .header("content-type", "application/json")
                 .body(Body::from(
                     r#"{"mediaId":"hevc-1","mediaKind":"movie","clientCapabilities":{"video":["h264"],"audio":["aac"],"containers":["mp4"],"maxWidth":1920,"hdr":[]}}"#,
                 ))
-                .unwrap(),
+                .unwrap()),
         )
         .await
         .unwrap();
@@ -886,11 +891,11 @@ async fn hls_temp_dir_is_removed_when_ffmpeg_stop_fails() {
 
     let _deleted = router
         .oneshot(
-            Request::builder()
+            local(Request::builder()
                 .method("DELETE")
                 .uri(format!("/api/playback/session/{session_id}"))
                 .body(Body::empty())
-                .unwrap(),
+                .unwrap()),
         )
         .await
         .unwrap();
@@ -968,12 +973,12 @@ async fn new_cast_is_stored_before_previous_hls_stops() {
     let first = router
         .clone()
         .oneshot(
-            Request::builder()
+            local(Request::builder()
                 .method("POST")
                 .uri("/api/playback/session")
                 .header("content-type", "application/json")
                 .body(Body::from(HEVC_CAST))
-                .unwrap(),
+                .unwrap()),
         )
         .await
         .unwrap();
@@ -991,12 +996,12 @@ async fn new_cast_is_stored_before_previous_hls_stops() {
         async move {
             router
                 .oneshot(
-                    Request::builder()
+                    local(Request::builder()
                         .method("POST")
                         .uri("/api/playback/session")
                         .header("content-type", "application/json")
                         .body(Body::from(HEVC_CAST))
-                        .unwrap(),
+                        .unwrap()),
                 )
                 .await
                 .unwrap()
@@ -1044,14 +1049,14 @@ async fn idle_expiry_skips_stop_when_a_newer_cast_targets_the_tv() {
     let current = router
         .clone()
         .oneshot(
-            Request::builder()
+            local(Request::builder()
                 .method("POST")
                 .uri("/api/playback/session")
                 .header("content-type", "application/json")
                 .body(Body::from(
                     r#"{"mediaId":"abc","mediaKind":"movie","targetDeviceId":"tv-1"}"#,
                 ))
-                .unwrap(),
+                .unwrap()),
         )
         .await
         .unwrap();
@@ -1099,11 +1104,11 @@ async fn idle_expiry_skips_stop_when_a_newer_cast_targets_the_tv() {
 
     let kept = router
         .oneshot(
-            Request::builder()
+            local(Request::builder()
                 .method("DELETE")
                 .uri(format!("/api/playback/session/{current_id}"))
                 .body(Body::empty())
-                .unwrap(),
+                .unwrap()),
         )
         .await
         .unwrap();
@@ -1131,12 +1136,12 @@ async fn expired_session_stop_names_itself_when_a_newer_cast_starts() {
     let first = router
         .clone()
         .oneshot(
-            Request::builder()
+            local(Request::builder()
                 .method("POST")
                 .uri("/api/playback/session")
                 .header("content-type", "application/json")
                 .body(Body::from(HEVC_CAST))
-                .unwrap(),
+                .unwrap()),
         )
         .await
         .unwrap();
@@ -1167,12 +1172,12 @@ async fn expired_session_stop_names_itself_when_a_newer_cast_starts() {
     let second = router
         .clone()
         .oneshot(
-            Request::builder()
+            local(Request::builder()
                 .method("POST")
                 .uri("/api/playback/session")
                 .header("content-type", "application/json")
                 .body(Body::from(HEVC_CAST))
-                .unwrap(),
+                .unwrap()),
         )
         .await
         .unwrap();
@@ -1216,11 +1221,11 @@ async fn expired_session_stop_names_itself_when_a_newer_cast_starts() {
 
     let kept = router
         .oneshot(
-            Request::builder()
+            local(Request::builder()
                 .method("DELETE")
                 .uri(format!("/api/playback/session/{session_b}"))
                 .body(Body::empty())
-                .unwrap(),
+                .unwrap()),
         )
         .await
         .unwrap();

@@ -10,6 +10,9 @@ use media_server::{app, AppState, FakeFfmpeg};
 use sqlx::sqlite::{SqliteConnectOptions, SqlitePool};
 use tower::ServiceExt;
 
+mod common;
+use common::local;
+
 async fn test_state() -> AppState {
     let dir = tempfile::tempdir().expect("tempdir");
     let db_path = dir.path().join("media.db");
@@ -90,12 +93,12 @@ async fn transcode_session_serves_master_playlist() {
     let created = app
         .clone()
         .oneshot(
-            Request::builder()
+            local(Request::builder()
                 .method("POST")
                 .uri("/api/playback/session")
                 .header("content-type", "application/json")
                 .body(Body::from(HEVC_SESSION))
-                .unwrap(),
+                .unwrap()),
         )
         .await
         .unwrap();
@@ -107,11 +110,11 @@ async fn transcode_session_serves_master_playlist() {
 
     let playlist = app
         .oneshot(
-            Request::builder()
+            local(Request::builder()
                 .method("GET")
                 .uri(url)
                 .body(Body::empty())
-                .unwrap(),
+                .unwrap()),
         )
         .await
         .unwrap();
@@ -143,12 +146,12 @@ async fn master_playlist_waits_for_a_slow_first_segment() {
     let created = app
         .clone()
         .oneshot(
-            Request::builder()
+            local(Request::builder()
                 .method("POST")
                 .uri("/api/playback/session")
                 .header("content-type", "application/json")
                 .body(Body::from(HEVC_SESSION))
-                .unwrap(),
+                .unwrap()),
         )
         .await
         .unwrap();
@@ -161,11 +164,11 @@ async fn master_playlist_waits_for_a_slow_first_segment() {
     let started = Instant::now();
     let playlist = app
         .oneshot(
-            Request::builder()
+            local(Request::builder()
                 .method("GET")
                 .uri(url)
                 .body(Body::empty())
-                .unwrap(),
+                .unwrap()),
         )
         .await
         .unwrap();
@@ -201,12 +204,12 @@ async fn master_playlist_errors_when_ffmpeg_exits_before_it_exists() {
     let created = app
         .clone()
         .oneshot(
-            Request::builder()
+            local(Request::builder()
                 .method("POST")
                 .uri("/api/playback/session")
                 .header("content-type", "application/json")
                 .body(Body::from(HEVC_SESSION))
-                .unwrap(),
+                .unwrap()),
         )
         .await
         .unwrap();
@@ -219,11 +222,11 @@ async fn master_playlist_errors_when_ffmpeg_exits_before_it_exists() {
     let started = Instant::now();
     let playlist = app
         .oneshot(
-            Request::builder()
+            local(Request::builder()
                 .method("GET")
                 .uri(url)
                 .body(Body::empty())
-                .unwrap(),
+                .unwrap()),
         )
         .await
         .unwrap();
@@ -259,12 +262,12 @@ async fn master_playlist_serves_playlist_when_ffmpeg_already_finished() {
     let created = app
         .clone()
         .oneshot(
-            Request::builder()
+            local(Request::builder()
                 .method("POST")
                 .uri("/api/playback/session")
                 .header("content-type", "application/json")
                 .body(Body::from(HEVC_SESSION))
-                .unwrap(),
+                .unwrap()),
         )
         .await
         .unwrap();
@@ -276,11 +279,11 @@ async fn master_playlist_serves_playlist_when_ffmpeg_already_finished() {
 
     let playlist = app
         .oneshot(
-            Request::builder()
+            local(Request::builder()
                 .method("GET")
                 .uri(url)
                 .body(Body::empty())
-                .unwrap(),
+                .unwrap()),
         )
         .await
         .unwrap();
@@ -313,12 +316,12 @@ async fn master_playlist_is_not_found_when_session_stops_during_wait() {
     let created = app
         .clone()
         .oneshot(
-            Request::builder()
+            local(Request::builder()
                 .method("POST")
                 .uri("/api/playback/session")
                 .header("content-type", "application/json")
                 .body(Body::from(HEVC_SESSION))
-                .unwrap(),
+                .unwrap()),
         )
         .await
         .unwrap();
@@ -334,11 +337,11 @@ async fn master_playlist_is_not_found_when_session_stops_during_wait() {
     let pending = tokio::spawn(async move {
         app_for_get
             .oneshot(
-                Request::builder()
+                local(Request::builder()
                     .method("GET")
                     .uri(url)
                     .body(Body::empty())
-                    .unwrap(),
+                    .unwrap()),
             )
             .await
             .unwrap()
@@ -355,11 +358,11 @@ async fn master_playlist_is_not_found_when_session_stops_during_wait() {
     let deleted = app
         .clone()
         .oneshot(
-            Request::builder()
+            local(Request::builder()
                 .method("DELETE")
                 .uri(format!("/api/playback/session/{session_id}"))
                 .body(Body::empty())
-                .unwrap(),
+                .unwrap()),
         )
         .await
         .unwrap();
@@ -384,12 +387,12 @@ async fn master_playlist_is_server_error_when_ffmpeg_status_fails() {
     let created = app
         .clone()
         .oneshot(
-            Request::builder()
+            local(Request::builder()
                 .method("POST")
                 .uri("/api/playback/session")
                 .header("content-type", "application/json")
                 .body(Body::from(HEVC_SESSION))
-                .unwrap(),
+                .unwrap()),
         )
         .await
         .unwrap();
@@ -402,11 +405,11 @@ async fn master_playlist_is_server_error_when_ffmpeg_status_fails() {
     let started = Instant::now();
     let playlist = app
         .oneshot(
-            Request::builder()
+            local(Request::builder()
                 .method("GET")
                 .uri(url)
                 .body(Body::empty())
-                .unwrap(),
+                .unwrap()),
         )
         .await
         .unwrap();
@@ -427,12 +430,12 @@ async fn transcode_session_serves_segment() {
     let created = app
         .clone()
         .oneshot(
-            Request::builder()
+            local(Request::builder()
                 .method("POST")
                 .uri("/api/playback/session")
                 .header("content-type", "application/json")
                 .body(Body::from(HEVC_SESSION))
-                .unwrap(),
+                .unwrap()),
         )
         .await
         .unwrap();
@@ -445,11 +448,11 @@ async fn transcode_session_serves_segment() {
     let segment = app
         .clone()
         .oneshot(
-            Request::builder()
+            local(Request::builder()
                 .method("GET")
                 .uri(format!("/transcode/{session_id}/seg0.ts"))
                 .body(Body::empty())
-                .unwrap(),
+                .unwrap()),
         )
         .await
         .unwrap();
@@ -459,11 +462,11 @@ async fn transcode_session_serves_segment() {
 
     let escaped = app
         .oneshot(
-            Request::builder()
+            local(Request::builder()
                 .method("GET")
                 .uri(format!("/transcode/{session_id}/..%2Fsecret"))
                 .body(Body::empty())
-                .unwrap(),
+                .unwrap()),
         )
         .await
         .unwrap();
@@ -482,12 +485,12 @@ async fn delete_playback_session_stops_ffmpeg() {
     let created = app
         .clone()
         .oneshot(
-            Request::builder()
+            local(Request::builder()
                 .method("POST")
                 .uri("/api/playback/session")
                 .header("content-type", "application/json")
                 .body(Body::from(HEVC_SESSION))
-                .unwrap(),
+                .unwrap()),
         )
         .await
         .unwrap();
@@ -500,11 +503,11 @@ async fn delete_playback_session_stops_ffmpeg() {
     let stopped = app
         .clone()
         .oneshot(
-            Request::builder()
+            local(Request::builder()
                 .method("DELETE")
                 .uri(format!("/api/playback/session/{session_id}"))
                 .body(Body::empty())
-                .unwrap(),
+                .unwrap()),
         )
         .await
         .unwrap();
@@ -517,11 +520,11 @@ async fn delete_playback_session_stops_ffmpeg() {
     let again = app
         .clone()
         .oneshot(
-            Request::builder()
+            local(Request::builder()
                 .method("DELETE")
                 .uri(format!("/api/playback/session/{session_id}"))
                 .body(Body::empty())
-                .unwrap(),
+                .unwrap()),
         )
         .await
         .unwrap();
@@ -529,11 +532,11 @@ async fn delete_playback_session_stops_ffmpeg() {
 
     let missing = app
         .oneshot(
-            Request::builder()
+            local(Request::builder()
                 .method("DELETE")
                 .uri("/api/playback/session/does-not-exist")
                 .body(Body::empty())
-                .unwrap(),
+                .unwrap()),
         )
         .await
         .unwrap();
@@ -564,14 +567,14 @@ async fn remux_session_records_remux_mode() {
     seed_hevc(&state).await;
     let response = app(state)
         .oneshot(
-            Request::builder()
+            local(Request::builder()
                 .method("POST")
                 .uri("/api/playback/session")
                 .header("content-type", "application/json")
                 .body(Body::from(
                     r#"{"mediaId":"hevc-1","mediaKind":"movie","clientCapabilities":{"video":["h264"],"audio":["aac"],"containers":["mp4"]}}"#,
                 ))
-                .unwrap(),
+                .unwrap()),
         )
         .await
         .unwrap();

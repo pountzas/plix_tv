@@ -12,6 +12,9 @@ use media_server::{app, AppState, FakeFfmpeg};
 use sqlx::sqlite::{SqliteConnectOptions, SqlitePool};
 use tower::ServiceExt;
 
+mod common;
+use common::local;
+
 async fn test_state() -> AppState {
     let dir = tempfile::tempdir().expect("tempdir");
     let db_path = dir.path().join("media.db");
@@ -86,14 +89,14 @@ async fn session_hevc_becomes_transcode() {
 
     let response = app(state)
         .oneshot(
-            Request::builder()
+            local(Request::builder()
                 .method("POST")
                 .uri("/api/playback/session")
                 .header("content-type", "application/json")
                 .body(Body::from(
                     r#"{"mediaId":"hevc-1","mediaKind":"movie","clientCapabilities":{"video":["h264"],"audio":["aac"],"containers":["mp4"],"maxWidth":1920,"hdr":[]}}"#,
                 ))
-                .unwrap(),
+                .unwrap()),
         )
         .await
         .unwrap();
@@ -130,14 +133,14 @@ async fn session_hevc_nvenc_reports_h264_nvenc() {
 
     let response = app(state)
         .oneshot(
-            Request::builder()
+            local(Request::builder()
                 .method("POST")
                 .uri("/api/playback/session")
                 .header("content-type", "application/json")
                 .body(Body::from(
                     r#"{"mediaId":"hevc-1","mediaKind":"movie","clientCapabilities":{"video":["h264"],"audio":["aac"],"containers":["mp4"],"hwAccel":"nvenc"}}"#,
                 ))
-                .unwrap(),
+                .unwrap()),
         )
         .await
         .unwrap();
@@ -157,14 +160,14 @@ async fn probe_failure_falls_back_to_direct_play() {
     seed_like(&state, "hevc-1").await;
     let response = app(state)
         .oneshot(
-            Request::builder()
+            local(Request::builder()
                 .method("POST")
                 .uri("/api/playback/session")
                 .header("content-type", "application/json")
                 .body(Body::from(
                     r#"{"mediaId":"hevc-1","mediaKind":"movie","clientCapabilities":{"video":["h264"],"audio":["aac"],"containers":["mp4"]}}"#,
                 ))
-                .unwrap(),
+                .unwrap()),
         )
         .await
         .unwrap();
@@ -182,14 +185,14 @@ async fn unknown_capability_field_is_bad_request() {
     seed_like(&state, "hevc-1").await;
     let response = app(state)
         .oneshot(
-            Request::builder()
+            local(Request::builder()
                 .method("POST")
                 .uri("/api/playback/session")
                 .header("content-type", "application/json")
                 .body(Body::from(
                     r#"{"mediaId":"hevc-1","mediaKind":"movie","clientCapabilities":{"video":["h264"],"subtitles":[]}}"#,
                 ))
-                .unwrap(),
+                .unwrap()),
         )
         .await
         .unwrap();
