@@ -6,6 +6,9 @@ use media_db::{insert_library, upsert_movie, LibraryRecord, MovieRecord};
 use media_server::{app, AppState, ServerConfig};
 use sqlx::sqlite::{SqliteConnectOptions, SqlitePool};
 use tower::Service;
+
+mod common;
+use common::local;
 use tower::ServiceExt;
 
 async fn test_state() -> AppState {
@@ -51,14 +54,14 @@ async fn create_then_list_libraries_movies_kind() {
     let state = test_state().await;
     let mut app = app(state).into_service();
 
-    let create = Request::builder()
+    let create = local(Request::builder()
         .method("POST")
         .uri("/api/libraries")
         .header("content-type", "application/json")
         .body(Body::from(
             r#"{"name":"Films","kind":"movies","path":"/media/movies"}"#,
         ))
-        .unwrap();
+        .unwrap());
 
     let create_response = ServiceExt::<Request<Body>>::ready(&mut app)
         .await
@@ -75,10 +78,10 @@ async fn create_then_list_libraries_movies_kind() {
     assert_eq!(created["path"], "/media/movies");
     assert!(created["id"].as_str().is_some_and(|id| !id.is_empty()));
 
-    let list = Request::builder()
+    let list = local(Request::builder()
         .uri("/api/libraries")
         .body(Body::empty())
-        .unwrap();
+        .unwrap());
     let list_response = ServiceExt::<Request<Body>>::ready(&mut app)
         .await
         .unwrap()
@@ -125,10 +128,10 @@ async fn list_movies_after_insert() {
     let app = app(state);
     let response = app
         .oneshot(
-            Request::builder()
+            local(Request::builder()
                 .uri("/api/movies")
                 .body(Body::empty())
-                .unwrap(),
+                .unwrap()),
         )
         .await
         .unwrap();

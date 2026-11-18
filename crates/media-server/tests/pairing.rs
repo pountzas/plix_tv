@@ -5,6 +5,9 @@ use media_core::PairingPin;
 use media_server::{app, AppState};
 use sqlx::sqlite::{SqliteConnectOptions, SqlitePool};
 use tower::Service;
+
+mod common;
+use common::local;
 use tower::ServiceExt;
 
 async fn test_state() -> AppState {

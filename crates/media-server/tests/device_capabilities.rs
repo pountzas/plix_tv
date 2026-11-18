@@ -9,6 +9,9 @@ use media_db::{insert_device, DeviceRecord};
 use media_server::{app, AppState};
 use sqlx::sqlite::{SqliteConnectOptions, SqlitePool};
 use tower::Service;
+
+mod common;
+use common::{lan_peer, local};
 use tower::ServiceExt;
 
 async fn test_state() -> AppState {
@@ -82,9 +85,11 @@ fn authed(method: &str, uri: &str, token: &str, body: Option<&str>) -> Request<B
     if body.is_some() {
         builder = builder.header("content-type", "application/json");
     }
-    builder
-        .body(Body::from(body.unwrap_or("").to_string()))
-        .unwrap()
+    lan_peer(
+        builder
+            .body(Body::from(body.unwrap_or("").to_string()))
+            .unwrap(),
+    )
 }
 
 const TV_PROFILE: &str =
@@ -181,12 +186,12 @@ async fn known_device_stores_a_report_and_an_unknown_device_is_not_found() {
         .await
         .expect("put ready")
         .call(
-            Request::builder()
+            local(Request::builder()
                 .method("PUT")
                 .uri("/api/devices/tv-1/capabilities")
                 .header("content-type", "application/json")
                 .body(Body::from(TV_PROFILE))
-                .unwrap(),
+                .unwrap()),
         )
         .await
         .expect("put response");
@@ -196,12 +201,12 @@ async fn known_device_stores_a_report_and_an_unknown_device_is_not_found() {
         .await
         .expect("missing ready")
         .call(
-            Request::builder()
+            local(Request::builder()
                 .method("PUT")
                 .uri("/api/devices/missing/capabilities")
                 .header("content-type", "application/json")
                 .body(Body::from(TV_PROFILE))
-                .unwrap(),
+                .unwrap()),
         )
         .await
         .expect("missing response");
@@ -230,12 +235,12 @@ async fn incomplete_capability_report_is_rejected_and_not_stored() {
             .await
             .expect("put ready")
             .call(
-                Request::builder()
+                local(Request::builder()
                     .method("PUT")
                     .uri("/api/devices/tv-1/capabilities")
                     .header("content-type", "application/json")
                     .body(Body::from(body))
-                    .unwrap(),
+                    .unwrap()),
             )
             .await
             .expect("put response");
@@ -246,10 +251,10 @@ async fn incomplete_capability_report_is_rejected_and_not_stored() {
         .await
         .expect("list ready")
         .call(
-            Request::builder()
+            local(Request::builder()
                 .uri("/api/devices")
                 .body(Body::empty())
-                .unwrap(),
+                .unwrap()),
         )
         .await
         .expect("list response");
@@ -269,12 +274,12 @@ async fn malformed_capability_report_is_rejected() {
     let state = test_state().await;
     let response = app(state)
         .oneshot(
-            Request::builder()
+            local(Request::builder()
                 .method("PUT")
                 .uri("/api/devices/missing/capabilities")
                 .header("content-type", "application/json")
                 .body(Body::from(r#"{"video":"h264"}"#))
-                .unwrap(),
+                .unwrap()),
         )
         .await
         .unwrap();

@@ -9,6 +9,9 @@ use media_server::{app, AppState};
 use sqlx::sqlite::{SqliteConnectOptions, SqlitePool};
 use tower::ServiceExt;
 
+mod common;
+use common::local;
+
 async fn test_state() -> AppState {
     let dir = tempfile::tempdir().expect("tempdir");
     let db_path = dir.path().join("media.db");
@@ -50,11 +53,11 @@ async fn post_scan_upserts_movies_and_media_files_for_playback() {
 
     let scan_response = app(state.clone())
         .oneshot(
-            Request::builder()
+            local(Request::builder()
                 .method("POST")
                 .uri(format!("/api/libraries/{library_id}/scan"))
                 .body(Body::empty())
-                .unwrap(),
+                .unwrap()),
         )
         .await
         .unwrap();
@@ -63,10 +66,10 @@ async fn post_scan_upserts_movies_and_media_files_for_playback() {
     let movie_id = stable_movie_id(&library_id, "Heat", Some(1995));
     let movies_response = app(state.clone())
         .oneshot(
-            Request::builder()
+            local(Request::builder()
                 .uri("/api/movies")
                 .body(Body::empty())
-                .unwrap(),
+                .unwrap()),
         )
         .await
         .unwrap();
@@ -79,14 +82,14 @@ async fn post_scan_upserts_movies_and_media_files_for_playback() {
 
     let session_response = app(state)
         .oneshot(
-            Request::builder()
+            local(Request::builder()
                 .method("POST")
                 .uri("/api/playback/session")
                 .header("content-type", "application/json")
                 .body(Body::from(format!(
                     r#"{{"mediaId":"{movie_id}","mediaKind":"movie"}}"#
                 )))
-                .unwrap(),
+                .unwrap()),
         )
         .await
         .unwrap();
@@ -131,11 +134,11 @@ async fn post_scan_music_library_returns_track_count() {
 
     let response = app(state)
         .oneshot(
-            Request::builder()
+            local(Request::builder()
                 .method("POST")
                 .uri(format!("/api/libraries/{library_id}/scan"))
                 .body(Body::empty())
-                .unwrap(),
+                .unwrap()),
         )
         .await
         .unwrap();

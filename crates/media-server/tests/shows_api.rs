@@ -13,6 +13,9 @@ use media_server::{app, AppState};
 use sqlx::sqlite::{SqliteConnectOptions, SqlitePool};
 use tower::ServiceExt;
 
+mod common;
+use common::local;
+
 async fn test_state() -> AppState {
     let dir = tempfile::tempdir().expect("tempdir");
     let db_path = dir.path().join("media.db");
@@ -51,11 +54,11 @@ async fn scan_shows_fixture(state: &AppState) -> String {
 
     let response = app(state.clone())
         .oneshot(
-            Request::builder()
+            local(Request::builder()
                 .method("POST")
                 .uri(format!("/api/libraries/{library_id}/scan"))
                 .body(Body::empty())
-                .unwrap(),
+                .unwrap()),
         )
         .await
         .unwrap();
@@ -75,10 +78,10 @@ async fn get_shows_after_scan_lists_the_bear() {
 
     let response = app(state)
         .oneshot(
-            Request::builder()
+            local(Request::builder()
                 .uri("/api/shows")
                 .body(Body::empty())
-                .unwrap(),
+                .unwrap()),
         )
         .await
         .unwrap();
@@ -106,10 +109,10 @@ async fn get_shows_poster_url_follows_in_memory_store() {
 
     let response = app(state)
         .oneshot(
-            Request::builder()
+            local(Request::builder()
                 .uri("/api/shows")
                 .body(Body::empty())
-                .unwrap(),
+                .unwrap()),
         )
         .await
         .unwrap();
@@ -135,13 +138,13 @@ async fn get_show_episodes_after_scan_lists_bear_s02e04() {
 
     let response = app(state)
         .oneshot(
-            Request::builder()
+            local(Request::builder()
                 .uri(format!(
                     "/api/shows/{}/episodes",
                     encode_path_segment(&show_id)
                 ))
                 .body(Body::empty())
-                .unwrap(),
+                .unwrap()),
         )
         .await
         .unwrap();
@@ -199,13 +202,13 @@ async fn get_show_episodes_orders_by_season_then_episode() {
 
     let response = app(state)
         .oneshot(
-            Request::builder()
+            local(Request::builder()
                 .uri(format!(
                     "/api/shows/{}/episodes",
                     encode_path_segment(&show.id)
                 ))
                 .body(Body::empty())
-                .unwrap(),
+                .unwrap()),
         )
         .await
         .unwrap();
@@ -233,10 +236,12 @@ async fn get_show_episodes_unknown_id_is_404() {
 
     let response = app(state)
         .oneshot(
-            Request::builder()
-                .uri("/api/shows/missing-show/episodes")
-                .body(Body::empty())
-                .unwrap(),
+            local(
+                Request::builder()
+                    .uri("/api/shows/missing-show/episodes")
+                    .body(Body::empty())
+                    .unwrap(),
+            ),
         )
         .await
         .unwrap();

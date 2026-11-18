@@ -12,6 +12,9 @@ use media_db::{insert_device, DeviceRecord};
 use media_server::{app, AppState};
 use sqlx::sqlite::{SqliteConnectOptions, SqlitePool};
 use tower::Service;
+
+mod common;
+use common::{lan_peer, local};
 use tower::ServiceExt;
 
 async fn test_state() -> AppState {
@@ -78,11 +81,13 @@ where
 }
 
 fn bearer_get(uri: &str, token: &str) -> Request<Body> {
-    Request::builder()
-        .uri(uri)
-        .header("authorization", format!("Bearer {token}"))
-        .body(Body::empty())
-        .unwrap()
+    lan_peer(
+        Request::builder()
+            .uri(uri)
+            .header("authorization", format!("Bearer {token}"))
+            .body(Body::empty())
+            .unwrap(),
+    )
 }
 
 async fn seed_device(state: &AppState, id: &str, kind: DeviceKind) {
@@ -105,10 +110,10 @@ async fn unknown_device_events_are_not_found() {
     let state = test_state().await;
     let response = app(state)
         .oneshot(
-            Request::builder()
+            local(Request::builder()
                 .uri("/api/devices/missing/events")
                 .body(Body::empty())
-                .unwrap(),
+                .unwrap()),
         )
         .await
         .unwrap();
@@ -125,10 +130,10 @@ async fn connected_tv_receives_play_as_sse() {
     let response = tokio::time::timeout(
         Duration::from_secs(2),
         app.oneshot(
-            Request::builder()
+            local(Request::builder()
                 .uri("/api/devices/tv-1/events")
                 .body(Body::empty())
-                .unwrap(),
+                .unwrap()),
         ),
     )
     .await
@@ -192,10 +197,10 @@ async fn idle_event_stream_emits_keep_alive_comment() {
     let response = tokio::time::timeout(
         Duration::from_secs(2),
         app.oneshot(
-            Request::builder()
+            local(Request::builder()
                 .uri("/api/devices/tv-idle/events")
                 .body(Body::empty())
-                .unwrap(),
+                .unwrap()),
         ),
     )
     .await

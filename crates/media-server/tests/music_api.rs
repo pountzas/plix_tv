@@ -6,6 +6,9 @@ use media_db::{insert_library, scan_music_library, upsert_parsed_track, LibraryR
 use media_server::{app, AppState};
 use sqlx::sqlite::{SqliteConnectOptions, SqlitePool};
 use tower::Service;
+
+mod common;
+use common::local;
 use tower::ServiceExt;
 
 async fn test_state() -> AppState {
@@ -32,7 +35,7 @@ where
     S::Error: std::fmt::Debug,
     S::Future: Send,
 {
-    let request = Request::builder().uri(uri).body(Body::empty()).unwrap();
+    let request = local(Request::builder().uri(uri).body(Body::empty()).unwrap());
     let response = ServiceExt::<Request<Body>>::ready(app)
         .await
         .unwrap()
