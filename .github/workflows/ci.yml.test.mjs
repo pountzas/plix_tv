@@ -84,7 +84,7 @@ test('PR ci.yml runs full checks on Linux only; macOS is workflow_dispatch only'
   assert.match(yaml, /paths-ignore/)
 
   assert.match(yaml, /actions\/checkout@/)
-  assert.match(yaml, /dtolnay\/rust-toolchain@stable/)
+  assert.match(yaml, /dtolnay\/rust-toolchain@[0-9a-f]{40} # stable/)
 
   assert.match(yaml, /apps\/mobile/)
   assert.match(yaml, /apps\/desktop/)

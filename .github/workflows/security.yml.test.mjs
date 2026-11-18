@@ -46,7 +46,7 @@ test('security.yml scans code, dependencies, and secrets on pull requests and a 
 
   assert.match(yaml, /upload:\s*never/)
   assert.match(yaml, /output:\s*codeql-results/)
-  assert.match(yaml, /actions\/upload-artifact@v4/)
+  assert.match(yaml, /actions\/upload-artifact@[0-9a-f]{40} # v4/)
   assert.match(yaml, /if:\s*always\(\)/)
   assert.match(yaml, /codeql-sarif-\$\{\{\s*matrix\.language\s*\}\}/)
   assert.match(yaml, /path:\s*codeql-results/)
