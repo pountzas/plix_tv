@@ -57,6 +57,12 @@ fun plixOkHttpClient(
         .build()
 }
 
+fun requireCertPin(certSha256: String?): String {
+    val pin = certSha256?.trim()?.lowercase().orEmpty()
+    require(pin.isNotEmpty()) { "certSha256 required for LAN TLS" }
+    return pin
+}
+
 fun plixHttpDataSourceFactory(
     certSha256: String?,
     authToken: String?,

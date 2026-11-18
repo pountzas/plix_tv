@@ -29,35 +29,62 @@ class PlixClients(
     lateinit var pairing: PairingRepository
         private set
 
+    var lastTrustOnFirstUse: Boolean = true
+        internal set
+
+    private var activePin: String? = null
+
     init {
         applyServerUrl(initialBaseUrl)
     }
 
     fun applyServerUrl(url: String) {
         val next = normalizeServerUrl(url)
-        if (next.isEmpty() || next == baseUrl) {
+        if (next.isEmpty()) {
+            return
+        }
+        val stored = tokenStore.read()
+        val storedPin =
+            stored
+                ?.takeIf { normalizeServerUrl(it.baseUrl) == next }
+                ?.certSha256
+                ?.takeIf { it.isNotBlank() }
+        val trustOnFirstUse = storedPin == null
+        if (next == baseUrl && storedPin == activePin) {
             return
         }
         baseUrl = next
-        val storedPin = tokenStore.read()?.certSha256
-        val httpClient =
-            httpClientFactory(
-                storedPin,
-                storedPin.isNullOrBlank(),
-            )
+        rebuildClients(storedPin, trustOnFirstUse)
+    }
+
+    fun refreshTlsFromStore() {
+        val stored = tokenStore.read() ?: return
+        val pin = stored.certSha256.trim().takeIf { it.isNotEmpty() } ?: return
+        val next = normalizeServerUrl(stored.baseUrl)
+        if (next.isEmpty()) {
+            return
+        }
+        baseUrl = next
+        rebuildClients(pin, trustOnFirstUse = false)
+    }
+
+    internal fun rebuildClients(certSha256: String?, trustOnFirstUse: Boolean) {
+        activePin = certSha256
+        lastTrustOnFirstUse = trustOnFirstUse
+        val httpClient = httpClientFactory(certSha256, trustOnFirstUse)
         api =
             OkHttpPlixApi(
-                baseUrl = next,
+                baseUrl = baseUrl,
                 tokenStore = tokenStore,
                 capabilities = capabilities,
                 client = httpClient,
             )
-        events = DeviceEventClient(baseUrl = next, client = httpClient)
+        events = DeviceEventClient(baseUrl = baseUrl, client = httpClient)
         pairing =
             PairingRepository(
                 api = api,
                 tokenStore = tokenStore,
-                baseUrl = next,
+                baseUrl = baseUrl,
                 capabilities = capabilities,
                 deviceName = deviceName,
                 reportedDevice = reportedDevice,

@@ -117,11 +117,10 @@ fun PlixTvApp(
                 capabilities = TvCapabilities::detect,
             )
         }
-    val api =
-        remember(serverUrl) {
-            clients.applyServerUrl(serverUrl)
-            clients.api
-        }
+    LaunchedEffect(serverUrl) {
+        clients.applyServerUrl(serverUrl)
+    }
+    val api = clients.api
     val eventClient = clients.events
     val pairingRepository = clients.pairing
     DisposableEffect(route) {
@@ -217,6 +216,7 @@ fun PlixTvApp(
                         pairingError = null
                         try {
                             repo.pair(pin)
+                            clients.refreshTlsFromStore()
                             tokenStore.read()?.baseUrl?.let { stored ->
                                 selection.onPaired(stored)
                                 serverUrl = selection.url

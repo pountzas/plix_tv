@@ -74,6 +74,60 @@ class PlixClientsTest {
     }
 
     @Test
+    fun refreshTlsFromStore_rebuildsPinnedClientAfterPairing() = runTest {
+        val buildArgs = mutableListOf<Pair<String?, Boolean>>()
+        val tokenStore = FakeTokenStore()
+        val clients =
+            PlixClients(
+                initialBaseUrl = "https://10.0.2.2:32400",
+                tokenStore = tokenStore,
+                capabilities = { TvCapabilities.report { true } },
+                httpClientFactory = { pin, trustOnFirstUse ->
+                    buildArgs += pin to trustOnFirstUse
+                    recordingClient(mutableListOf())
+                },
+            )
+
+        clients.applyServerUrl("https://192.168.1.20:32400")
+        assertEquals(true, clients.lastTrustOnFirstUse)
+        clients.pairing.pair("123456")
+        buildArgs.clear()
+        clients.refreshTlsFromStore()
+
+        assertEquals(false, clients.lastTrustOnFirstUse)
+        assertEquals(1, buildArgs.size)
+        assertEquals(TEST_CERT, buildArgs.single().first)
+        assertEquals(false, buildArgs.single().second)
+    }
+
+    @Test
+    fun applyServerUrl_rebuildsWhenStoredPinAppearsWithoutUrlChange() = runTest {
+        val buildArgs = mutableListOf<Pair<String?, Boolean>>()
+        val tokenStore = FakeTokenStore()
+        val clients =
+            PlixClients(
+                initialBaseUrl = "https://10.0.2.2:32400",
+                tokenStore = tokenStore,
+                capabilities = { TvCapabilities.report { true } },
+                httpClientFactory = { pin, trustOnFirstUse ->
+                    buildArgs += pin to trustOnFirstUse
+                    recordingClient(mutableListOf())
+                },
+            )
+
+        clients.applyServerUrl("https://192.168.1.20:32400")
+        assertEquals(true, clients.lastTrustOnFirstUse)
+        clients.pairing.pair("123456")
+        buildArgs.clear()
+        clients.applyServerUrl("https://192.168.1.20:32400")
+
+        assertEquals(false, clients.lastTrustOnFirstUse)
+        assertEquals(1, buildArgs.size)
+        assertEquals(TEST_CERT, buildArgs.single().first)
+        assertEquals(false, buildArgs.single().second)
+    }
+
+    @Test
     fun applyServerUrl_addsSchemeAndStripsTrailingSlash() = runTest {
         val requested = mutableListOf<String>()
         val tokenStore = FakeTokenStore()

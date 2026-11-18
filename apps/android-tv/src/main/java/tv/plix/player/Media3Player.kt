@@ -7,6 +7,7 @@ import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import tv.plix.tls.plixHttpDataSourceFactory
+import tv.plix.tls.requireCertPin
 
 /**
  * Production [MediaPlayer] backed by Media3 ExoPlayer.
@@ -20,9 +21,9 @@ class Media3Player(
 ) : MediaPlayer {
     private val dataSourceFactory =
         plixHttpDataSourceFactory(
-            certSha256 = certSha256,
+            certSha256 = requireCertPin(certSha256),
             authToken = authToken,
-            trustOnFirstUse = certSha256.isNullOrBlank(),
+            trustOnFirstUse = false,
         )
 
     val exoPlayer: ExoPlayer =

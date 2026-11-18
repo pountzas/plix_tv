@@ -16,6 +16,17 @@ class MoviePosterRequestTest {
     }
 
     @Test
+    fun fetchPosterBytes_returnsNullWithoutCertPin() {
+        server.start()
+        val baseUrl = server.url("/").toString().trimEnd('/')
+        val poster = moviePosterRequest("/images/m1", baseUrl, "secret")
+        checkNotNull(poster)
+        assertNull(fetchPosterBytes(poster, certSha256 = null))
+        assertNull(fetchPosterBytes(poster, certSha256 = "  "))
+        assertEquals(0, server.requestCount)
+    }
+
+    @Test
     fun moviePosterRequest_usesBearerWhenPosterUrlIsPresent() {
         server.start()
         val jpeg = byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0x66, 0x61, 0x6B, 0x65)
@@ -24,7 +35,11 @@ class MoviePosterRequestTest {
 
         val poster = moviePosterRequest("/images/m1", baseUrl, "secret")
         checkNotNull(poster)
-        val bytes = fetchPosterBytes(poster, certSha256 = null)
+        val bytes =
+            fetchPosterBytes(
+                poster,
+                certSha256 = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            )
 
         val recorded = server.takeRequest()
         assertEquals("/images/m1", recorded.path)

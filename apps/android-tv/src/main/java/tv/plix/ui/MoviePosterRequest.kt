@@ -28,13 +28,18 @@ fun moviePosterRequest(
 fun fetchPosterBytes(
     poster: MoviePosterRequest,
     certSha256: String?,
-    client: OkHttpClient =
-        plixOkHttpClient(
-            certSha256 = certSha256,
-            trustOnFirstUse = certSha256.isNullOrBlank(),
-        ),
+    client: OkHttpClient? = null,
 ): ByteArray? {
-    client.newCall(posterHttpRequest(poster)).execute().use { response ->
+    if (certSha256.isNullOrBlank()) {
+        return null
+    }
+    val httpClient =
+        client
+            ?: plixOkHttpClient(
+                certSha256 = certSha256,
+                trustOnFirstUse = false,
+            )
+    httpClient.newCall(posterHttpRequest(poster)).execute().use { response ->
         if (!response.isSuccessful) {
             return null
         }

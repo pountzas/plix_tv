@@ -13,6 +13,12 @@ import okhttp3.tls.HeldCertificate
 
 class PlixPinnedTlsTest {
     @Test
+    fun requireCertPin_failsClosedWhenPinMissing() {
+        assertFailsWith<IllegalArgumentException> { requireCertPin(null) }
+        assertFailsWith<IllegalArgumentException> { requireCertPin("  ") }
+    }
+
+    @Test
     fun pinnedTrustManager_rejects_mismatched_leaf_hash() {
         val held = HeldCertificate.Builder().addSubjectAlternativeName("localhost").build()
         val leaf = held.certificate
