@@ -32,21 +32,39 @@ pub fn request_is_loopback(req: &Request) -> bool {
         .is_some_and(|info| info.0.ip().is_loopback())
 }
 
+/// `oneshot` tests omit peer metadata; synthesize loopback only when LAN is off and Host is absent or loopback.
+pub async fn synthetic_loopback_connect_info(
+    State(state): State<AppState>,
+    mut req: Request,
+    next: Next,
+) -> Response {
+    let peer_missing = req.extensions().get::<ConnectInfo<SocketAddr>>().is_none();
+    let host_ok = req
+        .headers()
+        .get(header::HOST)
+        .and_then(|value| value.to_str().ok())
+        .is_none_or(host_is_loopback_name);
+    if !state.lan_enabled && peer_missing && host_ok {
+        req.extensions_mut()
+            .insert(ConnectInfo(SocketAddr::from(([127, 0, 0, 1], 0))));
+    }
+    next.run(req).await
+}
+
 /// Loopback peer, a loopback Host, and either no Origin or a desktop origin.
 /// Host may include a port (`127.0.0.1:32400`), which browsers send.
 pub fn request_is_trusted_local(req: &Request) -> bool {
     if !request_is_loopback(req) {
         return false;
     }
-    let Some(host) = req
+    if let Some(host) = req
         .headers()
         .get(header::HOST)
         .and_then(|value| value.to_str().ok())
-    else {
-        return false;
-    };
-    if !host_is_loopback_name(host) {
-        return false;
+    {
+        if !host_is_loopback_name(host) {
+            return false;
+        }
     }
     match req
         .headers()

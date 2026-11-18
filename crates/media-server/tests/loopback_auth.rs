@@ -249,6 +249,65 @@ async fn lan_off_rebinding_host_pairing_start_returns_403() {
 }
 
 #[tokio::test]
+async fn lan_off_rebinding_host_movies_returns_401() {
+    let app = app(local_state().await);
+    let response = app
+        .oneshot(request_as(
+            "GET",
+            "/api/movies",
+            SocketAddr::from(([127, 0, 0, 1], 50_000)),
+            "evil.example",
+            None,
+        ))
+        .await
+        .unwrap();
+
+    assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+}
+
+#[tokio::test]
+async fn lan_off_rebinding_host_libraries_returns_401() {
+    let app = app(local_state().await);
+    let mut request = request_as(
+        "POST",
+        "/api/libraries",
+        SocketAddr::from(([127, 0, 0, 1], 50_000)),
+        "evil.example",
+        None,
+    );
+    *request.body_mut() = Body::from(r#"{"name":"Evil","kind":"movies","path":"/tmp/evil"}"#);
+    request
+        .headers_mut()
+        .insert("content-type", "application/json".parse().unwrap());
+    let response = app.oneshot(request).await.unwrap();
+
+    assert!(matches!(
+        response.status(),
+        StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN
+    ));
+}
+
+#[tokio::test]
+async fn lan_off_rebinding_host_stream_returns_401() {
+    let app = app(local_state().await);
+    let response = app
+        .oneshot(request_as(
+            "GET",
+            "/stream/missing",
+            SocketAddr::from(([127, 0, 0, 1], 50_000)),
+            "evil.example",
+            None,
+        ))
+        .await
+        .unwrap();
+
+    assert!(matches!(
+        response.status(),
+        StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN
+    ));
+}
+
+#[tokio::test]
 async fn lan_off_loopback_host_pairing_start_returns_pin() {
     let app = app(local_state().await);
     let response = app
