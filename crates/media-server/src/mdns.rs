@@ -19,6 +19,7 @@ pub trait Bonjour {
     fn note_skipped(&self) {}
 }
 
+#[derive(Default)]
 struct FakeState {
     last: Option<ServiceInfo>,
     settled: bool,
@@ -28,15 +29,6 @@ struct FakeState {
 pub struct FakeBonjour {
     state: Arc<Mutex<FakeState>>,
     notify: Arc<Notify>,
-}
-
-impl Default for FakeState {
-    fn default() -> Self {
-        Self {
-            last: None,
-            settled: false,
-        }
-    }
 }
 
 impl FakeBonjour {

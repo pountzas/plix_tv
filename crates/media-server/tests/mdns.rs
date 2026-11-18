@@ -64,13 +64,7 @@ async fn serve_advertises_bound_port_only_when_lan_enabled() {
     let pool = connect_pool(&db).await.expect("pool");
     let server = tokio::spawn(serve_with(
         pool,
-        ServerConfig {
-            bind_host: "127.0.0.1".into(),
-            port: 0,
-            lan_enabled: false,
-            poster_dir: None,
-            tmdb_api_key: None,
-        },
+        ServerConfig::test_loopback(0),
         off.clone(),
     ));
     tokio::time::timeout(Duration::from_secs(5), off.wait_settled())
@@ -81,29 +75,19 @@ async fn serve_advertises_bound_port_only_when_lan_enabled() {
 
     let on = FakeBonjour::default();
     let pool = connect_pool(&db).await.expect("pool");
-    let server = tokio::spawn(serve_with(
-        pool,
-        ServerConfig {
-            bind_host: "127.0.0.1".into(),
-            port: 0,
-            lan_enabled: true,
-            poster_dir: None,
-            tmdb_api_key: None,
-        },
-        on.clone(),
-    ));
+    let mut cfg_on = ServerConfig::test_lan("127.0.0.2", 0);
+    cfg_on.lan_tls_dir = Some(dir.path().to_path_buf());
+    cfg_on.db_path = Some(db.clone());
+    let server = tokio::spawn(serve_with(pool, cfg_on, on.clone()));
     tokio::time::timeout(Duration::from_secs(5), on.wait_settled())
         .await
         .expect("lan on should settle");
+    let mut cfg_denied = ServerConfig::test_lan("127.0.0.2", 0);
+    cfg_denied.lan_tls_dir = Some(dir.path().to_path_buf());
+    cfg_denied.db_path = Some(db.clone());
     let denied = tokio::spawn(serve_with(
         connect_pool(&db).await.expect("pool"),
-        ServerConfig {
-            bind_host: "127.0.0.1".into(),
-            port: 0,
-            lan_enabled: true,
-            poster_dir: None,
-            tmdb_api_key: None,
-        },
+        cfg_denied,
         DenyAdvertise,
     ));
     tokio::time::sleep(Duration::from_millis(200)).await;

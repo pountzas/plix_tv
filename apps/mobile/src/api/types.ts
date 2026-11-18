@@ -84,6 +84,7 @@ export type DeviceKindDto = 'phone' | 'tv' | 'desktop'
 export type PairingCompleteResponse = {
   deviceId: string
   token: string
+  certSha256?: string
 }
 
 export type PlixClient = {

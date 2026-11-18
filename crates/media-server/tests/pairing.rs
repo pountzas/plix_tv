@@ -1,3 +1,5 @@
+use std::sync::Arc;
+
 use axum::body::Body;
 use axum::http::{Request, StatusCode};
 use http_body_util::BodyExt;
@@ -284,6 +286,36 @@ async fn movies_with_bearer_on_lan_returns_200() {
         .await
         .unwrap();
     assert_eq!(movies_response.status(), StatusCode::OK);
+}
+
+#[tokio::test]
+async fn pairing_complete_includes_cert_pin_when_lan_enabled() {
+    let mut state = test_state_lan().await;
+    state.lan_cert_sha256 = Some(Arc::from("abcd1234"));
+    *state.pairing_pin.lock().expect("pin lock") = Some(PairingPin {
+        pin: "111111".into(),
+        expires_at_unix: u64::MAX,
+    });
+    let app = app(state);
+
+    let response = app
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/pairing/complete")
+                .header("content-type", "application/json")
+                .body(Body::from(
+                    r#"{"pin":"111111","deviceName":"Pixel","deviceKind":"phone"}"#,
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    let body: serde_json::Value =
+        serde_json::from_slice(&response.into_body().collect().await.unwrap().to_bytes())
+            .unwrap();
+    assert_eq!(body["certSha256"], "abcd1234");
 }
 
 #[tokio::test]

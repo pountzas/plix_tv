@@ -34,6 +34,8 @@ pub struct PairingCompleteRequest {
 pub struct PairingCompleteResponse {
     pub device_id: String,
     pub token: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cert_sha256: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -167,7 +169,16 @@ pub async fn complete_pairing(
         .await
         .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
 
-    Ok(Json(PairingCompleteResponse { device_id, token }))
+    let cert_sha256 = state
+        .lan_cert_sha256
+        .as_ref()
+        .map(|pin| pin.as_ref().to_string());
+
+    Ok(Json(PairingCompleteResponse {
+        device_id,
+        token,
+        cert_sha256,
+    }))
 }
 
 pub async fn list_devices_handler(

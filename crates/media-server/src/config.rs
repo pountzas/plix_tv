@@ -1,14 +1,20 @@
-use std::net::SocketAddr;
+use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::path::{Path, PathBuf};
 
 pub struct ServerConfig {
     pub bind_host: String,
+    /// When LAN is on, listen for HTTPS on this address (never `0.0.0.0`).
+    pub lan_bind_host: Option<String>,
     pub port: u16,
     pub lan_enabled: bool,
     /// Directory for poster files. `None` keeps posters in memory for tests.
     pub poster_dir: Option<PathBuf>,
     /// TMDB v4 API Read Access Token. `None`, blank, or a rejected token skips artwork.
     pub tmdb_api_key: Option<String>,
+    /// Directory holding `lan-cert.pem` / `lan-key.pem`. Defaults beside the sqlite file in production.
+    pub lan_tls_dir: Option<PathBuf>,
+    /// Sqlite path used to locate TLS material when `lan_tls_dir` is unset.
+    pub db_path: Option<PathBuf>,
 }
 
 /// Posters live beside the sqlite file: `.../media.db` → `.../posters`.
@@ -22,13 +28,73 @@ pub fn poster_dir_for(db_path: &Path) -> PathBuf {
 impl ServerConfig {
     pub fn listen_addr(&self) -> SocketAddr {
         let host = if self.lan_enabled {
-            "0.0.0.0"
+            self.lan_bind_host
+                .as_deref()
+                .unwrap_or(self.bind_host.as_str())
         } else {
             self.bind_host.as_str()
         };
         format!("{host}:{}", self.port)
             .parse()
             .expect("ServerConfig must produce a valid socket address")
+    }
+
+    pub fn loopback_listen_addr(&self) -> SocketAddr {
+        format!("127.0.0.1:{}", self.port)
+            .parse()
+            .expect("loopback listen address must be valid")
+    }
+
+    pub fn tls_dir(&self, db_path: &Path) -> PathBuf {
+        self.lan_tls_dir
+            .clone()
+            .unwrap_or_else(|| crate::tls::tls_storage_dir(db_path))
+    }
+}
+
+/// Best-effort primary outbound IPv4 for binding HTTPS on the LAN interface.
+pub fn detect_lan_bind_ipv4() -> Option<String> {
+    let socket = std::net::UdpSocket::bind("0.0.0.0:0").ok()?;
+    socket.connect("192.168.1.1:9").ok()?;
+    let addr = socket.local_addr().ok()?;
+    let IpAddr::V4(ip) = addr.ip() else {
+        return None;
+    };
+    if ip.is_unspecified() || ip.is_loopback() {
+        return None;
+    }
+    Some(ip.to_string())
+}
+
+pub fn default_lan_bind_host() -> String {
+    detect_lan_bind_ipv4().unwrap_or_else(|| Ipv4Addr::LOCALHOST.to_string())
+}
+
+impl ServerConfig {
+    pub fn test_loopback(port: u16) -> Self {
+        Self {
+            bind_host: "127.0.0.1".into(),
+            lan_bind_host: None,
+            port,
+            lan_enabled: false,
+            poster_dir: None,
+            tmdb_api_key: None,
+            lan_tls_dir: None,
+            db_path: None,
+        }
+    }
+
+    pub fn test_lan(bind_host: &str, port: u16) -> Self {
+        Self {
+            bind_host: "127.0.0.1".into(),
+            lan_bind_host: Some(bind_host.into()),
+            port,
+            lan_enabled: true,
+            poster_dir: None,
+            tmdb_api_key: None,
+            lan_tls_dir: None,
+            db_path: None,
+        }
     }
 }
 

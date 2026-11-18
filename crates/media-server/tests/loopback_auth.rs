@@ -88,17 +88,13 @@ async fn http_status(addr: &str, request: &str) -> String {
 async fn loopback_movies_without_bearer_returns_200() {
     let dir = tempfile::tempdir().expect("tempdir");
     let bonjour = FakeBonjour::default();
+    let db_path = dir.path().join("media.db");
+    let mut cfg = ServerConfig::test_lan("127.0.0.2", 0);
+    cfg.lan_tls_dir = Some(dir.path().to_path_buf());
+    cfg.db_path = Some(db_path.clone());
     let server = tokio::spawn(serve_with(
-        connect_pool(&dir.path().join("media.db"))
-            .await
-            .expect("pool"),
-        ServerConfig {
-            bind_host: "127.0.0.1".into(),
-            port: 0,
-            lan_enabled: true,
-            poster_dir: None,
-            tmdb_api_key: None,
-        },
+        connect_pool(&db_path).await.expect("pool"),
+        cfg,
         bonjour.clone(),
     ));
     tokio::time::timeout(Duration::from_secs(5), bonjour.wait_settled())
@@ -385,13 +381,7 @@ async fn lan_off_loopback_movies_without_bearer_returns_200() {
         connect_pool(&dir.path().join("media.db"))
             .await
             .expect("pool"),
-        ServerConfig {
-            bind_host: "127.0.0.1".into(),
-            port,
-            lan_enabled: false,
-            poster_dir: None,
-            tmdb_api_key: None,
-        },
+        ServerConfig::test_loopback(port),
         bonjour.clone(),
     ));
     tokio::time::timeout(Duration::from_secs(5), bonjour.wait_settled())

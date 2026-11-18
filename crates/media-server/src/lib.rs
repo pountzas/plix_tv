@@ -2,6 +2,7 @@ mod app;
 mod artwork;
 mod auth;
 mod config;
+mod tls;
 mod db_catalog;
 mod hub;
 mod mdns;
@@ -16,7 +17,8 @@ mod transcode;
 
 pub use app::app;
 pub use artwork::{ArtworkSource, ProviderArtwork};
-pub use config::{poster_dir_for, ServerConfig};
+pub use config::{default_lan_bind_host, detect_lan_bind_ipv4, poster_dir_for, ServerConfig};
+pub use tls::{cert_sha256_hex, lan_tls_paths, load_or_generate_lan_tls, rustls_client_config_pinned, LanTlsIdentity};
 pub use hub::{DeviceHub, HubError};
 pub use mdns::{advertise_lan, Bonjour, FakeBonjour, MdnsAdvertiser, MdnsError, ServiceInfo};
 pub use poster_cache::PosterCache;

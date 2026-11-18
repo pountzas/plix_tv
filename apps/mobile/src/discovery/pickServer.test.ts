@@ -29,5 +29,5 @@ test('discoverServerUrl uses the picked Plix service', async () => {
   const url = await discoverServerUrl(async () => [
     { name: 'Plix (2)', host: '192.168.1.10', port: 8080, serviceType: '_plix._tcp' },
   ])
-  expect(url).toBe('http://192.168.1.10:8080')
+  expect(url).toBe('https://192.168.1.10:8080')
 })

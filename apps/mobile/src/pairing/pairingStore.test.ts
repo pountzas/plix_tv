@@ -18,7 +18,8 @@ function createMemoryStore(): KeyValueStore {
 test('savePairing then loadPairing returns saved state', async () => {
   const store = createMemoryStore()
   const state = {
-    baseUrl: 'http://10.0.0.8:32400',
+    baseUrl: 'https://10.0.0.8:32400',
+    certSha256: 'a'.repeat(64),
     token: 't',
     deviceId: 'd',
   }

@@ -1,4 +1,9 @@
-export type PairingState = { baseUrl: string; token: string; deviceId: string } | null
+export type PairingState = {
+  baseUrl: string
+  token: string
+  deviceId: string
+  certSha256: string
+} | null
 
 export type KeyValueStore = {
   getItem: (key: string) => Promise<string | null>

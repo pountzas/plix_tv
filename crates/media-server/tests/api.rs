@@ -150,24 +150,12 @@ async fn list_movies_after_insert() {
 
 #[test]
 fn loopback_when_lan_disabled() {
-    let cfg = ServerConfig {
-        bind_host: "127.0.0.1".into(),
-        port: 32400,
-        lan_enabled: false,
-        poster_dir: None,
-        tmdb_api_key: None,
-    };
+    let cfg = ServerConfig::test_loopback(32400);
     assert_eq!(cfg.listen_addr().to_string(), "127.0.0.1:32400");
 }
 
 #[test]
-fn lan_enabled_listens_all() {
-    let cfg = ServerConfig {
-        bind_host: "127.0.0.1".into(),
-        port: 32400,
-        lan_enabled: true,
-        poster_dir: None,
-        tmdb_api_key: None,
-    };
-    assert_eq!(cfg.listen_addr().to_string(), "0.0.0.0:32400");
+fn lan_enabled_listens_on_chosen_host() {
+    let cfg = ServerConfig::test_lan("192.168.1.8", 32400);
+    assert_eq!(cfg.listen_addr().to_string(), "192.168.1.8:32400");
 }

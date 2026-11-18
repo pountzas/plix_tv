@@ -13,6 +13,15 @@ test('completePairing stores token from JSON', async () => {
   expect(result.token).toBe('tok_abc')
 })
 
+test('listMovies on https rejects missing certificate pin', async () => {
+  const client = createClient({
+    baseUrl: 'https://192.168.1.5:32400',
+    token: 'tok_abc',
+    fetchImpl: fetch,
+  })
+  await expect(client.listMovies()).rejects.toThrow(/unpinned certificate rejected/)
+})
+
 test('listMovies sends Authorization Bearer tok_abc', async () => {
   let authHeader: string | null = null
   const fetchImpl: typeof fetch = async (_input, init) => {

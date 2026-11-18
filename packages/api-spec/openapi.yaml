@@ -7,7 +7,10 @@ info:
 
     **Loopback (LAN off):** desktop sidecar binds `http://127.0.0.1:32400`. Bearer auth is not required.
 
-    **LAN on:** server may bind all interfaces. Protected routes require
+    **LAN on:** the server binds HTTPS on the chosen LAN IPv4 address (not `0.0.0.0`).
+    Loopback HTTP stays on `http://127.0.0.1:32400` for the desktop app.
+    `POST /api/pairing/complete` returns `certSha256` (SHA-256 of the TLS certificate DER, lowercase hex)
+    so clients can pin the server certificate. Protected routes require
     `Authorization: Bearer <device-token>` from pairing. CORS policy when LAN is on:
     **any origin** (`Access-Control-Allow-Origin: *`), allow `Authorization` and
     `Content-Type` request headers, methods GET/POST/PUT/DELETE/OPTIONS.
@@ -34,8 +37,8 @@ info:
 servers:
   - url: http://127.0.0.1:32400
     description: Desktop sidecar (loopback)
-  - url: http://0.0.0.0:32400
-    description: LAN bind when lan_enabled (clients use host LAN IP)
+  - url: https://192.168.1.5:32400
+    description: LAN HTTPS when lan_enabled (clients use discovered host)
 
 paths:
   /health:
@@ -929,6 +932,9 @@ components:
         token:
           type: string
           description: Raw bearer token; returned once; server stores SHA-256 only
+        certSha256:
+          type: string
+          description: SHA-256 (hex) of the LAN TLS certificate; present when LAN is enabled
 
     DeviceDto:
       type: object
