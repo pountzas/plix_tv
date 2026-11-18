@@ -1,6 +1,6 @@
 use std::net::SocketAddr;
 
-use axum::extract::{ConnectInfo, Request, State};
+use axum::extract::{ConnectInfo, Extension, Request, State};
 use axum::http::{header, StatusCode};
 use axum::middleware::Next;
 use axum::response::Response;
@@ -18,6 +18,28 @@ pub struct BearerDevice {
 /// `require_bearer` skipped the token because the peer is trusted-local.
 #[derive(Clone, Copy, Debug)]
 pub struct TrustedLocal;
+
+/// Library and scan creation are desktop-only admin actions.
+pub fn require_trusted_local(trusted: Option<Extension<TrustedLocal>>) -> Result<(), StatusCode> {
+    if trusted.is_some() {
+        Ok(())
+    } else {
+        Err(StatusCode::FORBIDDEN)
+    }
+}
+
+/// Trusted-local may remove any device; a bearer may unpair only itself.
+pub fn authorize_delete_device(
+    bearer: Option<Extension<BearerDevice>>,
+    trusted: Option<Extension<TrustedLocal>>,
+    device_id: &str,
+) -> Result<(), StatusCode> {
+    match (&bearer, &trusted) {
+        (_, Some(Extension(TrustedLocal))) => Ok(()),
+        (Some(Extension(device)), None) if device.id == device_id => Ok(()),
+        _ => Err(StatusCode::FORBIDDEN),
+    }
+}
 
 const TRUSTED_ORIGINS: &[&str] = &[
     "tauri://localhost",

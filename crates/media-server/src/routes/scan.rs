@@ -1,6 +1,6 @@
 use std::path::Path;
 
-use axum::extract::{Path as AxumPath, State};
+use axum::extract::{Extension, Path as AxumPath, State};
 use axum::http::StatusCode;
 use axum::Json;
 use media_core::{
@@ -9,6 +9,7 @@ use media_core::{
 use media_db::{get_library, list_movies, scan_music_library};
 use serde::Serialize;
 
+use crate::auth::{require_trusted_local, TrustedLocal};
 use crate::db_catalog::DbCatalog;
 use crate::AppState;
 
@@ -48,8 +49,10 @@ impl Probe for SkipProbe {
 
 pub async fn scan_library_handler(
     State(state): State<AppState>,
+    trusted: Option<Extension<TrustedLocal>>,
     AxumPath(library_id): AxumPath<String>,
 ) -> Result<Json<ScanSummaryDto>, StatusCode> {
+    require_trusted_local(trusted)?;
     let Some(library) = get_library(&state.pool, &library_id)
         .await
         .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?

@@ -1,4 +1,4 @@
-use axum::extract::State;
+use axum::extract::{Extension, State};
 use axum::http::StatusCode;
 use axum::Json;
 use media_core::LibraryKind;
@@ -6,6 +6,7 @@ use media_db::{insert_library, list_libraries, LibraryRecord};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
+use crate::auth::{require_trusted_local, TrustedLocal};
 use crate::AppState;
 
 #[derive(Debug, Serialize, Deserialize, PartialEq, Eq)]
@@ -63,8 +64,10 @@ fn to_dto(rec: LibraryRecord) -> LibraryDto {
 
 pub async fn create_library(
     State(state): State<AppState>,
+    trusted: Option<Extension<TrustedLocal>>,
     Json(body): Json<CreateLibraryRequest>,
 ) -> Result<Json<LibraryDto>, StatusCode> {
+    require_trusted_local(trusted)?;
     let rec = LibraryRecord {
         id: Uuid::new_v4().to_string(),
         name: body.name,
