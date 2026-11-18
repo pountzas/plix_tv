@@ -48,8 +48,12 @@ test('release-mobile.yml decides ota without bumping and builds an apk from a mo
   assert.match(ota, /mobile-ota-/)
 
   const apk = jobBlock(yaml, 'build-apk')
-  assert.match(apk, /eas build/)
+  assert.match(apk, /eas-cli build/)
+  assert.match(apk, /--local\b/)
   assert.match(apk, /--profile production/)
+  assert.match(apk, /setup-android/)
+  assert.doesNotMatch(apk, /--wait\b/)
+  assert.doesNotMatch(apk, /buildUrl/)
   assert.doesNotMatch(apk, /npm version/)
   assert.doesNotMatch(apk, /git commit/)
 })

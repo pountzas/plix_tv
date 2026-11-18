@@ -7,10 +7,15 @@ on:
       - main
   push:
     branches:
+      - dev
       - main
   schedule:
     # Monday 06:00 UTC.
     - cron: "0 6 * * 1"
+
+concurrency:
+  group: security-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
@@ -118,12 +123,35 @@ jobs:
         with:
           fetch-depth: 0
 
-      - uses: gitleaks/gitleaks-action@v3
+      - name: Install gitleaks
         env:
-          # Workflow token for listing pull request commits. Not a signing secret.
-          GITHUB_TOKEN: ${{ github.token }}
-          GITLEAKS_ENABLE_COMMENTS: "false"
-          GITLEAKS_ENABLE_UPLOAD_ARTIFACT: "false"
+          GITLEAKS_VERSION: 8.24.2
+          GITLEAKS_SHA256: fa0500f6b7e41d28791ebc680f5dd9899cd42b58629218a5f041efa899151a8e
+        run: |
+          set -euo pipefail
+          TARBALL="${RUNNER_TEMP}/gitleaks.tar.gz"
+          curl -sSfL -o "${TARBALL}" "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          echo "${GITLEAKS_SHA256}  ${TARBALL}" | sha256sum -c -
+          tar -xzf "${TARBALL}" -C "${RUNNER_TEMP}"
+          sudo install -m 755 "${RUNNER_TEMP}/gitleaks" /usr/local/bin/gitleaks
+          gitleaks version
+
+      - name: Scan commit range (gitleaks CLI, no Advanced Security)
+        run: |
+          set -euo pipefail
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            RANGE="${{ github.event.pull_request.base.sha }}..${{ github.sha }}"
+            gitleaks detect --source . --redact --log-opts="${RANGE}"
+          elif [ "${{ github.event_name }}" = "push" ]; then
+            BEFORE="${{ github.event.before }}"
+            if [ -z "${BEFORE}" ] || [ "${BEFORE}" = "0000000000000000000000000000000000000000" ] || ! git cat-file -e "${BEFORE}^{commit}" 2>/dev/null; then
+              gitleaks detect --source . --redact
+            else
+              gitleaks detect --source . --redact --log-opts="${BEFORE}..${{ github.sha }}"
+            fi
+          else
+            gitleaks detect --source . --redact
+          fi
 
   contracts:
     name: Workflow contracts

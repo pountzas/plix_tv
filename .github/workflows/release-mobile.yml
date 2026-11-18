@@ -109,36 +109,43 @@ jobs:
             exit 1
           fi
 
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - uses: android-actions/setup-android@v4
+
       - name: Install mobile dependencies
         working-directory: apps/mobile
         run: npm ci
 
-      - name: eas build
+      # EAS Free cloud builds are quota-capped; --local uses the runner (Actions minutes only).
+      - name: eas build (local)
         id: build
         working-directory: apps/mobile
         env:
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
         run: |
-          BUILD_JSON=$(npx eas-cli build --platform android --profile production --non-interactive --wait --json)
-          echo "$BUILD_JSON" > build-output.json
-          BUILD_URL=$(node -e "const d=JSON.parse(require('fs').readFileSync('build-output.json','utf8')); const b=Array.isArray(d)?d[0]:d; console.log(b.artifacts?.buildUrl||b.artifacts?.applicationArchiveUrl||'');")
-          if [ -z "$BUILD_URL" ]; then
-            echo "::error::EAS build finished but no APK artifact URL was found"
+          set -euo pipefail
+          OUT="${RUNNER_TEMP}/plix-mobile.apk"
+          npx eas-cli build --platform android --profile production --local --non-interactive --output "$OUT"
+          if [ ! -f "$OUT" ]; then
+            echo "::error::Local EAS build did not produce $OUT"
             exit 1
           fi
-          echo "build_url=$BUILD_URL" >> "$GITHUB_OUTPUT"
+          if ! unzip -t "$OUT" >/dev/null; then
+            echo "::error::Local build output is not a valid APK"
+            exit 1
+          fi
+          echo "apk_path=$OUT" >> "$GITHUB_OUTPUT"
 
       - name: Upload APK to GitHub Release
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          BUILD_URL: ${{ steps.build.outputs.build_url }}
         run: |
           TAG="${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}"
           VERSION="${TAG#mobile-v}"
           APK="plix-mobile-${VERSION}.apk"
-          curl -fL --retry 3 -o "$APK" "$BUILD_URL"
-          if ! unzip -t "$APK" >/dev/null; then
-            echo "::error::Downloaded artifact is not a valid APK"
-            exit 1
-          fi
+          cp "${{ steps.build.outputs.apk_path }}" "$APK"
           gh release upload "$TAG" "$APK" --clobber
