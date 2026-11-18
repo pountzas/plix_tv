@@ -51,11 +51,7 @@ pub fn load_or_generate_lan_tls(dir: &Path) -> anyhow::Result<LanTlsIdentity> {
         return identity_from_pem(&cert_pem, &key_pem);
     }
 
-    if let Some(parent) = dir.parent().filter(|p| !p.as_os_str().is_empty()) {
-        fs::create_dir_all(parent).with_context(|| format!("create tls dir {}", parent.display()))?;
-    } else if dir != Path::new(".") {
-        fs::create_dir_all(dir).with_context(|| format!("create tls dir {}", dir.display()))?;
-    }
+    fs::create_dir_all(dir).with_context(|| format!("create tls dir {}", dir.display()))?;
 
     let key_pair = KeyPair::generate().context("generate LAN TLS key")?;
     let mut params = CertificateParams::new(vec!["plix.local".into()])
@@ -75,7 +71,7 @@ pub fn load_or_generate_lan_tls(dir: &Path) -> anyhow::Result<LanTlsIdentity> {
 
     fs::write(&cert_path, &cert_pem)
         .with_context(|| format!("write {}", cert_path.display()))?;
-    fs::write(&key_path, &key_pem).with_context(|| format!("write {}", key_path.display()))?;
+    write_private_key_pem(&key_path, &key_pem)?;
 
     identity_from_pem(&cert_pem, &key_pem)
 }
@@ -109,6 +105,22 @@ fn parse_first_cert_der(pem: &str) -> anyhow::Result<Vec<u8>> {
         rustls_pemfile::Item::X509Certificate(der) => Ok(der.to_vec()),
         _ => anyhow::bail!("expected X509 certificate in PEM"),
     }
+}
+
+fn write_private_key_pem(path: &Path, key_pem: &str) -> anyhow::Result<()> {
+    let mut opts = fs::OpenOptions::new();
+    opts.write(true).create(true).truncate(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        opts.mode(0o600);
+    }
+    let mut file = opts
+        .open(path)
+        .with_context(|| format!("open {}", path.display()))?;
+    std::io::Write::write_all(&mut file, key_pem.as_bytes())
+        .with_context(|| format!("write {}", path.display()))?;
+    Ok(())
 }
 
 fn parse_private_key_der(pem: &str) -> anyhow::Result<Vec<u8>> {
@@ -162,35 +174,36 @@ impl rustls::client::danger::ServerCertVerifier for PinnedCertVerifier {
 
     fn verify_tls12_signature(
         &self,
-        _message: &[u8],
-        _cert: &CertificateDer<'_>,
-        _dss: &rustls::DigitallySignedStruct,
+        message: &[u8],
+        cert: &CertificateDer<'_>,
+        dss: &rustls::DigitallySignedStruct,
     ) -> Result<rustls::client::danger::HandshakeSignatureValid, rustls::Error> {
-        Ok(rustls::client::danger::HandshakeSignatureValid::assertion())
+        rustls::crypto::verify_tls12_signature(
+            message,
+            cert,
+            dss,
+            &rustls::crypto::ring::default_provider().signature_verification_algorithms,
+        )
     }
 
     fn verify_tls13_signature(
         &self,
-        _message: &[u8],
-        _cert: &CertificateDer<'_>,
-        _dss: &rustls::DigitallySignedStruct,
+        message: &[u8],
+        cert: &CertificateDer<'_>,
+        dss: &rustls::DigitallySignedStruct,
     ) -> Result<rustls::client::danger::HandshakeSignatureValid, rustls::Error> {
-        Ok(rustls::client::danger::HandshakeSignatureValid::assertion())
+        rustls::crypto::verify_tls13_signature(
+            message,
+            cert,
+            dss,
+            &rustls::crypto::ring::default_provider().signature_verification_algorithms,
+        )
     }
 
     fn supported_verify_schemes(&self) -> Vec<rustls::SignatureScheme> {
-        vec![
-            rustls::SignatureScheme::RSA_PKCS1_SHA256,
-            rustls::SignatureScheme::ECDSA_NISTP256_SHA256,
-            rustls::SignatureScheme::ECDSA_NISTP384_SHA384,
-            rustls::SignatureScheme::ECDSA_NISTP521_SHA512,
-            rustls::SignatureScheme::RSA_PKCS1_SHA384,
-            rustls::SignatureScheme::RSA_PKCS1_SHA512,
-            rustls::SignatureScheme::RSA_PSS_SHA256,
-            rustls::SignatureScheme::RSA_PSS_SHA384,
-            rustls::SignatureScheme::RSA_PSS_SHA512,
-            rustls::SignatureScheme::ED25519,
-        ]
+        rustls::crypto::ring::default_provider()
+            .signature_verification_algorithms
+            .supported_schemes()
     }
 }
 
@@ -206,6 +219,17 @@ mod tests {
         assert_eq!(a.cert_sha256_hex, b.cert_sha256_hex);
         assert!(dir.path().join(LAN_CERT_FILE).is_file());
         assert!(dir.path().join(LAN_KEY_FILE).is_file());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn lan_key_pem_is_not_world_readable() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        load_or_generate_lan_tls(dir.path()).expect("generate");
+        let key_path = dir.path().join(LAN_KEY_FILE);
+        use std::os::unix::fs::PermissionsExt;
+        let mode = fs::metadata(&key_path).expect("metadata").permissions().mode();
+        assert_eq!(mode & 0o077, 0, "lan-key.pem must not be group/world accessible");
     }
 
 }

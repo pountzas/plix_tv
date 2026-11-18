@@ -1,4 +1,4 @@
-use std::net::{IpAddr, Ipv4Addr, SocketAddr};
+use std::net::{IpAddr, SocketAddr};
 use std::path::{Path, PathBuf};
 
 pub struct ServerConfig {
@@ -66,8 +66,8 @@ pub fn detect_lan_bind_ipv4() -> Option<String> {
     Some(ip.to_string())
 }
 
-pub fn default_lan_bind_host() -> String {
-    detect_lan_bind_ipv4().unwrap_or_else(|| Ipv4Addr::LOCALHOST.to_string())
+pub fn default_lan_bind_host() -> Option<String> {
+    detect_lan_bind_ipv4()
 }
 
 impl ServerConfig {

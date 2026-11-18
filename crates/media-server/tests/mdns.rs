@@ -51,6 +51,10 @@ fn advertise_lan(
     media_server::advertise_lan(bonjour, lan_enabled, info)
 }
 
+#[cfg_attr(
+    target_os = "macos",
+    ignore = "127.0.0.2 is not on lo0 by default"
+)]
 #[tokio::test]
 async fn serve_advertises_bound_port_only_when_lan_enabled() {
     use std::time::Duration;

@@ -1,3 +1,4 @@
+import { pinnedPlaybackLocalUrl } from 'plix-pinned-http'
 import type { MediaPlayer } from './MediaPlayer'
 import type { PhonePlatform } from './phonePlayback'
 
@@ -13,6 +14,8 @@ export type ExpoVideoLike = {
 export type CreateExpoVideoPlayerOptions = {
   authToken?: string | null
   platform?: PhonePlatform
+  certSha256?: string | null
+  baseUrl?: string | null
 }
 
 export function phoneStreamLoadSource(
@@ -36,8 +39,16 @@ export function createExpoVideoPlayer(
   const platform = opts?.platform ?? 'android'
   return {
     async load(url: string): Promise<void> {
+      let playbackUrl = url
+      const headers: Record<string, string> = {}
+      if (opts?.authToken) {
+        headers.Authorization = `Bearer ${opts.authToken}`
+      }
+      if (url.startsWith('https://') && opts?.certSha256) {
+        playbackUrl = await pinnedPlaybackLocalUrl(url, headers, opts.certSha256)
+      }
       await player.replaceAsync(
-        phoneStreamLoadSource(url, opts?.authToken, platform),
+        phoneStreamLoadSource(playbackUrl, opts?.authToken, platform),
       )
       player.play()
     },

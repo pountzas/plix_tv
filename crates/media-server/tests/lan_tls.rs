@@ -2,13 +2,29 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use media_server::{
-    connect_pool, load_or_generate_lan_tls, rustls_client_config_pinned, serve_with, FakeBonjour,
-    ServerConfig,
+    cert_sha256_hex, connect_pool, load_or_generate_lan_tls, rustls_client_config_pinned,
+    serve_with, FakeBonjour, ServerConfig,
 };
+use rcgen::KeyPair;
+use rustls::pki_types::{CertificateDer, PrivateKeyDer};
+use rustls::ServerConfig as RustlsServerConfig;
+use tokio::net::TcpListener;
 use tokio_rustls::rustls::pki_types::ServerName;
+use tokio_rustls::TlsAcceptor;
 
 /// Secondary loopback address (distinct from 127.0.0.1) for LAN HTTPS in tests.
 const TEST_LAN_HOST: &str = "127.0.0.2";
+
+fn parse_first_cert_der_for_test(pem: &str) -> Vec<u8> {
+    let mut reader = pem.as_bytes();
+    let item = rustls_pemfile::read_one(&mut reader)
+        .expect("read certificate PEM")
+        .expect("missing certificate PEM block");
+    match item {
+        rustls_pemfile::Item::X509Certificate(der) => der.to_vec(),
+        _ => panic!("expected X509 certificate in PEM"),
+    }
+}
 
 async fn wait_for_tcp(host_port: &str) {
     let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
@@ -21,6 +37,7 @@ async fn wait_for_tcp(host_port: &str) {
     panic!("no listener on {host_port}");
 }
 
+#[cfg_attr(target_os = "macos", ignore = "127.0.0.2 is not on lo0 by default")]
 #[tokio::test]
 async fn lan_listener_serves_tls_and_rejects_unpinned_cert() {
     let dir = tempfile::tempdir().expect("tempdir");
@@ -71,6 +88,62 @@ async fn lan_listener_serves_tls_and_rejects_unpinned_cert() {
     server.abort();
 }
 
+#[cfg_attr(target_os = "macos", ignore = "127.0.0.2 is not on lo0 by default")]
+#[tokio::test]
+async fn pinned_client_rejects_same_cert_with_wrong_signing_key() {
+    use rustls::server::ResolvesServerCert;
+    use rustls::sign::CertifiedKey;
+    use rustls::server::ClientHello;
+
+    let dir = tempfile::tempdir().expect("tempdir");
+    let _legit = load_or_generate_lan_tls(dir.path()).expect("tls");
+    let cert_path = dir.path().join("lan-cert.pem");
+    let cert_pem = std::fs::read_to_string(&cert_path).expect("cert pem");
+    let cert_der = parse_first_cert_der_for_test(&cert_pem);
+
+    let wrong_key = KeyPair::generate().expect("wrong key");
+    let wrong_signer = rustls::crypto::ring::sign::any_supported_type(
+        &PrivateKeyDer::Pkcs8(wrong_key.serialize_der().into()),
+    )
+    .expect("wrong signing key");
+    let certified = CertifiedKey::new(vec![CertificateDer::from(cert_der.clone())], wrong_signer);
+    #[derive(Debug)]
+    struct WrongKeyResolver(Arc<CertifiedKey>);
+    impl ResolvesServerCert for WrongKeyResolver {
+        fn resolve(&self, _client_hello: ClientHello<'_>) -> Option<Arc<CertifiedKey>> {
+            Some(self.0.clone())
+        }
+    }
+    let rustls_config = RustlsServerConfig::builder()
+        .with_no_client_auth()
+        .with_cert_resolver(Arc::new(WrongKeyResolver(Arc::new(certified))));
+    let acceptor = TlsAcceptor::from(Arc::new(rustls_config));
+
+    let listener = TcpListener::bind("127.0.0.1:0").await.expect("bind");
+    let addr = listener.local_addr().expect("local addr");
+    let server = tokio::spawn(async move {
+        let (tcp, _) = listener.accept().await.expect("accept");
+        let _ = acceptor.accept(tcp).await;
+    });
+
+    let pin = cert_sha256_hex(&cert_der);
+    let pinned = rustls_client_config_pinned(&pin).expect("pinned client");
+    let connector = tokio_rustls::TlsConnector::from(Arc::new(pinned));
+    let stream = tokio::net::TcpStream::connect(addr).await.expect("tcp");
+    let server_name = ServerName::try_from("plix.local").expect("sni");
+    let err = connector
+        .connect(server_name, stream)
+        .await
+        .expect_err("mismatched signing key must fail handshake");
+    assert!(
+        !err.to_string().is_empty(),
+        "handshake should fail for cert/key mismatch: {err}"
+    );
+
+    server.abort();
+}
+
+#[cfg_attr(target_os = "macos", ignore = "127.0.0.2 is not on lo0 by default")]
 #[tokio::test]
 async fn lan_https_health_returns_json() {
     use tokio::io::{AsyncReadExt, AsyncWriteExt};

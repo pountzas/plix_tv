@@ -47,6 +47,7 @@ jobs:
         working-directory: apps/mobile
         run: |
           npm ci
+          npm run typecheck
           npm test
 
       - name: npm test desktop

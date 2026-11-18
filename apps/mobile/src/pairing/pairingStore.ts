@@ -33,7 +33,11 @@ export async function loadPairing(store: KeyValueStore): Promise<PairingState> {
   if (raw === null || raw === '') {
     return null
   }
-  return JSON.parse(raw) as Exclude<PairingState, null>
+  const parsed = JSON.parse(raw) as Partial<Exclude<PairingState, null>>
+  if (!parsed.certSha256 || parsed.certSha256.trim() === '' || !parsed.baseUrl?.startsWith('https://')) {
+    return null
+  }
+  return parsed as Exclude<PairingState, null>
 }
 
 export const SELECTED_TV_KEY = 'plix.selectedTv'

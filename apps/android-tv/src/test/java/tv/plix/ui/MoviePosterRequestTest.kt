@@ -24,7 +24,7 @@ class MoviePosterRequestTest {
 
         val poster = moviePosterRequest("/images/m1", baseUrl, "secret")
         checkNotNull(poster)
-        val bytes = fetchPosterBytes(poster)
+        val bytes = fetchPosterBytes(poster, certSha256 = null)
 
         val recorded = server.takeRequest()
         assertEquals("/images/m1", recorded.path)

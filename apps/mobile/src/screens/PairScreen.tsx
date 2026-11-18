@@ -50,17 +50,22 @@ export function PairScreen({ onPaired, store, browse, serviceRecords }: PairScre
     setError(null)
     setSubmitting(true)
     try {
-      const client = createClient({ baseUrl: baseUrl.trim(), token: null })
+      const trimmedBaseUrl = baseUrl.trim()
+      const client = createClient({ baseUrl: trimmedBaseUrl, token: null })
       const result = await client.completePairing({
         pin: pin.trim(),
         deviceName: deviceName.trim() || 'Pixel',
         deviceKind: 'phone',
       })
+      if (trimmedBaseUrl.startsWith('https://') && !result.certSha256) {
+        throw new Error('Server did not return certSha256 for HTTPS pairing')
+      }
       await savePairing(
         {
-          baseUrl: baseUrl.trim(),
+          baseUrl: trimmedBaseUrl,
           token: result.token,
           deviceId: result.deviceId,
+          certSha256: result.certSha256 ?? '',
         },
         store ?? createSecureStoreAdapter(),
       )

@@ -8,15 +8,16 @@ import tv.plix.capabilities.TvCapabilities
 
 class PairingRepositoryTest {
     private val capabilities = { TvCapabilities.report { true } }
+    private val testCert = "a".repeat(64)
 
     @Test
     fun pair_callsApiWithDeviceKindTv_andSavesToken() = runTest {
-        val api = FakePlixApi(PairingComplete(deviceId = "dev1", token = "tok"))
+        val api = FakePlixApi(PairingComplete(deviceId = "dev1", token = "tok", certSha256 = testCert))
         val tokenStore = FakeTokenStore()
         val repository = PairingRepository(
             api = api,
             tokenStore = tokenStore,
-            baseUrl = "http://192.168.1.9:32400",
+            baseUrl = "https://192.168.1.9:32400",
             capabilities = capabilities,
         )
 
@@ -27,9 +28,10 @@ class PairingRepositoryTest {
         val saved = tokenStore.read()
         assertEquals("tok", saved?.token)
         assertEquals("dev1", saved?.deviceId)
-        assertEquals("http://192.168.1.9:32400", saved?.baseUrl)
+        assertEquals("https://192.168.1.9:32400", saved?.baseUrl)
+        assertEquals(testCert, saved?.certSha256)
         assertEquals(
-            "http://192.168.1.9:32400",
+            "https://192.168.1.9:32400",
             resolveServerUrl(
                 intentBaseUrl = null,
                 storedBaseUrl = saved?.baseUrl,
@@ -44,13 +46,13 @@ class PairingRepositoryTest {
 
     @Test
     fun pair_keepsTheSavedTokenWhenTheCapabilityReportFails() = runTest {
-        val api = FakePlixApi(PairingComplete(deviceId = "dev1", token = "tok"))
+        val api = FakePlixApi(PairingComplete(deviceId = "dev1", token = "tok", certSha256 = testCert))
         api.failCapabilities = true
         val tokenStore = FakeTokenStore()
         val repository = PairingRepository(
             api = api,
             tokenStore = tokenStore,
-            baseUrl = "http://192.168.1.9:32400",
+            baseUrl = "https://192.168.1.9:32400",
             capabilities = capabilities,
         )
 
@@ -62,19 +64,20 @@ class PairingRepositoryTest {
 
     @Test
     fun publishReportedCapabilities_sendsTheProfileForTheStoredDevice() = runTest {
-        val api = FakePlixApi(PairingComplete(deviceId = "dev1", token = "tok"))
+        val api = FakePlixApi(PairingComplete(deviceId = "dev1", token = "tok", certSha256 = testCert))
         val tokenStore = FakeTokenStore()
         tokenStore.save(
             StoredDevice(
-                baseUrl = "http://192.168.1.9:32400",
+                baseUrl = "https://192.168.1.9:32400",
                 token = "tok",
                 deviceId = "dev1",
+                certSha256 = testCert,
             ),
         )
         val repository = PairingRepository(
             api = api,
             tokenStore = tokenStore,
-            baseUrl = "http://192.168.1.9:32400",
+            baseUrl = "https://192.168.1.9:32400",
             capabilities = capabilities,
         )
 
@@ -86,20 +89,20 @@ class PairingRepositoryTest {
 
     @Test
     fun publishReportedCapabilities_skipsADeviceAlreadyReportedByAnotherRepository() = runTest {
-        val api = FakePlixApi(PairingComplete(deviceId = "dev1", token = "tok"))
+        val api = FakePlixApi(PairingComplete(deviceId = "dev1", token = "tok", certSha256 = testCert))
         val tokenStore = FakeTokenStore()
         val memory = ReportedDevice()
         val first = PairingRepository(
             api = api,
             tokenStore = tokenStore,
-            baseUrl = "http://192.168.1.9:32400",
+            baseUrl = "https://192.168.1.9:32400",
             capabilities = capabilities,
             reportedDevice = memory,
         )
         val second = PairingRepository(
             api = api,
             tokenStore = tokenStore,
-            baseUrl = "http://192.168.1.9:32400",
+            baseUrl = "https://192.168.1.9:32400",
             capabilities = capabilities,
             reportedDevice = memory,
         )

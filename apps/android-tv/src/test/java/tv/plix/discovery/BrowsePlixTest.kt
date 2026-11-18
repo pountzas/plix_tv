@@ -5,7 +5,7 @@ import kotlin.test.assertEquals
 
 class BrowsePlixTest {
     @Test
-    fun browsePlix_mapsMatchingPlixRecordsToHttpUrls() {
+    fun browsePlix_mapsMatchingPlixRecordsToHttpsUrls() {
         val records =
             """
             Plix|192.168.1.2|9000|_other._tcp
@@ -15,7 +15,7 @@ class BrowsePlixTest {
             """.trimIndent()
 
         assertEquals(
-            listOf("http://192.168.1.10:8080", "http://192.168.1.11:8081"),
+            listOf("https://192.168.1.10:8080", "https://192.168.1.11:8081"),
             browsePlix(records),
         )
     }

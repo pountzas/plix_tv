@@ -6,13 +6,15 @@ import tv.plix.events.DeviceEventClient
 import tv.plix.pairing.PairingRepository
 import tv.plix.pairing.ReportedDevice
 import tv.plix.pairing.TokenStore
+import tv.plix.tls.plixOkHttpClient
 
 class PlixClients(
     initialBaseUrl: String,
     private val tokenStore: TokenStore,
     private val capabilities: () -> ReportedCapabilities,
-    private val httpClient: OkHttpClient = OkHttpClient(),
     private val deviceName: String = "Android TV",
+    private val httpClientFactory: (certSha256: String?, trustOnFirstUse: Boolean) -> OkHttpClient =
+        ::plixOkHttpClient,
 ) {
     private val reportedDevice = ReportedDevice()
     var baseUrl: String = ""
@@ -37,6 +39,12 @@ class PlixClients(
             return
         }
         baseUrl = next
+        val storedPin = tokenStore.read()?.certSha256
+        val httpClient =
+            httpClientFactory(
+                storedPin,
+                storedPin.isNullOrBlank(),
+            )
         api =
             OkHttpPlixApi(
                 baseUrl = next,
@@ -44,7 +52,7 @@ class PlixClients(
                 capabilities = capabilities,
                 client = httpClient,
             )
-        events = DeviceEventClient(baseUrl = next)
+        events = DeviceEventClient(baseUrl = next, client = httpClient)
         pairing =
             PairingRepository(
                 api = api,
@@ -62,5 +70,5 @@ internal fun normalizeServerUrl(raw: String): String {
     if (trimmed.isEmpty()) {
         return ""
     }
-    return if (trimmed.contains("://")) trimmed else "http://$trimmed"
+    return if (trimmed.contains("://")) trimmed else "https://$trimmed"
 }

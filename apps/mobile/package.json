@@ -8,6 +8,7 @@
     "expo-secure-store": "~57.0.4",
     "expo-status-bar": "~57.0.1",
     "expo-video": "~57.0.5",
+    "plix-pinned-http": "file:./modules/plix-pinned-http",
     "react": "19.2.3",
     "react-native": "0.86.3",
     "react-native-zeroconf": "^0.17.7"
@@ -23,7 +24,8 @@
     "android": "expo start --android",
     "ios": "expo start --ios",
     "web": "expo start --web",
-    "test": "vitest run"
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
   },
   "private": true
 }

@@ -65,6 +65,25 @@ fn prepare_bind_uses_chosen_lan_interface() {
 }
 
 #[test]
+fn prepare_bind_refuses_127_0_0_1_lan_address() {
+    let cfg = ServerConfig {
+        bind_host: "127.0.0.1".into(),
+        lan_bind_host: Some("127.0.0.1".into()),
+        port: 32400,
+        lan_enabled: true,
+        poster_dir: None,
+        tmdb_api_key: None,
+        lan_tls_dir: None,
+        db_path: None,
+    };
+    let err = prepare_bind(&cfg).expect_err("127.0.0.1 must fail when LAN on");
+    assert!(
+        err.to_string().contains("loopback"),
+        "unexpected error: {err}"
+    );
+}
+
+#[test]
 fn prepare_bind_refuses_unspecified_lan_address() {
     let cfg = ServerConfig {
         bind_host: "0.0.0.0".into(),

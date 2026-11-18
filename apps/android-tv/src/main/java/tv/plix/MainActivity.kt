@@ -281,6 +281,7 @@ fun PlixTvApp(
                         shows = shows,
                         baseUrl = clients.baseUrl,
                         token = tokenStore.read()?.token.orEmpty(),
+                        certSha256 = tokenStore.read()?.certSha256,
                         onPlay = { movie ->
                             playMedia(
                                 scope = scope,
@@ -347,7 +348,15 @@ fun PlixTvApp(
         }
 
         is AppRoute.Player -> {
-            val mediaPlayer = remember { Media3Player(context, tokenStore.read()?.token) }
+            val stored = tokenStore.read()
+            val mediaPlayer =
+                remember(stored?.token, stored?.certSha256) {
+                    Media3Player(
+                        context,
+                        authToken = stored?.token,
+                        certSha256 = stored?.certSha256,
+                    )
+                }
             DisposableEffect(mediaPlayer) {
                 onDispose {
                     remote.detach(mediaPlayer)

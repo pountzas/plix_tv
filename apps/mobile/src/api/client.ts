@@ -10,10 +10,15 @@ import type {
   PlaybackSessionResponse,
   PlixClient,
 } from './types'
-import { rejectUnpinnedHttps } from './pinnedFetch'
+import { pinnedFetch } from 'plix-pinned-http'
+import { createPinnedNativeFetch } from './pinnedTransport'
 
 function joinUrl(baseUrl: string, path: string): string {
   return `${baseUrl.replace(/\/$/, '')}${path}`
+}
+
+function usesHttps(baseUrl: string): boolean {
+  return baseUrl.startsWith('https://')
 }
 
 export function createClient(opts: {
@@ -22,13 +27,12 @@ export function createClient(opts: {
   token: string | null
   certSha256?: string | null
 }): PlixClient {
-  const fetchFn = opts.fetchImpl ?? fetch
   const certPin = opts.certSha256 ?? null
-
-  function lanFetch(input: string, init?: RequestInit): Promise<Response> {
-    rejectUnpinnedHttps(input.startsWith('http') ? input : `${opts.baseUrl}${input}`, certPin)
-    return fetchFn(input, init)
-  }
+  const fetchFn =
+    opts.fetchImpl ??
+    (usesHttps(opts.baseUrl)
+      ? createPinnedNativeFetch(certPin)
+      : fetch)
 
   function authHeaders(): Record<string, string> {
     if (opts.token === null) {
@@ -39,7 +43,8 @@ export function createClient(opts: {
 
   return {
     completePairing: async (input): Promise<PairingCompleteResponse> => {
-      const response = await fetchFn(joinUrl(opts.baseUrl, '/api/pairing/complete'), {
+      const url = joinUrl(opts.baseUrl, '/api/pairing/complete')
+      const init: RequestInit = {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({
@@ -47,14 +52,38 @@ export function createClient(opts: {
           deviceName: input.deviceName,
           deviceKind: input.deviceKind,
         }),
-      })
+      }
+      if (usesHttps(opts.baseUrl)) {
+        const body = init.body as string
+        const pinned = await pinnedFetch(url, {
+          method: 'POST',
+          headers: (init.headers ?? {}) as Record<string, string>,
+          body,
+          certSha256: null,
+          trustOnFirstUse: true,
+        })
+        if (pinned.status < 200 || pinned.status >= 300) {
+          throw new Error(`completePairing failed: ${pinned.status}`)
+        }
+        const result = JSON.parse(pinned.body) as PairingCompleteResponse
+        if (!result.certSha256 || result.certSha256.trim() === '') {
+          throw new Error('completePairing missing certSha256')
+        }
+        const expected = result.certSha256.trim().toLowerCase()
+        const got = pinned.peerCertSha256?.trim().toLowerCase() ?? ''
+        if (got !== expected) {
+          throw new Error('pairing certificate pin mismatch')
+        }
+        return result
+      }
+      const response = await fetchFn(url, init)
       if (!response.ok) {
         throw new Error(`completePairing failed: ${response.status}`)
       }
       return (await response.json()) as PairingCompleteResponse
     },
     listMovies: async (): Promise<MovieDto[]> => {
-      const response = await lanFetch(joinUrl(opts.baseUrl, '/api/movies'), {
+      const response = await fetchFn(joinUrl(opts.baseUrl, '/api/movies'), {
         headers: authHeaders(),
       })
       if (!response.ok) {
@@ -63,7 +92,7 @@ export function createClient(opts: {
       return (await response.json()) as MovieDto[]
     },
     listShows: async (): Promise<ShowDto[]> => {
-      const response = await lanFetch(joinUrl(opts.baseUrl, '/api/shows'), {
+      const response = await fetchFn(joinUrl(opts.baseUrl, '/api/shows'), {
         headers: authHeaders(),
       })
       if (!response.ok) {
@@ -72,7 +101,7 @@ export function createClient(opts: {
       return (await response.json()) as ShowDto[]
     },
     listShowEpisodes: async (showId): Promise<EpisodeDto[]> => {
-      const response = await lanFetch(
+      const response = await fetchFn(
         joinUrl(opts.baseUrl, `/api/shows/${encodeURIComponent(showId)}/episodes`),
         { headers: authHeaders() },
       )
@@ -82,7 +111,7 @@ export function createClient(opts: {
       return (await response.json()) as EpisodeDto[]
     },
     listTracks: async (): Promise<TrackDto[]> => {
-      const response = await lanFetch(joinUrl(opts.baseUrl, '/api/music/tracks'), {
+      const response = await fetchFn(joinUrl(opts.baseUrl, '/api/music/tracks'), {
         headers: authHeaders(),
       })
       if (!response.ok) {
@@ -93,7 +122,7 @@ export function createClient(opts: {
     createPlaybackSession: async (
       input: PlaybackSessionRequest,
     ): Promise<PlaybackSessionResponse> => {
-      const response = await lanFetch(joinUrl(opts.baseUrl, '/api/playback/session'), {
+      const response = await fetchFn(joinUrl(opts.baseUrl, '/api/playback/session'), {
         method: 'POST',
         headers: {
           'content-type': 'application/json',
@@ -107,7 +136,7 @@ export function createClient(opts: {
       return (await response.json()) as PlaybackSessionResponse
     },
     listDevices: async (): Promise<DeviceDto[]> => {
-      const response = await lanFetch(joinUrl(opts.baseUrl, '/api/devices'), {
+      const response = await fetchFn(joinUrl(opts.baseUrl, '/api/devices'), {
         headers: authHeaders(),
       })
       if (!response.ok) {
@@ -116,7 +145,7 @@ export function createClient(opts: {
       return (await response.json()) as DeviceDto[]
     },
     sendPlaybackCommand: async (sessionId, command: PlaybackCommand) => {
-      const response = await lanFetch(
+      const response = await fetchFn(
         joinUrl(
           opts.baseUrl,
           `/api/playback/${encodeURIComponent(sessionId)}/command`,
@@ -135,7 +164,7 @@ export function createClient(opts: {
       }
     },
     deletePlaybackSession: async (sessionId) => {
-      const response = await lanFetch(
+      const response = await fetchFn(
         joinUrl(opts.baseUrl, `/api/playback/session/${encodeURIComponent(sessionId)}`),
         { method: 'DELETE', headers: authHeaders() },
       )
@@ -144,7 +173,7 @@ export function createClient(opts: {
       }
     },
     putProgress: async (mediaId, positionMs) => {
-      const response = await lanFetch(
+      const response = await fetchFn(
         joinUrl(opts.baseUrl, `/api/progress/${encodeURIComponent(mediaId)}`),
         {
           method: 'PUT',
@@ -160,7 +189,7 @@ export function createClient(opts: {
       }
     },
     getProgress: async (mediaId) => {
-      const response = await lanFetch(
+      const response = await fetchFn(
         joinUrl(opts.baseUrl, `/api/progress/${encodeURIComponent(mediaId)}`),
         { headers: authHeaders() },
       )
@@ -174,7 +203,7 @@ export function createClient(opts: {
       return data.positionMs
     },
     getSessionPosition: async (sessionId) => {
-      const response = await lanFetch(
+      const response = await fetchFn(
         joinUrl(
           opts.baseUrl,
           `/api/playback/${encodeURIComponent(sessionId)}/position`,

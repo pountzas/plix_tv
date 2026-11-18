@@ -34,6 +34,9 @@ pub fn prepare_bind(cfg: &ServerConfig) -> anyhow::Result<SocketAddr> {
         if addr.ip().is_unspecified() {
             anyhow::bail!("refusing to bind LAN HTTPS on unspecified address {addr}");
         }
+        if addr.ip() == IpAddr::V4(std::net::Ipv4Addr::LOCALHOST) {
+            anyhow::bail!("refusing to bind LAN HTTPS on loopback address {addr}");
+        }
     } else if !addr.ip().is_loopback() {
         anyhow::bail!("refusing to bind media-server on non-loopback address {addr}");
     }
@@ -179,10 +182,19 @@ async fn serve_tls_connections(
         let mut make_service = make_service.clone();
 
         tokio::spawn(async move {
-            let tls_stream = match acceptor.accept(tcp).await {
-                Ok(stream) => stream,
-                Err(err) => {
+            let tls_stream = match tokio::time::timeout(
+                std::time::Duration::from_secs(10),
+                acceptor.accept(tcp),
+            )
+            .await
+            {
+                Ok(Ok(stream)) => stream,
+                Ok(Err(err)) => {
                     eprintln!("LAN TLS handshake failed: {err}");
+                    return;
+                }
+                Err(_) => {
+                    eprintln!("LAN TLS handshake timed out for {remote_addr}");
                     return;
                 }
             };
@@ -209,5 +221,5 @@ fn advertise_host(bound: IpAddr) -> String {
     if !bound.is_unspecified() {
         return bound.to_string();
     }
-    crate::config::detect_lan_bind_ipv4().unwrap_or_else(|| "127.0.0.1".into())
+    crate::config::detect_lan_bind_ipv4().unwrap_or_else(|| bound.to_string())
 }

@@ -10,7 +10,7 @@ fun browsePlix(records: String): List<String> =
         .filter { it.isNotEmpty() }
         .mapNotNull { parseRecordLine(it) }
         .filter { plixInstance.matches(it.name) && it.serviceType == plixType }
-        .map { "http://${it.host}:${it.port}" }
+        .map { "https://${it.host}:${it.port}" }
         .toList()
 
 private data class DiscoveredService(

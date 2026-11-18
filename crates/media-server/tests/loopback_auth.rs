@@ -84,6 +84,10 @@ async fn http_status(addr: &str, request: &str) -> String {
     String::from_utf8_lossy(&buf[..n]).to_string()
 }
 
+#[cfg_attr(
+    target_os = "macos",
+    ignore = "127.0.0.2 is not on lo0 by default"
+)]
 #[tokio::test]
 async fn loopback_movies_without_bearer_returns_200() {
     let dir = tempfile::tempdir().expect("tempdir");

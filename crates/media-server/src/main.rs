@@ -19,12 +19,19 @@ async fn main() -> anyhow::Result<()> {
     let db_path =
         PathBuf::from(std::env::var("PLIX_DB_PATH").unwrap_or_else(|_| "media.db".into()));
     let lan_enabled = parse_lan_enabled(std::env::var("PLIX_LAN_ENABLED").ok().as_deref());
-    let lan_bind_host = lan_enabled.then(|| {
-        std::env::var("PLIX_LAN_BIND")
+    let lan_bind_host = if lan_enabled {
+        let from_env = std::env::var("PLIX_LAN_BIND")
             .ok()
-            .filter(|value| !value.trim().is_empty())
-            .unwrap_or_else(default_lan_bind_host)
-    });
+            .filter(|value| !value.trim().is_empty());
+        let host = from_env.or_else(default_lan_bind_host).ok_or_else(|| {
+            anyhow::anyhow!(
+                "PLIX_LAN_ENABLED is set but no LAN IPv4 was detected; set PLIX_LAN_BIND"
+            )
+        })?;
+        Some(host)
+    } else {
+        None
+    };
     let cfg = ServerConfig {
         bind_host: "127.0.0.1".into(),
         lan_bind_host,

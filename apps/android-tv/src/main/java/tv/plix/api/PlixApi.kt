@@ -2,7 +2,11 @@ package tv.plix.api
 
 import tv.plix.capabilities.ReportedCapabilities
 
-data class PairingComplete(val deviceId: String, val token: String)
+data class PairingComplete(
+    val deviceId: String,
+    val token: String,
+    val certSha256: String,
+)
 
 interface PlixApi {
     suspend fun completePairing(pin: String, deviceName: String, deviceKind: String): PairingComplete

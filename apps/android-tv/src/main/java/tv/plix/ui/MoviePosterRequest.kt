@@ -2,6 +2,7 @@ package tv.plix.ui
 
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import tv.plix.tls.plixOkHttpClient
 
 data class MoviePosterRequest(
     val url: String,
@@ -26,7 +27,12 @@ fun moviePosterRequest(
 
 fun fetchPosterBytes(
     poster: MoviePosterRequest,
-    client: OkHttpClient = posterClient,
+    certSha256: String?,
+    client: OkHttpClient =
+        plixOkHttpClient(
+            certSha256 = certSha256,
+            trustOnFirstUse = certSha256.isNullOrBlank(),
+        ),
 ): ByteArray? {
     client.newCall(posterHttpRequest(poster)).execute().use { response ->
         if (!response.isSuccessful) {
@@ -42,4 +48,3 @@ internal fun posterHttpRequest(poster: MoviePosterRequest): Request =
         .header("Authorization", poster.authorization)
         .build()
 
-private val posterClient = OkHttpClient()
