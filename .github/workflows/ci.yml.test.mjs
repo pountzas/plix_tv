@@ -59,7 +59,7 @@ test('android tv job runs every debug unit test', () => {
   assert.doesNotMatch(yaml, /BrowsePlixTest/)
 })
 
-test('PR ci.yml runs full checks on Linux only; macOS is workflow_dispatch only', () => {
+test('PR ci.yml keeps the test job on Linux; macOS matrix leg runs only on workflow_dispatch', () => {
   assert.equal(existsSync(workflowPath), true, 'ci.yml must exist')
   const yaml = readFileSync(workflowPath, 'utf8')
 
@@ -67,15 +67,11 @@ test('PR ci.yml runs full checks on Linux only; macOS is workflow_dispatch only'
   assert.match(yaml, /\bdev\b/)
   assert.match(yaml, /\bmain\b/)
 
-  const linux = jobBlock(yaml, 'test-linux')
-  assert.match(linux, /ubuntu-latest/)
-  assert.doesNotMatch(linux, /macos-latest/)
-  assert.match(linux, /cargo test --workspace/)
-
-  const macos = jobBlock(yaml, 'test-macos')
-  assert.match(macos, /macos-latest/)
-  assert.match(macos, /workflow_dispatch/)
-  assert.doesNotMatch(macos, /android-tv:testDebugUnitTest/)
+  const testJob = jobBlock(yaml, 'test')
+  assert.match(testJob, /ubuntu-latest/)
+  assert.match(testJob, /macos-latest/)
+  assert.match(testJob, /matrix\.os != 'macos-latest' \|\| github\.event_name == 'workflow_dispatch'/)
+  assert.match(testJob, /cargo test --workspace/)
 
   assert.match(yaml, /cancel-in-progress:\s*true/)
   assert.match(yaml, /workflow_dispatch/)

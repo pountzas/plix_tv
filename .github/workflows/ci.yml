@@ -23,9 +23,13 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  test-linux:
-    name: Tests (Linux)
-    runs-on: ubuntu-latest
+  test:
+    if: ${{ matrix.os != 'macos-latest' || github.event_name == 'workflow_dispatch' }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
     steps:
       - uses: actions/checkout@v4
 
@@ -65,28 +69,6 @@ jobs:
 
       - name: npm test api-spec
         working-directory: packages/api-spec
-        run: |
-          npm ci
-          npm test
-
-  test-macos:
-    name: Tests (macOS)
-    if: github.event_name == 'workflow_dispatch'
-    runs-on: macos-latest
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: dtolnay/rust-toolchain@stable
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-
-      - name: cargo test
-        run: cargo test --workspace
-
-      - name: npm test desktop
-        working-directory: apps/desktop
         run: |
           npm ci
           npm test
