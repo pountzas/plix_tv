@@ -36,7 +36,12 @@ test('security.yml scans code, dependencies, and secrets on pull requests and a 
   assert.match(yaml, /GITLEAKS_SHA256:\s*fa0500f6b7e41d28791ebc680f5dd9899cd42b58629218a5f041efa899151a8e/)
   assert.match(yaml, /sha256sum -c -/)
   assert.match(yaml, /git cat-file -e "\$\{BEFORE\}\^\{commit\}"/)
-  assert.match(yaml, /push:[\s\S]*branches:[\s\S]*-\s*dev/)
+  assert.doesNotMatch(yaml, /push:[\s\S]*branches:[\s\S]*-\s*dev/)
+  assert.match(yaml, /workflow_dispatch/)
+  assert.match(
+    yaml,
+    /if:[\s\S]*github\.event_name == 'schedule'[\s\S]*github\.event_name == 'workflow_dispatch'[\s\S]*github\.base_ref == 'main'/,
+  )
   assert.match(yaml, /security\.yml\.test\.mjs/)
   assert.match(yaml, /dependabot\.yml\.test\.mjs/)
 

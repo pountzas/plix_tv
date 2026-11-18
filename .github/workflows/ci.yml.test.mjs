@@ -43,13 +43,12 @@ function jobBlock(yaml, job) {
   return body.join('\n')
 }
 
-test('ci.yml runs on push to dev', () => {
+test('ci.yml does not run on push to dev', () => {
   const yaml = readFileSync(workflowPath, 'utf8')
   const push = eventBlock(yaml, 'push')
-  assert.match(push, /^\s*branches:\s*$/m)
-  assert.match(push, /^\s*-\s*dev\s*$/m)
-  assert.match(push, /paths-ignore/)
-  assert.match(push, /docs\/\*\*/)
+  if (push !== '') {
+    assert.doesNotMatch(push, /^\s*-\s*dev\s*$/m)
+  }
 })
 
 test('android tv job runs every debug unit test', () => {
