@@ -5,7 +5,7 @@ use axum::http::{Request, StatusCode};
 use axum::response::Response;
 use http_body_util::BodyExt;
 use media_core::{LibraryKind, PairingPin};
-use media_db::{insert_library, LibraryRecord};
+use media_db::{insert_library, list_devices, list_libraries, LibraryRecord};
 use media_server::{app, AppState};
 use sqlx::sqlite::{SqliteConnectOptions, SqlitePool};
 use tower::Service;
@@ -126,6 +126,8 @@ async fn bearer_cannot_create_library() {
         .unwrap();
     assert_eq!(response.status(), StatusCode::FORBIDDEN);
     let _ = response.into_body().collect().await;
+    let libraries = list_libraries(&state.pool).await.expect("list libraries");
+    assert!(libraries.is_empty());
 }
 
 #[tokio::test]
@@ -208,6 +210,11 @@ async fn bearer_cannot_delete_other_device() {
         .unwrap();
     assert_eq!(response.status(), StatusCode::FORBIDDEN);
     let _ = response.into_body().collect().await;
+    let devices = list_devices(&state.pool).await.expect("list devices");
+    assert!(
+        devices.iter().any(|device| device.id == victim.id),
+        "victim device must remain after forbidden delete"
+    );
 }
 
 #[tokio::test]
@@ -227,6 +234,13 @@ async fn bearer_can_delete_self() {
         .unwrap();
     assert_eq!(response.status(), StatusCode::NO_CONTENT);
     let _ = response.into_body().collect().await;
+
+    let libraries = app
+        .call(bearer_request("GET", "/api/libraries", &phone.token, None))
+        .await
+        .unwrap();
+    assert_eq!(libraries.status(), StatusCode::UNAUTHORIZED);
+    let _ = libraries.into_body().collect().await;
 }
 
 #[tokio::test]

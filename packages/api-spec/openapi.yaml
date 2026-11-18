@@ -89,6 +89,8 @@ paths:
                 $ref: '#/components/schemas/LibraryDto'
         '401':
           description: Missing or invalid bearer (LAN on)
+        '403':
+          description: Device bearer; creating libraries requires trusted-local (desktop)
         '500':
           $ref: '#/components/responses/InternalError'
 
@@ -113,6 +115,8 @@ paths:
                 $ref: '#/components/schemas/ScanSummaryDto'
         '401':
           description: Missing or invalid bearer (LAN on)
+        '403':
+          description: Device bearer; scanning libraries requires trusted-local (desktop)
         '404':
           description: Unknown library id
         '500':
@@ -560,6 +564,8 @@ paths:
           description: Device deleted (or already absent)
         '401':
           description: Missing or invalid bearer (LAN on)
+        '403':
+          description: Bearer token belongs to a different device; only trusted-local may unpair others
         '500':
           $ref: '#/components/responses/InternalError'
 
