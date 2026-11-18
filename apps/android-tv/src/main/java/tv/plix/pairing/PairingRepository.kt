@@ -29,6 +29,7 @@ class PairingRepository(
                 baseUrl = baseUrl,
                 token = result.token,
                 deviceId = result.deviceId,
+                certSha256 = result.certSha256,
             ),
         )
         try {

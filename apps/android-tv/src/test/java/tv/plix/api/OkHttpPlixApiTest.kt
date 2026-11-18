@@ -42,7 +42,7 @@ class OkHttpPlixApiTest {
         server.enqueue(
             MockResponse()
                 .setResponseCode(200)
-                .setBody("""{"deviceId":"dev-1","token":"tok-abc"}"""),
+                .setBody("""{"deviceId":"dev-1","token":"tok-abc","certSha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}"""),
         )
 
         val result =
@@ -63,7 +63,12 @@ class OkHttpPlixApiTest {
 
     @Test
     fun listMovies_sendsBearerAndDecodesCatalog() = runTest {
-        tokenStore.save(StoredDevice(baseUrl = "http://localhost", token = "secret-token", deviceId = "dev1"))
+        tokenStore.save(StoredDevice(
+            baseUrl = "http://localhost",
+            token = "secret-token",
+            deviceId = "dev1",
+            certSha256 = "a".repeat(64),
+        ))
         server.enqueue(
             MockResponse()
                 .setResponseCode(200)
@@ -81,7 +86,12 @@ class OkHttpPlixApiTest {
 
     @Test
     fun listShows_sendsBearerAndDecodesCatalog() = runTest {
-        tokenStore.save(StoredDevice(baseUrl = "http://localhost", token = "secret-token", deviceId = "dev1"))
+        tokenStore.save(StoredDevice(
+            baseUrl = "http://localhost",
+            token = "secret-token",
+            deviceId = "dev1",
+            certSha256 = "a".repeat(64),
+        ))
         server.enqueue(
             MockResponse()
                 .setResponseCode(200)
@@ -100,7 +110,12 @@ class OkHttpPlixApiTest {
 
     @Test
     fun listShowEpisodes_sendsBearerAndDecodesEpisodes() = runTest {
-        tokenStore.save(StoredDevice(baseUrl = "http://localhost", token = "secret-token", deviceId = "dev1"))
+        tokenStore.save(StoredDevice(
+            baseUrl = "http://localhost",
+            token = "secret-token",
+            deviceId = "dev1",
+            certSha256 = "a".repeat(64),
+        ))
         server.enqueue(
             MockResponse()
                 .setResponseCode(200)
@@ -119,7 +134,12 @@ class OkHttpPlixApiTest {
 
     @Test
     fun createPlaybackSession_postsMediaFieldsWithBearer() = runTest {
-        tokenStore.save(StoredDevice(baseUrl = "http://localhost", token = "tok", deviceId = "dev1"))
+        tokenStore.save(StoredDevice(
+            baseUrl = "http://localhost",
+            token = "tok",
+            deviceId = "dev1",
+            certSha256 = "a".repeat(64),
+        ))
         server.enqueue(
             MockResponse()
                 .setResponseCode(200)
@@ -144,7 +164,12 @@ class OkHttpPlixApiTest {
 
     @Test
     fun putDeviceCapabilities_putsTheReportedProfileWithBearer() = runTest {
-        tokenStore.save(StoredDevice(baseUrl = "http://localhost", token = "tok", deviceId = "dev1"))
+        tokenStore.save(StoredDevice(
+            baseUrl = "http://localhost",
+            token = "tok",
+            deviceId = "dev1",
+            certSha256 = "a".repeat(64),
+        ))
         server.enqueue(MockResponse().setResponseCode(204))
         val reported =
             ReportedCapabilities(
@@ -165,7 +190,12 @@ class OkHttpPlixApiTest {
 
     @Test
     fun deletePlaybackSession_sendsDelete() = runTest {
-        tokenStore.save(StoredDevice(baseUrl = "http://localhost", token = "tok", deviceId = "dev1"))
+        tokenStore.save(StoredDevice(
+            baseUrl = "http://localhost",
+            token = "tok",
+            deviceId = "dev1",
+            certSha256 = "a".repeat(64),
+        ))
         server.enqueue(MockResponse().setResponseCode(204))
 
         api.deletePlaybackSession("sess-1")
@@ -178,7 +208,12 @@ class OkHttpPlixApiTest {
 
     @Test
     fun putSessionPosition_putsPositionJsonWithBearer() = runTest {
-        tokenStore.save(StoredDevice(baseUrl = "http://localhost", token = "tok", deviceId = "dev1"))
+        tokenStore.save(StoredDevice(
+            baseUrl = "http://localhost",
+            token = "tok",
+            deviceId = "dev1",
+            certSha256 = "a".repeat(64),
+        ))
         server.enqueue(MockResponse().setResponseCode(204))
 
         api.putSessionPosition(sessionId = "sess-1", positionMs = 42_000L)

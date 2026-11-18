@@ -46,8 +46,10 @@ export function PlayerScreen({
     () =>
       createExpoVideoPlayer(videoPlayer, {
         authToken: pairing?.token ?? null,
+        certSha256: pairing?.certSha256 ?? null,
+        baseUrl: pairing?.baseUrl ?? null,
       }),
-    [pairing?.token, videoPlayer],
+    [pairing?.baseUrl, pairing?.certSha256, pairing?.token, videoPlayer],
   )
 
   useEffect(() => {
@@ -77,6 +79,7 @@ export function PlayerScreen({
     const client = createClient({
       baseUrl: pairing.baseUrl,
       token: pairing.token,
+      certSha256: pairing.certSha256,
     })
     const onPause = wireProgressOnPause({
       client,

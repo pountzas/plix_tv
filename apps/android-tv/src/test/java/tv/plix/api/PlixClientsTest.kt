@@ -11,6 +11,8 @@ import okhttp3.ResponseBody.Companion.toResponseBody
 import tv.plix.capabilities.TvCapabilities
 import tv.plix.pairing.FakeTokenStore
 
+private const val TEST_CERT = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+
 class PlixClientsTest {
     @Test
     fun applyDiscoveredUrl_sendsPairingAndEventsToThatHost() = runTest {
@@ -18,25 +20,25 @@ class PlixClientsTest {
         val tokenStore = FakeTokenStore()
         val clients =
             PlixClients(
-                initialBaseUrl = "http://10.0.2.2:32400",
+                initialBaseUrl = "https://10.0.2.2:32400",
                 tokenStore = tokenStore,
                 capabilities = { TvCapabilities.report { true } },
-                httpClient = recordingClient(requested),
+                httpClientFactory = { _, _ -> recordingClient(requested) },
             )
 
-        clients.applyServerUrl("http://192.168.1.20:32400")
+        clients.applyServerUrl("https://192.168.1.20:32400")
         clients.pairing.pair("123456")
 
         assertEquals(
             listOf(
-                "http://192.168.1.20:32400/api/pairing/complete",
-                "http://192.168.1.20:32400/api/devices/dev-1/capabilities",
+                "https://192.168.1.20:32400/api/pairing/complete",
+                "https://192.168.1.20:32400/api/devices/dev-1/capabilities",
             ),
             requested,
         )
-        assertEquals("http://192.168.1.20:32400", tokenStore.read()?.baseUrl)
+        assertEquals("https://192.168.1.20:32400", tokenStore.read()?.baseUrl)
         assertEquals(
-            "http://192.168.1.20:32400/api/devices/dev-1/events",
+            "https://192.168.1.20:32400/api/devices/dev-1/events",
             clients.events.eventsUrl("dev-1"),
         )
     }
@@ -47,28 +49,82 @@ class PlixClientsTest {
         val tokenStore = FakeTokenStore()
         val clients =
             PlixClients(
-                initialBaseUrl = "http://10.0.2.2:32400",
+                initialBaseUrl = "https://10.0.2.2:32400",
                 tokenStore = tokenStore,
                 capabilities = { TvCapabilities.report { true } },
-                httpClient = recordingClient(requested),
+                httpClientFactory = { _, _ -> recordingClient(requested) },
             )
 
-        clients.applyServerUrl("http://192.168.1.20:32400")
-        clients.applyServerUrl("http://192.168.1.50:32400")
+        clients.applyServerUrl("https://192.168.1.20:32400")
+        clients.applyServerUrl("https://192.168.1.50:32400")
         clients.pairing.pair("654321")
 
         assertEquals(
             listOf(
-                "http://192.168.1.50:32400/api/pairing/complete",
-                "http://192.168.1.50:32400/api/devices/dev-1/capabilities",
+                "https://192.168.1.50:32400/api/pairing/complete",
+                "https://192.168.1.50:32400/api/devices/dev-1/capabilities",
             ),
             requested,
         )
-        assertEquals("http://192.168.1.50:32400", tokenStore.read()?.baseUrl)
+        assertEquals("https://192.168.1.50:32400", tokenStore.read()?.baseUrl)
         assertEquals(
-            "http://192.168.1.50:32400/api/devices/dev-1/events",
+            "https://192.168.1.50:32400/api/devices/dev-1/events",
             clients.events.eventsUrl("dev-1"),
         )
+    }
+
+    @Test
+    fun refreshTlsFromStore_rebuildsPinnedClientAfterPairing() = runTest {
+        val buildArgs = mutableListOf<Pair<String?, Boolean>>()
+        val tokenStore = FakeTokenStore()
+        val clients =
+            PlixClients(
+                initialBaseUrl = "https://10.0.2.2:32400",
+                tokenStore = tokenStore,
+                capabilities = { TvCapabilities.report { true } },
+                httpClientFactory = { pin, trustOnFirstUse ->
+                    buildArgs += pin to trustOnFirstUse
+                    recordingClient(mutableListOf())
+                },
+            )
+
+        clients.applyServerUrl("https://192.168.1.20:32400")
+        assertEquals(true, clients.lastTrustOnFirstUse)
+        clients.pairing.pair("123456")
+        buildArgs.clear()
+        clients.refreshTlsFromStore()
+
+        assertEquals(false, clients.lastTrustOnFirstUse)
+        assertEquals(1, buildArgs.size)
+        assertEquals(TEST_CERT, buildArgs.single().first)
+        assertEquals(false, buildArgs.single().second)
+    }
+
+    @Test
+    fun applyServerUrl_rebuildsWhenStoredPinAppearsWithoutUrlChange() = runTest {
+        val buildArgs = mutableListOf<Pair<String?, Boolean>>()
+        val tokenStore = FakeTokenStore()
+        val clients =
+            PlixClients(
+                initialBaseUrl = "https://10.0.2.2:32400",
+                tokenStore = tokenStore,
+                capabilities = { TvCapabilities.report { true } },
+                httpClientFactory = { pin, trustOnFirstUse ->
+                    buildArgs += pin to trustOnFirstUse
+                    recordingClient(mutableListOf())
+                },
+            )
+
+        clients.applyServerUrl("https://192.168.1.20:32400")
+        assertEquals(true, clients.lastTrustOnFirstUse)
+        clients.pairing.pair("123456")
+        buildArgs.clear()
+        clients.applyServerUrl("https://192.168.1.20:32400")
+
+        assertEquals(false, clients.lastTrustOnFirstUse)
+        assertEquals(1, buildArgs.size)
+        assertEquals(TEST_CERT, buildArgs.single().first)
+        assertEquals(false, buildArgs.single().second)
     }
 
     @Test
@@ -77,24 +133,24 @@ class PlixClientsTest {
         val tokenStore = FakeTokenStore()
         val clients =
             PlixClients(
-                initialBaseUrl = "http://10.0.2.2:32400",
+                initialBaseUrl = "https://10.0.2.2:32400",
                 tokenStore = tokenStore,
                 capabilities = { TvCapabilities.report { true } },
-                httpClient = recordingClient(requested),
+                httpClientFactory = { _, _ -> recordingClient(requested) },
             )
 
         clients.applyServerUrl("192.168.1.20:32400/")
         clients.pairing.pair("123456")
 
-        assertEquals("http://192.168.1.20:32400", clients.baseUrl)
+        assertEquals("https://192.168.1.20:32400", clients.baseUrl)
         assertEquals(
             listOf(
-                "http://192.168.1.20:32400/api/pairing/complete",
-                "http://192.168.1.20:32400/api/devices/dev-1/capabilities",
+                "https://192.168.1.20:32400/api/pairing/complete",
+                "https://192.168.1.20:32400/api/devices/dev-1/capabilities",
             ),
             requested,
         )
-        assertEquals("http://192.168.1.20:32400", tokenStore.read()?.baseUrl)
+        assertEquals("https://192.168.1.20:32400", tokenStore.read()?.baseUrl)
     }
 
     private fun recordingClient(requested: MutableList<String>): OkHttpClient =
@@ -108,7 +164,7 @@ class PlixClientsTest {
                     .code(200)
                     .message("OK")
                     .body(
-                        """{"deviceId":"dev-1","token":"tok"}"""
+                        """{"deviceId":"dev-1","token":"tok","certSha256":"$TEST_CERT"}"""
                             .toResponseBody("application/json".toMediaType()),
                     )
                     .build()

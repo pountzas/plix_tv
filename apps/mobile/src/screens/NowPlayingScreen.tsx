@@ -70,6 +70,7 @@ export function NowPlayingScreen({
     const client = createClient({
       baseUrl: pairing.baseUrl,
       token: pairing.token,
+      certSha256: pairing.certSha256,
     })
     const kv = store ?? createSecureStoreAdapter()
     setChoices(null)
@@ -153,6 +154,7 @@ export function NowPlayingScreen({
     const client = createClient({
       baseUrl: pairing.baseUrl,
       token: pairing.token,
+      certSha256: pairing.certSha256,
     })
     const sessionIdNow = sessionRef.current
     const tvIdNow = currentTvRef.current
@@ -207,6 +209,7 @@ export function NowPlayingScreen({
       const client = createClient({
         baseUrl: pairing.baseUrl,
         token: pairing.token,
+        certSha256: pairing.certSha256,
       })
       const result = await performNowPlayingAction({
         action,

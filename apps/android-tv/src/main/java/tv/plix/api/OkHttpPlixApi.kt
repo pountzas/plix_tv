@@ -37,7 +37,11 @@ class OkHttpPlixApi(
                     .build()
             execute(request) { text ->
                 val parsed = json.decodeFromString<PairingCompleteResponse>(text)
-                PairingComplete(deviceId = parsed.deviceId, token = parsed.token)
+                PairingComplete(
+                    deviceId = parsed.deviceId,
+                    token = parsed.token,
+                    certSha256 = parsed.certSha256,
+                )
             }
         }
 
@@ -180,6 +184,7 @@ private data class PairingCompleteRequest(
 private data class PairingCompleteResponse(
     val deviceId: String,
     val token: String,
+    val certSha256: String,
 )
 
 @Serializable

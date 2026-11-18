@@ -4,9 +4,10 @@ import android.content.Context
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.Player
-import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import tv.plix.tls.plixHttpDataSourceFactory
+import tv.plix.tls.requireCertPin
 
 /**
  * Production [MediaPlayer] backed by Media3 ExoPlayer.
@@ -16,10 +17,14 @@ import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 class Media3Player(
     context: Context,
     authToken: String?,
+    certSha256: String?,
 ) : MediaPlayer {
     private val dataSourceFactory =
-        DefaultHttpDataSource.Factory()
-            .setDefaultRequestProperties(playbackHttpHeaders(authToken))
+        plixHttpDataSourceFactory(
+            certSha256 = requireCertPin(certSha256),
+            authToken = authToken,
+            trustOnFirstUse = false,
+        )
 
     val exoPlayer: ExoPlayer =
         ExoPlayer.Builder(context.applicationContext)

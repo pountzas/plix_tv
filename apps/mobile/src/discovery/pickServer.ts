@@ -16,7 +16,7 @@ export function pickServer(services: DiscoveredService[]): DiscoveredService | u
 }
 
 export function serverBaseUrl(service: DiscoveredService): string {
-  return `http://${service.host}:${service.port}`
+  return `https://${service.host}:${service.port}`
 }
 
 export async function discoverServerUrl(

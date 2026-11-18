@@ -1009,13 +1009,12 @@ async fn new_cast_is_stored_before_previous_hls_stops() {
         }
     });
 
-    let entered = tokio::task::spawn_blocking(move || {
+    tokio::task::spawn_blocking(move || {
         entered_rx.recv_timeout(Duration::from_secs(3))
     })
     .await
     .expect("join entered")
     .expect("previous ffmpeg stop did not start");
-    let _ = entered;
     {
         let _release = ReleaseOnDrop(Some(release_tx));
         let guard = sessions.lock().expect("sessions");

@@ -42,6 +42,8 @@ pub type HlsJobs = Arc<Mutex<HashMap<String, HlsJob>>>;
 pub struct AppState {
     pub pool: SqlitePool,
     pub lan_enabled: bool,
+    /// SHA-256 (hex) of the LAN TLS certificate, returned once at pairing.
+    pub lan_cert_sha256: Option<Arc<str>>,
     pub pairing_pin: Arc<Mutex<Option<PairingPin>>>,
     pub pairing_guard: SharedPairingGuard,
     pub hub: DeviceHub,
@@ -62,6 +64,7 @@ impl AppState {
         Self {
             pool,
             lan_enabled: false,
+            lan_cert_sha256: None,
             pairing_pin: Arc::new(Mutex::new(None)),
             pairing_guard: new_shared_pairing_guard(),
             hub: DeviceHub::new(),
@@ -78,9 +81,18 @@ impl AppState {
     }
 
     pub fn from_config(pool: SqlitePool, cfg: &ServerConfig) -> Self {
+        Self::from_config_with_tls(pool, cfg, None)
+    }
+
+    pub fn from_config_with_tls(
+        pool: SqlitePool,
+        cfg: &ServerConfig,
+        lan_cert_sha256: Option<String>,
+    ) -> Self {
         Self {
             pool,
             lan_enabled: cfg.lan_enabled,
+            lan_cert_sha256: lan_cert_sha256.map(Arc::<str>::from),
             pairing_pin: Arc::new(Mutex::new(None)),
             pairing_guard: new_shared_pairing_guard(),
             hub: DeviceHub::new(),

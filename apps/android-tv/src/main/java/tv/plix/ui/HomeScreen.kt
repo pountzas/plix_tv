@@ -48,6 +48,7 @@ fun HomeScreen(
     shows: List<ShowDto>,
     baseUrl: String,
     token: String,
+    certSha256: String?,
     onPlay: (MovieDto) -> Unit,
     onOpenShow: (ShowDto) -> Unit,
     modifier: Modifier = Modifier,
@@ -80,6 +81,7 @@ fun HomeScreen(
                         movies = movies,
                         baseUrl = baseUrl,
                         token = token,
+                        certSha256 = certSha256,
                         onPlay = onPlay,
                         firstFocus = firstFocus,
                     )
@@ -91,6 +93,7 @@ fun HomeScreen(
                         shows = shows,
                         baseUrl = baseUrl,
                         token = token,
+                        certSha256 = certSha256,
                         onOpenShow = onOpenShow,
                         firstFocus = if (movies.isEmpty()) firstFocus else null,
                     )
@@ -106,6 +109,7 @@ private fun MoviesRow(
     movies: List<MovieDto>,
     baseUrl: String,
     token: String,
+    certSha256: String?,
     onPlay: (MovieDto) -> Unit,
     firstFocus: FocusRequester,
 ) {
@@ -127,6 +131,7 @@ private fun MoviesRow(
                         ) {
                             MoviePoster(
                                 request = moviePosterRequest(movie.posterUrl, baseUrl, token),
+                                certSha256 = certSha256,
                                 contentDescription = movie.title,
                                 modifier =
                                     Modifier
@@ -150,6 +155,7 @@ private fun ShowsRow(
     shows: List<ShowDto>,
     baseUrl: String,
     token: String,
+    certSha256: String?,
     onOpenShow: (ShowDto) -> Unit,
     firstFocus: FocusRequester?,
 ) {
@@ -177,6 +183,7 @@ private fun ShowsRow(
                         ) {
                             MoviePoster(
                                 request = moviePosterRequest(show.posterUrl, baseUrl, token),
+                                certSha256 = certSha256,
                                 contentDescription = show.title,
                                 modifier =
                                     Modifier
@@ -195,18 +202,19 @@ private fun ShowsRow(
 @Composable
 private fun MoviePoster(
     request: MoviePosterRequest?,
+    certSha256: String?,
     contentDescription: String,
     modifier: Modifier = Modifier,
 ) {
     var bitmap by remember(request) { mutableStateOf<ImageBitmap?>(null) }
-    LaunchedEffect(request) {
+    LaunchedEffect(request, certSha256) {
         bitmap =
             if (request == null) {
                 null
             } else {
                 withContext(Dispatchers.IO) {
                     runCatching {
-                        fetchPosterBytes(request)
+                        fetchPosterBytes(request, certSha256)
                             ?.let { BitmapFactory.decodeByteArray(it, 0, it.size) }
                             ?.asImageBitmap()
                     }.getOrNull()

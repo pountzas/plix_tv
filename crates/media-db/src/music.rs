@@ -32,6 +32,8 @@ pub struct TrackRecord {
     pub path: String,
 }
 
+type TrackRow = (String, String, String, String, String, Option<i32>, String);
+
 fn album_name(parsed: &ParsedTrack) -> &str {
     if parsed.album.is_empty() {
         UNKNOWN_ALBUM
@@ -139,7 +141,7 @@ pub async fn list_albums(pool: &SqlitePool) -> Result<Vec<AlbumRecord>, DbError>
 }
 
 pub async fn list_tracks(pool: &SqlitePool) -> Result<Vec<TrackRecord>, DbError> {
-    let rows: Vec<(String, String, String, String, String, Option<i32>, String)> = sqlx::query_as(
+    let rows: Vec<TrackRow> = sqlx::query_as(
         "SELECT id, library_id, artist_id, album_id, title, track_number, path
          FROM tracks ORDER BY title",
     )
@@ -190,7 +192,7 @@ pub async fn get_track_by_title(
     pool: &SqlitePool,
     title: &str,
 ) -> Result<Option<TrackRecord>, DbError> {
-    let row: Option<(String, String, String, String, String, Option<i32>, String)> = sqlx::query_as(
+    let row: Option<TrackRow> = sqlx::query_as(
         "SELECT id, library_id, artist_id, album_id, title, track_number, path
          FROM tracks WHERE title = $1",
     )

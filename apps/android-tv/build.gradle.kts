@@ -87,6 +87,7 @@ dependencies {
     implementation("androidx.media3:media3-exoplayer:$media3")
     implementation("androidx.media3:media3-exoplayer-hls:$media3")
     implementation("androidx.media3:media3-datasource:$media3")
+    implementation("androidx.media3:media3-datasource-okhttp:$media3")
     implementation("androidx.media3:media3-ui-compose:$media3")
     implementation("androidx.media3:media3-common:$media3")
     implementation("androidx.security:security-crypto:1.1.0-alpha06")
@@ -102,4 +103,5 @@ dependencies {
     testImplementation(kotlin("test"))
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.9.0")
     testImplementation("com.squareup.okhttp3:mockwebserver:$okhttp")
+    testImplementation("com.squareup.okhttp3:okhttp-tls:$okhttp")
 }

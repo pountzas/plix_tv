@@ -68,7 +68,7 @@ fn parse_sxxexx_episode(stem: &str) -> Option<ParsedEpisode> {
         let Ok(episode) = stem[episode_start..idx].parse::<u16>() else {
             continue;
         };
-        let show_part = stem[..start].trim_end_matches(|c: char| c == '.' || c == ' ' || c == '_');
+        let show_part = stem[..start].trim_end_matches(['.', ' ', '_']);
         let show_title = show_part
             .split('.')
             .filter(|p| !p.is_empty() && !segment_is_sxxexx_shaped(p))

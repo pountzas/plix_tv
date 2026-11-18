@@ -87,6 +87,7 @@ export function LibraryScreen({
       const client = createClient({
         baseUrl: pairing.baseUrl,
         token: pairing.token,
+        certSha256: pairing.certSha256,
       })
       return client.listMovies()
     },
@@ -102,6 +103,7 @@ export function LibraryScreen({
       const client = createClient({
         baseUrl: pairing.baseUrl,
         token: pairing.token,
+        certSha256: pairing.certSha256,
       })
       return client.listShows()
     },
@@ -117,6 +119,7 @@ export function LibraryScreen({
       const client = createClient({
         baseUrl: pairing.baseUrl,
         token: pairing.token,
+        certSha256: pairing.certSha256,
       })
       return client.listShowEpisodes(openShowId)
     },
@@ -132,6 +135,7 @@ export function LibraryScreen({
       const client = createClient({
         baseUrl: pairing.baseUrl,
         token: pairing.token,
+        certSha256: pairing.certSha256,
       })
       return client.listTracks()
     },
@@ -150,6 +154,7 @@ export function LibraryScreen({
       const client = createClient({
         baseUrl: pairing.baseUrl,
         token: pairing.token,
+        certSha256: pairing.certSha256,
       })
       return client.listDevices()
     },

@@ -1,5 +1,6 @@
-import { expect, test } from 'vitest'
+﻿import { expect, test, vi } from 'vitest'
 import { createClient } from './client'
+import * as pinnedTransport from './pinnedTransport'
 
 test('completePairing stores token from JSON', async () => {
   const fetchImpl = async () =>
@@ -11,6 +12,18 @@ test('completePairing stores token from JSON', async () => {
     deviceKind: 'phone',
   })
   expect(result.token).toBe('tok_abc')
+})
+
+test('listMovies on https uses pinned native transport', async () => {
+  const pinnedFetch = vi.fn(async () => new Response('[]', { status: 200 }))
+  vi.spyOn(pinnedTransport, 'createPinnedNativeFetch').mockReturnValue(pinnedFetch)
+  const client = createClient({
+    baseUrl: 'https://192.168.1.5:32400',
+    token: 'tok_abc',
+    certSha256: 'a'.repeat(64),
+  })
+  await client.listMovies()
+  expect(pinnedFetch).toHaveBeenCalled()
 })
 
 test('listMovies sends Authorization Bearer tok_abc', async () => {
