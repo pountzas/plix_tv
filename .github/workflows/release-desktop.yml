@@ -85,13 +85,6 @@ jobs:
 
       - name: Download playback sidecars
         working-directory: apps/desktop
-        env:
-          PLIX_URL_FFMPEG_X86_64_PC_WINDOWS_MSVC: ${{ secrets.PLIX_URL_FFMPEG_X86_64_PC_WINDOWS_MSVC }}
-          PLIX_SHA256_FFMPEG_X86_64_PC_WINDOWS_MSVC: ${{ secrets.PLIX_SHA256_FFMPEG_X86_64_PC_WINDOWS_MSVC }}
-          PLIX_URL_FFPROBE_X86_64_PC_WINDOWS_MSVC: ${{ secrets.PLIX_URL_FFPROBE_X86_64_PC_WINDOWS_MSVC }}
-          PLIX_SHA256_FFPROBE_X86_64_PC_WINDOWS_MSVC: ${{ secrets.PLIX_SHA256_FFPROBE_X86_64_PC_WINDOWS_MSVC }}
-          PLIX_URL_MPV_X86_64_PC_WINDOWS_MSVC: ${{ secrets.PLIX_URL_MPV_X86_64_PC_WINDOWS_MSVC }}
-          PLIX_SHA256_MPV_X86_64_PC_WINDOWS_MSVC: ${{ secrets.PLIX_SHA256_MPV_X86_64_PC_WINDOWS_MSVC }}
         run: node scripts/download-windows-sidecars.mjs src-tauri/binaries
 
       - name: Install desktop dependencies

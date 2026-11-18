@@ -5,9 +5,37 @@ import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { crc32 } from 'node:zlib'
 import { promisify } from 'node:util'
 import { expect, test } from 'vitest'
 import { WINDOWS_SIDECAR_NAMES, windowsSidecarFileNames } from './windowsSidecars'
+
+function storedZip(name: string, data: Buffer): Buffer {
+  const n = Buffer.from(name)
+  const crc = crc32(data)
+  const local = Buffer.alloc(30)
+  local.writeUInt32LE(0x04034b50, 0)
+  local.writeUInt16LE(20, 4)
+  local.writeUInt32LE(crc, 14)
+  local.writeUInt32LE(data.length, 18)
+  local.writeUInt32LE(data.length, 22)
+  local.writeUInt16LE(n.length, 26)
+  const central = Buffer.alloc(46)
+  central.writeUInt32LE(0x02014b50, 0)
+  central.writeUInt16LE(20, 4)
+  central.writeUInt16LE(20, 6)
+  central.writeUInt32LE(crc, 16)
+  central.writeUInt32LE(data.length, 20)
+  central.writeUInt32LE(data.length, 24)
+  central.writeUInt16LE(n.length, 28)
+  const end = Buffer.alloc(22)
+  end.writeUInt32LE(0x06054b50, 0)
+  end.writeUInt16LE(1, 8)
+  end.writeUInt16LE(1, 10)
+  end.writeUInt32LE(46 + n.length, 12)
+  end.writeUInt32LE(30 + n.length + data.length, 16)
+  return Buffer.concat([local, n, data, central, n, end])
+}
 
 const here = dirname(fileURLToPath(import.meta.url))
 const tauriDir = join(here, '../../src-tauri')
@@ -47,6 +75,29 @@ test('download script prints the windows sidecar filenames', () => {
   expect(output).toContain(join('binaries', 'mpv-x86_64-pc-windows-msvc.exe'))
 })
 
+test('download script prints pinned archive sources', () => {
+  const script = join(here, '../../scripts/download-windows-sidecars.mjs')
+  const env = { ...process.env }
+  for (const key of Object.keys(env)) {
+    if (key.startsWith('PLIX_URL_WINDOWS_') || key.startsWith('PLIX_SHA256_WINDOWS_')) {
+      delete env[key]
+    }
+  }
+  const output = execFileSync(process.execPath, [script, '--print-sources'], {
+    encoding: 'utf8',
+    env,
+  })
+  expect(output).toContain(
+    'ffmpeg https://github.com/BtbN/FFmpeg-Builds/releases/download/autobuild-2026-11-11-12-39/ffmpeg-N-128790-g9bee1e603c-win64-lgpl.zip 8540103c95a84dded2fe18aded18a9402364a7f36c362d295b5f88c4411839d9',
+  )
+  expect(output).toContain('ffmpeg:zip:ffmpeg-N-128790-g9bee1e603c-win64-lgpl/bin/ffmpeg.exe exe:e00cc012ed20dabbe6ea1515c0d52360df1cb7b45f4a98e64e92a3b6a9aee74a')
+  expect(output).toContain('ffprobe:zip:ffmpeg-N-128790-g9bee1e603c-win64-lgpl/bin/ffprobe.exe exe:b5f62296252761ad950c436dae49dd369417ab162b6af336927850429b739051')
+  expect(output).toContain(
+    'mpv https://github.com/shinchiro/mpv-winbuild-cmake/releases/download/20261111/mpv-x86_64-20261111-git-bcde6b93cc.7z f259b5fd4b5c395617c948a4fadcdf55bba1c5282fb7c13e88626b3f71072baf',
+  )
+  expect(output).toContain('mpv:7z:mpv.exe exe:3ea89fe7a4284b25dff3c72e1bde83e27324c90cfc4a074fe679293d19ee7c85')
+})
+
 test('download script copies local exes onto the tauri sidecar names', () => {
   const script = join(here, '../../scripts/download-windows-sidecars.mjs')
   const root = mkdtempSync(join(tmpdir(), 'plix-win-sidecars-'))
@@ -68,35 +119,89 @@ test('download script copies local exes onto the tauri sidecar names', () => {
   }
 })
 
-test('download script fails when a sidecar URL is unset', () => {
+test('PLIX_URL_WINDOWS and PLIX_SHA256_WINDOWS override one archive source', () => {
   const script = join(here, '../../scripts/download-windows-sidecars.mjs')
-  const dest = mkdtempSync(join(tmpdir(), 'plix-win-sidecars-url-'))
-  try {
-    const env = { ...process.env }
-    for (const key of Object.keys(env)) {
-      if (key.startsWith('PLIX_URL_')) delete env[key]
+  const env = { ...process.env }
+  for (const key of Object.keys(env)) {
+    if (key.startsWith('PLIX_URL_WINDOWS_') || key.startsWith('PLIX_SHA256_WINDOWS_')) {
+      delete env[key]
     }
-    execFileSync(process.execPath, [script, dest], { encoding: 'utf8', env })
-    expect.fail('download should exit when PLIX_URL_* is unset')
-  } catch (error) {
-    const stderr = error instanceof Error && 'stderr' in error ? String(error.stderr) : ''
-    expect(stderr).toContain('PLIX_URL_FFMPEG_X86_64_PC_WINDOWS_MSVC')
-  } finally {
-    rmSync(dest, { recursive: true, force: true })
   }
+  env.PLIX_URL_WINDOWS_FFMPEG_ARCHIVE = 'https://example.test/ffmpeg.zip'
+  env.PLIX_SHA256_WINDOWS_FFMPEG_ARCHIVE = 'abc123'
+  const output = execFileSync(process.execPath, [script, '--print-sources'], {
+    encoding: 'utf8',
+    env,
+  })
+  const lines = output.trim().split(/\r?\n/)
+  expect(lines[0]).toContain('https://example.test/ffmpeg.zip abc123')
+  expect(lines[1]).toContain('https://github.com/shinchiro/mpv-winbuild-cmake/releases/download/20261111/')
 })
 
 const run = promisify(execFile)
 
-test('download script verifies sha256 and writes the tauri sidecar names', async () => {
+test('download script verifies archive and exe sha256 and writes the tauri sidecar names', async () => {
   const script = join(here, '../../scripts/download-windows-sidecars.mjs')
-  const bodies: Record<string, string> = {
-    ffmpeg: 'ffmpeg-bytes',
-    ffprobe: 'ffprobe-bytes',
-    mpv: 'mpv-bytes',
+  const ffmpegRoot = 'ffmpeg-N-128790-g9bee1e603c-win64-lgpl'
+  // Build a minimal zip with both ffmpeg and ffprobe entries.
+  const ffmpegBytes = Buffer.from('ffmpeg-bytes')
+  const ffprobeBytes = Buffer.from('ffprobe-bytes')
+  const ffmpegEntry = storedZip(`${ffmpegRoot}/bin/ffmpeg.exe`, ffmpegBytes)
+  const ffprobeEntry = storedZip(`${ffmpegRoot}/bin/ffprobe.exe`, ffprobeBytes)
+  // storedZip only supports one file; nest by writing a custom two-entry zip.
+  const makeTwoEntryZip = () => {
+    const e1 = `${ffmpegRoot}/bin/ffmpeg.exe`
+    const e2 = `${ffmpegRoot}/bin/ffprobe.exe`
+    const entries = [
+      [e1, ffmpegBytes] as const,
+      [e2, ffprobeBytes] as const,
+    ]
+    const localParts: Buffer[] = []
+    const centralParts: Buffer[] = []
+    let offset = 0
+    for (const [name, data] of entries) {
+      const n = Buffer.from(name)
+      const crc = crc32(data)
+      const local = Buffer.alloc(30)
+      local.writeUInt32LE(0x04034b50, 0)
+      local.writeUInt16LE(20, 4)
+      local.writeUInt32LE(crc, 14)
+      local.writeUInt32LE(data.length, 18)
+      local.writeUInt32LE(data.length, 22)
+      local.writeUInt16LE(n.length, 26)
+      localParts.push(local, n, data)
+      const localSize = 30 + n.length + data.length
+      const central = Buffer.alloc(46)
+      central.writeUInt32LE(0x02014b50, 0)
+      central.writeUInt16LE(20, 4)
+      central.writeUInt16LE(20, 6)
+      central.writeUInt32LE(crc, 16)
+      central.writeUInt32LE(data.length, 20)
+      central.writeUInt32LE(data.length, 24)
+      central.writeUInt16LE(n.length, 28)
+      central.writeUInt32LE(offset, 42)
+      centralParts.push(central, n)
+      offset += localSize
+    }
+    const centralSize = centralParts.reduce((sum, part) => sum + part.length, 0)
+    const end = Buffer.alloc(22)
+    end.writeUInt32LE(0x06054b50, 0)
+    end.writeUInt16LE(entries.length, 8)
+    end.writeUInt16LE(entries.length, 10)
+    end.writeUInt32LE(centralSize, 12)
+    end.writeUInt32LE(offset, 16)
+    return Buffer.concat([...localParts, ...centralParts, end])
+  }
+  const combinedFfmpegZip = makeTwoEntryZip()
+  const mpvZip = storedZip('mpv.exe', Buffer.from('mpv-bytes'))
+
+  const bodies: Record<string, Buffer> = {
+    ffmpeg: combinedFfmpegZip,
+    mpv: mpvZip,
   }
   const server = createServer((req, res) => {
-    const body = bodies[req.url?.slice(1) ?? '']
+    const id = req.url?.slice(1) ?? ''
+    const body = bodies[id]
     if (body === undefined) {
       res.statusCode = 404
       res.end()
@@ -107,24 +212,39 @@ test('download script verifies sha256 and writes the tauri sidecar names', async
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
   const { port } = server.address() as { port: number }
   const dest = mkdtempSync(join(tmpdir(), 'plix-win-sidecars-dl-'))
-  const sha = (value: string) => createHash('sha256').update(value).digest('hex')
+  const sha = (value: Buffer) => createHash('sha256').update(value).digest('hex')
   const env: NodeJS.ProcessEnv = { ...process.env }
-  for (const name of WINDOWS_SIDECAR_NAMES) {
-    const stem = `${name.toUpperCase()}_X86_64_PC_WINDOWS_MSVC`
-    env[`PLIX_URL_${stem}`] = `http://127.0.0.1:${port}/${name}`
-    env[`PLIX_SHA256_${stem}`] = sha(bodies[name])
+  for (const key of Object.keys(env)) {
+    if (
+      key.startsWith('PLIX_URL_WINDOWS_') ||
+      key.startsWith('PLIX_SHA256_WINDOWS_') ||
+      key.startsWith('PLIX_UNPACK_') ||
+      key.startsWith('PLIX_EXE_SHA256_')
+    ) {
+      delete env[key]
+    }
   }
+  env.PLIX_URL_WINDOWS_FFMPEG_ARCHIVE = `http://127.0.0.1:${port}/ffmpeg`
+  env.PLIX_SHA256_WINDOWS_FFMPEG_ARCHIVE = sha(combinedFfmpegZip)
+  env.PLIX_URL_WINDOWS_MPV_ARCHIVE = `http://127.0.0.1:${port}/mpv`
+  env.PLIX_SHA256_WINDOWS_MPV_ARCHIVE = sha(mpvZip)
+  env.PLIX_EXE_SHA256_FFMPEG_X86_64_PC_WINDOWS_MSVC = sha(ffmpegBytes)
+  env.PLIX_EXE_SHA256_FFPROBE_X86_64_PC_WINDOWS_MSVC = sha(ffprobeBytes)
+  env.PLIX_EXE_SHA256_MPV_X86_64_PC_WINDOWS_MSVC = sha(Buffer.from('mpv-bytes'))
+  env.PLIX_UNPACK_MPV_X86_64_PC_WINDOWS_MSVC = 'zip:mpv.exe'
   try {
     await run(process.execPath, [script, dest], { env })
-    for (const name of WINDOWS_SIDECAR_NAMES) {
-      expect(readFileSync(join(dest, `${name}-x86_64-pc-windows-msvc.exe`), 'utf8')).toBe(bodies[name])
-    }
+    expect(readFileSync(join(dest, 'ffmpeg-x86_64-pc-windows-msvc.exe'), 'utf8')).toBe('ffmpeg-bytes')
+    expect(readFileSync(join(dest, 'ffprobe-x86_64-pc-windows-msvc.exe'), 'utf8')).toBe(
+      'ffprobe-bytes',
+    )
+    expect(readFileSync(join(dest, 'mpv-x86_64-pc-windows-msvc.exe'), 'utf8')).toBe('mpv-bytes')
 
     rmSync(join(dest, 'mpv-x86_64-pc-windows-msvc.exe'))
-    env.PLIX_SHA256_MPV_X86_64_PC_WINDOWS_MSVC = sha('something-else')
+    env.PLIX_SHA256_WINDOWS_MPV_ARCHIVE = sha(Buffer.from('something-else'))
     await expect(run(process.execPath, [script, dest], { env })).rejects.toThrow()
     expect(existsSync(join(dest, 'mpv-x86_64-pc-windows-msvc.exe'))).toBe(false)
-    expect(existsSync(join(dest, 'mpv-x86_64-pc-windows-msvc.exe.part'))).toBe(false)
+    expect(existsSync(join(dest, 'mpv.archive.part'))).toBe(false)
   } finally {
     server.close()
     rmSync(dest, { recursive: true, force: true })
