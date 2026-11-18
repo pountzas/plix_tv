@@ -37,6 +37,44 @@ function storedZip(name: string, data: Buffer): Buffer {
   return Buffer.concat([local, n, data, central, n, end])
 }
 
+function makeTwoEntryZip(entries: ReadonlyArray<readonly [string, Buffer]>): Buffer {
+  const localParts: Buffer[] = []
+  const centralParts: Buffer[] = []
+  let offset = 0
+  for (const [name, data] of entries) {
+    const n = Buffer.from(name)
+    const crc = crc32(data)
+    const local = Buffer.alloc(30)
+    local.writeUInt32LE(0x04034b50, 0)
+    local.writeUInt16LE(20, 4)
+    local.writeUInt32LE(crc, 14)
+    local.writeUInt32LE(data.length, 18)
+    local.writeUInt32LE(data.length, 22)
+    local.writeUInt16LE(n.length, 26)
+    localParts.push(local, n, data)
+    const localSize = 30 + n.length + data.length
+    const central = Buffer.alloc(46)
+    central.writeUInt32LE(0x02014b50, 0)
+    central.writeUInt16LE(20, 4)
+    central.writeUInt16LE(20, 6)
+    central.writeUInt32LE(crc, 16)
+    central.writeUInt32LE(data.length, 20)
+    central.writeUInt32LE(data.length, 24)
+    central.writeUInt16LE(n.length, 28)
+    central.writeUInt32LE(offset, 42)
+    centralParts.push(central, n)
+    offset += localSize
+  }
+  const centralSize = centralParts.reduce((sum, part) => sum + part.length, 0)
+  const end = Buffer.alloc(22)
+  end.writeUInt32LE(0x06054b50, 0)
+  end.writeUInt16LE(entries.length, 8)
+  end.writeUInt16LE(entries.length, 10)
+  end.writeUInt32LE(centralSize, 12)
+  end.writeUInt32LE(offset, 16)
+  return Buffer.concat([...localParts, ...centralParts, end])
+}
+
 const here = dirname(fileURLToPath(import.meta.url))
 const tauriDir = join(here, '../../src-tauri')
 const baseConf = JSON.parse(readFileSync(join(tauriDir, 'tauri.conf.json'), 'utf8')) as {
@@ -146,53 +184,10 @@ test('download script verifies archive and exe sha256 and writes the tauri sidec
   // Build a minimal zip with both ffmpeg and ffprobe entries.
   const ffmpegBytes = Buffer.from('ffmpeg-bytes')
   const ffprobeBytes = Buffer.from('ffprobe-bytes')
-  const ffmpegEntry = storedZip(`${ffmpegRoot}/bin/ffmpeg.exe`, ffmpegBytes)
-  const ffprobeEntry = storedZip(`${ffmpegRoot}/bin/ffprobe.exe`, ffprobeBytes)
-  // storedZip only supports one file; nest by writing a custom two-entry zip.
-  const makeTwoEntryZip = () => {
-    const e1 = `${ffmpegRoot}/bin/ffmpeg.exe`
-    const e2 = `${ffmpegRoot}/bin/ffprobe.exe`
-    const entries = [
-      [e1, ffmpegBytes] as const,
-      [e2, ffprobeBytes] as const,
-    ]
-    const localParts: Buffer[] = []
-    const centralParts: Buffer[] = []
-    let offset = 0
-    for (const [name, data] of entries) {
-      const n = Buffer.from(name)
-      const crc = crc32(data)
-      const local = Buffer.alloc(30)
-      local.writeUInt32LE(0x04034b50, 0)
-      local.writeUInt16LE(20, 4)
-      local.writeUInt32LE(crc, 14)
-      local.writeUInt32LE(data.length, 18)
-      local.writeUInt32LE(data.length, 22)
-      local.writeUInt16LE(n.length, 26)
-      localParts.push(local, n, data)
-      const localSize = 30 + n.length + data.length
-      const central = Buffer.alloc(46)
-      central.writeUInt32LE(0x02014b50, 0)
-      central.writeUInt16LE(20, 4)
-      central.writeUInt16LE(20, 6)
-      central.writeUInt32LE(crc, 16)
-      central.writeUInt32LE(data.length, 20)
-      central.writeUInt32LE(data.length, 24)
-      central.writeUInt16LE(n.length, 28)
-      central.writeUInt32LE(offset, 42)
-      centralParts.push(central, n)
-      offset += localSize
-    }
-    const centralSize = centralParts.reduce((sum, part) => sum + part.length, 0)
-    const end = Buffer.alloc(22)
-    end.writeUInt32LE(0x06054b50, 0)
-    end.writeUInt16LE(entries.length, 8)
-    end.writeUInt16LE(entries.length, 10)
-    end.writeUInt32LE(centralSize, 12)
-    end.writeUInt32LE(offset, 16)
-    return Buffer.concat([...localParts, ...centralParts, end])
-  }
-  const combinedFfmpegZip = makeTwoEntryZip()
+  const combinedFfmpegZip = makeTwoEntryZip([
+    [`${ffmpegRoot}/bin/ffmpeg.exe`, ffmpegBytes],
+    [`${ffmpegRoot}/bin/ffprobe.exe`, ffprobeBytes],
+  ])
   const mpvZip = storedZip('mpv.exe', Buffer.from('mpv-bytes'))
 
   const bodies: Record<string, Buffer> = {
@@ -245,6 +240,56 @@ test('download script verifies archive and exe sha256 and writes the tauri sidec
     await expect(run(process.execPath, [script, dest], { env })).rejects.toThrow()
     expect(existsSync(join(dest, 'mpv-x86_64-pc-windows-msvc.exe'))).toBe(false)
     expect(existsSync(join(dest, 'mpv.archive.part'))).toBe(false)
+  } finally {
+    server.close()
+    rmSync(dest, { recursive: true, force: true })
+  }
+})
+
+test('download script rejects a wrong exe sha256 without staging sidecars', async () => {
+  const script = join(here, '../../scripts/download-windows-sidecars.mjs')
+  const ffmpegRoot = 'ffmpeg-N-128790-g9bee1e603c-win64-lgpl'
+  const ffmpegBytes = Buffer.from('ffmpeg-bytes')
+  const ffprobeBytes = Buffer.from('ffprobe-bytes')
+  const combinedFfmpegZip = makeTwoEntryZip([
+    [`${ffmpegRoot}/bin/ffmpeg.exe`, ffmpegBytes],
+    [`${ffmpegRoot}/bin/ffprobe.exe`, ffprobeBytes],
+  ])
+  const server = createServer((req, res) => {
+    if (req.url === '/ffmpeg') {
+      res.end(combinedFfmpegZip)
+      return
+    }
+    res.statusCode = 404
+    res.end()
+  })
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+  const { port } = server.address() as { port: number }
+  const dest = mkdtempSync(join(tmpdir(), 'plix-win-sidecars-exe-sha-'))
+  const sha = (value: Buffer) => createHash('sha256').update(value).digest('hex')
+  const env: NodeJS.ProcessEnv = { ...process.env }
+  for (const key of Object.keys(env)) {
+    if (
+      key.startsWith('PLIX_URL_WINDOWS_') ||
+      key.startsWith('PLIX_SHA256_WINDOWS_') ||
+      key.startsWith('PLIX_EXE_SHA256_') ||
+      key.startsWith('PLIX_UNPACK_')
+    ) {
+      delete env[key]
+    }
+  }
+  env.PLIX_URL_WINDOWS_FFMPEG_ARCHIVE = `http://127.0.0.1:${port}/ffmpeg`
+  env.PLIX_SHA256_WINDOWS_FFMPEG_ARCHIVE = sha(combinedFfmpegZip)
+  env.PLIX_URL_WINDOWS_MPV_ARCHIVE = 'http://127.0.0.1:9/unused'
+  env.PLIX_SHA256_WINDOWS_MPV_ARCHIVE = sha(Buffer.from('unused'))
+  env.PLIX_EXE_SHA256_FFMPEG_X86_64_PC_WINDOWS_MSVC = 'deadbeef'
+  env.PLIX_EXE_SHA256_FFPROBE_X86_64_PC_WINDOWS_MSVC = sha(ffprobeBytes)
+  try {
+    await expect(run(process.execPath, [script, dest], { env })).rejects.toThrow(/exe sha256 mismatch/i)
+    for (const name of windowsSidecarFileNames()) {
+      expect(existsSync(join(dest, name))).toBe(false)
+    }
+    expect(existsSync(join(dest, 'ffmpeg.archive.part'))).toBe(false)
   } finally {
     server.close()
     rmSync(dest, { recursive: true, force: true })

@@ -145,7 +145,7 @@ async function extract7zEntry(archivePath, entry) {
     const seven = await resolve7z()
     const outDir = join(work, 'out')
     await mkdir(outDir, { recursive: true })
-    await execFileAsync(seven, ['x', '-y', `-o${outDir}`, archivePath, entry], { windowsHide: true })
+    await execFileAsync(seven, ['e', '-y', `-o${outDir}`, archivePath, entry], { windowsHide: true })
     const target = join(outDir, basename(entry))
     return await readFile(target)
   } finally {
@@ -241,6 +241,7 @@ async function stageFromArchives(dest) {
     const partial = join(dest, `${archiveId}.archive.part`)
     await downloadArchive(source.url, source.sha256, partial)
     try {
+      const ready = []
       for (const member of Object.keys(source.members)) {
         const memberSource = memberSourceFor(archiveId, member)
         const file = join(dest, sidecarFileName(member))
@@ -254,6 +255,9 @@ async function stageFromArchives(dest) {
             `${member} exe sha256 mismatch: expected ${memberSource.exeSha256}, got ${exeSha}`,
           )
         }
+        ready.push({ file, payload })
+      }
+      for (const { file, payload } of ready) {
         await writeFile(file, payload)
         console.log(file)
       }
