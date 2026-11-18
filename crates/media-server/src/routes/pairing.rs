@@ -1,7 +1,5 @@
-use std::net::{IpAddr, Ipv4Addr, SocketAddr};
-
-use axum::extract::{ConnectInfo, Extension, FromRequestParts, Path, Request, State};
-use axum::http::{request::Parts, StatusCode};
+use axum::extract::{Extension, Path, Request, State};
+use axum::http::StatusCode;
 use axum::Json;
 use media_core::{new_pairing_pin, pin_matches, DeviceKind, PairingError};
 use media_db::{delete_device, insert_device, list_devices, set_device_capabilities, DeviceRecord};
@@ -114,76 +112,45 @@ pub async fn start_pairing(
         pin: pin.pin.clone(),
         expires_at: unix_to_rfc3339(pin.expires_at_unix),
     };
+    // Lock order: pairing_pin → pairing_guard
     let mut pin_store = state
         .pairing_pin
         .lock()
         .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
-    *pin_store = Some(pin);
-    drop(pin_store);
     state
         .pairing_guard
         .lock()
         .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
         .reset_for_new_pin();
+    *pin_store = Some(pin);
     Ok(Json(response))
-}
-
-pub(crate) struct PeerIp(IpAddr);
-
-impl<S: Sync> FromRequestParts<S> for PeerIp {
-    type Rejection = StatusCode;
-
-    async fn from_request_parts(parts: &mut Parts, _state: &S) -> Result<Self, Self::Rejection> {
-        let ip = parts
-            .extensions
-            .get::<ConnectInfo<SocketAddr>>()
-            .map(|ConnectInfo(addr)| addr.ip())
-            .unwrap_or(IpAddr::V4(Ipv4Addr::UNSPECIFIED));
-        Ok(PeerIp(ip))
-    }
 }
 
 pub async fn complete_pairing(
     State(state): State<AppState>,
-    PeerIp(ip): PeerIp,
     Json(body): Json<PairingCompleteRequest>,
 ) -> Result<Json<PairingCompleteResponse>, StatusCode> {
-    let expected = {
-        let guard = state
+    {
+        let mut pin_slot = state
             .pairing_pin
             .lock()
             .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
-        guard.clone()
-    };
-    let expected = expected.ok_or(StatusCode::UNAUTHORIZED)?;
-
-    if state
-        .pairing_guard
-        .lock()
-        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
-        .retry_after(ip)
-        .is_some()
-    {
-        return Err(StatusCode::TOO_MANY_REQUESTS);
-    }
-
-    match pin_matches(&expected, &body.pin, now_unix()) {
-        Ok(()) => {}
-        Err(PairingError::WrongPin | PairingError::Expired) => {
-            let clear_pin = {
-                let mut guard = state
+        let expected = pin_slot.as_ref().ok_or(StatusCode::UNAUTHORIZED)?;
+        match pin_matches(expected, &body.pin, now_unix()) {
+            Ok(()) => {
+                *pin_slot = None;
+            }
+            Err(PairingError::WrongPin | PairingError::Expired) => {
+                let lock_out = state
                     .pairing_guard
                     .lock()
-                    .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
-                guard.record_failure(ip)
-            };
-            if clear_pin {
-                *state
-                    .pairing_pin
-                    .lock()
-                    .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)? = None;
+                    .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
+                    .record_failure();
+                if lock_out {
+                    *pin_slot = None;
+                }
+                return Err(StatusCode::UNAUTHORIZED);
             }
-            return Err(StatusCode::UNAUTHORIZED);
         }
     }
 
@@ -199,11 +166,6 @@ pub async fn complete_pairing(
     insert_device(&state.pool, &rec)
         .await
         .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
-
-    *state
-        .pairing_pin
-        .lock()
-        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)? = None;
 
     Ok(Json(PairingCompleteResponse { device_id, token }))
 }

@@ -1,13 +1,13 @@
 use axum::body::Body;
-use axum::extract::ConnectInfo;
 use axum::http::{Request, StatusCode};
 use http_body_util::BodyExt;
 use media_core::PairingPin;
 use media_server::{app, AppState};
 use sqlx::sqlite::{SqliteConnectOptions, SqlitePool};
-use std::net::SocketAddr;
 use tower::Service;
 
+mod common;
+use common::local;
 use tower::ServiceExt;
 
 async fn test_state() -> AppState {
@@ -62,7 +62,7 @@ async fn pairing_complete_rejects_wrong_pin() {
 }
 
 fn pairing_complete_request(pin: &str) -> Request<Body> {
-    let mut req = Request::builder()
+    let req = Request::builder()
         .method("POST")
         .uri("/api/pairing/complete")
         .header("content-type", "application/json")
@@ -70,9 +70,7 @@ fn pairing_complete_request(pin: &str) -> Request<Body> {
             r#"{{"pin":"{pin}","deviceName":"Pixel","deviceKind":"phone"}}"#
         )))
         .unwrap();
-    req.extensions_mut()
-        .insert(ConnectInfo(SocketAddr::from(([10, 0, 0, 9], 40_000))));
-    req
+    common::lan_peer(req)
 }
 
 #[tokio::test]
@@ -114,11 +112,10 @@ async fn pairing_complete_locks_out_after_five_wrong_pins() {
         .oneshot(pairing_complete_request("000000"))
         .await
         .unwrap();
-    assert!(
-        sixth.status() == StatusCode::UNAUTHORIZED
-            || sixth.status() == StatusCode::TOO_MANY_REQUESTS,
-        "sixth wrong attempt should be 401 or 429, got {}",
-        sixth.status()
+    assert_eq!(
+        sixth.status(),
+        StatusCode::UNAUTHORIZED,
+        "sixth wrong attempt must be 401 (PIN already cleared)"
     );
     let _ = sixth.into_body().collect().await;
 
@@ -132,6 +129,58 @@ async fn pairing_complete_locks_out_after_five_wrong_pins() {
         StatusCode::UNAUTHORIZED,
         "correct PIN must fail after lockout"
     );
+}
+
+#[tokio::test]
+async fn new_pairing_after_lockout_resets_failure_count() {
+    let state = test_state().await;
+    *state.pairing_pin.lock().expect("pin lock") = Some(PairingPin {
+        pin: "123456".into(),
+        expires_at_unix: u64::MAX,
+    });
+    let app = app(state.clone());
+    for _ in 0..5 {
+        let r = app
+            .clone()
+            .oneshot(pairing_complete_request("000000"))
+            .await
+            .unwrap();
+        assert_eq!(r.status(), StatusCode::UNAUTHORIZED);
+        let _ = r.into_body().collect().await;
+    }
+    assert!(state.pairing_pin.lock().unwrap().is_none());
+
+    let start = app
+        .clone()
+        .oneshot(local(
+            Request::builder()
+                .method("POST")
+                .uri("/api/pairing/start")
+                .body(Body::empty())
+                .unwrap(),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(start.status(), StatusCode::OK);
+    let started: serde_json::Value =
+        serde_json::from_slice(&start.into_body().collect().await.unwrap().to_bytes()).unwrap();
+    let pin = started["pin"].as_str().expect("pin").to_string();
+
+    let wrong_pin = if pin == "000000" {
+        "111111"
+    } else {
+        "000000"
+    };
+    let wrong = app
+        .clone()
+        .oneshot(pairing_complete_request(wrong_pin))
+        .await
+        .unwrap();
+    assert_eq!(wrong.status(), StatusCode::UNAUTHORIZED);
+    let _ = wrong.into_body().collect().await;
+
+    let ok = app.clone().oneshot(pairing_complete_request(&pin)).await.unwrap();
+    assert_eq!(ok.status(), StatusCode::OK);
 }
 
 #[tokio::test]
