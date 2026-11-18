@@ -8,6 +8,7 @@ use sqlx::SqlitePool;
 
 use crate::artwork::ArtworkSource;
 use crate::hub::DeviceHub;
+use crate::pairing_guard::{new_shared_pairing_guard, SharedPairingGuard};
 use crate::poster_cache::PosterCache;
 use crate::tmdb::TmdbClient;
 use crate::transcode::{CommandFfmpeg, Ffmpeg, FfmpegSession};
@@ -42,6 +43,7 @@ pub struct AppState {
     pub pool: SqlitePool,
     pub lan_enabled: bool,
     pub pairing_pin: Arc<Mutex<Option<PairingPin>>>,
+    pub pairing_guard: SharedPairingGuard,
     pub hub: DeviceHub,
     pub sessions: SessionTargets,
     pub session_positions: SessionPositions,
@@ -61,6 +63,7 @@ impl AppState {
             pool,
             lan_enabled: false,
             pairing_pin: Arc::new(Mutex::new(None)),
+            pairing_guard: new_shared_pairing_guard(),
             hub: DeviceHub::new(),
             sessions: Arc::new(Mutex::new(HashMap::new())),
             session_positions: Arc::new(Mutex::new(HashMap::new())),
@@ -79,6 +82,7 @@ impl AppState {
             pool,
             lan_enabled: cfg.lan_enabled,
             pairing_pin: Arc::new(Mutex::new(None)),
+            pairing_guard: new_shared_pairing_guard(),
             hub: DeviceHub::new(),
             sessions: Arc::new(Mutex::new(HashMap::new())),
             session_positions: Arc::new(Mutex::new(HashMap::new())),

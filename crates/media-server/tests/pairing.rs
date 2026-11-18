@@ -1,13 +1,13 @@
 use axum::body::Body;
+use axum::extract::ConnectInfo;
 use axum::http::{Request, StatusCode};
 use http_body_util::BodyExt;
 use media_core::PairingPin;
 use media_server::{app, AppState};
 use sqlx::sqlite::{SqliteConnectOptions, SqlitePool};
+use std::net::SocketAddr;
 use tower::Service;
 
-mod common;
-use common::local;
 use tower::ServiceExt;
 
 async fn test_state() -> AppState {
@@ -59,6 +59,79 @@ async fn pairing_complete_rejects_wrong_pin() {
 
     assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
     let _ = response.into_body().collect().await;
+}
+
+fn pairing_complete_request(pin: &str) -> Request<Body> {
+    let mut req = Request::builder()
+        .method("POST")
+        .uri("/api/pairing/complete")
+        .header("content-type", "application/json")
+        .body(Body::from(format!(
+            r#"{{"pin":"{pin}","deviceName":"Pixel","deviceKind":"phone"}}"#
+        )))
+        .unwrap();
+    req.extensions_mut()
+        .insert(ConnectInfo(SocketAddr::from(([10, 0, 0, 9], 40_000))));
+    req
+}
+
+#[tokio::test]
+async fn pairing_complete_locks_out_after_five_wrong_pins() {
+    let state = test_state().await;
+    *state.pairing_pin.lock().expect("pin lock") = Some(PairingPin {
+        pin: "123456".into(),
+        expires_at_unix: u64::MAX,
+    });
+    let app = app(state.clone());
+
+    for attempt in 1..=5 {
+        let response = app
+            .clone()
+            .oneshot(pairing_complete_request("000000"))
+            .await
+            .unwrap();
+        assert_eq!(
+            response.status(),
+            StatusCode::UNAUTHORIZED,
+            "wrong attempt {attempt} should stay 401"
+        );
+        let _ = response.into_body().collect().await;
+        if attempt < 5 {
+            assert!(
+                state.pairing_pin.lock().unwrap().is_some(),
+                "PIN should remain until lockout"
+            );
+        }
+    }
+
+    assert!(
+        state.pairing_pin.lock().unwrap().is_none(),
+        "PIN cleared after five failed attempts"
+    );
+
+    let sixth = app
+        .clone()
+        .oneshot(pairing_complete_request("000000"))
+        .await
+        .unwrap();
+    assert!(
+        sixth.status() == StatusCode::UNAUTHORIZED
+            || sixth.status() == StatusCode::TOO_MANY_REQUESTS,
+        "sixth wrong attempt should be 401 or 429, got {}",
+        sixth.status()
+    );
+    let _ = sixth.into_body().collect().await;
+
+    let correct = app
+        .clone()
+        .oneshot(pairing_complete_request("123456"))
+        .await
+        .unwrap();
+    assert_eq!(
+        correct.status(),
+        StatusCode::UNAUTHORIZED,
+        "correct PIN must fail after lockout"
+    );
 }
 
 #[tokio::test]
@@ -139,9 +212,15 @@ async fn movies_with_bearer_on_lan_returns_200() {
         .await
         .unwrap();
     assert_eq!(pair_response.status(), StatusCode::OK);
-    let paired: serde_json::Value =
-        serde_json::from_slice(&pair_response.into_body().collect().await.unwrap().to_bytes())
-            .expect("pair json");
+    let paired: serde_json::Value = serde_json::from_slice(
+        &pair_response
+            .into_body()
+            .collect()
+            .await
+            .unwrap()
+            .to_bytes(),
+    )
+    .expect("pair json");
     let token = paired["token"].as_str().expect("token").to_string();
 
     let movies = Request::builder()

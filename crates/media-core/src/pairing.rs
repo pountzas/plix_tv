@@ -1,7 +1,7 @@
-//! PIN generate/verify for LAN pairing (pure, no I/O).
+//! PIN generate/verify for LAN pairing.
 
-use std::sync::atomic::{AtomicU64, Ordering};
-use std::time::{SystemTime, UNIX_EPOCH};
+use getrandom::fill;
+use subtle::ConstantTimeEq;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DeviceKind {
@@ -24,22 +24,24 @@ pub enum PairingError {
     Expired,
 }
 
-static PIN_NONCE: AtomicU64 = AtomicU64::new(0);
+const PIN_DIGITS: u32 = 6;
+const PIN_MODULUS: u32 = 1_000_000;
 
 pub fn new_pairing_pin(now_unix: u64, ttl_secs: u64) -> PairingPin {
-    let nonce = PIN_NONCE.fetch_add(1, Ordering::Relaxed);
-    let entropy = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|d| d.as_nanos() as u64)
-        .unwrap_or(0);
-    let mixed = entropy
-        .wrapping_mul(0x9E37_79B9_7F4A_7C15)
-        .wrapping_add(nonce.wrapping_mul(0xBF58_476D_1CE4_E5B9))
-        .wrapping_add(now_unix);
+    let mut random = [0u8; 4];
+    fill(&mut random).expect("OS random bytes for pairing PIN");
+    let value = u32::from_le_bytes(random) % PIN_MODULUS;
     PairingPin {
-        pin: format!("{:06}", mixed % 1_000_000),
+        pin: format!("{value:06}"),
         expires_at_unix: now_unix.saturating_add(ttl_secs),
     }
+}
+
+fn pin_strings_equal(expected: &str, attempt: &str) -> bool {
+    if expected.len() != PIN_DIGITS as usize || attempt.len() != PIN_DIGITS as usize {
+        return false;
+    }
+    expected.as_bytes().ct_eq(attempt.as_bytes()).into()
 }
 
 pub fn pin_matches(
@@ -50,7 +52,7 @@ pub fn pin_matches(
     if now_unix >= expected.expires_at_unix {
         return Err(PairingError::Expired);
     }
-    if attempt != expected.pin {
+    if !pin_strings_equal(&expected.pin, attempt) {
         return Err(PairingError::WrongPin);
     }
     Ok(())
