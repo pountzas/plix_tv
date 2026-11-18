@@ -6,7 +6,7 @@ import java.io.InputStream
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import okhttp3.Request
-import okhttp3.Response
+import okhttp3.Response as OkHttpResponse
 
 private data class PlaybackTarget(
   val upstreamUrl: String,
@@ -30,12 +30,12 @@ internal object PinnedPlaybackProxy {
         val builder = Request.Builder().url(target.upstreamUrl).get()
         target.headers.forEach { (key, value) -> builder.header(key, value) }
         session.headers["range"]?.let { builder.header("Range", it) }
-        val upstream: Response
+        val upstream: OkHttpResponse
         try {
           upstream = client.newCall(builder.build()).execute()
         } catch (error: Exception) {
           return newFixedLengthResponse(
-            Response.Status.BAD_GATEWAY,
+            Response.Status.lookup(502) ?: Response.Status.INTERNAL_ERROR,
             MIME_PLAINTEXT,
             error.message ?: "upstream failed",
           )
@@ -44,7 +44,7 @@ internal object PinnedPlaybackProxy {
         if (body == null) {
           upstream.close()
           return newFixedLengthResponse(
-            Response.Status.BAD_GATEWAY,
+            Response.Status.lookup(502) ?: Response.Status.INTERNAL_ERROR,
             MIME_PLAINTEXT,
             "empty upstream body",
           )
@@ -64,7 +64,7 @@ internal object PinnedPlaybackProxy {
         upstream.header("Content-Length")?.let { response.addHeader("Content-Length", it) }
         return response
       }
-    }.also { it.start(SOCKET_READ_TIMEOUT, false) }
+    }.also { it.start(NanoHTTPD.SOCKET_READ_TIMEOUT, false) }
   }
 
   fun localUrl(upstreamUrl: String, headers: Map<String, String>, certSha256: String?): String {
@@ -83,7 +83,7 @@ internal object PinnedPlaybackProxy {
 
 private class UpstreamBodyInputStream(
   private val bodyStream: InputStream,
-  private val upstream: Response,
+  private val upstream: OkHttpResponse,
 ) : FilterInputStream(bodyStream) {
   override fun close() {
     try {

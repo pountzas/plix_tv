@@ -4,11 +4,14 @@ import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import okhttp3.mockwebserver.RecordedRequest
+import okhttp3.tls.HandshakeCertificates
+import okhttp3.tls.HeldCertificate
 
 class PinnedPlaybackProxyTest {
   private val server = MockWebServer()
@@ -72,6 +75,43 @@ class PinnedPlaybackProxyTest {
       }
     val upstream: RecordedRequest = server.takeRequest()
     assertEquals("bytes=0-3", upstream.getHeader("Range"))
+  }
+
+  @Test
+  fun proxy_rejectsMismatchedTlsPin_andAcceptsMatchingPin() {
+    val held = HeldCertificate.Builder().addSubjectAlternativeName("localhost").build()
+    val pin = leafSha256Hex(held.certificate)
+    val wrongPin = "00".repeat(32)
+    val serverCerts =
+      HandshakeCertificates.Builder()
+        .heldCertificate(held)
+        .build()
+    server.useHttps(serverCerts.sslSocketFactory(), false)
+    server.start()
+    server.enqueue(MockResponse().setResponseCode(200).setBody("tls-ok"))
+    server.enqueue(MockResponse().setResponseCode(200).setBody("tls-ok"))
+
+    val rejectLocal =
+      PinnedPlaybackProxy.localUrl(
+        upstreamUrl = server.url("/secure").toString(),
+        headers = emptyMap(),
+        certSha256 = wrongPin,
+      )
+    val okClient = OkHttpClient()
+    okClient.newCall(Request.Builder().url(rejectLocal).build()).execute().use { response ->
+      assertFalse(response.isSuccessful)
+    }
+
+    val acceptLocal =
+      PinnedPlaybackProxy.localUrl(
+        upstreamUrl = server.url("/secure").toString(),
+        headers = emptyMap(),
+        certSha256 = pin,
+      )
+    okClient.newCall(Request.Builder().url(acceptLocal).build()).execute().use { response ->
+      assertEquals(200, response.code)
+      assertEquals("tls-ok", response.body?.string())
+    }
   }
 
   @Test

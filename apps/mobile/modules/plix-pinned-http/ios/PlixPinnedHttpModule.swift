@@ -12,10 +12,6 @@ public class PlixPinnedHttpModule: Module {
   public func definition() -> ModuleDefinition {
     Name("PlixPinnedHttp")
 
-    OnCreate {
-      URLProtocol.registerClass(PlixPinnedPlaybackURLProtocol.self)
-    }
-
     AsyncFunction("fetchAsync") { (url: String, options: [String: Any]) async throws -> [String: Any?] in
       let certSha256 = options["certSha256"] as? String
       let trustOnFirstUse = options["trustOnFirstUse"] as? Bool ?? false
@@ -49,7 +45,7 @@ public class PlixPinnedHttpModule: Module {
     }
 
     AsyncFunction("playbackLocalUrlAsync") { (url: String, headers: [String: String], certSha256: String?) async throws -> String in
-      try PinnedPlaybackRegistry.shared.localUrl(upstreamUrl: url, headers: headers, certSha256: certSha256)
+      try PinnedPlaybackProxy.shared.localUrl(upstreamUrl: url, headers: headers, certSha256: certSha256)
     }
   }
 }
