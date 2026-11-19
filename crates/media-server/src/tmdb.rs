@@ -514,4 +514,30 @@ mod tests {
             .expect("poster download");
         assert!(poster.authorization.is_none());
     }
+
+    #[tokio::test]
+    async fn tv_search_without_key_makes_no_request() {
+        let (base, hits) = spawn_fake_tv(false).await;
+        let client = client_from_env(&base, None);
+        assert!(client.fetch_show_poster("The Bear").await.is_none());
+        assert!(hits.lock().expect("hits").is_empty());
+    }
+
+    #[tokio::test]
+    async fn tv_search_server_error_returns_no_poster() {
+        let (base, hits) = spawn_fake_tv(true).await;
+        let client = TmdbClient::with_bases(&base, &base, Some("header-key".into()));
+        assert!(client.fetch_show_poster("The Bear").await.is_none());
+        assert_eq!(hits.lock().expect("hits").len(), 1);
+    }
+
+    #[tokio::test]
+    async fn tv_search_without_results_returns_no_poster() {
+        let (base, hits) = spawn_fake_tv(false).await;
+        let client = TmdbClient::with_bases(&base, &base, Some("header-key".into()));
+        assert!(client.fetch_show_poster("Unknown Show").await.is_none());
+        let hits = hits.lock().expect("hits");
+        assert_eq!(hits.len(), 1);
+        assert!(hits[0].path.starts_with("/search/tv"));
+    }
 }
