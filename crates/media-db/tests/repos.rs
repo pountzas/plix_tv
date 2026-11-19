@@ -1,14 +1,12 @@
 use media_core::{parse_music_file_name, DeviceKind, LibraryKind};
-use media_core::{
-    AudioStream, ProbeResult, SubtitleStream, VideoStream,
-};
+use media_core::{AudioStream, ProbeResult, SubtitleStream, VideoStream};
 use media_db::{
     delete_device, find_device_by_token_hash, get_album, get_artist_by_name, get_episode,
     get_media_info, get_movie, get_progress, get_season, get_show, get_track_by_title,
-    insert_device, insert_library, list_albums, list_artists, list_devices, list_libraries,
-    list_tracks, put_progress, replace_streams_for_file, scan_music_library, upsert_media_file,
-    upsert_movie, upsert_parsed_track, upsert_show_tree, DeviceRecord, EpisodeRecord,
-    LibraryRecord, MediaFileRecord, MovieRecord, SeasonRecord, ShowRecord,
+    insert_device, insert_library, list_albums, list_artists, list_continue_watching, list_devices,
+    list_libraries, list_tracks, put_progress, replace_streams_for_file, scan_music_library,
+    upsert_media_file, upsert_movie, upsert_parsed_track, upsert_show_tree, DeviceRecord,
+    EpisodeRecord, LibraryRecord, MediaFileRecord, MovieRecord, SeasonRecord, ShowRecord,
 };
 use sqlx::sqlite::{SqliteConnectOptions, SqlitePool};
 
@@ -40,7 +38,9 @@ async fn replace_streams_for_file_persists_duration_and_track_rows() {
         kind: LibraryKind::Movies,
         path: "/media/movies".to_string(),
     };
-    insert_library(&pool, &library).await.expect("insert library");
+    insert_library(&pool, &library)
+        .await
+        .expect("insert library");
     let movie_id = "movie-heat".to_string();
     upsert_movie(
         &pool,
@@ -115,7 +115,9 @@ async fn replace_streams_for_file_replaces_rows_on_rescan() {
         kind: LibraryKind::Movies,
         path: "/media/movies".to_string(),
     };
-    insert_library(&pool, &library).await.expect("insert library");
+    insert_library(&pool, &library)
+        .await
+        .expect("insert library");
     let movie_id = "movie-heat".to_string();
     upsert_movie(
         &pool,
@@ -190,13 +192,12 @@ async fn replace_streams_for_file_replaces_rows_on_rescan() {
     assert_eq!(info.duration_ms, Some(2000));
     assert_eq!(info.video.len(), 1);
     assert_eq!(info.video[0].codec.as_deref(), Some("h264"));
-    let video_count: i64 = sqlx::query_scalar(
-        "SELECT COUNT(*) FROM video_streams WHERE media_file_id = ?",
-    )
-    .bind(&movie_id)
-    .fetch_one(&pool)
-    .await
-    .expect("count video");
+    let video_count: i64 =
+        sqlx::query_scalar("SELECT COUNT(*) FROM video_streams WHERE media_file_id = ?")
+            .bind(&movie_id)
+            .fetch_one(&pool)
+            .await
+            .expect("count video");
     assert_eq!(video_count, 1);
 }
 
@@ -225,7 +226,9 @@ async fn upsert_then_get_movie_heat() {
         kind: LibraryKind::Movies,
         path: "/media/movies".to_string(),
     };
-    insert_library(&pool, &library).await.expect("insert library");
+    insert_library(&pool, &library)
+        .await
+        .expect("insert library");
 
     let movie = MovieRecord {
         id: "movie-heat".to_string(),
@@ -248,7 +251,9 @@ async fn upsert_show_tree_lands_show_season_episode() {
         kind: LibraryKind::Tv,
         path: "/media/shows".to_string(),
     };
-    insert_library(&pool, &library).await.expect("insert library");
+    insert_library(&pool, &library)
+        .await
+        .expect("insert library");
 
     let show = ShowRecord {
         id: "show-bear".to_string(),
@@ -271,9 +276,14 @@ async fn upsert_show_tree_lands_show_season_episode() {
         .await
         .expect("upsert show tree");
 
-    assert_eq!(get_show(&pool, "show-bear").await.expect("get show"), Some(show));
     assert_eq!(
-        get_season(&pool, "season-bear-2").await.expect("get season"),
+        get_show(&pool, "show-bear").await.expect("get show"),
+        Some(show)
+    );
+    assert_eq!(
+        get_season(&pool, "season-bear-2")
+            .await
+            .expect("get season"),
         Some(season)
     );
     assert_eq!(
@@ -293,7 +303,9 @@ async fn upsert_show_tree_rolls_back_when_episode_insert_fails() {
         kind: LibraryKind::Tv,
         path: "/media/shows".to_string(),
     };
-    insert_library(&pool, &library).await.expect("insert library");
+    insert_library(&pool, &library)
+        .await
+        .expect("insert library");
 
     let show = ShowRecord {
         id: "show-rollback".to_string(),
@@ -325,12 +337,93 @@ async fn upsert_show_tree_rolls_back_when_episode_insert_fails() {
 }
 
 #[tokio::test]
+async fn continue_watching_lists_older_in_progress_behind_many_watched() {
+    let pool = temp_pool().await;
+    let library = LibraryRecord {
+        id: "lib-movies".to_string(),
+        name: "Movies".to_string(),
+        kind: LibraryKind::Movies,
+        path: "/media/movies".to_string(),
+    };
+    insert_library(&pool, &library)
+        .await
+        .expect("insert library");
+
+    let in_progress_id = "movie-resume".to_string();
+    upsert_movie(
+        &pool,
+        &MovieRecord {
+            id: in_progress_id.clone(),
+            library_id: library.id.clone(),
+            title: "Resume Me".to_string(),
+            year: None,
+        },
+    )
+    .await
+    .expect("movie");
+    upsert_media_file(
+        &pool,
+        &MediaFileRecord {
+            id: in_progress_id.clone(),
+            library_id: library.id.clone(),
+            path: "/media/resume.mkv".to_string(),
+            movie_id: Some(in_progress_id.clone()),
+            episode_id: None,
+        },
+    )
+    .await
+    .expect("file");
+    put_progress(&pool, &in_progress_id, 1_000, Some(10_000))
+        .await
+        .expect("put in-progress");
+
+    for index in 0..30_u32 {
+        let movie_id = format!("movie-watched-{index}");
+        upsert_movie(
+            &pool,
+            &MovieRecord {
+                id: movie_id.clone(),
+                library_id: library.id.clone(),
+                title: format!("Watched {index}"),
+                year: None,
+            },
+        )
+        .await
+        .expect("movie");
+        upsert_media_file(
+            &pool,
+            &MediaFileRecord {
+                id: movie_id.clone(),
+                library_id: library.id.clone(),
+                path: format!("/media/{index}.mkv"),
+                movie_id: Some(movie_id.clone()),
+                episode_id: None,
+            },
+        )
+        .await
+        .expect("file");
+        put_progress(&pool, &movie_id, 9_500, Some(10_000))
+            .await
+            .expect("put watched");
+        tokio::time::sleep(std::time::Duration::from_millis(2)).await;
+    }
+
+    let items = list_continue_watching(&pool, 3)
+        .await
+        .expect("list continue watching");
+    assert_eq!(items.len(), 1);
+    assert_eq!(items[0].media_id, in_progress_id);
+}
+
+#[tokio::test]
 async fn put_then_get_progress_12345_ms() {
     let pool = temp_pool().await;
     put_progress(&pool, "movie-heat", 12345, None)
         .await
         .expect("put progress");
-    let got = get_progress(&pool, "movie-heat").await.expect("get progress");
+    let got = get_progress(&pool, "movie-heat")
+        .await
+        .expect("get progress");
     assert_eq!(got, Some(12345));
 }
 
@@ -377,7 +470,9 @@ async fn list_and_delete_devices() {
     let listed = list_devices(&pool).await.expect("list devices");
     assert_eq!(listed, vec![tv.clone(), phone.clone()]);
 
-    delete_device(&pool, "dev-phone").await.expect("delete phone");
+    delete_device(&pool, "dev-phone")
+        .await
+        .expect("delete phone");
     let after = list_devices(&pool).await.expect("list after delete");
     assert_eq!(after, vec![tv]);
 }
@@ -395,9 +490,13 @@ async fn music_scan_upserts_radiohead_airbag() {
         kind: LibraryKind::Music,
         path: dir.path().display().to_string(),
     };
-    insert_library(&pool, &library).await.expect("insert library");
+    insert_library(&pool, &library)
+        .await
+        .expect("insert library");
 
-    let upserted = scan_music_library(&pool, &library).await.expect("scan music");
+    let upserted = scan_music_library(&pool, &library)
+        .await
+        .expect("scan music");
     assert_eq!(upserted, 1);
 
     let artist = get_artist_by_name(&pool, "Radiohead")
@@ -440,7 +539,9 @@ async fn music_scan_reads_nested_folders_and_skips_other_files() {
         kind: LibraryKind::Music,
         path: dir.path().display().to_string(),
     };
-    insert_library(&pool, &library).await.expect("insert library");
+    insert_library(&pool, &library)
+        .await
+        .expect("insert library");
 
     let upserted = scan_music_library(&pool, &library).await.expect("scan");
     assert_eq!(upserted, 2);
@@ -465,7 +566,9 @@ async fn music_scan_ignores_artist_folder_as_album() {
         kind: LibraryKind::Music,
         path: dir.path().display().to_string(),
     };
-    insert_library(&pool, &library).await.expect("insert library");
+    insert_library(&pool, &library)
+        .await
+        .expect("insert library");
     assert_eq!(scan_music_library(&pool, &library).await.expect("scan"), 1);
     let track = get_track_by_title(&pool, "Airbag")
         .await
@@ -492,7 +595,8 @@ async fn music_scan_fills_album_and_keeps_unnumbered_tracks() {
     .expect("unnumbered");
     std::fs::write(dir.path().join("random.mp3"), b"skip").expect("unparsed");
     std::fs::write(
-        dir.path().join("Radiohead - In Rainbows - Weird Fishes.mp3"),
+        dir.path()
+            .join("Radiohead - In Rainbows - Weird Fishes.mp3"),
         b"c",
     )
     .expect("filename album");
@@ -510,7 +614,9 @@ async fn music_scan_fills_album_and_keeps_unnumbered_tracks() {
         kind: LibraryKind::Music,
         path: dir.path().display().to_string(),
     };
-    insert_library(&pool, &library).await.expect("insert library");
+    insert_library(&pool, &library)
+        .await
+        .expect("insert library");
 
     let upserted = scan_music_library(&pool, &library).await.expect("scan");
     assert_eq!(upserted, 4);

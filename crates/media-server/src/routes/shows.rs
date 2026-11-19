@@ -160,14 +160,13 @@ async fn to_episode_dto(
     })
 }
 
-async fn episode_progress_fields(
+pub(crate) async fn episode_progress_fields(
     pool: &sqlx::SqlitePool,
     episode_id: &str,
 ) -> Result<(u64, bool), StatusCode> {
-    let Some((position_ms, progress_duration)) =
-        get_progress_for_media(pool, episode_id)
-            .await
-            .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
+    let Some((position_ms, progress_duration)) = get_progress_for_media(pool, episode_id)
+        .await
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
     else {
         return Ok((0, false));
     };

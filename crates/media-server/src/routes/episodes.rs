@@ -4,7 +4,7 @@ use axum::response::IntoResponse;
 use axum::Json;
 use media_db::{get_episode, get_next_episode};
 
-use crate::routes::shows::EpisodeDto;
+use crate::routes::shows::{episode_progress_fields, EpisodeDto};
 use crate::AppState;
 
 pub async fn get_next_episode_handler(
@@ -22,15 +22,18 @@ pub async fn get_next_episode_handler(
         .await
         .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
     Ok(match next {
-        Some(rec) => Json(EpisodeDto {
-            id: rec.id,
-            season_number: rec.season_number,
-            episode_number: rec.episode_number,
-            title: rec.title,
-            progress_ms: 0,
-            watched: false,
-        })
-        .into_response(),
+        Some(rec) => {
+            let (progress_ms, watched) = episode_progress_fields(&state.pool, &rec.id).await?;
+            Json(EpisodeDto {
+                id: rec.id,
+                season_number: rec.season_number,
+                episode_number: rec.episode_number,
+                title: rec.title,
+                progress_ms,
+                watched,
+            })
+            .into_response()
+        }
         None => StatusCode::NO_CONTENT.into_response(),
     })
 }

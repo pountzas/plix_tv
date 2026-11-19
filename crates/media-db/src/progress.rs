@@ -52,12 +52,11 @@ pub async fn put_progress(
 }
 
 pub async fn get_progress(pool: &SqlitePool, media_id: &str) -> Result<Option<u64>, DbError> {
-    let row: Option<i64> = sqlx::query_scalar(
-        "SELECT position_ms FROM playback_progress WHERE media_id = $1",
-    )
-    .bind(media_id)
-    .fetch_optional(pool)
-    .await?;
+    let row: Option<i64> =
+        sqlx::query_scalar("SELECT position_ms FROM playback_progress WHERE media_id = $1")
+            .bind(media_id)
+            .fetch_optional(pool)
+            .await?;
 
     Ok(row.and_then(|position_ms| u64::try_from(position_ms).ok()))
 }
@@ -89,12 +88,11 @@ pub async fn effective_duration_ms(
     if let Some(d) = progress_duration_ms {
         return Ok(Some(d));
     }
-    let from_file: Option<i64> = sqlx::query_scalar(
-        "SELECT duration_ms FROM media_files WHERE id = $1",
-    )
-    .bind(media_id)
-    .fetch_optional(pool)
-    .await?;
+    let from_file: Option<i64> =
+        sqlx::query_scalar("SELECT duration_ms FROM media_files WHERE id = $1")
+            .bind(media_id)
+            .fetch_optional(pool)
+            .await?;
     Ok(from_file.and_then(|d| u64::try_from(d).ok()))
 }
 
@@ -132,26 +130,30 @@ pub async fn list_continue_watching(
 ) -> Result<Vec<ContinueWatchingRecord>, DbError> {
     let limit = i64::from(limit.clamp(1, 100));
     let rows: Vec<(String, i64, Option<i64>, i64)> = sqlx::query_as(
-        "SELECT pp.media_id, pp.position_ms, pp.duration_ms, pp.updated_at
+        "SELECT pp.media_id, pp.position_ms,
+                COALESCE(pp.duration_ms, mf.duration_ms) AS duration_ms,
+                pp.updated_at
          FROM playback_progress pp
+         LEFT JOIN media_files mf ON mf.id = pp.media_id
          WHERE pp.position_ms > 0
+           AND (pp.media_id IN (SELECT id FROM movies)
+                OR pp.media_id IN (SELECT id FROM episodes))
+           AND (COALESCE(pp.duration_ms, mf.duration_ms) IS NULL
+                OR COALESCE(pp.duration_ms, mf.duration_ms) <= 0
+                OR pp.position_ms * 100 < COALESCE(pp.duration_ms, mf.duration_ms) * 95)
          ORDER BY pp.updated_at DESC
          LIMIT $1",
     )
-    .bind(limit.saturating_mul(8))
+    .bind(limit)
     .fetch_all(pool)
     .await?;
 
-    let mut out = Vec::new();
-    for (media_id, position_i, progress_duration, _updated_at) in rows {
-        if out.len() >= usize::try_from(limit).unwrap_or(usize::MAX) {
-            break;
-        }
+    let mut out = Vec::with_capacity(rows.len());
+    for (media_id, position_i, duration_i, _updated_at) in rows {
         let Some(position_ms) = u64::try_from(position_i).ok() else {
             continue;
         };
-        let progress_duration = progress_duration.and_then(|d| u64::try_from(d).ok());
-        let duration_ms = effective_duration_ms(pool, &media_id, progress_duration).await?;
+        let duration_ms = duration_i.and_then(|d| u64::try_from(d).ok());
         if !is_in_progress(position_ms, duration_ms) {
             continue;
         }
