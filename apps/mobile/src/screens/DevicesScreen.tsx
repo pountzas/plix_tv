@@ -9,11 +9,16 @@ import {
 } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { createClient } from '../api/client'
-import { formatHealthCheckLine } from '../api/serverHealth'
 import type { PairingState, KeyValueStore } from '../pairing/pairingStore'
 import { loadPairing } from '../pairing/pairingStore'
 import { createSecureStoreAdapter } from '../pairing/secureStoreAdapter'
 import { colors, fonts, radius, spacing, typography } from '../theme/tokens'
+import { pairAnotherDeviceInstructions } from './devicesScreenCopy'
+import {
+  healthBadgeLabel,
+  healthBadgeStyle,
+  healthCheckLineForUi,
+} from './devicesScreenHealth'
 import { pairedDeviceRows } from './devicesView'
 
 type DevicesScreenProps = {
@@ -80,10 +85,8 @@ export function DevicesScreen({ onNeedPair, store }: DevicesScreenProps) {
   }
 
   const serverName = serverInfoQuery.data?.name ?? 'Plix server'
-  const online = healthQuery.data?.online === true
-  const healthLine = formatHealthCheckLine(
-    healthQuery.data ?? { online: false, latencyMs: null },
-  )
+  const healthStyle = healthBadgeStyle(healthQuery.data)
+  const healthLine = healthCheckLineForUi(healthQuery.data)
   const deviceRows = devicesQuery.data
     ? pairedDeviceRows(devicesQuery.data, pairing.deviceId)
     : []
@@ -107,15 +110,26 @@ export function DevicesScreen({ onNeedPair, store }: DevicesScreenProps) {
             </Text>
           </View>
           <View
-            style={[styles.badge, online ? styles.badgeOnline : styles.badgeOffline]}
+            style={[
+              styles.badge,
+              healthStyle === 'online'
+                ? styles.badgeOnline
+                : healthStyle === 'offline'
+                  ? styles.badgeOffline
+                  : styles.badgeChecking,
+            ]}
           >
             <Text
               style={[
                 styles.badgeText,
-                online ? styles.badgeTextOnline : styles.badgeTextOffline,
+                healthStyle === 'online'
+                  ? styles.badgeTextOnline
+                  : healthStyle === 'offline'
+                    ? styles.badgeTextOffline
+                    : styles.badgeTextChecking,
               ]}
             >
-              {online ? 'Online' : 'Offline'}
+              {healthBadgeLabel(healthQuery.data)}
             </Text>
           </View>
         </View>
@@ -148,10 +162,7 @@ export function DevicesScreen({ onNeedPair, store }: DevicesScreenProps) {
 
       <Text style={styles.sectionTitle}>Pair another device</Text>
       <View style={styles.card}>
-        <Text style={styles.instructions}>
-          Open Plix on your Android TV or desktop, choose Pair, and enter the PIN
-          shown on that device. TVs and desktops appear here once paired.
-        </Text>
+        <Text style={styles.instructions}>{pairAnotherDeviceInstructions}</Text>
       </View>
     </ScrollView>
   )
@@ -220,6 +231,9 @@ const styles = StyleSheet.create({
   badgeOffline: {
     backgroundColor: 'rgba(248, 113, 113, 0.15)',
   },
+  badgeChecking: {
+    backgroundColor: colors.surfaceRaised,
+  },
   badgeText: {
     fontFamily: fonts.sans,
     fontSize: typography.size.caption,
@@ -230,6 +244,9 @@ const styles = StyleSheet.create({
   },
   badgeTextOffline: {
     color: colors.danger,
+  },
+  badgeTextChecking: {
+    color: colors.textMuted,
   },
   metaLabel: {
     marginTop: spacing.sm,

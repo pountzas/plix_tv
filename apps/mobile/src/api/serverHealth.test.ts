@@ -38,3 +38,9 @@ test('formatHealthCheckLine shows offline when unreachable', () => {
     'GET /health · offline',
   )
 })
+
+test('probeHealth returns offline when fetch never resolves before timeout', async () => {
+  const fetchImpl: typeof fetch = () => new Promise(() => {})
+  const result = await probeHealth(fetchImpl, 'http://192.168.1.5:32400', undefined, 25)
+  expect(result).toEqual({ online: false, latencyMs: null })
+})
