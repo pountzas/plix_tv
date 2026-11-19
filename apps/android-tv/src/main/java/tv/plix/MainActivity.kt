@@ -59,6 +59,8 @@ import tv.plix.ui.EpisodePlayRow
 import tv.plix.ui.HomeScreen
 import tv.plix.ui.PairingScreen
 import tv.plix.ui.PlayerScreen
+import tv.plix.ui.buildPlayerHeader
+import tv.plix.ui.playbackModeLabel
 import tv.plix.ui.ShowEpisodesScreen
 
 class MainActivity : ComponentActivity() {
@@ -97,6 +99,8 @@ private sealed interface AppRoute {
         val sessionId: String?,
         val startPositionMs: Long = 0L,
         val returnTo: AppRoute = AppRoute.Home,
+        val title: String? = null,
+        val playbackMode: String? = null,
     ) : AppRoute
 }
 
@@ -330,9 +334,16 @@ fun PlixTvApp(
                                 baseUrl = clients.baseUrl,
                                 mediaId = movie.id,
                                 mediaKind = "movie",
-                                onPlayer = { url, sessionId ->
+                                title = movie.title,
+                                onPlayer = { url, sessionId, playbackMode, title ->
                                     homeError = null
-                                    route = AppRoute.Player(url, sessionId)
+                                    route =
+                                        AppRoute.Player(
+                                            url = url,
+                                            sessionId = sessionId,
+                                            title = title,
+                                            playbackMode = playbackMode,
+                                        )
                                 },
                                 onError = { homeError = it },
                             )
@@ -377,9 +388,17 @@ fun PlixTvApp(
                         baseUrl = clients.baseUrl,
                         mediaId = episode.mediaId,
                         mediaKind = episode.mediaKind,
-                        onPlayer = { url, sessionId ->
+                        title = "${show.title} · ${episode.label}",
+                        onPlayer = { url, sessionId, playbackMode, title ->
                             homeError = null
-                            route = AppRoute.Player(url, sessionId, returnTo = AppRoute.Episodes(show))
+                            route =
+                                AppRoute.Player(
+                                    url = url,
+                                    sessionId = sessionId,
+                                    returnTo = AppRoute.Episodes(show),
+                                    title = title,
+                                    playbackMode = playbackMode,
+                                )
                         },
                         onError = { homeError = it },
                     )
@@ -433,6 +452,14 @@ fun PlixTvApp(
             }
             PlayerScreen(
                 player = mediaPlayer.player,
+                mediaPlayer = mediaPlayer,
+                readPositionMs = { mediaPlayer.currentPositionMs() },
+                readDurationMs = { mediaPlayer.durationMs() },
+                header =
+                    buildPlayerHeader(
+                        title = current.title,
+                        playbackMode = current.playbackMode?.let(::playbackModeLabel),
+                    ),
                 modifier = Modifier.fillMaxSize(),
             )
         }
@@ -445,7 +472,8 @@ private fun playMedia(
     baseUrl: String,
     mediaId: String,
     mediaKind: String,
-    onPlayer: (url: String, sessionId: String?) -> Unit,
+    title: String,
+    onPlayer: (url: String, sessionId: String?, playbackMode: String, title: String) -> Unit,
     onError: (String) -> Unit,
 ) {
     scope.launch {
@@ -473,7 +501,7 @@ private fun playMedia(
                     }
                 }
             if (streamUrl != null) {
-                onPlayer(streamUrl, session.sessionId)
+                onPlayer(streamUrl, session.sessionId, session.mode, title)
             }
         } catch (cancelled: CancellationException) {
             throw cancelled
