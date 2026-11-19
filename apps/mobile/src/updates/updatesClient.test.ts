@@ -32,6 +32,19 @@ test('checkForUpdate forwards to expo-updates when enabled', async () => {
   expect(result).toEqual({ isAvailable: true })
 })
 
+test('checkForUpdate propagates rejection when offline', async () => {
+  const offline = new Error('Network request failed')
+  const port = fakePort({
+    isEnabled: true,
+    checkForUpdateAsync: vi.fn(async () => {
+      throw offline
+    }),
+  })
+  const client = createUpdatesClient(port)
+
+  await expect(client.checkForUpdate()).rejects.toBe(offline)
+})
+
 test('fetchUpdate and reload skip the native module when disabled', async () => {
   const port = fakePort({ isEnabled: false })
   const client = createUpdatesClient(port)
@@ -54,6 +67,19 @@ test('fetchUpdate and reload call expo-updates when enabled', async () => {
 
   expect(fetchUpdateAsync).toHaveBeenCalledOnce()
   expect(reloadAsync).toHaveBeenCalledOnce()
+})
+
+test('fetchUpdate propagates rejection when offline', async () => {
+  const offline = new Error('Network request failed')
+  const port = fakePort({
+    isEnabled: true,
+    fetchUpdateAsync: vi.fn(async () => {
+      throw offline
+    }),
+  })
+  const client = createUpdatesClient(port)
+
+  await expect(client.fetchUpdate()).rejects.toBe(offline)
 })
 
 test('currentlyRunning returns null when updates are disabled', () => {
