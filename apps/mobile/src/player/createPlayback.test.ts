@@ -153,6 +153,24 @@ test('local playback posts the h264 aac mp4 client profile', async () => {
   ])
 })
 
+test('resume seeks after load when resumePositionMs is provided', async () => {
+  const { client } = fakeClient({
+    mode: 'direct_play',
+    url: '/stream/abc',
+    reason: null,
+    sessionId: 'sess-1',
+  })
+  const player = new FakePlayer()
+  player.durationMs = 120_000
+
+  const result = await startLocalPlayback(client, player, 'media1', 'movie', BASE_URL, {
+    resumePositionMs: 45_000,
+  })
+
+  expect(player.positionMs).toBe(45_000)
+  expect(result.sessionId).toBe('sess-1')
+})
+
 test('local episode playback posts mediaKind episode', async () => {
   const { client, requests } = fakeClient({
     mode: 'direct_play',

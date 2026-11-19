@@ -5,10 +5,13 @@ import type { PhonePlatform } from './phonePlayback'
 /** Duck-typed subset of expo-video `VideoPlayer` used by the MediaPlayer adapter. */
 export type ExpoVideoLike = {
   currentTime: number
+  duration: number
+  playing: boolean
   replaceAsync: (
     source: string | { uri: string; headers?: Record<string, string> },
   ) => Promise<void>
   play: () => void
+  pause: () => void
 }
 
 export type CreateExpoVideoPlayerOptions = {
@@ -54,6 +57,25 @@ export function createExpoVideoPlayer(
     },
     getPositionMs(): number {
       return Math.round(player.currentTime * 1000)
+    },
+    getDurationMs(): number {
+      const seconds = player.duration
+      if (!Number.isFinite(seconds) || seconds <= 0) {
+        return 0
+      }
+      return Math.round(seconds * 1000)
+    },
+    seekToMs(positionMs: number): void {
+      player.currentTime = Math.max(0, positionMs / 1000)
+    },
+    play(): void {
+      player.play()
+    },
+    pause(): void {
+      player.pause()
+    },
+    isPlaying(): boolean {
+      return player.playing
     },
   }
 }

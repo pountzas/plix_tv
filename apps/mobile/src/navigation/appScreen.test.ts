@@ -50,6 +50,27 @@ test('playMedia opens player and hides tab bar', () => {
   expect(shouldShowTabBar(next)).toBe(false)
 })
 
+test('playOnTvHandoff opens remote with an existing cast session', () => {
+  const player: AppScreen = {
+    name: 'player',
+    mediaId: 'm1',
+    mediaKind: movieKind,
+  }
+  const next = reduceAppScreen(player, {
+    type: 'playOnTvHandoff',
+    mediaId: 'm1',
+    mediaKind: movieKind,
+    sessionId: 'sess-handoff',
+    tvName: 'Living room',
+  })
+  expect(next).toEqual({
+    name: 'remote',
+    mediaId: 'm1',
+    mediaKind: movieKind,
+    castSession: { sessionId: 'sess-handoff', tvName: 'Living room' },
+  })
+})
+
 test('playOnTv opens remote and hides tab bar', () => {
   const main: AppScreen = { name: 'main', tab: 'library' }
   const next = reduceAppScreen(main, {

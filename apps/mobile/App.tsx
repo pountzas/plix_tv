@@ -62,6 +62,22 @@ export default function App() {
   const playOnTv = useCallback((mediaId: string, mediaKind: MediaKindDto) => {
     dispatch({ type: 'playOnTv', mediaId, mediaKind })
   }, [])
+  const playOnTvHandoff = useCallback(
+    (
+      mediaId: string,
+      mediaKind: MediaKindDto,
+      handoff: { sessionId: string; tvName: string },
+    ) => {
+      dispatch({
+        type: 'playOnTvHandoff',
+        mediaId,
+        mediaKind,
+        sessionId: handoff.sessionId,
+        tvName: handoff.tvName,
+      })
+    },
+    [],
+  )
   const selectTab = useCallback((tab: MainTab) => {
     dispatch({ type: 'selectTab', tab })
   }, [])
@@ -115,6 +131,7 @@ export default function App() {
           mediaKind={screen.mediaKind}
           onBack={goLibrary}
           onNeedPair={goPair}
+          onPlayOnTvHandoff={playOnTvHandoff}
         />
       )
       break
@@ -123,6 +140,7 @@ export default function App() {
         <NowPlayingScreen
           mediaId={screen.mediaId}
           mediaKind={screen.mediaKind}
+          initialCastSession={screen.castSession}
           onBack={goLibrary}
           onNeedPair={goPair}
         />
