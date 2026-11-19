@@ -1,6 +1,7 @@
 package tv.plix
 
 import android.os.Bundle
+import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
@@ -38,8 +39,13 @@ import tv.plix.api.PlixClients
 import tv.plix.api.ShowDto
 import tv.plix.capabilities.TvCapabilities
 import tv.plix.discovery.PlixNsdBrowser
+import tv.plix.pairing.DeviceNamePolicy
+import tv.plix.pairing.PinEntryState
 import tv.plix.pairing.PrefsTokenStore
 import tv.plix.pairing.ServerUrlSelection
+import tv.plix.pairing.hostFromServerUrl
+import tv.plix.pairing.pairingNameSuffix
+import tv.plix.pairing.serverCardLabel
 import tv.plix.pairing.TokenStore
 import tv.plix.pairing.logCapabilityReportFailure
 import tv.plix.pairing.resolveServerUrl
@@ -108,7 +114,13 @@ fun PlixTvApp(
     }
     val selection = remember { ServerUrlSelection(baseUrl) }
     var serverUrl by remember { mutableStateOf(selection.url) }
-    var pin by remember { mutableStateOf("") }
+    var pinEntry by remember { mutableStateOf(PinEntryState()) }
+    val systemDeviceName =
+        remember {
+            Settings.Global.getString(context.contentResolver, Settings.Global.DEVICE_NAME)
+        }
+    val suggestedDeviceName = remember(systemDeviceName) { DeviceNamePolicy.suggestedName(systemDeviceName) }
+    val pairingNameSuffix = remember { pairingNameSuffix() }
     var pairingError by remember { mutableStateOf<String?>(null) }
     var pairingBusy by remember { mutableStateOf(false) }
     var movies by remember { mutableStateOf<List<MovieDto>>(emptyList()) }
@@ -137,7 +149,10 @@ fun PlixTvApp(
         }
         val browser =
             PlixNsdBrowser(context) { found ->
-                selection.onDiscovered(found)
+                selection.onDiscovered(
+                    found = found,
+                    displayName = hostFromServerUrl(found),
+                )
                 serverUrl = selection.url
             }
         browser.start()
@@ -207,23 +222,37 @@ fun PlixTvApp(
         AppRoute.Pairing -> {
             PairingScreen(
                 serverUrl = serverUrl,
+                serverLabel = serverCardLabel(serverUrl, selection.discoveredName),
+                manualServerEntry = selection.manual,
+                onManualServerEntry = {
+                    selection.onManual(serverUrl)
+                    serverUrl = selection.url
+                },
                 onServerUrlChange = { value ->
                     selection.onManual(value)
                     serverUrl = selection.url
                 },
-                pin = pin,
-                onPinChange = {
-                    pin = it
+                pinEntry = pinEntry,
+                onPinDigit = { digit ->
+                    pinEntry = pinEntry.appendDigit(digit)
                     pairingError = null
                 },
-                onSubmit = {
+                onPinBackspace = {
+                    pinEntry = pinEntry.backspace()
+                    pairingError = null
+                },
+                suggestedDeviceName = suggestedDeviceName,
+                systemDeviceName = systemDeviceName,
+                nameSuffix = pairingNameSuffix,
+                onPairWithName = { deviceName ->
                     selection.beginPairing()
                     val repo = pairingRepository
+                    val pin = pinEntry.digits
                     scope.launch {
                         pairingBusy = true
                         pairingError = null
                         try {
-                            repo.pair(pin)
+                            repo.pair(pin = pin, deviceName = deviceName)
                             clients.refreshTlsFromStore()
                             tokenStore.read()?.baseUrl?.let { stored ->
                                 selection.onPaired(stored)
@@ -232,6 +261,7 @@ fun PlixTvApp(
                             route = AppRoute.Home
                         } catch (e: Exception) {
                             selection.pairingFailed()
+                            pinEntry = PinEntryState()
                             pairingError = e.message ?: "Pairing failed"
                         } finally {
                             pairingBusy = false

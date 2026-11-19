@@ -46,7 +46,7 @@ class OkHttpPlixApiTest {
         )
 
         val result =
-            api.completePairing(pin = "123456", deviceName = "Android TV", deviceKind = "tv")
+            api.completePairing(pin = "123456", deviceName = "Living room TV", deviceKind = "tv")
 
         assertEquals("dev-1", result.deviceId)
         assertEquals("tok-abc", result.token)
@@ -56,7 +56,7 @@ class OkHttpPlixApiTest {
         assertEquals("/api/pairing/complete", recorded.path)
         assertEquals("application/json; charset=utf-8", recorded.getHeader("Content-Type"))
         assertEquals(
-            """{"pin":"123456","deviceName":"Android TV","deviceKind":"tv"}""",
+            """{"pin":"123456","deviceName":"Living room TV","deviceKind":"tv"}""",
             recorded.body.readUtf8(),
         )
     }
