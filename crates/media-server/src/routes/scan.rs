@@ -88,12 +88,9 @@ pub async fn scan_library_handler(
         inner: state.probe.clone(),
     });
 
+    let handle = tokio::runtime::Handle::current();
     let summary = tokio::task::spawn_blocking(move || {
-        let rt = tokio::runtime::Builder::new_current_thread()
-            .enable_all()
-            .build()
-            .expect("current-thread runtime for library scan");
-        rt.block_on(async move {
+        handle.block_on(async move {
             let catalog = DbCatalog::new(&pool);
             scan_library(&catalog, &scan_lib, probe.as_ref()).await
         })
