@@ -261,6 +261,7 @@ fun PlixTvApp(
                             route = AppRoute.Home
                         } catch (e: Exception) {
                             selection.pairingFailed()
+                            pinEntry = PinEntryState()
                             pairingError = e.message ?: "Pairing failed"
                         } finally {
                             pairingBusy = false

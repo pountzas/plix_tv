@@ -46,6 +46,23 @@ class PairingRepositoryTest {
     }
 
     @Test
+    fun pair_blankDeviceName_fallsBackToLivingRoomTv() = runTest {
+        val api = FakePlixApi(PairingComplete(deviceId = "dev1", token = "tok", certSha256 = testCert))
+        val tokenStore = FakeTokenStore()
+        val repository =
+            PairingRepository(
+                api = api,
+                tokenStore = tokenStore,
+                baseUrl = "https://192.168.1.9:32400",
+                capabilities = capabilities,
+            )
+
+        repository.pair(pin = "123456", deviceName = "   ")
+
+        assertEquals("Living room TV", api.lastDeviceName)
+    }
+
+    @Test
     fun pair_keepsTheSavedTokenWhenTheCapabilityReportFails() = runTest {
         val api = FakePlixApi(PairingComplete(deviceId = "dev1", token = "tok", certSha256 = testCert))
         api.failCapabilities = true

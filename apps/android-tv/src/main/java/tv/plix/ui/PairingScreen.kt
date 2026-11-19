@@ -1,5 +1,6 @@
 package tv.plix.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -64,6 +65,16 @@ fun PairingScreen(
     var namingDevice by remember { mutableStateOf(false) }
     var nameDraft by remember(suggestedDeviceName, namingDevice) {
         mutableStateOf(suggestedDeviceName)
+    }
+
+    LaunchedEffect(error) {
+        if (error != null) {
+            namingDevice = false
+        }
+    }
+
+    BackHandler(enabled = namingDevice && !busy) {
+        namingDevice = false
     }
 
     LaunchedEffect(namingDevice) {
@@ -271,6 +282,11 @@ private fun DeviceNameStep(
     onCancel: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val confirmFocus = remember { FocusRequester() }
+    LaunchedEffect(Unit) {
+        confirmFocus.requestFocus()
+    }
+
     Column(
         modifier = modifier.fillMaxSize(),
         verticalArrangement = Arrangement.spacedBy(PlixDesignTokens.SpaceXl.dp, Alignment.CenterVertically),
@@ -303,6 +319,7 @@ private fun DeviceNameStep(
             Button(
                 onClick = onConfirm,
                 enabled = !busy,
+                modifier = Modifier.focusRequester(confirmFocus),
                 scale = plixButtonScale(),
                 shape = plixButtonShape(),
                 border = plixButtonBorder(),
