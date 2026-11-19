@@ -1,7 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
 import {
   ActivityIndicator,
+  KeyboardAvoidingView,
+  Platform,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   TextInput,
@@ -15,7 +18,13 @@ import { savePairing, type KeyValueStore } from '../pairing/pairingStore'
 import { createSecureStoreAdapter } from '../pairing/secureStoreAdapter'
 import { colors, fonts, radius, spacing, typography } from '../theme/tokens'
 import { PAIR_SCREEN_COPY } from './pairScreenCopy'
-import { isPinSubmitReady, normalizePinInput, pinBoxDigits } from './pinInput'
+import { normalizePinInput, pinBoxDigits } from './pinInput'
+import {
+  canSubmitPairing,
+  pairButtonAccessibilityState,
+  pinEntryAccessibilityValue,
+  resolveDeviceNameForPairing,
+} from './pairScreenSubmit'
 import { PHONE_PAIRING_DEFAULT_BASE_URL } from './phonePairingDefault'
 
 type PairScreenProps = {
@@ -55,8 +64,9 @@ export function PairScreen({ onPaired, store, browse, serviceRecords }: PairScre
   const [submitting, setSubmitting] = useState(false)
 
   const pinSlots = pinBoxDigits(pin)
-  const canSubmit =
-    !submitting && isPinSubmitReady(pin) && baseUrl.trim().length > 0 && deviceName.trim().length > 0
+  const canSubmit = canSubmitPairing({ submitting, pin, baseUrl })
+  const pairButtonA11y = pairButtonAccessibilityState(canSubmit)
+  const pinEntryA11y = pinEntryAccessibilityValue(pin)
 
   async function onSubmit() {
     if (!canSubmit) {
@@ -70,7 +80,7 @@ export function PairScreen({ onPaired, store, browse, serviceRecords }: PairScre
       const client = createClient({ baseUrl: trimmedBaseUrl, token: null })
       const result = await client.completePairing({
         pin: normalizedPin,
-        deviceName: deviceName.trim() || 'Pixel',
+        deviceName: resolveDeviceNameForPairing(deviceName),
         deviceKind: 'phone',
       })
       if (trimmedBaseUrl.startsWith('https://') && !result.certSha256) {
@@ -94,7 +104,14 @@ export function PairScreen({ onPaired, store, browse, serviceRecords }: PairScre
   }
 
   return (
-    <View style={styles.container}>
+    <KeyboardAvoidingView
+      style={styles.flex}
+      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+    >
+      <ScrollView
+        contentContainerStyle={styles.container}
+        keyboardShouldPersistTaps="handled"
+      >
       <Text style={styles.title}>{PAIR_SCREEN_COPY.title}</Text>
       <Text style={styles.instructions}>{PAIR_SCREEN_COPY.instructions}</Text>
 
@@ -118,6 +135,7 @@ export function PairScreen({ onPaired, store, browse, serviceRecords }: PairScre
           style={styles.pinRow}
           accessibilityRole="button"
           accessibilityLabel="PIN entry"
+          accessibilityValue={pinEntryA11y}
           onPress={() => pinInputRef.current?.focus()}
         >
           {pinSlots.map((digit, index) => (
@@ -132,7 +150,6 @@ export function PairScreen({ onPaired, store, browse, serviceRecords }: PairScre
           value={pin}
           onChangeText={(value: string) => setPin(normalizePinInput(value))}
           keyboardType="number-pad"
-          maxLength={6}
           autoCapitalize="none"
           autoCorrect={false}
           accessibilityLabel={PAIR_SCREEN_COPY.pinLabel}
@@ -165,6 +182,7 @@ export function PairScreen({ onPaired, store, browse, serviceRecords }: PairScre
       ) : (
         <Pressable
           accessibilityRole="button"
+          accessibilityState={pairButtonA11y}
           onPress={() => void onSubmit()}
           disabled={!canSubmit}
           style={[styles.primaryButton, !canSubmit && styles.primaryButtonDisabled]}
@@ -172,18 +190,22 @@ export function PairScreen({ onPaired, store, browse, serviceRecords }: PairScre
           <Text style={styles.primaryButtonLabel}>{PAIR_SCREEN_COPY.pairButton}</Text>
         </Pressable>
       )}
-    </View>
+      </ScrollView>
+    </KeyboardAvoidingView>
   )
 }
 
 const styles = StyleSheet.create({
-  container: {
+  flex: {
     flex: 1,
+    backgroundColor: colors.bg,
+  },
+  container: {
+    flexGrow: 1,
     paddingHorizontal: spacing.xl,
     paddingVertical: spacing.xxl,
     justifyContent: 'center',
     gap: spacing.lg,
-    backgroundColor: colors.bg,
   },
   title: {
     fontFamily: fonts.sans,

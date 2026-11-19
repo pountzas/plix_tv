@@ -16,6 +16,11 @@ test('normalizePinInput keeps digits only and caps at six', () => {
   expect(normalizePinInput('')).toBe('')
 })
 
+test('normalizePinInput accepts spaced paste as a full PIN', () => {
+  expect(normalizePinInput('123 456')).toBe('123456')
+  expect(normalizePinInput('123-456')).toBe('123456')
+})
+
 test('isPinSubmitReady is true only for a full six-digit PIN', () => {
   expect(isPinSubmitReady('12345')).toBe(false)
   expect(isPinSubmitReady('123456')).toBe(true)
