@@ -5,9 +5,9 @@ use axum::http::StatusCode;
 use axum::Json;
 use media_core::encode_path_segment;
 use media_db::{
-    get_show, list_all_show_aggregate_counts, list_episodes_for_show,
-    list_season_episode_counts_for_show, list_shows, SeasonEpisodeCount, ShowEpisodeRecord,
-    ShowRecord,
+    effective_duration_ms, get_progress_for_media, get_show, is_watched,
+    list_all_show_aggregate_counts, list_episodes_for_show, list_season_episode_counts_for_show,
+    list_shows, resume_episode_id_for_show, SeasonEpisodeCount, ShowEpisodeRecord, ShowRecord,
 };
 use serde::Serialize;
 
@@ -41,6 +41,7 @@ pub struct ShowDetailDto {
     pub season_count: i32,
     pub episode_count: i32,
     pub seasons: Vec<SeasonSummaryDto>,
+    pub resume_episode_id: Option<String>,
 }
 
 #[derive(Debug, Serialize, PartialEq, Eq)]
@@ -50,6 +51,8 @@ pub struct EpisodeDto {
     pub season_number: i32,
     pub episode_number: i32,
     pub title: Option<String>,
+    pub progress_ms: u64,
+    pub watched: bool,
 }
 
 fn poster_url_for(state: &AppState, show_id: &str) -> Option<String> {
@@ -127,6 +130,9 @@ pub async fn get_show_handler(
     let season_count = seasons.len() as i32;
     let episode_count = seasons.iter().map(|s| s.episode_count).sum();
     let poster_url = poster_url_for(&state, &show_id);
+    let resume_episode_id = resume_episode_id_for_show(&state.pool, &show_id)
+        .await
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
     Ok(Json(ShowDetailDto {
         id: rec.id,
         title: rec.title,
@@ -135,16 +141,41 @@ pub async fn get_show_handler(
         season_count,
         episode_count,
         seasons: seasons.into_iter().map(to_season_summary).collect(),
+        resume_episode_id,
     }))
 }
 
-fn to_episode_dto(rec: ShowEpisodeRecord) -> EpisodeDto {
-    EpisodeDto {
+async fn to_episode_dto(
+    state: &AppState,
+    rec: ShowEpisodeRecord,
+) -> Result<EpisodeDto, StatusCode> {
+    let (progress_ms, watched) = episode_progress_fields(&state.pool, &rec.id).await?;
+    Ok(EpisodeDto {
         id: rec.id,
         season_number: rec.season_number,
         episode_number: rec.episode_number,
         title: rec.title,
-    }
+        progress_ms,
+        watched,
+    })
+}
+
+async fn episode_progress_fields(
+    pool: &sqlx::SqlitePool,
+    episode_id: &str,
+) -> Result<(u64, bool), StatusCode> {
+    let Some((position_ms, progress_duration)) =
+        get_progress_for_media(pool, episode_id)
+            .await
+            .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
+    else {
+        return Ok((0, false));
+    };
+    let duration_ms = effective_duration_ms(pool, episode_id, progress_duration)
+        .await
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    let watched = is_watched(position_ms, duration_ms);
+    Ok((position_ms, watched))
 }
 
 pub async fn list_show_episodes_handler(
@@ -161,5 +192,9 @@ pub async fn list_show_episodes_handler(
     let rows = list_episodes_for_show(&state.pool, &show_id)
         .await
         .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
-    Ok(Json(rows.into_iter().map(to_episode_dto).collect()))
+    let mut episodes = Vec::with_capacity(rows.len());
+    for rec in rows {
+        episodes.push(to_episode_dto(&state, rec).await?);
+    }
+    Ok(Json(episodes))
 }

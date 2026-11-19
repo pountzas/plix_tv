@@ -327,7 +327,7 @@ async fn upsert_show_tree_rolls_back_when_episode_insert_fails() {
 #[tokio::test]
 async fn put_then_get_progress_12345_ms() {
     let pool = temp_pool().await;
-    put_progress(&pool, "movie-heat", 12345)
+    put_progress(&pool, "movie-heat", 12345, None)
         .await
         .expect("put progress");
     let got = get_progress(&pool, "movie-heat").await.expect("get progress");
