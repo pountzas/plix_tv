@@ -48,6 +48,51 @@ fn main_window_hwnd(_app: &tauri::AppHandle) -> Result<isize, String> {
     Err("embedded mpv video is not supported on this platform yet".into())
 }
 
+async fn on_main_thread<T, F>(app: &tauri::AppHandle, f: F) -> Result<T, String>
+where
+    T: Send + 'static,
+    F: FnOnce() -> Result<T, String> + Send + 'static,
+{
+    let (tx, rx) = std::sync::mpsc::sync_channel(1);
+    app.run_on_main_thread(move || {
+        let _ = tx.send(f());
+    })
+    .map_err(|err| err.to_string())?;
+    tauri::async_runtime::spawn_blocking(move || rx.recv())
+        .await
+        .map_err(|err| format!("main thread task failed: {err}"))?
+        .map_err(|_| "main thread handler dropped".to_string())?
+}
+
+fn video_surface_set_bounds(
+    app: &tauri::AppHandle,
+    bounds: PlayerBounds,
+) -> Result<isize, String> {
+    let video_state = app.state::<AppVideoSurface>();
+    let mut surface = video_state
+        .0
+        .lock()
+        .map_err(|_| "video surface lock poisoned".to_string())?;
+    let wid = ensure_video_surface(app, &mut surface)?;
+    if let Some(video) = surface.as_ref() {
+        video.set_bounds(bounds.x, bounds.y, bounds.width, bounds.height)?;
+        video.show();
+    }
+    Ok(wid)
+}
+
+fn video_surface_hide(app: &tauri::AppHandle) -> Result<(), String> {
+    let video_state = app.state::<AppVideoSurface>();
+    let surface = video_state
+        .0
+        .lock()
+        .map_err(|_| "video surface lock poisoned".to_string())?;
+    if let Some(video) = surface.as_ref() {
+        video.hide();
+    }
+    Ok(())
+}
+
 fn ensure_video_surface(
     app: &tauri::AppHandle,
     surface: &mut Option<VideoEmbedSurface>,
@@ -102,18 +147,12 @@ async fn player_resume(app: tauri::AppHandle) -> Result<(), String> {
 
 #[tauri::command]
 async fn player_set_bounds(app: tauri::AppHandle, bounds: PlayerBounds) -> Result<(), String> {
+    let app_for_main = app.clone();
+    let wid = on_main_thread(&app, move || video_surface_set_bounds(&app_for_main, bounds)).await?;
+
+    let app_for_player = app.clone();
     tauri::async_runtime::spawn_blocking(move || {
-        let video_state = app.state::<AppVideoSurface>();
-        let mut surface = video_state
-            .0
-            .lock()
-            .map_err(|_| "video surface lock poisoned".to_string())?;
-        let wid = ensure_video_surface(&app, &mut surface)?;
-        if let Some(video) = surface.as_ref() {
-            video.set_bounds(bounds.x, bounds.y, bounds.width, bounds.height)?;
-            video.show();
-        }
-        with_player(app.state::<AppPlayer>(), |player| {
+        with_player(app_for_player.state::<AppPlayer>(), |player| {
             player.set_embed_wid(Some(wid));
             Ok(())
         })
@@ -124,20 +163,15 @@ async fn player_set_bounds(app: tauri::AppHandle, bounds: PlayerBounds) -> Resul
 
 #[tauri::command]
 async fn player_stop(app: tauri::AppHandle) -> Result<(), String> {
+    let app_for_player = app.clone();
     tauri::async_runtime::spawn_blocking(move || {
-        with_player(app.state::<AppPlayer>(), |player| player.stop_playback())?;
-        let video_state = app.state::<AppVideoSurface>();
-        let surface = video_state
-            .0
-            .lock()
-            .map_err(|_| "video surface lock poisoned".to_string())?;
-        if let Some(video) = surface.as_ref() {
-            video.hide();
-        }
-        Ok(())
+        with_player(app_for_player.state::<AppPlayer>(), |player| player.stop_playback())
     })
     .await
-    .map_err(|err| format!("player task failed: {err}"))?
+    .map_err(|err| format!("player task failed: {err}"))??;
+
+    let app_for_main = app.clone();
+    on_main_thread(&app, move || video_surface_hide(&app_for_main)).await
 }
 
 #[tauri::command]

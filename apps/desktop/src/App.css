@@ -6,6 +6,14 @@
   color: var(--color-text);
 }
 
+html.player-active .app-main {
+  background: transparent;
+}
+
+html.player-active .app-view[aria-label='Player'] {
+  background: transparent;
+}
+
 .app-main {
   flex: 1;
   padding: var(--space-5);

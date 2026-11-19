@@ -1,6 +1,6 @@
 import { invoke } from '@tauri-apps/api/core'
 import { getCurrentWindow } from '@tauri-apps/api/window'
-import { useEffect, useRef } from 'react'
+import { useCallback, useEffect, useRef } from 'react'
 import { layoutRectToPhysicalBounds } from '../lib/videoBounds'
 
 export type EmbeddedVideoSurfaceProps = {
@@ -10,45 +10,78 @@ export type EmbeddedVideoSurfaceProps = {
 export function EmbeddedVideoSurface({ streamUrl }: EmbeddedVideoSurfaceProps) {
   const hostRef = useRef<HTMLDivElement>(null)
 
+  const syncBounds = useCallback(async () => {
+    const host = hostRef.current
+    if (!host) {
+      return
+    }
+    const rect = host.getBoundingClientRect()
+    const appWindow = getCurrentWindow()
+    const scaleFactor = await appWindow.scaleFactor()
+    const bounds = layoutRectToPhysicalBounds(
+      {
+        left: rect.left,
+        top: rect.top,
+        width: rect.width,
+        height: rect.height,
+      },
+      scaleFactor,
+    )
+    await invoke('player_set_bounds', { bounds })
+  }, [])
+
+  useEffect(() => {
+    return () => {
+      void invoke('player_stop')
+    }
+  }, [])
+
   useEffect(() => {
     if (streamUrl == null) {
-      void invoke('player_stop')
       return
     }
 
+    document.documentElement.classList.add('player-active')
     let cancelled = false
 
-    const syncPlayback = async () => {
-      const host = hostRef.current
-      if (!host || cancelled) {
-        return
+    void (async () => {
+      await syncBounds()
+      if (!cancelled) {
+        await invoke('player_load', { url: streamUrl })
       }
-      const rect = host.getBoundingClientRect()
-      const scaleFactor = await getCurrentWindow().scaleFactor()
-      if (cancelled) {
-        return
-      }
-      const bounds = layoutRectToPhysicalBounds(
-        {
-          left: rect.left,
-          top: rect.top,
-          width: rect.width,
-          height: rect.height,
-        },
-        scaleFactor,
-      )
-      await invoke('player_set_bounds', { bounds })
-      await invoke('player_load', { url: streamUrl })
+    })()
+
+    return () => {
+      cancelled = true
+      document.documentElement.classList.remove('player-active')
+    }
+  }, [streamUrl, syncBounds])
+
+  useEffect(() => {
+    if (streamUrl == null) {
+      return
     }
 
-    void syncPlayback()
+    void syncBounds()
 
-    const window = getCurrentWindow()
-    const unlistenPromise = window.onResized(() => {
-      void syncPlayback()
+    const appWindow = getCurrentWindow()
+    const onScroll = () => {
+      void syncBounds()
+    }
+    document.addEventListener('scroll', onScroll, {
+      capture: true,
+      passive: true,
     })
+
+    const unlistenResize = appWindow.onResized(() => {
+      void syncBounds()
+    })
+    const unlistenScale = appWindow.onScaleChanged(() => {
+      void syncBounds()
+    })
+
     const observer = new ResizeObserver(() => {
-      void syncPlayback()
+      void syncBounds()
     })
     const host = hostRef.current
     if (host) {
@@ -56,14 +89,16 @@ export function EmbeddedVideoSurface({ streamUrl }: EmbeddedVideoSurfaceProps) {
     }
 
     return () => {
-      cancelled = true
-      observer.disconnect()
-      void unlistenPromise.then((unlisten) => {
+      document.removeEventListener('scroll', onScroll, { capture: true })
+      void unlistenResize.then((unlisten) => {
         unlisten()
       })
-      void invoke('player_stop')
+      void unlistenScale.then((unlisten) => {
+        unlisten()
+      })
+      observer.disconnect()
     }
-  }, [streamUrl])
+  }, [streamUrl, syncBounds])
 
   return (
     <div

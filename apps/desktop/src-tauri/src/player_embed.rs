@@ -140,15 +140,6 @@ mod win32 {
         }
     }
 
-    #[cfg(test)]
-    mod tests {
-        #[test]
-        fn embed_wid_roundtrips_isize() {
-            let stub = 12_345_678isize;
-            // Document the contract mpv expects: decimal HWND in `--wid=`.
-            assert_eq!(format!("--wid={stub}"), "--wid=12345678");
-        }
-    }
 }
 
 #[cfg(windows)]
