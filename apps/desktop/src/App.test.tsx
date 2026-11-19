@@ -3,6 +3,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { LibraryDto, PlixClient } from './api/types'
 import { App } from './App'
+import { useAppViewStore } from './stores/appViewStore'
 import { usePlayerChromeStore } from './stores/playerChromeStore'
 
 function renderApp(
@@ -31,18 +32,25 @@ function createFakeClient(overrides: Partial<PlixClient> = {}): PlixClient {
     listLibraries: vi.fn().mockResolvedValue([]),
     createLibrary: vi.fn(),
     listMovies: vi.fn().mockResolvedValue([]),
+    listShows: vi.fn().mockResolvedValue([]),
     listArtists: vi.fn().mockResolvedValue([]),
     listAlbums: vi.fn().mockResolvedValue([]),
     listTracks: vi.fn().mockResolvedValue([]),
     createPlaybackSession: vi.fn(),
     scanLibrary: vi.fn(),
     startPairing: vi.fn(),
+    checkHealth: vi.fn().mockResolvedValue(true),
     ...overrides,
   }
 }
 
+async function openSidebarView(name: RegExp | string) {
+  fireEvent.click(await screen.findByRole('button', { name }))
+}
+
 describe('browse and play UI', () => {
   afterEach(() => {
+    useAppViewStore.setState({ view: 'movies' })
     usePlayerChromeStore.setState({ streamUrl: null })
     vi.restoreAllMocks()
   })
@@ -82,6 +90,8 @@ describe('browse and play UI', () => {
 
     renderApp(client)
 
+    await openSidebarView(/^Libraries/)
+
     fireEvent.change(screen.getByLabelText('Name'), {
       target: { value: 'Films' },
     })
@@ -110,6 +120,8 @@ describe('browse and play UI', () => {
     })
 
     renderApp(client)
+
+    await openSidebarView(/^Libraries/)
 
     fireEvent.change(screen.getByLabelText('Name'), {
       target: { value: 'Songs' },
@@ -232,9 +244,9 @@ describe('browse and play UI', () => {
       moviesUpserted: 1,
       episodesUpserted: 0,
     })
-    const listTracks = vi.fn().mockResolvedValue([])
+    const listMovies = vi.fn().mockResolvedValue([])
     const client = createFakeClient({
-      listTracks,
+      listMovies,
       listLibraries: vi.fn().mockResolvedValue([
         {
           id: 'lib-1',
@@ -248,10 +260,12 @@ describe('browse and play UI', () => {
 
     renderApp(client)
 
+    await openSidebarView(/^Libraries/)
+
     fireEvent.click(await screen.findByRole('button', { name: 'Scan Films' }))
     await waitFor(() => {
       expect(scanLibrary).toHaveBeenCalledWith('lib-1')
-      expect(listTracks.mock.calls.length).toBeGreaterThanOrEqual(2)
+      expect(listMovies.mock.calls.length).toBeGreaterThanOrEqual(2)
     })
   })
 
@@ -293,6 +307,8 @@ describe('browse and play UI', () => {
 
     renderApp(client)
 
+    await openSidebarView(/^Settings/)
+
     const lanToggle = screen.getByLabelText('LAN access')
     expect(lanToggle).toBeTruthy()
     fireEvent.click(lanToggle)
@@ -321,10 +337,52 @@ describe('browse and play UI', () => {
       </QueryClientProvider>,
     )
 
+    await openSidebarView(/^Settings/)
     fireEvent.click(screen.getByLabelText('LAN access'))
 
     await waitFor(() => {
       expect(onLanEnabledChange).toHaveBeenCalledWith(true)
     })
+  })
+
+  it('keeps LAN enabled after leaving Settings and returning', async () => {
+    const client = createFakeClient()
+    renderApp(client)
+
+    await openSidebarView(/^Settings/)
+    const lanToggle = screen.getByLabelText('LAN access') as HTMLInputElement
+    expect(lanToggle.checked).toBe(false)
+
+    fireEvent.click(lanToggle)
+    expect(lanToggle.checked).toBe(true)
+    expect(
+      (screen.getByRole('button', { name: 'Show PIN' }) as HTMLButtonElement)
+        .disabled,
+    ).toBe(false)
+
+    await openSidebarView(/^Movies/)
+    await openSidebarView(/^Settings/)
+
+    const lanToggleAgain = screen.getByLabelText(
+      'LAN access',
+    ) as HTMLInputElement
+    expect(lanToggleAgain.checked).toBe(true)
+    expect(
+      (screen.getByRole('button', { name: 'Show PIN' }) as HTMLButtonElement)
+        .disabled,
+    ).toBe(false)
+  })
+
+  it('opens the TV Shows placeholder from the sidebar', async () => {
+    const client = createFakeClient()
+    renderApp(client)
+
+    await openSidebarView(/^TV Shows/)
+
+    expect(
+      await screen.findByText(
+        'The TV Shows browse grid is coming in a future update.',
+      ),
+    ).toBeTruthy()
   })
 })

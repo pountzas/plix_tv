@@ -15,6 +15,13 @@ export type MovieDto = {
   posterUrl?: string | null
 }
 
+export type ShowDto = {
+  id: string
+  title: string
+  libraryId: string
+  posterUrl?: string | null
+}
+
 export type ArtistDto = {
   id: string
   name: string
@@ -70,6 +77,7 @@ export type PlixClient = {
     path: string
   }) => Promise<LibraryDto>
   listMovies: () => Promise<MovieDto[]>
+  listShows: () => Promise<ShowDto[]>
   listArtists: () => Promise<ArtistDto[]>
   listAlbums: () => Promise<AlbumDto[]>
   listTracks: () => Promise<TrackDto[]>
@@ -78,4 +86,5 @@ export type PlixClient = {
   ) => Promise<PlaybackSessionResponse>
   scanLibrary: (libraryId: string) => Promise<ScanSummaryDto>
   startPairing: () => Promise<PairingStartResponse>
+  checkHealth: () => Promise<boolean>
 }

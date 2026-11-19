@@ -1,0 +1,151 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { PlixClient } from '../api/types'
+import { useAppViewStore } from '../stores/appViewStore'
+import { Sidebar } from './Sidebar'
+
+function renderSidebar(
+  client: PlixClient,
+  baseUrl = 'http://127.0.0.1:32400',
+) {
+  const queryClient = new QueryClient({
+    defaultOptions: {
+      queries: { retry: false },
+      mutations: { retry: false },
+    },
+  })
+  return render(
+    <QueryClientProvider client={queryClient}>
+      <Sidebar client={client} baseUrl={baseUrl} />
+    </QueryClientProvider>,
+  )
+}
+
+function createFakeClient(overrides: Partial<PlixClient> = {}): PlixClient {
+  return {
+    listLibraries: vi.fn().mockResolvedValue([]),
+    createLibrary: vi.fn(),
+    listMovies: vi.fn().mockResolvedValue([]),
+    listShows: vi.fn().mockResolvedValue([]),
+    listArtists: vi.fn().mockResolvedValue([]),
+    listAlbums: vi.fn().mockResolvedValue([]),
+    listTracks: vi.fn().mockResolvedValue([]),
+    createPlaybackSession: vi.fn(),
+    scanLibrary: vi.fn(),
+    startPairing: vi.fn(),
+    checkHealth: vi.fn().mockResolvedValue(true),
+    ...overrides,
+  }
+}
+
+describe('Sidebar', () => {
+  afterEach(() => {
+    cleanup()
+    useAppViewStore.setState({ view: 'movies' })
+    vi.restoreAllMocks()
+  })
+
+  it('shows browse and manage navigation with item counts', async () => {
+    const client = createFakeClient({
+      listMovies: vi.fn().mockResolvedValue(
+        Array.from({ length: 3 }, (_, index) => ({
+          id: `movie-${index}`,
+          title: `Movie ${index}`,
+          year: 2020,
+          libraryId: 'lib-1',
+        })),
+      ),
+      listShows: vi.fn().mockResolvedValue(
+        Array.from({ length: 2 }, (_, index) => ({
+          id: `show-${index}`,
+          title: `Show ${index}`,
+          libraryId: 'lib-tv',
+        })),
+      ),
+      listLibraries: vi.fn().mockResolvedValue([
+        {
+          id: 'lib-1',
+          name: 'Films',
+          kind: 'movies',
+          path: '/movies',
+        },
+        {
+          id: 'lib-2',
+          name: 'Series',
+          kind: 'tv',
+          path: '/tv',
+        },
+      ]),
+    })
+
+    renderSidebar(client)
+
+    expect(screen.getByRole('navigation', { name: 'Plix TV' })).toBeTruthy()
+    expect(await screen.findByRole('button', { name: 'Movies 3' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'TV Shows 2' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Libraries 2' })).toBeTruthy()
+  })
+
+  it('switches the active view when a nav item is clicked', async () => {
+  const client = createFakeClient()
+  renderSidebar(client)
+
+  fireEvent.click(await screen.findByRole('button', { name: /^Settings/ }))
+  expect(useAppViewStore.getState().view).toBe('settings')
+
+  fireEvent.click(screen.getByRole('button', { name: /^Libraries/ }))
+  expect(useAppViewStore.getState().view).toBe('libraries')
+  })
+
+  it('shows checking server while health is pending', () => {
+    const client = createFakeClient({
+      checkHealth: vi.fn().mockImplementation(() => new Promise(() => {})),
+    })
+
+    renderSidebar(client)
+
+    expect(screen.getByText('Checking server · 127.0.0.1:32400')).toBeTruthy()
+  })
+
+  it('shows server unavailable when checkHealth resolves false', async () => {
+    const client = createFakeClient({
+      checkHealth: vi.fn().mockResolvedValue(false),
+    })
+
+    renderSidebar(client)
+
+    expect(
+      await screen.findByText('Server unavailable · 127.0.0.1:32400'),
+    ).toBeTruthy()
+  })
+
+  it('shows server unavailable when checkHealth rejects', async () => {
+    const client = createFakeClient({
+      checkHealth: vi
+        .fn()
+        .mockRejectedValue(new TypeError('Failed to fetch')),
+    })
+
+    renderSidebar(client)
+
+    expect(
+      await screen.findByText('Server unavailable · 127.0.0.1:32400'),
+    ).toBeTruthy()
+  })
+
+  it('shows server running in the footer when health checks pass', async () => {
+    const client = createFakeClient({
+      checkHealth: vi.fn().mockResolvedValue(true),
+    })
+
+    renderSidebar(client)
+
+    expect(
+      await screen.findByText('Server running · 127.0.0.1:32400'),
+    ).toBeTruthy()
+    await waitFor(() => {
+      expect(client.checkHealth).toHaveBeenCalled()
+    })
+  })
+})
