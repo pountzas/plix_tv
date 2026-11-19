@@ -37,4 +37,8 @@ describe('design tokens', () => {
     expect(indexCss).toContain("--font-sans: 'Inter'")
     expect(indexCss).toContain("--font-mono: 'Roboto Mono'")
   })
+
+  it('sets color-scheme to dark on :root', () => {
+    expect(indexCss).toContain('color-scheme: dark;')
+  })
 })

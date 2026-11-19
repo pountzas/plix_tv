@@ -98,6 +98,42 @@ describe('Sidebar', () => {
   expect(useAppViewStore.getState().view).toBe('libraries')
   })
 
+  it('shows checking server while health is pending', () => {
+    const client = createFakeClient({
+      checkHealth: vi.fn().mockImplementation(() => new Promise(() => {})),
+    })
+
+    renderSidebar(client)
+
+    expect(screen.getByText('Checking server · 127.0.0.1:32400')).toBeTruthy()
+  })
+
+  it('shows server unavailable when checkHealth resolves false', async () => {
+    const client = createFakeClient({
+      checkHealth: vi.fn().mockResolvedValue(false),
+    })
+
+    renderSidebar(client)
+
+    expect(
+      await screen.findByText('Server unavailable · 127.0.0.1:32400'),
+    ).toBeTruthy()
+  })
+
+  it('shows server unavailable when checkHealth rejects', async () => {
+    const client = createFakeClient({
+      checkHealth: vi
+        .fn()
+        .mockRejectedValue(new TypeError('Failed to fetch')),
+    })
+
+    renderSidebar(client)
+
+    expect(
+      await screen.findByText('Server unavailable · 127.0.0.1:32400'),
+    ).toBeTruthy()
+  })
+
   it('shows server running in the footer when health checks pass', async () => {
     const client = createFakeClient({
       checkHealth: vi.fn().mockResolvedValue(true),

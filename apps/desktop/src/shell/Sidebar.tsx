@@ -69,8 +69,9 @@ export function Sidebar({ client, baseUrl }: SidebarProps) {
   const browseItems = items.filter((item) => item.section === 'browse')
   const manageItems = items.filter((item) => item.section === 'manage')
   const serverAddress = formatServerAddress(baseUrl)
-  const serverStatus =
-    healthQuery.data === true
+  const serverStatus = healthQuery.isPending
+    ? `Checking server · ${serverAddress}`
+    : healthQuery.data === true
       ? `Server running · ${serverAddress}`
       : `Server unavailable · ${serverAddress}`
 

@@ -39,6 +39,7 @@
   line-height: 1.45;
   color: var(--color-text-muted);
   background: var(--color-bg);
+  color-scheme: dark;
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;

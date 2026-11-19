@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { createClient } from './api/client'
 import type { PlixClient } from './api/types'
 import { MEDIA_SERVER_BASE_URL } from './config/mediaServer'
@@ -26,6 +27,7 @@ export function App({
 }: AppProps) {
   const plixClient = client ?? createClient(baseUrl)
   const view = useAppViewStore((state) => state.view)
+  const [lanEnabled, setLanEnabled] = useState(initialLanEnabled)
 
   return (
     <div className="app-shell">
@@ -52,8 +54,11 @@ export function App({
         {view === 'settings' ? (
           <SettingsView
             client={plixClient}
-            initialLanEnabled={initialLanEnabled}
-            onLanEnabledChange={onLanEnabledChange}
+            lanEnabled={lanEnabled}
+            onLanEnabledChange={(enabled) => {
+              setLanEnabled(enabled)
+              void onLanEnabledChange?.(enabled)
+            }}
           />
         ) : null}
       </main>

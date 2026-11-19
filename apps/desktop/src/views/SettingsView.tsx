@@ -4,16 +4,15 @@ import type { PlixClient } from '../api/types'
 
 export type SettingsViewProps = {
   client: PlixClient
-  initialLanEnabled: boolean
-  onLanEnabledChange?: (enabled: boolean) => void | Promise<void>
+  lanEnabled: boolean
+  onLanEnabledChange: (enabled: boolean) => void
 }
 
 export function SettingsView({
   client,
-  initialLanEnabled,
+  lanEnabled,
   onLanEnabledChange,
 }: SettingsViewProps) {
-  const [lanEnabled, setLanEnabled] = useState(initialLanEnabled)
   const [pairingPin, setPairingPin] = useState<string | null>(null)
 
   const showPinMutation = useMutation({
@@ -31,9 +30,7 @@ export function SettingsView({
           type="checkbox"
           checked={lanEnabled}
           onChange={(event) => {
-            const enabled = event.target.checked
-            setLanEnabled(enabled)
-            void onLanEnabledChange?.(enabled)
+            onLanEnabledChange(event.target.checked)
           }}
         />{' '}
         LAN access

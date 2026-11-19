@@ -345,6 +345,34 @@ describe('browse and play UI', () => {
     })
   })
 
+  it('keeps LAN enabled after leaving Settings and returning', async () => {
+    const client = createFakeClient()
+    renderApp(client)
+
+    await openSidebarView(/^Settings/)
+    const lanToggle = screen.getByLabelText('LAN access') as HTMLInputElement
+    expect(lanToggle.checked).toBe(false)
+
+    fireEvent.click(lanToggle)
+    expect(lanToggle.checked).toBe(true)
+    expect(
+      (screen.getByRole('button', { name: 'Show PIN' }) as HTMLButtonElement)
+        .disabled,
+    ).toBe(false)
+
+    await openSidebarView(/^Movies/)
+    await openSidebarView(/^Settings/)
+
+    const lanToggleAgain = screen.getByLabelText(
+      'LAN access',
+    ) as HTMLInputElement
+    expect(lanToggleAgain.checked).toBe(true)
+    expect(
+      (screen.getByRole('button', { name: 'Show PIN' }) as HTMLButtonElement)
+        .disabled,
+    ).toBe(false)
+  })
+
   it('opens the TV Shows placeholder from the sidebar', async () => {
     const client = createFakeClient()
     renderApp(client)
