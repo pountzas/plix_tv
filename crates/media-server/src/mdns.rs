@@ -77,6 +77,21 @@ impl MdnsAdvertiser {
     }
 }
 
+/// Sanitized mDNS host record for the service (distinct from the display instance name).
+pub(crate) fn mdns_host_name(display_name: &str) -> String {
+    let label: String = display_name
+        .chars()
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || c == '-' {
+                c
+            } else {
+                '-'
+            }
+        })
+        .collect();
+    format!("plix-{}.local.", label.to_ascii_lowercase())
+}
+
 impl Bonjour for MdnsAdvertiser {
     fn advertise(&self, info: &ServiceInfo) -> Result<(), MdnsError> {
         let ty = if info.service_type.ends_with('.') {
@@ -84,7 +99,7 @@ impl Bonjour for MdnsAdvertiser {
         } else {
             format!("{}.local.", info.service_type)
         };
-        let host_name = format!("{}.local.", info.name.replace(' ', "-"));
+        let host_name = mdns_host_name(&info.name);
         let service = mdns_sd::ServiceInfo::new(
             &ty,
             &info.name,
@@ -111,4 +126,17 @@ pub fn advertise_lan(
         return Ok(());
     }
     bonjour.advertise(info)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::mdns_host_name;
+
+    #[test]
+    fn mdns_host_name_sanitizes_display_name() {
+        assert_eq!(
+            mdns_host_name("NIKOS_PC.lan"),
+            "plix-nikos-pc-lan.local."
+        );
+    }
 }

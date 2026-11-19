@@ -6,24 +6,41 @@ pub fn server_display_name() -> String {
 }
 
 fn local_hostname() -> Option<String> {
-    for key in ["COMPUTERNAME", "HOSTNAME"] {
-        if let Ok(name) = std::env::var(key) {
-            let trimmed = name.trim();
-            if !trimmed.is_empty() {
-                return Some(trimmed.to_string());
-            }
-        }
+    let name = gethostname::gethostname().into_string().ok()?;
+    let trimmed = name.trim().trim_end_matches(".local");
+    if trimmed.is_empty() {
+        None
+    } else {
+        Some(trimmed.to_string())
     }
-    None
 }
 
 #[cfg(test)]
 mod tests {
     use super::server_display_name;
 
+    fn trimmed_gethostname() -> Option<String> {
+        let raw = gethostname::gethostname();
+        let host = raw.into_string().ok()?;
+        let trimmed = host.trim().trim_end_matches(".local");
+        if trimmed.is_empty() {
+            None
+        } else {
+            Some(trimmed.to_string())
+        }
+    }
+
     #[test]
     fn server_display_name_is_non_empty() {
         let name = server_display_name();
         assert!(!name.is_empty());
+    }
+
+    #[test]
+    fn server_display_name_matches_gethostname_when_set() {
+        match trimmed_gethostname() {
+            Some(expected) => assert_eq!(server_display_name(), expected),
+            None => assert_eq!(server_display_name(), "Plix"),
+        }
     }
 }
