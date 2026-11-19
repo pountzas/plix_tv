@@ -1,27 +1,41 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { StatusBar } from 'expo-status-bar'
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useReducer } from 'react'
 import { ActivityIndicator, StyleSheet, View } from 'react-native'
+import { SafeAreaProvider } from 'react-native-safe-area-context'
 import type { MediaKindDto } from './src/api/types'
+import { browseLan } from './src/discovery/browseLan'
+import {
+  INITIAL_APP_SCREEN,
+  type AppScreen,
+  type MainTab,
+  reduceAppScreen,
+} from './src/navigation/appScreen'
+import { TabBar } from './src/navigation/TabBar'
 import { loadPairing } from './src/pairing/pairingStore'
 import { createSecureStoreAdapter } from './src/pairing/secureStoreAdapter'
-import { browseLan } from './src/discovery/browseLan'
 import { LibraryScreen } from './src/screens/LibraryScreen'
-import { PairScreen } from './src/screens/PairScreen'
 import { NowPlayingScreen } from './src/screens/NowPlayingScreen'
+import { PairScreen } from './src/screens/PairScreen'
 import { PlayerScreen } from './src/screens/PlayerScreen'
-
-type AppScreen =
-  | { name: 'boot' }
-  | { name: 'pair' }
-  | { name: 'library' }
-  | { name: 'player'; mediaId: string; mediaKind: MediaKindDto }
-  | { name: 'remote'; mediaId: string; mediaKind: MediaKindDto }
+import { DevicesPlaceholder } from './src/screens/tabs/DevicesPlaceholder'
+import { SearchPlaceholder } from './src/screens/tabs/SearchPlaceholder'
+import { SettingsPlaceholder } from './src/screens/tabs/SettingsPlaceholder'
+import { colors } from './src/theme/tokens'
+import { usePlixFonts } from './src/theme/usePlixFonts'
 
 const queryClient = new QueryClient()
 
+function appScreenReducer(
+  screen: AppScreen,
+  action: Parameters<typeof reduceAppScreen>[1],
+): AppScreen {
+  return reduceAppScreen(screen, action)
+}
+
 export default function App() {
-  const [screen, setScreen] = useState<AppScreen>({ name: 'boot' })
+  const { fontsReady, fontError } = usePlixFonts()
+  const [screen, dispatch] = useReducer(appScreenReducer, INITIAL_APP_SCREEN)
 
   useEffect(() => {
     let cancelled = false
@@ -30,45 +44,68 @@ export default function App() {
       if (cancelled) {
         return
       }
-      if (pairing === null) {
-        setScreen({ name: 'pair' })
-      } else {
-        setScreen({ name: 'library' })
-      }
+      dispatch({
+        type: 'pairingLoaded',
+        paired: pairing !== null,
+      })
     })()
     return () => {
       cancelled = true
     }
   }, [])
 
-  const goPair = useCallback(() => setScreen({ name: 'pair' }), [])
-  const goLibrary = useCallback(() => setScreen({ name: 'library' }), [])
+  const goPair = useCallback(() => dispatch({ type: 'goPair' }), [])
+  const goLibrary = useCallback(() => dispatch({ type: 'goLibrary' }), [])
   const playMedia = useCallback((mediaId: string, mediaKind: MediaKindDto) => {
-    setScreen({ name: 'player', mediaId, mediaKind })
+    dispatch({ type: 'playMedia', mediaId, mediaKind })
   }, [])
   const playOnTv = useCallback((mediaId: string, mediaKind: MediaKindDto) => {
-    setScreen({ name: 'remote', mediaId, mediaKind })
+    dispatch({ type: 'playOnTv', mediaId, mediaKind })
   }, [])
+  const selectTab = useCallback((tab: MainTab) => {
+    dispatch({ type: 'selectTab', tab })
+  }, [])
+
+  if (!fontsReady && fontError === null) {
+    return (
+      <View style={styles.centered}>
+        <ActivityIndicator color={colors.accent} />
+      </View>
+    )
+  }
 
   let body
   switch (screen.name) {
     case 'boot':
       body = (
         <View style={styles.centered}>
-          <ActivityIndicator />
+          <ActivityIndicator color={colors.accent} />
         </View>
       )
       break
     case 'pair':
       body = <PairScreen onPaired={goLibrary} browse={browseLan} />
       break
-    case 'library':
+    case 'main':
       body = (
-        <LibraryScreen
-          onNeedPair={goPair}
-          onPlay={playMedia}
-          onPlayOnTv={playOnTv}
-        />
+        <View style={styles.mainShell}>
+          <View style={styles.mainContent}>
+            {screen.tab === 'library' ? (
+              <LibraryScreen
+                onNeedPair={goPair}
+                onPlay={playMedia}
+                onPlayOnTv={playOnTv}
+              />
+            ) : screen.tab === 'search' ? (
+              <SearchPlaceholder />
+            ) : screen.tab === 'devices' ? (
+              <DevicesPlaceholder />
+            ) : (
+              <SettingsPlaceholder />
+            )}
+          </View>
+          <TabBar activeTab={screen.tab} onSelectTab={selectTab} />
+        </View>
       )
       break
     case 'player':
@@ -95,7 +132,7 @@ export default function App() {
       const _exhaustive: never = screen
       body = (
         <View style={styles.centered}>
-          <ActivityIndicator />
+          <ActivityIndicator color={colors.accent} />
         </View>
       )
       void _exhaustive
@@ -104,18 +141,31 @@ export default function App() {
   }
 
   return (
-    <QueryClientProvider client={queryClient}>
-      {body}
-      <StatusBar style="auto" />
-    </QueryClientProvider>
+    <SafeAreaProvider>
+      <QueryClientProvider client={queryClient}>
+        <View style={styles.appRoot}>{body}</View>
+        <StatusBar style="light" />
+      </QueryClientProvider>
+    </SafeAreaProvider>
   )
 }
 
 const styles = StyleSheet.create({
+  appRoot: {
+    flex: 1,
+    backgroundColor: colors.bg,
+  },
+  mainShell: {
+    flex: 1,
+    backgroundColor: colors.bg,
+  },
+  mainContent: {
+    flex: 1,
+  },
   centered: {
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#fff',
+    backgroundColor: colors.bg,
   },
 })

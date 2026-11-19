@@ -29,6 +29,7 @@ import {
   type PairingState,
 } from '../pairing/pairingStore'
 import { createSecureStoreAdapter } from '../pairing/secureStoreAdapter'
+import { colors } from '../theme/tokens'
 
 type SelectedMedia = {
   mediaId: string
@@ -322,7 +323,7 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     padding: 16,
-    backgroundColor: '#fff',
+    backgroundColor: colors.bg,
   },
   list: {
     flex: 1,
@@ -331,24 +332,26 @@ const styles = StyleSheet.create({
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#fff',
+    backgroundColor: colors.bg,
   },
   title: {
     fontSize: 22,
     fontWeight: '600',
     marginBottom: 12,
+    color: colors.text,
   },
   row: {
     paddingVertical: 14,
     borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: '#ddd',
+    borderBottomColor: colors.border,
   },
   rowSelected: {
-    backgroundColor: '#f3f3f3',
+    backgroundColor: colors.surfaceRaised,
   },
   rowTitle: {
     fontSize: 16,
     marginBottom: 8,
+    color: colors.text,
   },
   poster: {
     width: 72,
@@ -356,15 +359,15 @@ const styles = StyleSheet.create({
     marginBottom: 8,
   },
   hint: {
-    color: '#666',
+    color: colors.textMuted,
     marginBottom: 8,
   },
   empty: {
     marginTop: 24,
-    color: '#666',
+    color: colors.textMuted,
   },
   error: {
-    color: '#b00020',
+    color: colors.danger,
     marginBottom: 8,
   },
 })
