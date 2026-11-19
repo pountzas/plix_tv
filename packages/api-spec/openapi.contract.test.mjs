@@ -14,6 +14,7 @@ const REQUIRED_PATHS = new Set([
   '/api/libraries/{id}/scan',
   '/api/movies',
   '/api/shows',
+  '/api/shows/{id}',
   '/api/shows/{id}/episodes',
   '/api/music/artists',
   '/api/music/albums',
@@ -95,16 +96,24 @@ test('openapi documents Slice 1–3 routes with shared DTO schemas', () => {
   ])
 
   assert.deepEqual(Object.keys(schemas.ShowDto?.properties ?? {}).sort(), [
+    'episodeCount',
     'id',
     'libraryId',
     'posterUrl',
+    'seasonCount',
     'title',
   ])
   assert.deepEqual(schemas.ShowDto.required?.sort(), [
+    'episodeCount',
     'id',
     'libraryId',
     'posterUrl',
+    'seasonCount',
     'title',
+  ])
+  assert.deepEqual(Object.keys(schemas.SeasonSummaryDto?.properties ?? {}).sort(), [
+    'episodeCount',
+    'seasonNumber',
   ])
   assert.deepEqual(Object.keys(schemas.EpisodeDto?.properties ?? {}).sort(), [
     'episodeNumber',

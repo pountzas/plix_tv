@@ -53,13 +53,13 @@ async fn scan_shows_fixture(state: &AppState) -> String {
     .expect("insert library");
 
     let response = app(state.clone())
-        .oneshot(
-            local(Request::builder()
+        .oneshot(local(
+            Request::builder()
                 .method("POST")
                 .uri(format!("/api/libraries/{library_id}/scan"))
                 .body(Body::empty())
-                .unwrap()),
-        )
+                .unwrap(),
+        ))
         .await
         .unwrap();
     assert_eq!(response.status(), StatusCode::OK);
@@ -77,12 +77,12 @@ async fn get_shows_after_scan_lists_the_bear() {
     let show_id = stable_show_id(&library_id, "The Bear");
 
     let response = app(state)
-        .oneshot(
-            local(Request::builder()
+        .oneshot(local(
+            Request::builder()
                 .uri("/api/shows")
                 .body(Body::empty())
-                .unwrap()),
-        )
+                .unwrap(),
+        ))
         .await
         .unwrap();
 
@@ -96,6 +96,8 @@ async fn get_shows_after_scan_lists_the_bear() {
     assert_eq!(shows[0]["title"], "The Bear");
     assert_eq!(shows[0]["libraryId"], library_id);
     assert!(shows[0]["posterUrl"].is_null());
+    assert_eq!(shows[0]["seasonCount"], 1);
+    assert_eq!(shows[0]["episodeCount"], 1);
 }
 
 #[tokio::test]
@@ -108,12 +110,12 @@ async fn get_shows_poster_url_follows_in_memory_store() {
         .insert(show_id.clone(), b"\xff\xd8fake".to_vec());
 
     let response = app(state)
-        .oneshot(
-            local(Request::builder()
+        .oneshot(local(
+            Request::builder()
                 .uri("/api/shows")
                 .body(Body::empty())
-                .unwrap()),
-        )
+                .unwrap(),
+        ))
         .await
         .unwrap();
 
@@ -137,15 +139,15 @@ async fn get_show_episodes_after_scan_lists_bear_s02e04() {
     let episode_id = stable_episode_id(&season_id, 4);
 
     let response = app(state)
-        .oneshot(
-            local(Request::builder()
+        .oneshot(local(
+            Request::builder()
                 .uri(format!(
                     "/api/shows/{}/episodes",
                     encode_path_segment(&show_id)
                 ))
                 .body(Body::empty())
-                .unwrap()),
-        )
+                .unwrap(),
+        ))
         .await
         .unwrap();
 
@@ -201,15 +203,15 @@ async fn get_show_episodes_orders_by_season_then_episode() {
     }
 
     let response = app(state)
-        .oneshot(
-            local(Request::builder()
+        .oneshot(local(
+            Request::builder()
                 .uri(format!(
                     "/api/shows/{}/episodes",
                     encode_path_segment(&show.id)
                 ))
                 .body(Body::empty())
-                .unwrap()),
-        )
+                .unwrap(),
+        ))
         .await
         .unwrap();
     assert_eq!(response.status(), StatusCode::OK);
@@ -235,14 +237,12 @@ async fn get_show_episodes_unknown_id_is_404() {
     let state = test_state().await;
 
     let response = app(state)
-        .oneshot(
-            local(
-                Request::builder()
-                    .uri("/api/shows/missing-show/episodes")
-                    .body(Body::empty())
-                    .unwrap(),
-            ),
-        )
+        .oneshot(local(
+            Request::builder()
+                .uri("/api/shows/missing-show/episodes")
+                .body(Body::empty())
+                .unwrap(),
+        ))
         .await
         .unwrap();
 
@@ -265,6 +265,173 @@ async fn shows_without_bearer_on_lan_returns_401() {
         .unwrap();
 
     assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+}
+
+#[tokio::test]
+async fn get_show_detail_returns_seasons_and_counts() {
+    let state = test_state().await;
+    let library_id = "lib-tv".to_string();
+    insert_library(
+        &state.pool,
+        &LibraryRecord {
+            id: library_id.clone(),
+            name: "TV".to_string(),
+            kind: LibraryKind::Tv,
+            path: shows_fixture_path().to_string_lossy().into_owned(),
+        },
+    )
+    .await
+    .expect("insert library");
+
+    let show = ShowRecord {
+        id: stable_show_id(&library_id, "Detail Show"),
+        library_id: library_id.clone(),
+        title: "Detail Show".to_string(),
+    };
+    for (season_number, episode_numbers) in [(1, &[2, 10][..]), (2, &[1][..])] {
+        let season = SeasonRecord {
+            id: stable_season_id(&show.id, season_number),
+            show_id: show.id.clone(),
+            season_number,
+        };
+        for &episode_number in episode_numbers {
+            let episode = EpisodeRecord {
+                id: stable_episode_id(&season.id, episode_number),
+                season_id: season.id.clone(),
+                episode_number,
+                title: None,
+            };
+            upsert_show_tree(&state.pool, &show, &season, &episode)
+                .await
+                .expect("upsert");
+        }
+    }
+
+    let response = app(state)
+        .oneshot(local(
+            Request::builder()
+                .uri(format!("/api/shows/{}", encode_path_segment(&show.id)))
+                .body(Body::empty())
+                .unwrap(),
+        ))
+        .await
+        .unwrap();
+
+    assert_eq!(response.status(), StatusCode::OK);
+    let detail: serde_json::Value =
+        serde_json::from_slice(&response.into_body().collect().await.unwrap().to_bytes())
+            .expect("show detail json");
+    assert_eq!(detail["id"], show.id);
+    assert_eq!(detail["title"], "Detail Show");
+    assert_eq!(detail["libraryId"], library_id);
+    assert!(detail["posterUrl"].is_null());
+    assert_eq!(detail["seasonCount"], 2);
+    assert_eq!(detail["episodeCount"], 3);
+    let seasons = detail["seasons"].as_array().expect("seasons array");
+    assert_eq!(seasons.len(), 2);
+    assert_eq!(seasons[0]["seasonNumber"], 1);
+    assert_eq!(seasons[0]["episodeCount"], 2);
+    assert_eq!(seasons[1]["seasonNumber"], 2);
+    assert_eq!(seasons[1]["episodeCount"], 1);
+}
+
+#[tokio::test]
+async fn get_show_detail_unknown_id_is_404() {
+    let state = test_state().await;
+
+    let response = app(state)
+        .oneshot(local(
+            Request::builder()
+                .uri("/api/shows/missing-show")
+                .body(Body::empty())
+                .unwrap(),
+        ))
+        .await
+        .unwrap();
+
+    assert_eq!(response.status(), StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
+async fn get_show_detail_without_bearer_on_lan_returns_401() {
+    let mut state = test_state().await;
+    state.lan_enabled = true;
+
+    let response = app(state)
+        .oneshot(
+            Request::builder()
+                .uri("/api/shows/missing-show")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+}
+
+#[tokio::test]
+async fn get_show_list_includes_season_and_episode_counts_for_multi_season_show() {
+    let state = test_state().await;
+    let library_id = "lib-tv".to_string();
+    insert_library(
+        &state.pool,
+        &LibraryRecord {
+            id: library_id.clone(),
+            name: "TV".to_string(),
+            kind: LibraryKind::Tv,
+            path: shows_fixture_path().to_string_lossy().into_owned(),
+        },
+    )
+    .await
+    .expect("insert library");
+
+    let show = ShowRecord {
+        id: stable_show_id(&library_id, "Grid Show"),
+        library_id: library_id.clone(),
+        title: "Grid Show".to_string(),
+    };
+    for (season_number, episode_numbers) in [(1, &[1, 2][..]), (2, &[1][..]), (3, &[1, 2, 3][..])] {
+        let season = SeasonRecord {
+            id: stable_season_id(&show.id, season_number),
+            show_id: show.id.clone(),
+            season_number,
+        };
+        for &episode_number in episode_numbers {
+            let episode = EpisodeRecord {
+                id: stable_episode_id(&season.id, episode_number),
+                season_id: season.id.clone(),
+                episode_number,
+                title: None,
+            };
+            upsert_show_tree(&state.pool, &show, &season, &episode)
+                .await
+                .expect("upsert");
+        }
+    }
+
+    let response = app(state)
+        .oneshot(local(
+            Request::builder()
+                .uri("/api/shows")
+                .body(Body::empty())
+                .unwrap(),
+        ))
+        .await
+        .unwrap();
+
+    assert_eq!(response.status(), StatusCode::OK);
+    let listed: serde_json::Value =
+        serde_json::from_slice(&response.into_body().collect().await.unwrap().to_bytes())
+            .expect("shows json");
+    let show_row = listed
+        .as_array()
+        .expect("array")
+        .iter()
+        .find(|row| row["id"] == show.id)
+        .expect("show in list");
+    assert_eq!(show_row["seasonCount"], 3);
+    assert_eq!(show_row["episodeCount"], 6);
 }
 
 #[tokio::test]

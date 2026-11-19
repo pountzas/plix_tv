@@ -19,7 +19,8 @@ info:
 
     Protected catalog/playback routes include `GET/PUT /api/progress/{mediaId}` for resume position.
 
-    **Shows:** `GET /api/shows` lists scanned shows (`ShowDto`). `GET /api/shows/{id}/episodes`
+    **Shows:** `GET /api/shows` lists scanned shows (`ShowDto`). `GET /api/shows/{id}` returns one
+    show with per-season episode counts (`ShowDetailDto`). `GET /api/shows/{id}/episodes`
     lists that show's episodes (`EpisodeDto`), ordered by season then episode. Percent-encode
     `id` (ids contain `:` and may contain spaces). Play an episode with
     `POST /api/playback/session` and `mediaKind: episode`, using the episode `id` as `mediaId`.
@@ -225,6 +226,36 @@ paths:
                   $ref: '#/components/schemas/ShowDto'
         '401':
           description: Missing or invalid bearer (LAN on)
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /api/shows/{id}:
+    get:
+      operationId: getShow
+      summary: Show detail with season and episode counts
+      description: |
+        One show with aggregate `seasonCount` and `episodeCount`, plus `seasons` listing each
+        season's episode count. Percent-encode `id`.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: Show id from `GET /api/shows`. Percent-encode it.
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Show detail
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ShowDetailDto'
+        '401':
+          description: Missing or invalid bearer (LAN on)
+        '404':
+          description: Unknown show id
         '500':
           $ref: '#/components/responses/InternalError'
 
@@ -767,7 +798,7 @@ components:
 
     ShowDto:
       type: object
-      required: [id, title, libraryId, posterUrl]
+      required: [id, title, libraryId, posterUrl, seasonCount, episodeCount]
       properties:
         id:
           type: string
@@ -782,6 +813,36 @@ components:
           type: string
           nullable: true
           description: Null when no poster is cached. Otherwise a path under `/images/`.
+        seasonCount:
+          type: integer
+          description: Number of seasons with at least one scanned episode file.
+          example: 3
+        episodeCount:
+          type: integer
+          description: Total episodes across all seasons.
+          example: 28
+
+    ShowDetailDto:
+      allOf:
+        - $ref: '#/components/schemas/ShowDto'
+        - type: object
+          required: [seasons]
+          properties:
+            seasons:
+              type: array
+              items:
+                $ref: '#/components/schemas/SeasonSummaryDto'
+
+    SeasonSummaryDto:
+      type: object
+      required: [seasonNumber, episodeCount]
+      properties:
+        seasonNumber:
+          type: integer
+          example: 1
+        episodeCount:
+          type: integer
+          example: 8
 
     EpisodeDto:
       type: object

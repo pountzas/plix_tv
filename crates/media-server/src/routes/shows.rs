@@ -1,8 +1,14 @@
+use std::collections::HashMap;
+
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use axum::Json;
 use media_core::encode_path_segment;
-use media_db::{get_show, list_episodes_for_show, list_shows, ShowEpisodeRecord, ShowRecord};
+use media_db::{
+    get_show, list_all_show_aggregate_counts, list_episodes_for_show,
+    list_season_episode_counts_for_show, list_shows, SeasonEpisodeCount, ShowEpisodeRecord,
+    ShowRecord,
+};
 use serde::Serialize;
 
 use crate::AppState;
@@ -14,6 +20,27 @@ pub struct ShowDto {
     pub title: String,
     pub library_id: String,
     pub poster_url: Option<String>,
+    pub season_count: i32,
+    pub episode_count: i32,
+}
+
+#[derive(Debug, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct SeasonSummaryDto {
+    pub season_number: i32,
+    pub episode_count: i32,
+}
+
+#[derive(Debug, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct ShowDetailDto {
+    pub id: String,
+    pub title: String,
+    pub library_id: String,
+    pub poster_url: Option<String>,
+    pub season_count: i32,
+    pub episode_count: i32,
+    pub seasons: Vec<SeasonSummaryDto>,
 }
 
 #[derive(Debug, Serialize, PartialEq, Eq)]
@@ -25,13 +52,38 @@ pub struct EpisodeDto {
     pub title: Option<String>,
 }
 
-fn to_dto(rec: ShowRecord, poster_url: Option<String>) -> ShowDto {
+fn poster_url_for(state: &AppState, show_id: &str) -> Option<String> {
+    state
+        .posters
+        .contains(show_id)
+        .then(|| format!("/images/{}", encode_path_segment(show_id)))
+}
+
+fn to_dto(
+    rec: ShowRecord,
+    poster_url: Option<String>,
+    season_count: i32,
+    episode_count: i32,
+) -> ShowDto {
     ShowDto {
         id: rec.id,
         title: rec.title,
         library_id: rec.library_id,
         poster_url,
+        season_count,
+        episode_count,
     }
+}
+
+fn to_season_summary(rec: SeasonEpisodeCount) -> SeasonSummaryDto {
+    SeasonSummaryDto {
+        season_number: rec.season_number,
+        episode_count: rec.episode_count,
+    }
+}
+
+fn counts_for_show(counts: &HashMap<String, (i32, i32)>, show_id: &str) -> (i32, i32) {
+    counts.get(show_id).copied().unwrap_or((0, 0))
 }
 
 pub async fn list_shows_handler(
@@ -40,17 +92,50 @@ pub async fn list_shows_handler(
     let rows = list_shows(&state.pool)
         .await
         .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    let aggregate = list_all_show_aggregate_counts(&state.pool)
+        .await
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    let counts: HashMap<String, (i32, i32)> = aggregate
+        .into_iter()
+        .map(|row| (row.show_id, (row.season_count, row.episode_count)))
+        .collect();
     Ok(Json(
         rows.into_iter()
             .map(|rec| {
-                let poster_url = state
-                    .posters
-                    .contains(&rec.id)
-                    .then(|| format!("/images/{}", encode_path_segment(&rec.id)));
-                to_dto(rec, poster_url)
+                let show_id = rec.id.clone();
+                let poster_url = poster_url_for(&state, &show_id);
+                let (season_count, episode_count) = counts_for_show(&counts, &show_id);
+                to_dto(rec, poster_url, season_count, episode_count)
             })
             .collect(),
     ))
+}
+
+pub async fn get_show_handler(
+    State(state): State<AppState>,
+    Path(show_id): Path<String>,
+) -> Result<Json<ShowDetailDto>, StatusCode> {
+    let Some(rec) = get_show(&state.pool, &show_id)
+        .await
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
+    else {
+        return Err(StatusCode::NOT_FOUND);
+    };
+    let seasons = list_season_episode_counts_for_show(&state.pool, &show_id)
+        .await
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    let season_count = seasons.len() as i32;
+    let episode_count = seasons.iter().map(|s| s.episode_count).sum();
+    let poster_url = poster_url_for(&state, &show_id);
+    Ok(Json(ShowDetailDto {
+        id: rec.id,
+        title: rec.title,
+        library_id: rec.library_id,
+        poster_url,
+        season_count,
+        episode_count,
+        seasons: seasons.into_iter().map(to_season_summary).collect(),
+    }))
 }
 
 fn to_episode_dto(rec: ShowEpisodeRecord) -> EpisodeDto {
