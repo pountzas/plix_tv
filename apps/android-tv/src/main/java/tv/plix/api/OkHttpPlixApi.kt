@@ -142,6 +142,41 @@ class OkHttpPlixApi(
         }
     }
 
+    override suspend fun serverInfo(): ServerInfoDto =
+        withContext(Dispatchers.IO) {
+            val request =
+                Request.Builder()
+                    .url(joinUrl("/api/server"))
+                    .get()
+                    .applyAuth()
+                    .build()
+            execute(request) { text -> json.decodeFromString(text) }
+        }
+
+    override suspend fun listDevices(): List<DeviceDto> =
+        withContext(Dispatchers.IO) {
+            val request =
+                Request.Builder()
+                    .url(joinUrl("/api/devices"))
+                    .get()
+                    .applyAuth()
+                    .build()
+            execute(request) { text -> json.decodeFromString(text) }
+        }
+
+    override suspend fun deleteDevice(deviceId: String) {
+        withContext(Dispatchers.IO) {
+            val encodedId = URLEncoder.encode(deviceId, Charsets.UTF_8.name())
+            val request =
+                Request.Builder()
+                    .url(joinUrl("/api/devices/$encodedId"))
+                    .delete()
+                    .applyAuth()
+                    .build()
+            execute(request) { }
+        }
+    }
+
     private fun Request.Builder.applyAuth(): Request.Builder {
         val token = tokenStore.read()?.token
         if (!token.isNullOrBlank()) {

@@ -10,6 +10,8 @@ class ReportedDevice {
     var id: String? = null
 }
 
+class UnpairServerException(cause: Throwable) : Exception(cause.message, cause)
+
 class PairingRepository(
     private val api: PlixApi,
     private val tokenStore: TokenStore,
@@ -50,6 +52,24 @@ class PairingRepository(
         }
         api.putDeviceCapabilities(stored.deviceId, capabilities())
         reportedDevice.id = stored.deviceId
+    }
+
+    suspend fun unpair() {
+        val stored = tokenStore.read() ?: return
+        try {
+            api.deleteDevice(stored.deviceId)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            throw UnpairServerException(error)
+        }
+        reportedDevice.id = null
+        tokenStore.clear()
+    }
+
+    fun forgetOnThisTv() {
+        reportedDevice.id = null
+        tokenStore.clear()
     }
 }
 

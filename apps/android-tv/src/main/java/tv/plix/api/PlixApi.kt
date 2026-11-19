@@ -24,4 +24,10 @@ interface PlixApi {
     suspend fun deletePlaybackSession(sessionId: String)
 
     suspend fun putSessionPosition(sessionId: String, positionMs: Long)
+
+    suspend fun serverInfo(): ServerInfoDto
+
+    suspend fun listDevices(): List<DeviceDto>
+
+    suspend fun deleteDevice(deviceId: String)
 }
