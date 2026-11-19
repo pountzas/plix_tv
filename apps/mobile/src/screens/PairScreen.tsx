@@ -23,25 +23,28 @@ type PairScreenProps = {
 }
 
 export function PairScreen({ onPaired, store, browse, serviceRecords }: PairScreenProps) {
-  const [baseUrl, setBaseUrl] = useState(PHONE_PAIRING_DEFAULT_BASE_URL)
-
-  useEffect(() => {
+  const [baseUrl, setBaseUrl] = useState(() => {
     if (browse) {
-      let cancelled = false
-      void discoverServerUrl(browse).then((url) => {
-        if (!cancelled && url) {
-          setBaseUrl(url)
-        }
-      })
-      return () => {
-        cancelled = true
-      }
+      return PHONE_PAIRING_DEFAULT_BASE_URL
     }
     const [url] = browsePlix(serviceRecords ?? '')
-    if (url) {
-      setBaseUrl(url)
+    return url ?? PHONE_PAIRING_DEFAULT_BASE_URL
+  })
+
+  useEffect(() => {
+    if (!browse) {
+      return
     }
-  }, [browse, serviceRecords])
+    let cancelled = false
+    void discoverServerUrl(browse).then((url) => {
+      if (!cancelled && url) {
+        setBaseUrl(url)
+      }
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [browse])
   const [pin, setPin] = useState('')
   const [deviceName, setDeviceName] = useState('Pixel')
   const [error, setError] = useState<string | null>(null)
@@ -88,6 +91,7 @@ export function PairScreen({ onPaired, store, browse, serviceRecords }: PairScre
         autoCapitalize="none"
         autoCorrect={false}
         placeholder="Server URL"
+        placeholderTextColor={colors.textSubtle}
         accessibilityLabel="Server URL"
       />
       <TextInput
@@ -97,6 +101,7 @@ export function PairScreen({ onPaired, store, browse, serviceRecords }: PairScre
         autoCapitalize="none"
         autoCorrect={false}
         placeholder="PIN"
+        placeholderTextColor={colors.textSubtle}
         accessibilityLabel="PIN"
         keyboardType="number-pad"
       />
@@ -105,6 +110,7 @@ export function PairScreen({ onPaired, store, browse, serviceRecords }: PairScre
         value={deviceName}
         onChangeText={setDeviceName}
         placeholder="Device name"
+        placeholderTextColor={colors.textSubtle}
         accessibilityLabel="Device name"
       />
       {error !== null ? <Text style={styles.error}>{error}</Text> : null}
@@ -129,16 +135,18 @@ const styles = StyleSheet.create({
     fontSize: 22,
     fontWeight: '600',
     marginBottom: 8,
+    color: colors.text,
   },
   input: {
     borderWidth: 1,
-    borderColor: '#ccc',
+    borderColor: colors.border,
     borderRadius: 8,
     paddingHorizontal: 12,
     paddingVertical: 10,
     fontSize: 16,
+    color: colors.text,
   },
   error: {
-    color: '#b00020',
+    color: colors.danger,
   },
 })

@@ -1,6 +1,8 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { colors, fonts, spacing, typography } from '../theme/tokens'
 import type { MainTab } from './appScreen'
+import { tabBarPaddingBottom } from './tabBarInsets'
 
 const TAB_LABELS: Record<MainTab, string> = {
   library: 'Library',
@@ -17,14 +19,20 @@ type TabBarProps = {
 }
 
 export function TabBar({ activeTab, onSelectTab }: TabBarProps) {
+  const insets = useSafeAreaInsets()
+  const barStyle = [
+    styles.bar,
+    { paddingBottom: tabBarPaddingBottom(insets.bottom) },
+  ]
+
   return (
-    <View style={styles.bar}>
+    <View style={barStyle} accessibilityRole="tablist">
       {TABS.map((tab) => {
         const active = tab === activeTab
         return (
           <Pressable
             key={tab}
-            accessibilityRole="button"
+            accessibilityRole="tab"
             accessibilityState={{ selected: active }}
             onPress={() => onSelectTab(tab)}
             style={styles.tab}
@@ -50,7 +58,6 @@ const styles = StyleSheet.create({
     borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: colors.border,
     backgroundColor: colors.surface,
-    paddingBottom: spacing.sm,
     paddingTop: spacing.sm,
   },
   tab: {

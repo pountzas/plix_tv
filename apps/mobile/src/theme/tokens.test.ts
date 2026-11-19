@@ -11,7 +11,7 @@ test('colors match Paper mobile design system', () => {
   expect(colors.textSubtle).toBe('#6B7280')
   expect(colors.accent).toBe('#C084FC')
   expect(colors.accentStrong).toBe('#A855F7')
-  expect(colors.accentBg).toBe('rgb(192 132 252 / 15%)')
+  expect(colors.accentBg).toBe('rgba(192, 132, 252, 0.15)')
   expect(colors.danger).toBe('#F87171')
   expect(colors.success).toBe('#4ADE80')
 })

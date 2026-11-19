@@ -338,18 +338,20 @@ const styles = StyleSheet.create({
     fontSize: 22,
     fontWeight: '600',
     marginBottom: 12,
+    color: colors.text,
   },
   row: {
     paddingVertical: 14,
     borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: '#ddd',
+    borderBottomColor: colors.border,
   },
   rowSelected: {
-    backgroundColor: '#f3f3f3',
+    backgroundColor: colors.surfaceRaised,
   },
   rowTitle: {
     fontSize: 16,
     marginBottom: 8,
+    color: colors.text,
   },
   poster: {
     width: 72,
@@ -357,15 +359,15 @@ const styles = StyleSheet.create({
     marginBottom: 8,
   },
   hint: {
-    color: '#666',
+    color: colors.textMuted,
     marginBottom: 8,
   },
   empty: {
     marginTop: 24,
-    color: '#666',
+    color: colors.textMuted,
   },
   error: {
-    color: '#b00020',
+    color: colors.danger,
     marginBottom: 8,
   },
 })

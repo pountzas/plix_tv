@@ -62,6 +62,37 @@ export function NowPlayingScreen({
     }
   }, [onNeedPair, store])
 
+  function applyPrepared(prepared: PreparedCast) {
+    switch (prepared.type) {
+      case 'started':
+        sessionRef.current = prepared.sessionId
+        currentTvRef.current = prepared.tvId
+        setSessionId(prepared.sessionId)
+        setTvName(prepared.tvName)
+        setPairedTvs(prepared.tvs)
+        setChoices(null)
+        setError(null)
+        break
+      case 'choose':
+        currentTvRef.current = null
+        setPairedTvs(prepared.tvs)
+        setChoices(prepared.tvs)
+        setTvName(null)
+        setSessionId(null)
+        break
+      case 'none':
+        currentTvRef.current = null
+        setPairedTvs([])
+        setChoices(null)
+        setError('No paired TV')
+        break
+      default: {
+        const unreachable: never = prepared
+        return unreachable
+      }
+    }
+  }
+
   useEffect(() => {
     if (pairing === undefined || pairing === null) {
       return
@@ -74,11 +105,11 @@ export function NowPlayingScreen({
       certSha256: pairing.certSha256,
     })
     const kv = store ?? createSecureStoreAdapter()
-    setChoices(null)
-    setError(null)
-    setTvName(null)
-    setSessionId(null)
     void (async () => {
+      setChoices(null)
+      setError(null)
+      setTvName(null)
+      setSessionId(null)
       try {
         const selectedId = await loadSelectedTv(kv)
         if (cancelled) {
@@ -113,37 +144,6 @@ export function NowPlayingScreen({
       }
     }
   }, [mediaId, mediaKind, pairing, store])
-
-  function applyPrepared(prepared: PreparedCast) {
-    switch (prepared.type) {
-      case 'started':
-        sessionRef.current = prepared.sessionId
-        currentTvRef.current = prepared.tvId
-        setSessionId(prepared.sessionId)
-        setTvName(prepared.tvName)
-        setPairedTvs(prepared.tvs)
-        setChoices(null)
-        setError(null)
-        break
-      case 'choose':
-        currentTvRef.current = null
-        setPairedTvs(prepared.tvs)
-        setChoices(prepared.tvs)
-        setTvName(null)
-        setSessionId(null)
-        break
-      case 'none':
-        currentTvRef.current = null
-        setPairedTvs([])
-        setChoices(null)
-        setError('No paired TV')
-        break
-      default: {
-        const unreachable: never = prepared
-        return unreachable
-      }
-    }
-  }
 
   async function chooseTv(tvId: string) {
     if (pairing === undefined || pairing === null) {
@@ -363,14 +363,15 @@ const styles = StyleSheet.create({
     fontSize: 22,
     fontWeight: '600',
     marginTop: 16,
+    color: colors.text,
   },
   meta: {
     marginTop: 8,
     marginBottom: 16,
-    color: '#333',
+    color: colors.textMuted,
   },
   error: {
-    color: '#b00020',
+    color: colors.danger,
     marginBottom: 12,
   },
   controls: {

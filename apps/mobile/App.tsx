@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { StatusBar } from 'expo-status-bar'
 import { useCallback, useEffect, useReducer } from 'react'
 import { ActivityIndicator, StyleSheet, View } from 'react-native'
+import { SafeAreaProvider } from 'react-native-safe-area-context'
 import type { MediaKindDto } from './src/api/types'
 import { browseLan } from './src/discovery/browseLan'
 import {
@@ -140,10 +141,12 @@ export default function App() {
   }
 
   return (
-    <QueryClientProvider client={queryClient}>
-      <View style={styles.appRoot}>{body}</View>
-      <StatusBar style="light" />
-    </QueryClientProvider>
+    <SafeAreaProvider>
+      <QueryClientProvider client={queryClient}>
+        <View style={styles.appRoot}>{body}</View>
+        <StatusBar style="light" />
+      </QueryClientProvider>
+    </SafeAreaProvider>
   )
 }
 

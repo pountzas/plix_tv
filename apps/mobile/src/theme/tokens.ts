@@ -8,7 +8,7 @@ export const colors = {
   textSubtle: '#6B7280',
   accent: '#C084FC',
   accentStrong: '#A855F7',
-  accentBg: 'rgb(192 132 252 / 15%)',
+  accentBg: 'rgba(192, 132, 252, 0.15)',
   danger: '#F87171',
   success: '#4ADE80',
 } as const
