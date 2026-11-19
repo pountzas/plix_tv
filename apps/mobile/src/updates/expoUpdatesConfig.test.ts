@@ -7,6 +7,8 @@ const mobileRoot = join(dirname(fileURLToPath(import.meta.url)), '../..')
 
 const appJson = JSON.parse(readFileSync(join(mobileRoot, 'app.json'), 'utf8')) as {
   expo: {
+    ios?: { bundleIdentifier?: string }
+    android?: { package?: string }
     runtimeVersion?: { policy?: string }
     updates?: {
       url?: string
@@ -23,6 +25,11 @@ const packageJson = JSON.parse(readFileSync(join(mobileRoot, 'package.json'), 'u
 
 test('expo-updates is installed at the SDK-compatible version', () => {
   expect(packageJson.dependencies?.['expo-updates']).toMatch(/^~/)
+})
+
+test('android package matches the iOS bundle identifier for native builds', () => {
+  expect(appJson.expo.android?.package).toBe('com.plixtv.mobile')
+  expect(appJson.expo.android?.package).toBe(appJson.expo.ios?.bundleIdentifier)
 })
 
 test('app.json uses fingerprint runtime policy and ON_LOAD update checks', () => {
