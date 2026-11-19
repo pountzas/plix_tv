@@ -4,6 +4,7 @@ import type {
   LibraryDto,
   LibraryKindDto,
   MovieDto,
+  ShowDto,
   PairingStartResponse,
   PlaybackSessionRequest,
   PlaybackSessionResponse,
@@ -46,6 +47,13 @@ export function createClient(baseUrl: string): PlixClient {
         throw new Error(`listMovies failed: ${response.status}`)
       }
       return (await response.json()) as MovieDto[]
+    },
+    listShows: async (): Promise<ShowDto[]> => {
+      const response = await fetch(joinUrl(baseUrl, '/api/shows'))
+      if (!response.ok) {
+        throw new Error(`listShows failed: ${response.status}`)
+      }
+      return (await response.json()) as ShowDto[]
     },
     listArtists: async (): Promise<ArtistDto[]> => {
       const response = await fetch(joinUrl(baseUrl, '/api/music/artists'))
@@ -102,6 +110,10 @@ export function createClient(baseUrl: string): PlixClient {
         throw new Error(`startPairing failed: ${response.status}`)
       }
       return (await response.json()) as PairingStartResponse
+    },
+    checkHealth: async (): Promise<boolean> => {
+      const response = await fetch(joinUrl(baseUrl, '/health'))
+      return response.ok
     },
   }
 }

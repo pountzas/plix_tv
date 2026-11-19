@@ -148,6 +148,35 @@ describe('PlixClient', () => {
     )
   })
 
+  it('listShows', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => [
+        { id: 'show-1', title: 'Severance', libraryId: 'lib-tv' },
+      ],
+    })
+    vi.stubGlobal('fetch', fetchMock)
+
+    const client = createClient('http://127.0.0.1:32400')
+    const shows = await client.listShows()
+
+    expect(shows[0].title).toBe('Severance')
+    expect(fetchMock).toHaveBeenCalledWith(
+      'http://127.0.0.1:32400/api/shows',
+    )
+  })
+
+  it('checkHealth', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({ ok: true })
+    vi.stubGlobal('fetch', fetchMock)
+
+    const client = createClient('http://127.0.0.1:32400')
+    const healthy = await client.checkHealth()
+
+    expect(healthy).toBe(true)
+    expect(fetchMock).toHaveBeenCalledWith('http://127.0.0.1:32400/health')
+  })
+
   it('listTracks', async () => {
     const fetchMock = vi.fn().mockResolvedValue({
       ok: true,
