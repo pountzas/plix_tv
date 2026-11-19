@@ -6,7 +6,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
+
+import androidx.tv.material3.CardDefaults
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
@@ -35,6 +36,10 @@ import androidx.tv.material3.StandardCardContainer
 import androidx.tv.material3.Text
 import tv.plix.api.MovieDto
 import tv.plix.api.ShowDto
+import tv.plix.ui.theme.PlixDesignTokens
+import tv.plix.ui.theme.plixCardBorder
+import tv.plix.ui.theme.plixCardGlow
+import tv.plix.ui.theme.plixCardScale
 
 /**
  * Compose for TV home browse — Movies row with [LazyRow] + [StandardCardContainer].
@@ -60,12 +65,10 @@ fun HomeScreen(
         }
     }
 
-    MaterialTheme {
-        LazyColumn(
-            modifier = modifier.fillMaxSize(),
-            contentPadding = PaddingValues(24.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
+    LazyColumn(
+        modifier = modifier.fillMaxSize(),
+        verticalArrangement = Arrangement.spacedBy(PlixDesignTokens.SpaceLg.dp),
+    ) {
             if (movies.isEmpty() && shows.isEmpty()) {
                 item {
                     Text(
@@ -100,7 +103,6 @@ fun HomeScreen(
                 }
             }
         }
-    }
 }
 
 @Composable
@@ -128,6 +130,13 @@ private fun MoviesRow(
                                     .height(210.dp)
                                     .then(if (isFirst) Modifier.focusRequester(firstFocus) else Modifier),
                             interactionSource = interactionSource,
+                            scale = plixCardScale(),
+                            border = plixCardBorder(),
+                            glow = plixCardGlow(),
+                            colors =
+                                CardDefaults.colors(
+                                    containerColor = MaterialTheme.colorScheme.surface,
+                                ),
                         ) {
                             MoviePoster(
                                 request = moviePosterRequest(movie.posterUrl, baseUrl, token),
@@ -180,6 +189,13 @@ private fun ShowsRow(
                                         },
                                     ),
                             interactionSource = interactionSource,
+                            scale = plixCardScale(),
+                            border = plixCardBorder(),
+                            glow = plixCardGlow(),
+                            colors =
+                                CardDefaults.colors(
+                                    containerColor = MaterialTheme.colorScheme.surface,
+                                ),
                         ) {
                             MoviePoster(
                                 request = moviePosterRequest(show.posterUrl, baseUrl, token),

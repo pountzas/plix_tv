@@ -1,7 +1,6 @@
 package tv.plix.ui
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -16,6 +15,11 @@ import androidx.tv.material3.Button
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import tv.plix.api.EpisodeDto
+import tv.plix.ui.theme.PlixDesignTokens
+import tv.plix.ui.theme.TvScreen
+import tv.plix.ui.theme.plixButtonBorder
+import tv.plix.ui.theme.plixButtonGlow
+import tv.plix.ui.theme.plixButtonScale
 
 @Composable
 fun ShowEpisodesScreen(
@@ -35,11 +39,10 @@ fun ShowEpisodesScreen(
         }
     }
 
-    MaterialTheme {
+    TvScreen(modifier = modifier) {
         LazyColumn(
-            modifier = modifier.fillMaxSize(),
-            contentPadding = PaddingValues(24.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = Modifier.fillMaxSize(),
+            verticalArrangement = Arrangement.spacedBy(PlixDesignTokens.SpaceMd.dp),
         ) {
             item {
                 Text(text = showTitle, style = MaterialTheme.typography.headlineMedium)
@@ -71,6 +74,9 @@ fun ShowEpisodesScreen(
                             } else {
                                 Modifier
                             },
+                        scale = plixButtonScale(),
+                        border = plixButtonBorder(),
+                        glow = plixButtonGlow(),
                     ) {
                         Text(episode.label)
                     }

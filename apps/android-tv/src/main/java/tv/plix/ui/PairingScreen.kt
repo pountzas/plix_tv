@@ -3,7 +3,6 @@ package tv.plix.ui
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.runtime.Composable
@@ -18,6 +17,11 @@ import androidx.compose.ui.unit.dp
 import androidx.tv.material3.Button
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
+import tv.plix.ui.theme.PlixDesignTokens
+import tv.plix.ui.theme.TvScreen
+import tv.plix.ui.theme.plixButtonBorder
+import tv.plix.ui.theme.plixButtonGlow
+import tv.plix.ui.theme.plixButtonScale
 
 @Composable
 fun PairingScreen(
@@ -35,10 +39,10 @@ fun PairingScreen(
         focusRequester.requestFocus()
     }
 
-    MaterialTheme {
+    TvScreen(modifier = modifier) {
         Column(
-            modifier = modifier.fillMaxSize().padding(48.dp),
-            verticalArrangement = Arrangement.spacedBy(24.dp, Alignment.CenterVertically),
+            modifier = Modifier.fillMaxSize(),
+            verticalArrangement = Arrangement.spacedBy(PlixDesignTokens.SpaceXl.dp, Alignment.CenterVertically),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Text(text = "Plix TV", style = MaterialTheme.typography.displaySmall)
@@ -87,6 +91,9 @@ fun PairingScreen(
             Button(
                 onClick = onSubmit,
                 enabled = !busy && pin.length == 6 && serverUrl.isNotBlank(),
+                scale = plixButtonScale(),
+                border = plixButtonBorder(),
+                glow = plixButtonGlow(),
             ) {
                 Text(if (busy) "Pairing…" else "Pair")
             }
