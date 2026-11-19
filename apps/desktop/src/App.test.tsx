@@ -373,16 +373,27 @@ describe('browse and play UI', () => {
     ).toBe(false)
   })
 
-  it('opens the TV Shows placeholder from the sidebar', async () => {
-    const client = createFakeClient()
+  it('opens the TV Shows browse grid from the sidebar', async () => {
+    const client = createFakeClient({
+      listShows: vi.fn().mockResolvedValue([
+        {
+          id: 'show-bear',
+          title: 'The Bear',
+          libraryId: 'lib-tv',
+          posterUrl: null,
+          seasonCount: 3,
+          episodeCount: 28,
+        },
+      ]),
+    })
     renderApp(client)
 
     await openSidebarView(/^TV Shows/)
 
     expect(
-      await screen.findByText(
-        'The TV Shows browse grid is coming in a future update.',
-      ),
+      await screen.findByRole('heading', { name: 'All shows · 1 · A–Z' }),
     ).toBeTruthy()
+    expect(screen.getByText('The Bear')).toBeTruthy()
+    expect(screen.getByText('3 seasons')).toBeTruthy()
   })
 })

@@ -8,6 +8,7 @@ import { LibrariesView } from './views/LibrariesView'
 import { LibraryView } from './views/LibraryView'
 import { PlaceholderView } from './views/PlaceholderView'
 import { SettingsView } from './views/SettingsView'
+import { ShowsView } from './views/ShowsView'
 import './App.css'
 
 export type AppProps = {
@@ -37,10 +38,7 @@ export function App({
           <LibraryView client={plixClient} baseUrl={baseUrl} onPlay={onPlay} />
         ) : null}
         {view === 'tv-shows' ? (
-          <PlaceholderView
-            title="TV Shows"
-            message="The TV Shows browse grid is coming in a future update."
-          />
+          <ShowsView client={plixClient} baseUrl={baseUrl} />
         ) : null}
         {view === 'libraries' ? (
           <LibrariesView client={plixClient} />
