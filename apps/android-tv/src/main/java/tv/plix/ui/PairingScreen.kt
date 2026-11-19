@@ -22,6 +22,7 @@ import tv.plix.ui.theme.TvScreen
 import tv.plix.ui.theme.plixButtonBorder
 import tv.plix.ui.theme.plixButtonGlow
 import tv.plix.ui.theme.plixButtonScale
+import tv.plix.ui.theme.plixButtonShape
 
 @Composable
 fun PairingScreen(
@@ -92,6 +93,7 @@ fun PairingScreen(
                 onClick = onSubmit,
                 enabled = !busy && pin.length == 6 && serverUrl.isNotBlank(),
                 scale = plixButtonScale(),
+                shape = plixButtonShape(),
                 border = plixButtonBorder(),
                 glow = plixButtonGlow(),
             ) {

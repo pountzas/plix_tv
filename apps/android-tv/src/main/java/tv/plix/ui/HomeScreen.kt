@@ -6,6 +6,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 
 import androidx.tv.material3.CardDefaults
 import androidx.compose.foundation.layout.fillMaxSize
@@ -37,9 +38,11 @@ import androidx.tv.material3.Text
 import tv.plix.api.MovieDto
 import tv.plix.api.ShowDto
 import tv.plix.ui.theme.PlixDesignTokens
+import tv.plix.ui.theme.PlixSafeInsets
 import tv.plix.ui.theme.plixCardBorder
 import tv.plix.ui.theme.plixCardGlow
 import tv.plix.ui.theme.plixCardScale
+import tv.plix.ui.theme.plixCardShape
 
 /**
  * Compose for TV home browse — Movies row with [LazyRow] + [StandardCardContainer].
@@ -117,7 +120,13 @@ private fun MoviesRow(
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(text = title, style = MaterialTheme.typography.headlineSmall)
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        LazyRow(
+            horizontalArrangement = Arrangement.spacedBy(PlixDesignTokens.SpaceMd.dp),
+            contentPadding =
+                PaddingValues(
+                    horizontal = PlixSafeInsets.lazyRowHorizontalContentPaddingDp.dp,
+                ),
+        ) {
             items(movies, key = { it.id }) { movie ->
                 val isFirst = movie.id == movies.first().id
                 StandardCardContainer(
@@ -131,6 +140,7 @@ private fun MoviesRow(
                                     .then(if (isFirst) Modifier.focusRequester(firstFocus) else Modifier),
                             interactionSource = interactionSource,
                             scale = plixCardScale(),
+                            shape = plixCardShape(),
                             border = plixCardBorder(),
                             glow = plixCardGlow(),
                             colors =
@@ -170,7 +180,13 @@ private fun ShowsRow(
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(text = "Shows", style = MaterialTheme.typography.headlineSmall)
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        LazyRow(
+            horizontalArrangement = Arrangement.spacedBy(PlixDesignTokens.SpaceMd.dp),
+            contentPadding =
+                PaddingValues(
+                    horizontal = PlixSafeInsets.lazyRowHorizontalContentPaddingDp.dp,
+                ),
+        ) {
             items(shows, key = { it.id }) { show ->
                 val focus = firstFocus
                 StandardCardContainer(
@@ -190,6 +206,7 @@ private fun ShowsRow(
                                     ),
                             interactionSource = interactionSource,
                             scale = plixCardScale(),
+                            shape = plixCardShape(),
                             border = plixCardBorder(),
                             glow = plixCardGlow(),
                             colors =

@@ -9,4 +9,9 @@ class PlixSafeInsetsTest {
         assertEquals(48, PlixSafeInsets.horizontalDp)
         assertEquals(27, PlixSafeInsets.verticalDp)
     }
+
+    @Test
+    fun lazyRowContentPadding_leavesRoomForFocusedScaleAndGlow() {
+        assertEquals(PlixDesignTokens.SpaceLg, PlixSafeInsets.lazyRowHorizontalContentPaddingDp)
+    }
 }

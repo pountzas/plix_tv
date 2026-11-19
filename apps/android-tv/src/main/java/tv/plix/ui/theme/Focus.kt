@@ -10,7 +10,13 @@ import androidx.tv.material3.ButtonDefaults
 import androidx.tv.material3.CardDefaults
 import androidx.tv.material3.Glow
 
-private val focusShape = RoundedCornerShape(PlixDesignTokens.RadiusMd.dp)
+private val focusShape = RoundedCornerShape(PlixFocusSpec.containerCornerRadiusDp.dp)
+
+@Composable
+fun plixCardShape() = CardDefaults.shape(shape = focusShape)
+
+@Composable
+fun plixButtonShape() = ButtonDefaults.shape(shape = focusShape)
 
 @Composable
 fun plixCardScale() =

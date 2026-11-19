@@ -27,6 +27,7 @@ import tv.plix.ui.theme.TvScreen
 import tv.plix.ui.theme.plixButtonBorder
 import tv.plix.ui.theme.plixButtonGlow
 import tv.plix.ui.theme.plixButtonScale
+import tv.plix.ui.theme.plixButtonShape
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -278,6 +279,7 @@ fun PlixTvApp(
                                     route = AppRoute.Pairing
                                 },
                                 scale = plixButtonScale(),
+                                shape = plixButtonShape(),
                                 border = plixButtonBorder(),
                                 glow = plixButtonGlow(),
                             ) {
