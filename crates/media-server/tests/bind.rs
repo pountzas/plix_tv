@@ -39,6 +39,7 @@ fn prepare_bind_refuses_non_loopback_when_lan_disabled() {
         poster_dir: None,
         tmdb_api_key: None,
         lan_tls_dir: None,
+        updates_dir: None,
         db_path: None,
     };
     let err = prepare_bind(&cfg).expect_err("non-loopback bind must fail when LAN off");
@@ -58,6 +59,7 @@ fn prepare_bind_uses_chosen_lan_interface() {
         poster_dir: None,
         tmdb_api_key: None,
         lan_tls_dir: None,
+        updates_dir: None,
         db_path: None,
     };
     let addr = prepare_bind(&cfg).expect("LAN bind must be allowed");
@@ -74,6 +76,7 @@ fn prepare_bind_refuses_127_0_0_1_lan_address() {
         poster_dir: None,
         tmdb_api_key: None,
         lan_tls_dir: None,
+        updates_dir: None,
         db_path: None,
     };
     let err = prepare_bind(&cfg).expect_err("127.0.0.1 must fail when LAN on");
@@ -93,6 +96,7 @@ fn prepare_bind_refuses_unspecified_lan_address() {
         poster_dir: None,
         tmdb_api_key: None,
         lan_tls_dir: None,
+        updates_dir: None,
         db_path: None,
     };
     let err = prepare_bind(&cfg).expect_err("0.0.0.0 must fail when LAN on");
@@ -136,6 +140,7 @@ async fn serve_refuses_non_loopback_when_lan_disabled() {
         poster_dir: None,
         tmdb_api_key: None,
         lan_tls_dir: None,
+        updates_dir: None,
         db_path: None,
     };
     let err = serve(pool, cfg)

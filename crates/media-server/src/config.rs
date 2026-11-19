@@ -13,6 +13,8 @@ pub struct ServerConfig {
     pub tmdb_api_key: Option<String>,
     /// Directory holding `lan-cert.pem` / `lan-key.pem`. Defaults beside the sqlite file in production.
     pub lan_tls_dir: Option<PathBuf>,
+    /// Directory for OTA manifests and APKs. Defaults beside the sqlite file.
+    pub updates_dir: Option<PathBuf>,
     /// Sqlite path used to locate TLS material when `lan_tls_dir` is unset.
     pub db_path: Option<PathBuf>,
 }
@@ -22,6 +24,14 @@ pub fn poster_dir_for(db_path: &Path) -> PathBuf {
     match db_path.parent() {
         Some(parent) if !parent.as_os_str().is_empty() => parent.join("posters"),
         _ => PathBuf::from("posters"),
+    }
+}
+
+/// App update bundles live beside the sqlite file: `.../media.db` → `.../updates`.
+pub fn updates_dir_for(db_path: &Path) -> PathBuf {
+    match db_path.parent() {
+        Some(parent) if !parent.as_os_str().is_empty() => parent.join("updates"),
+        _ => PathBuf::from("updates"),
     }
 }
 
@@ -80,6 +90,7 @@ impl ServerConfig {
             poster_dir: None,
             tmdb_api_key: None,
             lan_tls_dir: None,
+            updates_dir: None,
             db_path: None,
         }
     }
@@ -93,6 +104,7 @@ impl ServerConfig {
             poster_dir: None,
             tmdb_api_key: None,
             lan_tls_dir: None,
+            updates_dir: None,
             db_path: None,
         }
     }
@@ -111,6 +123,19 @@ mod tests {
         assert_eq!(
             poster_dir_for(Path::new("media.db")),
             PathBuf::from("posters")
+        );
+    }
+
+    #[test]
+    fn updates_dir_sits_beside_the_database() {
+        let data = Path::new("data");
+        assert_eq!(
+            super::updates_dir_for(&data.join("media.db")),
+            data.join("updates")
+        );
+        assert_eq!(
+            super::updates_dir_for(Path::new("media.db")),
+            PathBuf::from("updates")
         );
     }
 }

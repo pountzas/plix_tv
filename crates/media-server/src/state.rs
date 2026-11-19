@@ -57,6 +57,8 @@ pub struct AppState {
     pub hw_accel: HwAccel,
     /// Idle time before a session and its HLS job are stopped and removed.
     pub session_idle_timeout: Duration,
+    /// Root directory for OTA artifacts (`android-tv/`, `mobile/`, …).
+    pub updates_dir: PathBuf,
 }
 
 impl AppState {
@@ -77,6 +79,7 @@ impl AppState {
             artwork: Arc::new(TmdbClient::from_key(None)),
             hw_accel: HwAccel::None,
             session_idle_timeout: SESSION_IDLE_TIMEOUT,
+            updates_dir: PathBuf::from("updates"),
         }
     }
 
@@ -108,6 +111,12 @@ impl AppState {
             artwork: Arc::new(TmdbClient::from_key(cfg.tmdb_api_key.clone())),
             hw_accel: crate::tools::server_hw_accel(),
             session_idle_timeout: SESSION_IDLE_TIMEOUT,
+            updates_dir: cfg.updates_dir.clone().unwrap_or_else(|| {
+                cfg.db_path
+                    .as_deref()
+                    .map(crate::config::updates_dir_for)
+                    .unwrap_or_else(|| PathBuf::from("updates"))
+            }),
         }
     }
 

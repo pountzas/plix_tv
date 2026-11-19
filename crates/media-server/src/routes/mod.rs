@@ -14,3 +14,4 @@ pub mod scan;
 pub mod shows;
 pub mod stream;
 pub mod transcode;
+pub mod updates;
