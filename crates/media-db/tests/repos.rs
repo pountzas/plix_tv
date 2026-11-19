@@ -1,11 +1,14 @@
 use media_core::{parse_music_file_name, DeviceKind, LibraryKind};
+use media_core::{
+    AudioStream, ProbeResult, SubtitleStream, VideoStream,
+};
 use media_db::{
     delete_device, find_device_by_token_hash, get_album, get_artist_by_name, get_episode,
-    get_movie, get_progress, get_season, get_show, get_track_by_title, insert_device,
-    insert_library, list_albums, list_artists, list_devices, list_libraries, list_tracks,
-    put_progress, scan_music_library, upsert_movie, upsert_parsed_track,
-    upsert_show_tree, DeviceRecord, EpisodeRecord, LibraryRecord, MovieRecord,
-    SeasonRecord, ShowRecord,
+    get_media_info, get_movie, get_progress, get_season, get_show, get_track_by_title,
+    insert_device, insert_library, list_albums, list_artists, list_devices, list_libraries,
+    list_tracks, put_progress, replace_streams_for_file, scan_music_library, upsert_media_file,
+    upsert_movie, upsert_parsed_track, upsert_show_tree, DeviceRecord, EpisodeRecord,
+    LibraryRecord, MediaFileRecord, MovieRecord, SeasonRecord, ShowRecord,
 };
 use sqlx::sqlite::{SqliteConnectOptions, SqlitePool};
 
@@ -26,6 +29,175 @@ async fn temp_pool() -> SqlitePool {
         .await
         .expect("migrate");
     pool
+}
+
+#[tokio::test]
+async fn replace_streams_for_file_persists_duration_and_track_rows() {
+    let pool = temp_pool().await;
+    let library = LibraryRecord {
+        id: "lib-movies".to_string(),
+        name: "Movies".to_string(),
+        kind: LibraryKind::Movies,
+        path: "/media/movies".to_string(),
+    };
+    insert_library(&pool, &library).await.expect("insert library");
+    let movie_id = "movie-heat".to_string();
+    upsert_movie(
+        &pool,
+        &MovieRecord {
+            id: movie_id.clone(),
+            library_id: library.id.clone(),
+            title: "Heat".to_string(),
+            year: Some(1995),
+        },
+    )
+    .await
+    .expect("upsert movie");
+    upsert_media_file(
+        &pool,
+        &MediaFileRecord {
+            id: movie_id.clone(),
+            library_id: library.id.clone(),
+            path: "/media/movies/Heat (1995).mkv".to_string(),
+            movie_id: Some(movie_id.clone()),
+            episode_id: None,
+        },
+    )
+    .await
+    .expect("upsert media file");
+
+    let probe = ProbeResult {
+        container: "mkv".to_string(),
+        duration_ms: Some(10_200_000),
+        video: vec![VideoStream {
+            index: 0,
+            codec: "h264".to_string(),
+            width: Some(1920),
+            height: Some(1080),
+        }],
+        audio: vec![AudioStream {
+            index: 1,
+            codec: "ac3".to_string(),
+            language: Some("eng".to_string()),
+            channels: Some(6),
+        }],
+        subtitles: vec![SubtitleStream {
+            index: 2,
+            codec: "subrip".to_string(),
+            language: Some("ell".to_string()),
+        }],
+    };
+    replace_streams_for_file(&pool, &movie_id, &probe)
+        .await
+        .expect("replace streams");
+
+    let info = get_media_info(&pool, &movie_id)
+        .await
+        .expect("get media info")
+        .expect("media info row");
+    assert_eq!(info.duration_ms, Some(10_200_000));
+    assert_eq!(info.video.len(), 1);
+    assert_eq!(info.video[0].codec.as_deref(), Some("h264"));
+    assert_eq!(info.video[0].width, Some(1920));
+    assert_eq!(info.audio.len(), 1);
+    assert_eq!(info.audio[0].channels, Some(6));
+    assert_eq!(info.audio[0].language.as_deref(), Some("eng"));
+    assert_eq!(info.subtitles.len(), 1);
+    assert_eq!(info.subtitles[0].language.as_deref(), Some("ell"));
+}
+
+#[tokio::test]
+async fn replace_streams_for_file_replaces_rows_on_rescan() {
+    let pool = temp_pool().await;
+    let library = LibraryRecord {
+        id: "lib-movies".to_string(),
+        name: "Movies".to_string(),
+        kind: LibraryKind::Movies,
+        path: "/media/movies".to_string(),
+    };
+    insert_library(&pool, &library).await.expect("insert library");
+    let movie_id = "movie-heat".to_string();
+    upsert_movie(
+        &pool,
+        &MovieRecord {
+            id: movie_id.clone(),
+            library_id: library.id.clone(),
+            title: "Heat".to_string(),
+            year: Some(1995),
+        },
+    )
+    .await
+    .expect("upsert movie");
+    upsert_media_file(
+        &pool,
+        &MediaFileRecord {
+            id: movie_id.clone(),
+            library_id: library.id.clone(),
+            path: "/media/movies/Heat (1995).mkv".to_string(),
+            movie_id: Some(movie_id.clone()),
+            episode_id: None,
+        },
+    )
+    .await
+    .expect("upsert media file");
+
+    replace_streams_for_file(
+        &pool,
+        &movie_id,
+        &ProbeResult {
+            container: String::new(),
+            duration_ms: Some(1000),
+            video: vec![VideoStream {
+                index: 0,
+                codec: "mpeg2".to_string(),
+                width: None,
+                height: None,
+            }],
+            audio: vec![],
+            subtitles: vec![],
+        },
+    )
+    .await
+    .expect("first replace");
+    replace_streams_for_file(
+        &pool,
+        &movie_id,
+        &ProbeResult {
+            container: String::new(),
+            duration_ms: Some(2000),
+            video: vec![VideoStream {
+                index: 0,
+                codec: "h264".to_string(),
+                width: Some(1280),
+                height: Some(720),
+            }],
+            audio: vec![AudioStream {
+                index: 1,
+                codec: "aac".to_string(),
+                language: None,
+                channels: Some(2),
+            }],
+            subtitles: vec![],
+        },
+    )
+    .await
+    .expect("second replace");
+
+    let info = get_media_info(&pool, &movie_id)
+        .await
+        .expect("get media info")
+        .expect("media info");
+    assert_eq!(info.duration_ms, Some(2000));
+    assert_eq!(info.video.len(), 1);
+    assert_eq!(info.video[0].codec.as_deref(), Some("h264"));
+    let video_count: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM video_streams WHERE media_file_id = ?",
+    )
+    .bind(&movie_id)
+    .fetch_one(&pool)
+    .await
+    .expect("count video");
+    assert_eq!(video_count, 1);
 }
 
 #[tokio::test]

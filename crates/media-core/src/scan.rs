@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 use thiserror::Error;
 
 use crate::filename::{parse_media_file_name, LibraryKind, ParsedMediaName};
-use crate::probe::{Probe, ProbeError};
+use crate::probe::{Probe, ProbeError, ProbeResult};
 
 /// Library target for a filesystem scan (id + kind + root path).
 ///
@@ -105,6 +105,12 @@ pub trait Catalog: Send + Sync {
         &self,
         file: &CatalogMediaFile,
     ) -> impl Future<Output = Result<(), CatalogError>> + Send;
+
+    fn replace_media_probe(
+        &self,
+        media_file_id: &str,
+        probe: &ProbeResult,
+    ) -> impl Future<Output = Result<(), CatalogError>> + Send;
 }
 
 /// Walk `library.path` for video files, probe each, parse names, upsert via `catalog`.
@@ -135,10 +141,7 @@ pub async fn scan_library<P: Probe, C: Catalog>(
     for path in files {
         summary.files_seen += 1;
         let path_str = path.display().to_string();
-        probe.probe(&path).map_err(|source| ScanError::Probe {
-            path: path_str.clone(),
-            source,
-        })?;
+        let probe_result = probe.probe(&path).ok();
 
         let Some(file_name) = path.file_name().and_then(|n| n.to_str()) else {
             continue;
@@ -167,6 +170,11 @@ pub async fn scan_library<P: Probe, C: Catalog>(
                 };
                 catalog
                     .upsert_media_file(&media_file)
+                    .await
+                    .map_err(|e| ScanError::Catalog(e.to_string()))?;
+                let stored_probe = probe_result.unwrap_or_else(empty_probe_result);
+                catalog
+                    .replace_media_probe(&media_file.id, &stored_probe)
                     .await
                     .map_err(|e| ScanError::Catalog(e.to_string()))?;
                 summary.movies_upserted += 1;
@@ -208,6 +216,11 @@ pub async fn scan_library<P: Probe, C: Catalog>(
                     .upsert_media_file(&media_file)
                     .await
                     .map_err(|e| ScanError::Catalog(e.to_string()))?;
+                let stored_probe = probe_result.unwrap_or_else(empty_probe_result);
+                catalog
+                    .replace_media_probe(&media_file.id, &stored_probe)
+                    .await
+                    .map_err(|e| ScanError::Catalog(e.to_string()))?;
                 summary.episodes_upserted += 1;
             }
             (LibraryKind::Music, _) => {}
@@ -220,6 +233,16 @@ pub async fn scan_library<P: Probe, C: Catalog>(
     }
 
     Ok(summary)
+}
+
+fn empty_probe_result() -> ProbeResult {
+    ProbeResult {
+        container: String::new(),
+        duration_ms: None,
+        video: vec![],
+        audio: vec![],
+        subtitles: vec![],
+    }
 }
 
 fn collect_video_files(root: &Path) -> Result<Vec<PathBuf>, ScanError> {

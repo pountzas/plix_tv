@@ -25,6 +25,7 @@ pub struct AudioStream {
     pub index: u32,
     pub codec: String,
     pub language: Option<String>,
+    pub channels: Option<u32>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -66,6 +67,8 @@ impl Probe for FakeProbe {
 #[derive(Debug, Deserialize)]
 struct FfprobeFormat {
     format_name: String,
+    #[serde(default)]
+    duration: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -95,6 +98,12 @@ struct FfprobeDisposition {
     attached_pic: u8,
 }
 
+#[derive(Debug, Default, Deserialize)]
+struct FfprobeTags {
+    #[serde(default)]
+    language: Option<String>,
+}
+
 #[derive(Debug, Deserialize)]
 struct FfprobeStream {
     index: u32,
@@ -102,6 +111,29 @@ struct FfprobeStream {
     codec_name: String,
     #[serde(default)]
     disposition: FfprobeDisposition,
+    #[serde(default)]
+    channels: Option<u32>,
+    #[serde(default)]
+    width: Option<u32>,
+    #[serde(default)]
+    height: Option<u32>,
+    #[serde(default)]
+    tags: FfprobeTags,
+}
+
+fn language_from_tags(tags: &FfprobeTags) -> Option<String> {
+    tags.language
+        .as_ref()
+        .filter(|language| language.as_str() != "und")
+        .cloned()
+}
+
+fn duration_ms_from_format(format: Option<&FfprobeFormat>) -> Option<u64> {
+    format
+        .and_then(|f| f.duration.as_deref())
+        .and_then(|s| s.parse::<f64>().ok())
+        .filter(|seconds| seconds.is_finite() && *seconds >= 0.0)
+        .map(|seconds| (seconds * 1000.0).round() as u64)
 }
 
 pub fn probe_result_from_ffprobe_json(json: &str) -> Result<ProbeResult, ProbeError> {
@@ -117,18 +149,19 @@ pub fn probe_result_from_ffprobe_json(json: &str) -> Result<ProbeResult, ProbeEr
             "video" => video.push(VideoStream {
                 index: stream.index,
                 codec: stream.codec_name,
-                width: None,
-                height: None,
+                width: stream.width,
+                height: stream.height,
             }),
             "audio" => audio.push(AudioStream {
                 index: stream.index,
                 codec: stream.codec_name,
-                language: None,
+                language: language_from_tags(&stream.tags),
+                channels: stream.channels,
             }),
             "subtitle" => subtitles.push(SubtitleStream {
                 index: stream.index,
                 codec: stream.codec_name,
-                language: None,
+                language: language_from_tags(&stream.tags),
             }),
             _ => {}
         }
@@ -140,7 +173,7 @@ pub fn probe_result_from_ffprobe_json(json: &str) -> Result<ProbeResult, ProbeEr
             .as_ref()
             .map(|format| container_from_format_name(&format.format_name))
             .unwrap_or_default(),
-        duration_ms: None,
+        duration_ms: duration_ms_from_format(parsed.format.as_ref()),
         video,
         audio,
         subtitles,

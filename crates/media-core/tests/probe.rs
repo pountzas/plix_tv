@@ -44,6 +44,74 @@ fn probe_result_ignores_attached_cover_art() {
 }
 
 #[test]
+fn probe_result_from_ffprobe_json_reads_real_ffprobe_shape() {
+    let json = r#"{
+        "format": {
+            "format_name": "matroska,webm",
+            "duration": "10200.042000"
+        },
+        "streams": [
+            {
+                "index": 0,
+                "codec_type": "video",
+                "codec_name": "h264",
+                "width": 1920,
+                "height": 1080
+            },
+            {
+                "index": 1,
+                "codec_type": "audio",
+                "codec_name": "ac3",
+                "channels": 6,
+                "tags": { "language": "eng" }
+            },
+            {
+                "index": 2,
+                "codec_type": "subtitle",
+                "codec_name": "subrip",
+                "tags": { "language": "ell" }
+            }
+        ]
+    }"#;
+    let result = media_core::probe_result_from_ffprobe_json(json).expect("json");
+    assert_eq!(result.container, "mkv");
+    assert_eq!(result.duration_ms, Some(10_200_042));
+    assert_eq!(result.video[0].width, Some(1920));
+    assert_eq!(result.video[0].height, Some(1080));
+    assert_eq!(result.audio[0].channels, Some(6));
+    assert_eq!(result.audio[0].language.as_deref(), Some("eng"));
+    assert_eq!(result.subtitles[0].language.as_deref(), Some("ell"));
+}
+
+#[test]
+fn probe_result_from_ffprobe_json_drops_und_language_tag() {
+    let json = r#"{
+        "streams": [
+            {
+                "index": 1,
+                "codec_type": "audio",
+                "codec_name": "aac",
+                "tags": { "language": "und" }
+            }
+        ]
+    }"#;
+    let result = media_core::probe_result_from_ffprobe_json(json).expect("json");
+    assert_eq!(result.audio[0].language, None);
+}
+
+#[test]
+fn probe_result_from_ffprobe_json_reads_audio_channel_count() {
+    let json = r#"{
+        "streams": [
+            { "index": 1, "codec_type": "audio", "codec_name": "ac3", "channels": 6 }
+        ]
+    }"#;
+    let result = media_core::probe_result_from_ffprobe_json(json).expect("json");
+    assert_eq!(result.audio.len(), 1);
+    assert_eq!(result.audio[0].channels, Some(6));
+}
+
+#[test]
 fn fake_probe_returns_canned_probe_result() {
     let canned = ProbeResult {
         container: "matroska".to_string(),

@@ -429,6 +429,7 @@ fn hevc_probe() -> ProbeResult {
             index: 1,
             codec: "aac".to_string(),
             language: None,
+            channels: None,
         }],
         subtitles: Vec::new(),
     }
