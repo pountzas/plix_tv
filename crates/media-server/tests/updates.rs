@@ -59,6 +59,12 @@ fn write_android_tv_release(updates_dir: &std::path::Path) {
     fs::write(app_dir.join("plix-tv.apk"), APK_BYTES).expect("apk");
 }
 
+fn write_android_tv_manifest(updates_dir: &std::path::Path, manifest: &str) {
+    let app_dir = updates_dir.join("android-tv");
+    fs::create_dir_all(&app_dir).expect("mkdir android-tv");
+    fs::write(app_dir.join("manifest.json"), manifest).expect("manifest");
+}
+
 async fn pair_token(state: &AppState) -> String {
     *state.pairing_pin.lock().expect("pin lock") = Some(PairingPin {
         pin: "654321".into(),
@@ -283,7 +289,7 @@ async fn updates_apk_rejects_path_traversal_in_file_name() {
 async fn updates_apk_rejects_file_not_listed_in_manifest() {
     let env = test_env().await;
     write_android_tv_release(env.state.updates_dir.as_path());
-  fs::write(
+    fs::write(
         env.state.updates_dir.join("android-tv/other.apk"),
         APK_BYTES,
     )
@@ -303,4 +309,130 @@ async fn updates_apk_rejects_file_not_listed_in_manifest() {
         response.status() == StatusCode::BAD_REQUEST
             || response.status() == StatusCode::NOT_FOUND
     );
+}
+
+#[tokio::test]
+async fn updates_manifest_malformed_json_returns_500() {
+    let env = test_env().await;
+    write_android_tv_manifest(env.state.updates_dir.as_path(), "{ not valid json");
+
+    let response = app(env.state)
+        .oneshot(local(
+            Request::builder()
+                .uri("/api/updates/android-tv")
+                .body(Body::empty())
+                .unwrap(),
+        ))
+        .await
+        .unwrap();
+
+    assert_eq!(response.status(), StatusCode::INTERNAL_SERVER_ERROR);
+}
+
+#[tokio::test]
+async fn updates_apk_malformed_manifest_returns_500() {
+    let env = test_env().await;
+    write_android_tv_manifest(env.state.updates_dir.as_path(), "{ not valid json");
+
+    let response = app(env.state)
+        .oneshot(local(
+            Request::builder()
+                .uri("/updates/android-tv/plix-tv.apk")
+                .body(Body::empty())
+                .unwrap(),
+        ))
+        .await
+        .unwrap();
+
+    assert_eq!(response.status(), StatusCode::INTERNAL_SERVER_ERROR);
+}
+
+#[tokio::test]
+async fn updates_manifest_unsafe_file_name_in_manifest_returns_500() {
+    let env = test_env().await;
+    write_android_tv_manifest(
+        env.state.updates_dir.as_path(),
+        r#"{
+  "versionName": "1.0.0",
+  "versionCode": 1,
+  "sha256": "abc",
+  "size": 11,
+  "fileName": "../evil.apk",
+  "minSdk": 21
+}"#,
+    );
+
+    let response = app(env.state)
+        .oneshot(local(
+            Request::builder()
+                .uri("/api/updates/android-tv")
+                .body(Body::empty())
+                .unwrap(),
+        ))
+        .await
+        .unwrap();
+
+    assert_eq!(response.status(), StatusCode::INTERNAL_SERVER_ERROR);
+}
+
+#[tokio::test]
+async fn updates_apk_unsafe_file_name_in_manifest_returns_500() {
+    let env = test_env().await;
+    write_android_tv_manifest(
+        env.state.updates_dir.as_path(),
+        r#"{
+  "versionName": "1.0.0",
+  "versionCode": 1,
+  "sha256": "abc",
+  "size": 11,
+  "fileName": "sub/plix-tv.apk",
+  "minSdk": 21
+}"#,
+    );
+
+    let response = app(env.state)
+        .oneshot(local(
+            Request::builder()
+                .uri("/updates/android-tv/plix-tv.apk")
+                .body(Body::empty())
+                .unwrap(),
+        ))
+        .await
+        .unwrap();
+
+    assert_eq!(response.status(), StatusCode::INTERNAL_SERVER_ERROR);
+}
+
+#[tokio::test]
+async fn updates_manifest_unknown_app_returns_404() {
+    let env = test_env().await;
+
+    let response = app(env.state)
+        .oneshot(local(
+            Request::builder()
+                .uri("/api/updates/desktop")
+                .body(Body::empty())
+                .unwrap(),
+        ))
+        .await
+        .unwrap();
+
+    assert_eq!(response.status(), StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
+async fn updates_apk_unknown_app_returns_404() {
+    let env = test_env().await;
+
+    let response = app(env.state)
+        .oneshot(local(
+            Request::builder()
+                .uri("/updates/desktop/plix-tv.apk")
+                .body(Body::empty())
+                .unwrap(),
+        ))
+        .await
+        .unwrap();
+
+    assert_eq!(response.status(), StatusCode::NOT_FOUND);
 }

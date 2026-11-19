@@ -3,7 +3,8 @@ use std::path::Path;
 use axum::extract::{Path as AxumPath, State};
 use axum::http::{header, HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
-use serde::Deserialize;
+use axum::Json;
+use serde::{Deserialize, Serialize};
 use tokio::fs;
 
 use crate::routes::stream::serve_local_file;
@@ -13,10 +14,17 @@ const ALLOWED_APPS: &[&str] = &["android-tv", "mobile"];
 
 const APK_CONTENT_TYPE: &str = "application/vnd.android.package-archive";
 
-#[derive(Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct UpdateManifest {
-    file_name: String,
+pub struct UpdateManifest {
+    pub version_name: String,
+    pub version_code: u64,
+    pub sha256: String,
+    pub size: u64,
+    pub file_name: String,
+    pub min_sdk: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub release_notes: Option<String>,
 }
 
 fn validate_app(app: &str) -> Result<(), StatusCode> {
@@ -52,6 +60,9 @@ async fn read_manifest(app_root: &Path) -> Result<Option<UpdateManifest>, Status
         .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
     let manifest: UpdateManifest =
         serde_json::from_str(&raw).map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    if validate_file_name(&manifest.file_name).is_err() {
+        return Err(StatusCode::INTERNAL_SERVER_ERROR);
+    }
     Ok(Some(manifest))
 }
 
@@ -68,19 +79,10 @@ pub async fn get_update_manifest(
 async fn get_update_manifest_inner(state: &AppState, app: &str) -> Result<Response, StatusCode> {
     validate_app(app)?;
     let root = app_dir(state, app);
-    let manifest_path = root.join("manifest.json");
-    if !manifest_path.is_file() {
+    let Some(manifest) = read_manifest(&root).await? else {
         return Ok(StatusCode::NO_CONTENT.into_response());
-    }
-    let body = fs::read(&manifest_path)
-        .await
-        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
-    Ok((
-        StatusCode::OK,
-        [(header::CONTENT_TYPE, "application/json")],
-        body,
-    )
-        .into_response())
+    };
+    Ok(Json(manifest).into_response())
 }
 
 pub async fn download_update_file(
