@@ -11,7 +11,10 @@ use tokio::task::JoinHandle;
 use tower::Service;
 
 use crate::tls::{load_or_generate_lan_tls, LanTlsIdentity};
-use crate::{advertise_lan, app, AppState, Bonjour, MdnsAdvertiser, ServerConfig, ServiceInfo};
+use crate::{
+    advertise_lan, app, server_display_name, AppState, Bonjour, MdnsAdvertiser, ServerConfig,
+    ServiceInfo,
+};
 
 pub const LOOPBACK_BIND: &str = "127.0.0.1:32400";
 
@@ -105,7 +108,7 @@ pub async fn serve_with(
         }
 
         let info = ServiceInfo {
-            name: "Plix".into(),
+            name: server_display_name(),
             host: advertise_host(lan_bound.ip()),
             port: lan_bound.port(),
             service_type: "_plix._tcp".into(),
@@ -134,7 +137,7 @@ pub async fn serve_with(
         }
 
         let info = ServiceInfo {
-            name: "Plix".into(),
+            name: server_display_name(),
             host: advertise_host(bound.ip()),
             port: bound.port(),
             service_type: "_plix._tcp".into(),

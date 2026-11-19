@@ -1,4 +1,4 @@
-use media_server::{Bonjour, FakeBonjour, MdnsError, ServiceInfo};
+use media_server::{server_display_name, Bonjour, FakeBonjour, MdnsError, ServiceInfo};
 
 #[test]
 fn fake_bonjour_records_last_service() {
@@ -102,7 +102,7 @@ async fn serve_advertises_bound_port_only_when_lan_enabled() {
     denied.abort();
 
     let info = on.last().expect("advertised");
-    assert_eq!(info.name, "Plix");
+    assert_eq!(info.name, server_display_name());
     assert_eq!(info.service_type, "_plix._tcp");
     assert!(info.port > 0);
     server.abort();
