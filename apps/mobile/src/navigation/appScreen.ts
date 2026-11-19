@@ -1,0 +1,60 @@
+import type { MediaKindDto } from '../api/types'
+
+export type MainTab = 'library' | 'search' | 'devices' | 'settings'
+
+export type AppScreen =
+  | { name: 'boot' }
+  | { name: 'pair' }
+  | { name: 'main'; tab: MainTab }
+  | { name: 'player'; mediaId: string; mediaKind: MediaKindDto }
+  | { name: 'remote'; mediaId: string; mediaKind: MediaKindDto }
+
+export const INITIAL_APP_SCREEN: AppScreen = { name: 'boot' }
+
+export type AppScreenAction =
+  | { type: 'pairingLoaded'; paired: boolean }
+  | { type: 'selectTab'; tab: MainTab }
+  | { type: 'goPair' }
+  | { type: 'goLibrary' }
+  | { type: 'playMedia'; mediaId: string; mediaKind: MediaKindDto }
+  | { type: 'playOnTv'; mediaId: string; mediaKind: MediaKindDto }
+
+export function reduceAppScreen(
+  screen: AppScreen,
+  action: AppScreenAction,
+): AppScreen {
+  switch (action.type) {
+    case 'pairingLoaded':
+      return action.paired ? { name: 'main', tab: 'library' } : { name: 'pair' }
+    case 'selectTab':
+      if (screen.name === 'main') {
+        return { name: 'main', tab: action.tab }
+      }
+      return screen
+    case 'goPair':
+      return { name: 'pair' }
+    case 'goLibrary':
+      return { name: 'main', tab: 'library' }
+    case 'playMedia':
+      return {
+        name: 'player',
+        mediaId: action.mediaId,
+        mediaKind: action.mediaKind,
+      }
+    case 'playOnTv':
+      return {
+        name: 'remote',
+        mediaId: action.mediaId,
+        mediaKind: action.mediaKind,
+      }
+    default: {
+      const _exhaustive: never = action
+      void _exhaustive
+      return screen
+    }
+  }
+}
+
+export function shouldShowTabBar(screen: AppScreen): boolean {
+  return screen.name === 'main'
+}

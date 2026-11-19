@@ -10,6 +10,7 @@ import {
   type PairingState,
 } from '../pairing/pairingStore'
 import { createSecureStoreAdapter } from '../pairing/secureStoreAdapter'
+import { colors } from '../theme/tokens'
 import {
   performNowPlayingAction,
   type LastSeek,
@@ -349,14 +350,14 @@ function releasePreparedSession(
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#fff',
+    backgroundColor: colors.bg,
     padding: 16,
   },
   centered: {
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#fff',
+    backgroundColor: colors.bg,
   },
   title: {
     fontSize: 22,

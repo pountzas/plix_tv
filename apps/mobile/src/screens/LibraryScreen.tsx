@@ -29,6 +29,7 @@ import {
   type PairingState,
 } from '../pairing/pairingStore'
 import { createSecureStoreAdapter } from '../pairing/secureStoreAdapter'
+import { colors } from '../theme/tokens'
 
 type SelectedMedia = {
   mediaId: string
@@ -322,7 +323,7 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     padding: 16,
-    backgroundColor: '#fff',
+    backgroundColor: colors.bg,
   },
   list: {
     flex: 1,
@@ -331,7 +332,7 @@ const styles = StyleSheet.create({
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#fff',
+    backgroundColor: colors.bg,
   },
   title: {
     fontSize: 22,

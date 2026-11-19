@@ -12,6 +12,7 @@ import { browsePlix } from '../discovery/browsePlix'
 import { discoverServerUrl, type DiscoveredService } from '../discovery/pickServer'
 import { savePairing, type KeyValueStore } from '../pairing/pairingStore'
 import { createSecureStoreAdapter } from '../pairing/secureStoreAdapter'
+import { colors } from '../theme/tokens'
 import { PHONE_PAIRING_DEFAULT_BASE_URL } from './phonePairingDefault'
 
 type PairScreenProps = {
@@ -122,7 +123,7 @@ const styles = StyleSheet.create({
     padding: 24,
     justifyContent: 'center',
     gap: 12,
-    backgroundColor: '#fff',
+    backgroundColor: colors.bg,
   },
   title: {
     fontSize: 22,
