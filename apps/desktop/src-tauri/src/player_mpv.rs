@@ -225,7 +225,7 @@ impl MediaPlayer for MpvPlayer {
         match start_ms {
             Some(ms) if ms > 0 => {
                 let seconds = ms as f64 / 1000.0;
-                self.send(serde_json::json!(["set_property", "start", seconds]))?;
+                self.send(serde_json::json!(["set_property", "start", format!("{seconds}")]))?;
             }
             _ => {
                 self.send(serde_json::json!(["set_property", "start", "none"]))?;
@@ -519,7 +519,7 @@ mod tests {
             vec![
                 json!(["set_property", "start", "none"]),
                 json!(["loadfile", "http://127.0.0.1:32400/stream/abc", "replace"]),
-                json!(["set_property", "start", 120.0]),
+                json!(["set_property", "start", "120"]),
                 json!([
                     "loadfile",
                     "http://127.0.0.1:32400/stream/resume",
