@@ -4,7 +4,7 @@ use axum::extract::{ConnectInfo, Extension, Request, State};
 use axum::http::{header, StatusCode};
 use axum::middleware::Next;
 use axum::response::Response;
-use media_db::find_device_by_token_hash;
+use media_db::{find_device_by_token_hash, set_device_last_seen_at};
 
 use crate::routes::pairing::hash_token;
 use crate::AppState;
@@ -99,6 +99,15 @@ fn host_without_port(host: &str) -> &str {
     }
 }
 
+const LAST_SEEN_THROTTLE_SECS: u64 = 60;
+
+fn now_unix_ms() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| i64::try_from(d.as_millis()).unwrap_or(i64::MAX))
+        .unwrap_or(0)
+}
+
 pub async fn require_bearer(
     State(state): State<AppState>,
     mut req: Request,
@@ -127,7 +136,35 @@ pub async fn require_bearer(
     let Some(device) = device else {
         return Err(StatusCode::UNAUTHORIZED);
     };
-    req.extensions_mut().insert(BearerDevice { id: device.id });
+
+    let device_id = device.id.clone();
+    let now_ms = now_unix_ms();
+    let now_secs = u64::try_from(now_ms / 1000).unwrap_or(u64::MAX);
+    let should_write = match state.device_last_seen_throttle.lock() {
+        Ok(mut cache) => {
+            let due = match cache.get(&device_id) {
+                Some(&last_write) => {
+                    now_secs.saturating_sub(last_write) >= LAST_SEEN_THROTTLE_SECS
+                }
+                None => true,
+            };
+            if due {
+                cache.insert(device_id.clone(), now_secs);
+            }
+            due
+        }
+        Err(_) => false,
+    };
+    if should_write {
+        if let Err(err) = set_device_last_seen_at(&state.pool, &device_id, now_ms).await {
+            eprintln!("failed to update last_seen_at for device {device_id}: {err}");
+            if let Ok(mut cache) = state.device_last_seen_throttle.lock() {
+                cache.remove(&device_id);
+            }
+        }
+    }
+
+    req.extensions_mut().insert(BearerDevice { id: device_id });
 
     Ok(next.run(req).await)
 }
@@ -171,6 +208,7 @@ mod tests {
                 kind: DeviceKind::Tv,
                 token_hash: hash_token("secret-token"),
                 capabilities_json: None,
+                last_seen_at: None,
             },
         )
         .await

@@ -17,7 +17,7 @@ pub use catalog::{
 };
 pub use devices::{
     delete_device, find_device_by_token_hash, get_device, insert_device, list_devices,
-    set_device_capabilities, DeviceRecord,
+    set_device_capabilities, set_device_last_seen_at, DeviceRecord,
 };
 pub use error::DbError;
 pub use libraries::{get_library, insert_library, list_libraries, LibraryRecord};

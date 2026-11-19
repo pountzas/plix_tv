@@ -1298,6 +1298,13 @@ components:
             Profile this device reported. Omitted when it has not reported yet.
             Phone cast sends this object as clientCapabilities, and falls back
             to h264 / aac / mp4 when it is missing.
+        lastSeenAt:
+          type: integer
+          format: int64
+          nullable: true
+          description: >
+            Unix timestamp in milliseconds when this device last made an
+            authenticated request. Omitted when unknown.
 
     ClientCapabilities:
       type: object
