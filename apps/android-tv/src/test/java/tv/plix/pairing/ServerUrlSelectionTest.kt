@@ -19,9 +19,10 @@ class ServerUrlSelectionTest {
     fun discovery_replacesInitialUrlWhenNothingWasTyped() {
         val selection = ServerUrlSelection("http://10.0.2.2:32400")
 
-        selection.onDiscovered("http://192.168.1.20:32400")
+        selection.onDiscovered(found = "http://192.168.1.20:32400", displayName = "NIKOS-PC")
 
         assertEquals("http://192.168.1.20:32400", selection.url)
+        assertEquals("NIKOS-PC", selection.discoveredName)
         assertFalse(selection.manual)
     }
 

@@ -12,7 +12,6 @@ class PlixClients(
     initialBaseUrl: String,
     private val tokenStore: TokenStore,
     private val capabilities: () -> ReportedCapabilities,
-    private val deviceName: String = "Android TV",
     private val httpClientFactory: (certSha256: String?, trustOnFirstUse: Boolean) -> OkHttpClient =
         ::plixOkHttpClient,
 ) {
@@ -86,7 +85,6 @@ class PlixClients(
                 tokenStore = tokenStore,
                 baseUrl = baseUrl,
                 capabilities = capabilities,
-                deviceName = deviceName,
                 reportedDevice = reportedDevice,
             )
     }

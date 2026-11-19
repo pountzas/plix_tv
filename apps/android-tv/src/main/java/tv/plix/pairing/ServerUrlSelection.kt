@@ -12,13 +12,23 @@ class ServerUrlSelection(
         private set
 
     @Volatile
+    var discoveredName: String? = null
+        private set
+
+    @Volatile
     private var pairing: Boolean = false
 
-    fun onDiscovered(found: String) {
+    fun onDiscovered(
+        found: String,
+        displayName: String? = null,
+    ) {
         if (manual || pairing) {
             return
         }
         url = found
+        if (!displayName.isNullOrBlank()) {
+            discoveredName = displayName
+        }
     }
 
     fun onManual(typed: String) {
@@ -44,5 +54,6 @@ class ServerUrlSelection(
     fun reset() {
         manual = false
         pairing = false
+        discoveredName = null
     }
 }

@@ -15,13 +15,15 @@ class PairingRepository(
     private val tokenStore: TokenStore,
     private val baseUrl: String,
     private val capabilities: () -> ReportedCapabilities,
-    private val deviceName: String = "Android TV",
     private val reportedDevice: ReportedDevice = ReportedDevice(),
 ) {
-    suspend fun pair(pin: String) {
+    suspend fun pair(
+        pin: String,
+        deviceName: String,
+    ) {
         val result = api.completePairing(
             pin = pin,
-            deviceName = deviceName,
+            deviceName = deviceName.trim().ifEmpty { DeviceNamePolicy.suggestedName(null) },
             deviceKind = "tv",
         )
         tokenStore.save(

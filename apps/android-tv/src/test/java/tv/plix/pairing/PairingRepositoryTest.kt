@@ -21,9 +21,10 @@ class PairingRepositoryTest {
             capabilities = capabilities,
         )
 
-        repository.pair("123456")
+        repository.pair(pin = "123456", deviceName = "Living room TV")
 
         assertEquals("123456", api.lastPin)
+        assertEquals("Living room TV", api.lastDeviceName)
         assertEquals("tv", api.lastDeviceKind)
         val saved = tokenStore.read()
         assertEquals("tok", saved?.token)
@@ -56,7 +57,7 @@ class PairingRepositoryTest {
             capabilities = capabilities,
         )
 
-        repository.pair("123456")
+        repository.pair(pin = "123456", deviceName = "Plix TV")
 
         assertEquals("tok", tokenStore.read()?.token)
         assertEquals("dev1", tokenStore.read()?.deviceId)
@@ -107,7 +108,7 @@ class PairingRepositoryTest {
             reportedDevice = memory,
         )
 
-        first.pair("123456")
+        first.pair(pin = "123456", deviceName = "Bedroom TV")
         second.publishReportedCapabilities()
 
         assertEquals(1, api.capabilityReportCount)

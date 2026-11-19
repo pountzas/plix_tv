@@ -27,7 +27,7 @@ class PlixClientsTest {
             )
 
         clients.applyServerUrl("https://192.168.1.20:32400")
-        clients.pairing.pair("123456")
+        clients.pairing.pair(pin = "123456", deviceName = "TV")
 
         assertEquals(
             listOf(
@@ -57,7 +57,7 @@ class PlixClientsTest {
 
         clients.applyServerUrl("https://192.168.1.20:32400")
         clients.applyServerUrl("https://192.168.1.50:32400")
-        clients.pairing.pair("654321")
+        clients.pairing.pair(pin = "654321", deviceName = "TV")
 
         assertEquals(
             listOf(
@@ -90,7 +90,7 @@ class PlixClientsTest {
 
         clients.applyServerUrl("https://192.168.1.20:32400")
         assertEquals(true, clients.lastTrustOnFirstUse)
-        clients.pairing.pair("123456")
+        clients.pairing.pair(pin = "123456", deviceName = "TV")
         buildArgs.clear()
         clients.refreshTlsFromStore()
 
@@ -117,7 +117,7 @@ class PlixClientsTest {
 
         clients.applyServerUrl("https://192.168.1.20:32400")
         assertEquals(true, clients.lastTrustOnFirstUse)
-        clients.pairing.pair("123456")
+        clients.pairing.pair(pin = "123456", deviceName = "TV")
         buildArgs.clear()
         clients.applyServerUrl("https://192.168.1.20:32400")
 
@@ -140,7 +140,7 @@ class PlixClientsTest {
             )
 
         clients.applyServerUrl("192.168.1.20:32400/")
-        clients.pairing.pair("123456")
+        clients.pairing.pair(pin = "123456", deviceName = "TV")
 
         assertEquals("https://192.168.1.20:32400", clients.baseUrl)
         assertEquals(
