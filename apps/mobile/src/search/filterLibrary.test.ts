@@ -17,11 +17,15 @@ const shows: ShowDto[] = [
     id: 's-bear',
     title: 'The Bear',
     libraryId: 'lib-tv',
+    seasonCount: 3,
+    episodeCount: 28,
   },
   {
     id: 's-heat',
     title: 'Heat Vision and Jack',
     libraryId: 'lib-tv',
+    seasonCount: 1,
+    episodeCount: 1,
   },
 ]
 
@@ -39,12 +43,16 @@ test('filterLibrary returns movies and shows when query is empty', () => {
       id: 's-bear',
       title: 'The Bear',
       year: null,
+      seasonCount: 3,
+      episodeCount: 28,
     },
     {
       kind: 'show',
       id: 's-heat',
       title: 'Heat Vision and Jack',
       year: null,
+      seasonCount: 1,
+      episodeCount: 1,
     },
   ])
 })
@@ -71,6 +79,8 @@ test('searchChipCounts and applySearchChip filter by kind', () => {
       id: 's-heat',
       title: 'Heat Vision and Jack',
       year: null,
+      seasonCount: 1,
+      episodeCount: 1,
     },
   ])
 })

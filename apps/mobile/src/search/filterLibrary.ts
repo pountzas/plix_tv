@@ -8,6 +8,8 @@ export type SearchLibraryItem = {
   title: string
   year: number | null
   posterUrl?: string | null
+  seasonCount?: number
+  episodeCount?: number
 }
 
 export type SearchChip = 'all' | 'movies' | 'shows'
@@ -47,6 +49,8 @@ function showToItem(show: ShowDto): SearchLibraryItem {
     title: show.title,
     year: null,
     posterUrl: show.posterUrl,
+    seasonCount: show.seasonCount,
+    episodeCount: show.episodeCount,
   }
 }
 

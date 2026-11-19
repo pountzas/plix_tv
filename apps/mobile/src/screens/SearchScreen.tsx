@@ -280,7 +280,7 @@ function SearchResultRow({
   const subtitle =
     item.kind === 'movie'
       ? movieSearchSubtitle(item.year)
-      : showSearchSubtitle()
+      : showSearchSubtitle(item.seasonCount, item.episodeCount)
 
   const source = moviePosterSource({ posterUrl: item.posterUrl }, pairing)
 
