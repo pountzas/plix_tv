@@ -40,6 +40,7 @@ pub fn app(state: AppState) -> Router {
         )
         .route("/api/movies", get(catalog::list_movies_handler))
         .route("/api/shows", get(shows::list_shows_handler))
+        .route("/api/shows/{id}", get(shows::get_show_handler))
         .route(
             "/api/shows/{id}/episodes",
             get(shows::list_show_episodes_handler),
