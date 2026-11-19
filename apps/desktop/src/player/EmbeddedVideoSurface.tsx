@@ -9,8 +9,12 @@ export type EmbeddedVideoSurfaceProps = {
 
 export function EmbeddedVideoSurface({ streamUrl }: EmbeddedVideoSurfaceProps) {
   const hostRef = useRef<HTMLDivElement>(null)
+  const mountedRef = useRef(true)
 
   const syncBounds = useCallback(async () => {
+    if (!mountedRef.current) {
+      return
+    }
     const host = hostRef.current
     if (!host) {
       return
@@ -18,6 +22,9 @@ export function EmbeddedVideoSurface({ streamUrl }: EmbeddedVideoSurfaceProps) {
     const rect = host.getBoundingClientRect()
     const appWindow = getCurrentWindow()
     const scaleFactor = await appWindow.scaleFactor()
+    if (!mountedRef.current) {
+      return
+    }
     const bounds = layoutRectToPhysicalBounds(
       {
         left: rect.left,
@@ -31,7 +38,9 @@ export function EmbeddedVideoSurface({ streamUrl }: EmbeddedVideoSurfaceProps) {
   }, [])
 
   useEffect(() => {
+    mountedRef.current = true
     return () => {
+      mountedRef.current = false
       void invoke('player_stop')
     }
   }, [])

@@ -1,7 +1,11 @@
 import { invoke } from '@tauri-apps/api/core'
 import { render, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { resizeObserverCallbacks } from '../test/setup'
+import {
+  defaultAppWindow,
+  getCurrentWindowMock,
+  resizeObserverCallbacks,
+} from '../test/setup'
 import { EmbeddedVideoSurface } from './EmbeddedVideoSurface'
 
 function loadCallCount(): number {
@@ -19,6 +23,8 @@ function setBoundsCallCount(): number {
 describe('EmbeddedVideoSurface', () => {
   beforeEach(() => {
     vi.mocked(invoke).mockClear()
+    getCurrentWindowMock.mockReset()
+    getCurrentWindowMock.mockImplementation(defaultAppWindow)
     resizeObserverCallbacks.length = 0
     document.documentElement.classList.remove('player-active')
   })
@@ -61,6 +67,47 @@ describe('EmbeddedVideoSurface', () => {
       expect(setBoundsCallCount()).toBeGreaterThan(before)
     })
     expect(loadCallCount()).toBe(1)
+  })
+
+  it('does not call player_set_bounds after player_stop when unmount races scaleFactor', async () => {
+    let resolveScale!: (value: number) => void
+    const scaleFactor = vi.fn(
+      () =>
+        new Promise<number>((resolve) => {
+          resolveScale = resolve
+        }),
+    )
+    getCurrentWindowMock.mockImplementation(() => ({
+      scaleFactor,
+      onResized: vi.fn().mockResolvedValue(() => {}),
+      onScaleChanged: vi.fn().mockResolvedValue(() => {}),
+    }))
+
+    const { unmount } = render(
+      <EmbeddedVideoSurface streamUrl="http://127.0.0.1:32400/stream/abc" />,
+    )
+
+    await waitFor(() => {
+      expect(scaleFactor).toHaveBeenCalled()
+    })
+
+    unmount()
+
+    await waitFor(() => {
+      expect(invoke).toHaveBeenCalledWith('player_stop')
+    })
+
+    resolveScale(1)
+    await waitFor(() => {
+      const stopIndex = vi
+        .mocked(invoke)
+        .mock.calls.findIndex(([command]) => command === 'player_stop')
+      expect(stopIndex).toBeGreaterThanOrEqual(0)
+      const afterStop = vi.mocked(invoke).mock.calls.slice(stopIndex + 1)
+      expect(afterStop.some(([command]) => command === 'player_set_bounds')).toBe(
+        false,
+      )
+    })
   })
 
   it('calls player_stop on unmount', async () => {
