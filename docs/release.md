@@ -10,7 +10,14 @@ Release Please tags `desktop-v*` on `main`. The `release-desktop` workflow build
 
 ## Mobile (Android APK)
 
-Binary APKs are produced with `eas build --local` on the GitHub runner (Android SDK on Linux), not EAS cloud builds, to stay within the EAS Free tier. OTA JS updates still use `eas update` when `decide-release` selects OTA mode.
+Binary APKs are produced with `eas build --local` on the GitHub runner (Android SDK on Linux), not EAS cloud builds, to stay within the EAS Free tier. OTA JS updates use **EAS Update** on the Free plan when `decide-release` selects OTA mode.
+
+### OTA (expo-updates)
+
+- **Runtime version:** `runtimeVersion.policy: "fingerprint"` in `apps/mobile/app.json`. The fingerprint changes only when native code or Expo config changes, so an OTA bundle never targets an APK that cannot run it (unlike `appVersion`, which release-please bumps on OTA-only releases).
+- **Update URL:** `https://u.expo.dev/<projectId>` (public project id in `extra.eas.projectId`, not a secret). The app checks for updates on each cold start (`checkAutomatically: ON_LOAD`).
+- **Channels:** `eas.json` maps build profiles to update channels — `preview` → channel `preview`, `production` → channel `production`. Publish test JS to `preview` first (`eas update --channel preview`), then promote with `eas update:republish` to `production` when ready.
+- **EAS Update Free limit:** Expo’s Free tier includes updates for up to **1,000 MAUs**; there is no paid overage on Free — delivery stops at the cap. See [Expo pricing](https://expo.dev/pricing) (checked 2026-11-18). A private LAN media app is expected to stay well under that limit.
 
 ## Android TV
 
