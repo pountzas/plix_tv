@@ -92,17 +92,21 @@ export default function App() {
           <View style={styles.mainContent}>
             {screen.tab === 'library' ? (
               <LibraryScreen
+                key={
+                  screen.libraryOpenShowId !== undefined
+                    ? `library-${screen.libraryOpenShowId}`
+                    : 'library'
+                }
                 onNeedPair={goPair}
                 onPlay={playMedia}
                 onPlayOnTv={playOnTv}
+                initialOpenShowId={screen.libraryOpenShowId}
               />
             ) : screen.tab === 'search' ? (
               <SearchScreen
                 onNeedPair={goPair}
                 onOpenMovie={(movieId) => playMedia(movieId, 'movie')}
-                onOpenShow={() => {
-                  dispatch({ type: 'selectTab', tab: 'library' })
-                }}
+                onOpenShow={(showId) => dispatch({ type: 'openShow', showId })}
               />
             ) : screen.tab === 'devices' ? (
               <DevicesPlaceholder />

@@ -58,7 +58,7 @@ export function SearchScreen({
   const [chip, setChip] = useState<SearchChip>('all')
   const [recent, setRecent] = useState<string[]>([])
 
-  const kv = store ?? createSecureStoreAdapter()
+  const kv = useMemo(() => store ?? createSecureStoreAdapter(), [store])
 
   useEffect(() => {
     let cancelled = false
@@ -71,12 +71,17 @@ export function SearchScreen({
         onNeedPair()
         return
       }
-      const storedRecent = await loadRecentSearches(kv)
+      let storedRecent: string[] = []
+      try {
+        storedRecent = await loadRecentSearches(kv)
+      } catch {
+        storedRecent = []
+      }
       if (cancelled) {
         return
       }
-      setRecent(storedRecent)
       setPairing(loaded)
+      setRecent(storedRecent)
     })()
     return () => {
       cancelled = true
@@ -275,7 +280,7 @@ function SearchResultRow({
   const subtitle =
     item.kind === 'movie'
       ? movieSearchSubtitle(item.year)
-      : showSearchSubtitle(item.seasonCount, item.episodeCount)
+      : showSearchSubtitle()
 
   const source = moviePosterSource({ posterUrl: item.posterUrl }, pairing)
 

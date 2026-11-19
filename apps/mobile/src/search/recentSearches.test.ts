@@ -47,3 +47,21 @@ test('loadRecentSearches returns empty when unset', async () => {
   const store = createMemoryStore()
   expect(await loadRecentSearches(store)).toEqual([])
 })
+
+test('pushRecentSearch keeps only the 10 newest', async () => {
+  const store = createMemoryStore()
+  for (let i = 1; i <= 12; i += 1) {
+    await pushRecentSearch(`q${i}`, store)
+  }
+  const recent = await loadRecentSearches(store)
+  expect(recent).toHaveLength(10)
+  expect(recent[0]).toBe('q12')
+  expect(recent).not.toContain('q1')
+  expect(recent).not.toContain('q2')
+})
+
+test('loadRecentSearches returns empty for corrupt JSON', async () => {
+  const store = createMemoryStore()
+  await store.setItem(RECENT_SEARCHES_KEY, '{not json')
+  expect(await loadRecentSearches(store)).toEqual([])
+})

@@ -3,5 +3,6 @@
   "compilerOptions": {
     "strict": true,
     "types": ["node"]
-  }
+  },
+  "exclude": ["vitest.config.ts", "test"]
 }

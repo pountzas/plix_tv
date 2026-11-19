@@ -20,8 +20,6 @@ export type ShowDto = {
   title: string
   libraryId: string
   posterUrl?: string | null
-  seasonCount?: number
-  episodeCount?: number
 }
 
 export type EpisodeDto = {

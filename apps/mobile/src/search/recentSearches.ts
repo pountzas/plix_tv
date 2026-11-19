@@ -7,7 +7,12 @@ function parseRecent(raw: string | null): string[] {
   if (raw === null || raw === '') {
     return []
   }
-  const parsed = JSON.parse(raw) as unknown
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(raw)
+  } catch {
+    return []
+  }
   if (!Array.isArray(parsed)) {
     return []
   }

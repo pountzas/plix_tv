@@ -15,9 +15,8 @@ test('movieSearchSubtitle includes year and Movies label', () => {
   expect(movieSearchSubtitle(null)).toBe('Movies')
 })
 
-test('showSearchSubtitle lists seasons and episodes when known', () => {
-  expect(showSearchSubtitle(3, 28)).toBe('3 seasons · 28 episodes')
-  expect(showSearchSubtitle(undefined, undefined)).toBe('TV Shows')
+test('showSearchSubtitle falls back until show list API includes counts', () => {
+  expect(showSearchSubtitle()).toBe('TV Shows')
 })
 
 test('kindTagLabel matches design tags', () => {

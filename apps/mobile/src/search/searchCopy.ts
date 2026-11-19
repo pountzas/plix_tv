@@ -11,15 +11,7 @@ export function movieSearchSubtitle(year: number | null): string {
   return 'Movies'
 }
 
-export function showSearchSubtitle(
-  seasonCount: number | undefined,
-  episodeCount: number | undefined,
-): string {
-  if (seasonCount !== undefined && episodeCount !== undefined) {
-    const seasonLabel = seasonCount === 1 ? 'season' : 'seasons'
-    const episodeLabel = episodeCount === 1 ? 'episode' : 'episodes'
-    return `${seasonCount} ${seasonLabel} · ${episodeCount} ${episodeLabel}`
-  }
+export function showSearchSubtitle(): string {
   return 'TV Shows'
 }
 
