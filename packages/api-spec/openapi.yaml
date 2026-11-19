@@ -815,7 +815,7 @@ components:
           description: Null when no poster is cached. Otherwise a path under `/images/`.
         seasonCount:
           type: integer
-          description: Number of seasons with at least one scanned episode file.
+          description: Number of seasons recorded for this show (seasons are created by the scanner when it finds an episode file).
           example: 3
         episodeCount:
           type: integer

@@ -87,11 +87,12 @@ pub async fn upsert_movie(pool: &SqlitePool, movie: &MovieRecord) -> Result<(), 
 }
 
 pub async fn get_movie(pool: &SqlitePool, id: &str) -> Result<Option<MovieRecord>, DbError> {
-    let row: Option<(String, String, String, Option<i32>)> =
-        sqlx::query_as("SELECT id, library_id, title, year FROM movies WHERE id = $1")
-            .bind(id)
-            .fetch_optional(pool)
-            .await?;
+    let row: Option<(String, String, String, Option<i32>)> = sqlx::query_as(
+        "SELECT id, library_id, title, year FROM movies WHERE id = $1",
+    )
+    .bind(id)
+    .fetch_optional(pool)
+    .await?;
 
     Ok(row.map(|(id, library_id, title, year)| MovieRecord {
         id,
@@ -102,10 +103,11 @@ pub async fn get_movie(pool: &SqlitePool, id: &str) -> Result<Option<MovieRecord
 }
 
 pub async fn list_movies(pool: &SqlitePool) -> Result<Vec<MovieRecord>, DbError> {
-    let rows: Vec<(String, String, String, Option<i32>)> =
-        sqlx::query_as("SELECT id, library_id, title, year FROM movies ORDER BY title")
-            .fetch_all(pool)
-            .await?;
+    let rows: Vec<(String, String, String, Option<i32>)> = sqlx::query_as(
+        "SELECT id, library_id, title, year FROM movies ORDER BY title",
+    )
+    .fetch_all(pool)
+    .await?;
 
     Ok(rows
         .into_iter()
@@ -185,14 +187,12 @@ pub async fn list_episodes_for_show(
 
     Ok(rows
         .into_iter()
-        .map(
-            |(id, season_number, episode_number, title)| ShowEpisodeRecord {
-                id,
-                season_number,
-                episode_number,
-                title,
-            },
-        )
+        .map(|(id, season_number, episode_number, title)| ShowEpisodeRecord {
+            id,
+            season_number,
+            episode_number,
+            title,
+        })
         .collect())
 }
 
@@ -226,13 +226,11 @@ pub async fn list_all_show_aggregate_counts(
 
     Ok(rows
         .into_iter()
-        .map(
-            |(show_id, season_count, episode_count)| ShowAggregateCounts {
-                show_id,
-                season_count: i32::try_from(season_count).unwrap_or(i32::MAX),
-                episode_count: i32::try_from(episode_count).unwrap_or(i32::MAX),
-            },
-        )
+        .map(|(show_id, season_count, episode_count)| ShowAggregateCounts {
+            show_id,
+            season_count: i32::try_from(season_count).unwrap_or(i32::MAX),
+            episode_count: i32::try_from(episode_count).unwrap_or(i32::MAX),
+        })
         .collect())
 }
 
@@ -262,10 +260,11 @@ pub async fn list_season_episode_counts_for_show(
 }
 
 pub async fn list_shows(pool: &SqlitePool) -> Result<Vec<ShowRecord>, DbError> {
-    let rows: Vec<(String, String, String)> =
-        sqlx::query_as("SELECT id, library_id, title FROM shows ORDER BY title, id")
-            .fetch_all(pool)
-            .await?;
+    let rows: Vec<(String, String, String)> = sqlx::query_as(
+        "SELECT id, library_id, title FROM shows ORDER BY title, id",
+    )
+    .fetch_all(pool)
+    .await?;
 
     Ok(rows
         .into_iter()
@@ -278,11 +277,12 @@ pub async fn list_shows(pool: &SqlitePool) -> Result<Vec<ShowRecord>, DbError> {
 }
 
 pub async fn get_show(pool: &SqlitePool, id: &str) -> Result<Option<ShowRecord>, DbError> {
-    let row: Option<(String, String, String)> =
-        sqlx::query_as("SELECT id, library_id, title FROM shows WHERE id = $1")
-            .bind(id)
-            .fetch_optional(pool)
-            .await?;
+    let row: Option<(String, String, String)> = sqlx::query_as(
+        "SELECT id, library_id, title FROM shows WHERE id = $1",
+    )
+    .bind(id)
+    .fetch_optional(pool)
+    .await?;
 
     Ok(row.map(|(id, library_id, title)| ShowRecord {
         id,
@@ -292,11 +292,12 @@ pub async fn get_show(pool: &SqlitePool, id: &str) -> Result<Option<ShowRecord>,
 }
 
 pub async fn get_season(pool: &SqlitePool, id: &str) -> Result<Option<SeasonRecord>, DbError> {
-    let row: Option<(String, String, i32)> =
-        sqlx::query_as("SELECT id, show_id, season_number FROM seasons WHERE id = $1")
-            .bind(id)
-            .fetch_optional(pool)
-            .await?;
+    let row: Option<(String, String, i32)> = sqlx::query_as(
+        "SELECT id, show_id, season_number FROM seasons WHERE id = $1",
+    )
+    .bind(id)
+    .fetch_optional(pool)
+    .await?;
 
     Ok(row.map(|(id, show_id, season_number)| SeasonRecord {
         id,
@@ -306,18 +307,17 @@ pub async fn get_season(pool: &SqlitePool, id: &str) -> Result<Option<SeasonReco
 }
 
 pub async fn get_episode(pool: &SqlitePool, id: &str) -> Result<Option<EpisodeRecord>, DbError> {
-    let row: Option<(String, String, i32, Option<String>)> =
-        sqlx::query_as("SELECT id, season_id, episode_number, title FROM episodes WHERE id = $1")
-            .bind(id)
-            .fetch_optional(pool)
-            .await?;
-
-    Ok(
-        row.map(|(id, season_id, episode_number, title)| EpisodeRecord {
-            id,
-            season_id,
-            episode_number,
-            title,
-        }),
+    let row: Option<(String, String, i32, Option<String>)> = sqlx::query_as(
+        "SELECT id, season_id, episode_number, title FROM episodes WHERE id = $1",
     )
+    .bind(id)
+    .fetch_optional(pool)
+    .await?;
+
+    Ok(row.map(|(id, season_id, episode_number, title)| EpisodeRecord {
+        id,
+        season_id,
+        episode_number,
+        title,
+    }))
 }
