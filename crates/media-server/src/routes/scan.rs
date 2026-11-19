@@ -7,7 +7,7 @@ use axum::Json;
 use media_core::{
     scan_library, LibraryKind, Probe, ProbeError, ProbeResult, ScanLibrary, ScanSummary,
 };
-use media_db::{get_library, list_movies, scan_music_library};
+use media_db::{get_library, list_movies, list_shows, scan_music_library};
 use serde::Serialize;
 
 use crate::auth::{require_trusted_local, TrustedLocal};
@@ -103,6 +103,7 @@ pub async fn scan_library_handler(
     let library_id = library.id.clone();
     tokio::spawn(async move {
         store_movie_posters(&poster_state, &library_id).await;
+        store_show_posters(&poster_state, &library_id).await;
     });
 
     Ok(Json(summary.into()))
@@ -124,6 +125,24 @@ async fn store_movie_posters(state: &AppState, library_id: &str) {
             continue;
         };
         state.posters.insert(movie.id, bytes);
+    }
+}
+
+async fn store_show_posters(state: &AppState, library_id: &str) {
+    let Ok(shows) = list_shows(&state.pool).await else {
+        return;
+    };
+    for show in shows
+        .into_iter()
+        .filter(|show| show.library_id == library_id)
+    {
+        if state.posters.contains(&show.id) {
+            continue;
+        }
+        let Some(bytes) = state.artwork.show_poster_bytes(&show.title).await else {
+            continue;
+        };
+        state.posters.insert(show.id, bytes);
     }
 }
 

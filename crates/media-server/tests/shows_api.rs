@@ -1,4 +1,8 @@
+use std::future::Future;
 use std::path::PathBuf;
+use std::pin::Pin;
+use std::sync::Arc;
+use std::time::Duration;
 
 use axum::body::Body;
 use axum::http::{Request, StatusCode};
@@ -9,9 +13,35 @@ use media_core::{
 use media_db::{
     insert_library, upsert_show_tree, EpisodeRecord, LibraryRecord, SeasonRecord, ShowRecord,
 };
-use media_server::{app, AppState};
+use media_server::{app, AppState, ArtworkSource};
 use sqlx::sqlite::{SqliteConnectOptions, SqlitePool};
-use tower::ServiceExt;
+use tower::{Service, ServiceExt};
+
+const FAKE_SHOW_JPEG: &[u8] = b"\xff\xd8fake";
+
+struct FakeShowArtwork {
+    title: String,
+    bytes: Vec<u8>,
+}
+
+impl ArtworkSource for FakeShowArtwork {
+    fn poster_bytes<'a>(
+        &'a self,
+        _title: &'a str,
+        _year: Option<u16>,
+    ) -> Pin<Box<dyn Future<Output = Option<Vec<u8>>> + Send + 'a>> {
+        Box::pin(async move { None })
+    }
+
+    fn show_poster_bytes<'a>(
+        &'a self,
+        title: &'a str,
+    ) -> Pin<Box<dyn Future<Output = Option<Vec<u8>>> + Send + 'a>> {
+        let bytes = self.bytes.clone();
+        let want = self.title.clone();
+        Box::pin(async move { (title == want).then_some(bytes) })
+    }
+}
 
 mod common;
 use common::local;
@@ -98,6 +128,63 @@ async fn get_shows_after_scan_lists_the_bear() {
     assert!(shows[0]["posterUrl"].is_null());
     assert_eq!(shows[0]["seasonCount"], 1);
     assert_eq!(shows[0]["episodeCount"], 1);
+}
+
+#[tokio::test]
+async fn scan_with_fake_provider_persists_show_poster_for_api_and_images() {
+    let mut state = test_state().await;
+    state.artwork = Arc::new(FakeShowArtwork {
+        title: "The Bear".into(),
+        bytes: FAKE_SHOW_JPEG.to_vec(),
+    });
+    let library_id = scan_shows_fixture(&state).await;
+    let show_id = stable_show_id(&library_id, "The Bear");
+    let poster_url = format!("/images/{}", encode_path_segment(&show_id));
+
+    let mut live = app(state.clone()).into_service();
+    let mut saw_poster = false;
+    for _ in 0..40 {
+        let listed = tower::ServiceExt::ready(&mut live)
+            .await
+            .unwrap()
+            .call(
+                local(Request::builder()
+                    .uri("/api/shows")
+                    .body(Body::empty())
+                    .unwrap()),
+            )
+            .await
+            .unwrap();
+        assert_eq!(listed.status(), StatusCode::OK);
+        let shows: serde_json::Value =
+            serde_json::from_slice(&listed.into_body().collect().await.unwrap().to_bytes())
+                .expect("shows json");
+        let show = shows
+            .as_array()
+            .expect("array")
+            .iter()
+            .find(|show| show["id"] == show_id)
+            .expect("the bear");
+        if show["posterUrl"] == poster_url {
+            saw_poster = true;
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    assert!(saw_poster, "show poster did not appear within 2s");
+
+    let image = app(state)
+        .oneshot(
+            local(Request::builder()
+                .uri(&poster_url)
+                .body(Body::empty())
+                .unwrap()),
+        )
+        .await
+        .unwrap();
+    assert_eq!(image.status(), StatusCode::OK);
+    let body = image.into_body().collect().await.unwrap().to_bytes();
+    assert_eq!(&body[..], FAKE_SHOW_JPEG);
 }
 
 #[tokio::test]

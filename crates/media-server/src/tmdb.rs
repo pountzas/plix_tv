@@ -70,6 +70,26 @@ impl TmdbClient {
                 pairs.append_pair("year", &year.to_string());
             }
         }
+        let body = self.authorized_get(key, url).await?;
+        let parsed: SearchResponse = serde_json::from_str(&body).ok()?;
+        let poster_path = choose_poster_path(parsed.results, year)?;
+        self.download_poster(poster_path).await
+    }
+
+    pub async fn fetch_show_poster(&self, title: &str) -> Option<Vec<u8>> {
+        let key = self.api_key.as_ref()?;
+        let mut url = reqwest::Url::parse(&format!("{}/search/tv", self.api_base)).ok()?;
+        {
+            let mut pairs = url.query_pairs_mut();
+            pairs.append_pair("query", title);
+        }
+        let body = self.authorized_get(key, url).await?;
+        let parsed: TvSearchResponse = serde_json::from_str(&body).ok()?;
+        let poster_path = choose_tv_poster_path(parsed.results)?;
+        self.download_poster(poster_path).await
+    }
+
+    async fn authorized_get(&self, key: &str, url: reqwest::Url) -> Option<String> {
         let response = self
             .http
             .get(url)
@@ -89,9 +109,10 @@ impl TmdbClient {
         if !response.status().is_success() {
             return None;
         }
-        let body = response.text().await.ok()?;
-        let parsed: SearchResponse = serde_json::from_str(&body).ok()?;
-        let poster_path = choose_poster_path(parsed.results, year)?;
+        response.text().await.ok()
+    }
+
+    async fn download_poster(&self, poster_path: String) -> Option<Vec<u8>> {
         let image_url = format!("{}{poster_path}", self.image_base);
         let image = self.http.get(image_url).send().await.ok()?;
         if !image.status().is_success() {
@@ -111,8 +132,20 @@ struct SearchResponse {
 }
 
 #[derive(serde::Deserialize)]
+struct TvSearchResponse {
+    results: Vec<TvSearchHit>,
+}
+
+#[derive(serde::Deserialize)]
 struct SearchHit {
     release_date: Option<String>,
+    poster_path: Option<String>,
+}
+
+#[derive(serde::Deserialize)]
+struct TvSearchHit {
+    #[serde(rename = "first_air_date")]
+    _first_air_date: Option<String>,
     poster_path: Option<String>,
 }
 
@@ -134,6 +167,16 @@ fn choose_poster_path(results: Vec<SearchHit>, year: Option<u16>) -> Option<Stri
         }
     }
     with_poster.into_iter().next().map(|(_, path)| path)
+}
+
+fn choose_tv_poster_path(results: Vec<TvSearchHit>) -> Option<String> {
+    results
+        .into_iter()
+        .filter_map(|hit| {
+            let path = hit.poster_path?;
+            poster_path_ok(&path).then_some(path)
+        })
+        .next()
 }
 
 fn poster_path_ok(path: &str) -> bool {
@@ -167,6 +210,13 @@ impl ArtworkSource for TmdbClient {
         year: Option<u16>,
     ) -> Pin<Box<dyn Future<Output = Option<Vec<u8>>> + Send + 'a>> {
         Box::pin(async move { self.fetch_poster(title, year).await })
+    }
+
+    fn show_poster_bytes<'a>(
+        &'a self,
+        title: &'a str,
+    ) -> Pin<Box<dyn Future<Output = Option<Vec<u8>>> + Send + 'a>> {
+        Box::pin(async move { self.fetch_show_poster(title).await })
     }
 }
 
@@ -234,6 +284,26 @@ mod tests {
         spawn_fake_with(fail_search, None, false).await
     }
 
+    async fn spawn_fake_tv(fail_search: bool) -> (String, Arc<Mutex<Vec<Hit>>>) {
+        let hits = Arc::new(Mutex::new(Vec::new()));
+        let state = FakeState {
+            hits: hits.clone(),
+            fail_search,
+            delay: None,
+            unauthorized: false,
+        };
+        let app = Router::new()
+            .route("/search/tv", get(tv_search))
+            .route("/tv-poster.jpg", get(poster))
+            .with_state(state);
+        let listener = TcpListener::bind("127.0.0.1:0").await.expect("bind");
+        let addr = listener.local_addr().expect("addr");
+        tokio::spawn(async move {
+            let _ = axum::serve(listener, app).await;
+        });
+        (format!("http://{addr}"), hits)
+    }
+
     async fn spawn_fake_with(
         fail_search: bool,
         delay: Option<Duration>,
@@ -256,6 +326,39 @@ mod tests {
             let _ = axum::serve(listener, app).await;
         });
         (format!("http://{addr}"), hits)
+    }
+
+    async fn tv_search(State(state): State<FakeState>, request: Request) -> Response {
+        if let Some(delay) = state.delay {
+            tokio::time::sleep(delay).await;
+        }
+        let path = request.uri().to_string();
+        let authorization = request
+            .headers()
+            .get(header::AUTHORIZATION)
+            .and_then(|value| value.to_str().ok())
+            .map(str::to_string);
+        state.hits.lock().expect("hits").push(Hit {
+            path: path.clone(),
+            authorization,
+        });
+        if state.unauthorized {
+            return StatusCode::UNAUTHORIZED.into_response();
+        }
+        if state.fail_search {
+            return StatusCode::INTERNAL_SERVER_ERROR.into_response();
+        }
+        let body = if path.contains("The+Bear") || path.contains("The%20Bear") {
+            r#"{"results":[{"name":"The Bear","first_air_date":"2022-06-23","poster_path":"/tv-poster.jpg"}]}"#
+        } else {
+            r#"{"results":[]}"#
+        };
+        (
+            StatusCode::OK,
+            [(header::CONTENT_TYPE, "application/json")],
+            Body::from(body),
+        )
+            .into_response()
     }
 
     async fn search(State(state): State<FakeState>, request: Request) -> Response {
@@ -389,5 +492,52 @@ mod tests {
         let client = TmdbClient::with_bases(&base, &base, Some("v3-key-not-logged".into()));
         assert!(client.fetch_poster("Heat", Some(1995)).await.is_none());
         assert_eq!(hits.lock().expect("hits").len(), 1);
+    }
+
+    #[tokio::test]
+    async fn tmdb_tv_search_downloads_show_poster_and_sends_env_key_as_header() {
+        let (base, hits) = spawn_fake_tv(false).await;
+        let client = client_from_env(&base, Some("header-key"));
+        let bytes = client.fetch_show_poster("The Bear").await;
+
+        assert_eq!(bytes.as_deref(), Some(FAKE_JPEG));
+        let hits = hits.lock().expect("hits");
+        let search = hits
+            .iter()
+            .find(|hit| hit.path.starts_with("/search/tv"))
+            .expect("tv search request");
+        assert_eq!(search.authorization.as_deref(), Some("Bearer header-key"));
+        assert!(search.path.contains("query=The+Bear") || search.path.contains("query=The Bear"));
+        let poster = hits
+            .iter()
+            .find(|hit| hit.path == "/tv-poster.jpg")
+            .expect("poster download");
+        assert!(poster.authorization.is_none());
+    }
+
+    #[tokio::test]
+    async fn tv_search_without_key_makes_no_request() {
+        let (base, hits) = spawn_fake_tv(false).await;
+        let client = client_from_env(&base, None);
+        assert!(client.fetch_show_poster("The Bear").await.is_none());
+        assert!(hits.lock().expect("hits").is_empty());
+    }
+
+    #[tokio::test]
+    async fn tv_search_server_error_returns_no_poster() {
+        let (base, hits) = spawn_fake_tv(true).await;
+        let client = TmdbClient::with_bases(&base, &base, Some("header-key".into()));
+        assert!(client.fetch_show_poster("The Bear").await.is_none());
+        assert_eq!(hits.lock().expect("hits").len(), 1);
+    }
+
+    #[tokio::test]
+    async fn tv_search_without_results_returns_no_poster() {
+        let (base, hits) = spawn_fake_tv(false).await;
+        let client = TmdbClient::with_bases(&base, &base, Some("header-key".into()));
+        assert!(client.fetch_show_poster("Unknown Show").await.is_none());
+        let hits = hits.lock().expect("hits");
+        assert_eq!(hits.len(), 1);
+        assert!(hits[0].path.starts_with("/search/tv"));
     }
 }

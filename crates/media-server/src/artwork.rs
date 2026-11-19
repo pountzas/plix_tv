@@ -10,6 +10,14 @@ pub trait ArtworkSource: Send + Sync {
         title: &'a str,
         year: Option<u16>,
     ) -> Pin<Box<dyn Future<Output = Option<Vec<u8>>> + Send + 'a>>;
+
+    /// TV show poster bytes. The default skips show artwork (e.g. movie-only fakes in tests).
+    fn show_poster_bytes<'a>(
+        &'a self,
+        _title: &'a str,
+    ) -> Pin<Box<dyn Future<Output = Option<Vec<u8>>> + Send + 'a>> {
+        Box::pin(async move { None })
+    }
 }
 
 /// Calls [`MetadataProvider::find_movie`], then downloads `poster_bytes_url`.
