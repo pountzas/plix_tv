@@ -18,6 +18,7 @@ fn h264_aac_mp4_direct_plays_on_h264_aac_mp4_client() {
             index: 1,
             codec: "aac".into(),
             language: None,
+            channels: None,
         }],
         subtitles: vec![],
     };
@@ -50,6 +51,7 @@ fn hevc_video_on_h264_only_client_transcodes() {
             index: 1,
             codec: "aac".into(),
             language: None,
+            channels: None,
         }],
         subtitles: vec![],
     };
@@ -80,6 +82,7 @@ fn transcode_with_default_hw_accel_uses_libx264() {
             index: 1,
             codec: "aac".into(),
             language: None,
+            channels: None,
         }],
         subtitles: vec![],
     };
@@ -111,6 +114,7 @@ fn transcode_with_nvenc_uses_h264_nvenc() {
             index: 1,
             codec: "aac".into(),
             language: None,
+            channels: None,
         }],
         subtitles: vec![],
     };
@@ -142,6 +146,7 @@ fn transcode_with_qsv_uses_h264_qsv() {
             index: 1,
             codec: "aac".into(),
             language: None,
+            channels: None,
         }],
         subtitles: vec![],
     };
@@ -173,6 +178,7 @@ fn h264_aac_mkv_remuxes_for_mp4_only_client() {
             index: 1,
             codec: "aac".into(),
             language: None,
+            channels: None,
         }],
         subtitles: vec![],
     };
@@ -204,6 +210,7 @@ fn empty_video_caps_is_unavailable_no_video_codec() {
             index: 1,
             codec: "aac".into(),
             language: None,
+            channels: None,
         }],
         subtitles: vec![],
     };
@@ -235,6 +242,7 @@ fn h264_ac3_mp4_transcodes_for_aac_only_client() {
             index: 1,
             codec: "ac3".into(),
             language: None,
+            channels: None,
         }],
         subtitles: vec![],
     };
@@ -286,6 +294,7 @@ fn aac_mp4_without_video_direct_plays() {
             index: 0,
             codec: "aac".into(),
             language: None,
+            channels: None,
         }],
         subtitles: vec![],
     };
@@ -313,6 +322,7 @@ fn aac_mkv_without_video_remuxes_for_mp4_only_client() {
             index: 0,
             codec: "aac".into(),
             language: None,
+            channels: None,
         }],
         subtitles: vec![],
     };
@@ -340,6 +350,7 @@ fn flac_without_video_is_unavailable_without_a_video_encoder() {
             index: 0,
             codec: "flac".into(),
             language: None,
+            channels: None,
         }],
         subtitles: vec![],
     };

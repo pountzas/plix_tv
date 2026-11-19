@@ -1,4 +1,5 @@
 use std::path::Path;
+use std::sync::Arc;
 
 use axum::extract::{Extension, Path as AxumPath, State};
 use axum::http::StatusCode;
@@ -33,17 +34,22 @@ impl From<ScanSummary> for ScanSummaryDto {
     }
 }
 
-struct SkipProbe;
+struct LogProbe {
+    inner: Arc<dyn Probe + Send + Sync>,
+}
 
-impl Probe for SkipProbe {
-    fn probe(&self, _path: &Path) -> Result<ProbeResult, ProbeError> {
-        Ok(ProbeResult {
-            container: String::new(),
-            duration_ms: None,
-            video: vec![],
-            audio: vec![],
-            subtitles: vec![],
-        })
+impl Probe for LogProbe {
+    fn probe(&self, path: &Path) -> Result<ProbeResult, ProbeError> {
+        match self.inner.probe(path) {
+            ok @ Ok(_) => ok,
+            Err(err) => {
+                eprintln!(
+                    "skipping probe during library scan: path={} error={err}",
+                    path.display()
+                );
+                Err(err)
+            }
+        }
     }
 }
 
@@ -77,10 +83,25 @@ pub async fn scan_library_handler(
         kind: library.kind,
         path: library.path.clone(),
     };
-    let catalog = DbCatalog::new(&state.pool);
-    let summary = scan_library(&catalog, &scan_lib, &SkipProbe)
-        .await
-        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    let pool = state.pool.clone();
+    let probe = Arc::new(LogProbe {
+        inner: state.probe.clone(),
+    });
+
+    let summary = tokio::task::spawn_blocking(move || {
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .expect("current-thread runtime for library scan");
+        rt.block_on(async move {
+            let catalog = DbCatalog::new(&pool);
+            scan_library(&catalog, &scan_lib, probe.as_ref()).await
+        })
+    })
+    .await
+    .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
+    .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+
     let poster_state = state.clone();
     let library_id = library.id.clone();
     tokio::spawn(async move {

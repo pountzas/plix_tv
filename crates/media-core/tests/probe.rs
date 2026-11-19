@@ -44,6 +44,18 @@ fn probe_result_ignores_attached_cover_art() {
 }
 
 #[test]
+fn probe_result_from_ffprobe_json_reads_audio_channel_count() {
+    let json = r#"{
+        "streams": [
+            { "index": 1, "codec_type": "audio", "codec_name": "ac3", "channels": 6 }
+        ]
+    }"#;
+    let result = media_core::probe_result_from_ffprobe_json(json).expect("json");
+    assert_eq!(result.audio.len(), 1);
+    assert_eq!(result.audio[0].channels, Some(6));
+}
+
+#[test]
 fn fake_probe_returns_canned_probe_result() {
     let canned = ProbeResult {
         container: "matroska".to_string(),

@@ -25,6 +25,7 @@ pub struct AudioStream {
     pub index: u32,
     pub codec: String,
     pub language: Option<String>,
+    pub channels: Option<u32>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -102,6 +103,8 @@ struct FfprobeStream {
     codec_name: String,
     #[serde(default)]
     disposition: FfprobeDisposition,
+    #[serde(default)]
+    channels: Option<u32>,
 }
 
 pub fn probe_result_from_ffprobe_json(json: &str) -> Result<ProbeResult, ProbeError> {
@@ -124,6 +127,7 @@ pub fn probe_result_from_ffprobe_json(json: &str) -> Result<ProbeResult, ProbeEr
                 index: stream.index,
                 codec: stream.codec_name,
                 language: None,
+                channels: stream.channels,
             }),
             "subtitle" => subtitles.push(SubtitleStream {
                 index: stream.index,

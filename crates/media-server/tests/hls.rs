@@ -51,6 +51,7 @@ fn hevc_probe() -> ProbeResult {
             index: 1,
             codec: "aac".to_string(),
             language: None,
+            channels: None,
         }],
         subtitles: Vec::new(),
     }
@@ -559,6 +560,7 @@ async fn remux_session_records_remux_mode() {
             index: 1,
             codec: "aac".into(),
             language: None,
+            channels: None,
         }],
         subtitles: Vec::new(),
     }));

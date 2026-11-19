@@ -4,6 +4,7 @@ pub mod catalog;
 pub mod devices;
 pub mod error;
 pub mod libraries;
+pub mod media_info;
 pub mod music;
 pub mod progress;
 
@@ -18,6 +19,10 @@ pub use devices::{
 };
 pub use error::DbError;
 pub use libraries::{get_library, insert_library, list_libraries, LibraryRecord};
+pub use media_info::{
+    get_media_info, replace_streams_for_file, AudioStreamRecord, MediaInfo, SubtitleStreamRecord,
+    VideoStreamRecord,
+};
 pub use music::{
     get_album, get_artist_by_name, get_track_by_title, list_albums, list_artists, list_tracks,
     scan_music_library, upsert_parsed_track,

@@ -3,12 +3,14 @@ use std::path::PathBuf;
 use media_core::{
     scan_library, stable_episode_id, stable_movie_id, stable_season_id, stable_show_id, Catalog,
     CatalogEpisode, CatalogError, CatalogMediaFile, CatalogMovie, CatalogSeason, CatalogShow,
-    FakeProbe, LibraryKind, ProbeResult, ScanLibrary,
+    FakeProbe, LibraryKind, ProbeError, Probe, ProbeResult, ScanLibrary, SubtitleStream,
+    VideoStream, AudioStream,
 };
 use media_db::{
-    get_episode, get_movie, get_season, get_show, insert_library, EpisodeRecord, LibraryRecord,
-    MovieRecord, SeasonRecord, ShowRecord,
+    get_episode, get_media_info, get_movie, get_season, get_show, insert_library, EpisodeRecord,
+    LibraryRecord, MovieRecord, SeasonRecord, ShowRecord,
 };
+use std::path::Path;
 use sqlx::sqlite::{SqliteConnectOptions, SqlitePool};
 
 async fn temp_pool() -> SqlitePool {
@@ -95,16 +97,48 @@ impl Catalog for DbCatalog<'_> {
         .await
         .map_err(|e| CatalogError::Message(e.to_string()))
     }
+
+    async fn replace_media_probe(
+        &self,
+        media_file_id: &str,
+        probe: &ProbeResult,
+    ) -> Result<(), CatalogError> {
+        media_db::replace_streams_for_file(self.pool, media_file_id, probe)
+            .await
+            .map_err(|e| CatalogError::Message(e.to_string()))
+    }
 }
 
-fn empty_probe() -> FakeProbe {
+fn heat_probe() -> FakeProbe {
     FakeProbe::new(ProbeResult {
-        container: String::new(),
-        duration_ms: None,
-        video: vec![],
-        audio: vec![],
-        subtitles: vec![],
+        container: "mkv".to_string(),
+        duration_ms: Some(10_200_000),
+        video: vec![VideoStream {
+            index: 0,
+            codec: "h264".to_string(),
+            width: Some(1920),
+            height: Some(1080),
+        }],
+        audio: vec![AudioStream {
+            index: 1,
+            codec: "ac3".to_string(),
+            language: Some("eng".to_string()),
+            channels: Some(6),
+        }],
+        subtitles: vec![SubtitleStream {
+            index: 2,
+            codec: "subrip".to_string(),
+            language: Some("ell".to_string()),
+        }],
     })
+}
+
+struct FailingProbe;
+
+impl Probe for FailingProbe {
+    fn probe(&self, _path: &Path) -> Result<ProbeResult, ProbeError> {
+        Err(ProbeError::Ffprobe("broken".to_string()))
+    }
 }
 
 #[tokio::test]
@@ -125,7 +159,7 @@ async fn scan_movies_library_upserts_heat() {
         kind: library.kind,
         path: library.path.clone(),
     };
-    let summary = scan_library(&catalog, &scan_lib, &empty_probe())
+    let summary = scan_library(&catalog, &scan_lib, &heat_probe())
         .await
         .expect("scan");
 
@@ -151,6 +185,45 @@ async fn scan_movies_library_upserts_heat() {
         file_path.ends_with("Heat (1995).mkv"),
         "unexpected path: {file_path}"
     );
+
+    let info = get_media_info(&pool, &movie_id)
+        .await
+        .expect("get media info")
+        .expect("media info");
+    assert_eq!(info.duration_ms, Some(10_200_000));
+    assert_eq!(info.video.len(), 1);
+    assert_eq!(info.audio[0].channels, Some(6));
+}
+
+#[tokio::test]
+async fn scan_still_lists_movie_when_probe_fails() {
+    let pool = temp_pool().await;
+    let movies_path = fixtures_lib().join("Movies");
+    let library = LibraryRecord {
+        id: "lib-movies".to_string(),
+        name: "Movies".to_string(),
+        kind: LibraryKind::Movies,
+        path: movies_path.to_string_lossy().into_owned(),
+    };
+    insert_library(&pool, &library).await.expect("insert library");
+
+    let catalog = DbCatalog { pool: &pool };
+    let scan_lib = ScanLibrary {
+        id: library.id.clone(),
+        kind: library.kind,
+        path: library.path.clone(),
+    };
+    scan_library(&catalog, &scan_lib, &FailingProbe)
+        .await
+        .expect("scan must not fail when probe fails");
+
+    let movie_id = stable_movie_id(&library.id, "Heat", Some(1995));
+    let info = get_media_info(&pool, &movie_id)
+        .await
+        .expect("get media info")
+        .expect("media info");
+    assert_eq!(info.duration_ms, None);
+    assert!(info.video.is_empty());
 }
 
 #[tokio::test]
@@ -171,7 +244,7 @@ async fn scan_tv_library_upserts_the_bear_s02e04() {
         kind: library.kind,
         path: library.path.clone(),
     };
-    let summary = scan_library(&catalog, &scan_lib, &empty_probe())
+    let summary = scan_library(&catalog, &scan_lib, &heat_probe())
         .await
         .expect("scan");
 
