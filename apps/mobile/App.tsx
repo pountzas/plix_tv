@@ -19,7 +19,7 @@ import { NowPlayingScreen } from './src/screens/NowPlayingScreen'
 import { PairScreen } from './src/screens/PairScreen'
 import { PlayerScreen } from './src/screens/PlayerScreen'
 import { DevicesPlaceholder } from './src/screens/tabs/DevicesPlaceholder'
-import { SearchPlaceholder } from './src/screens/tabs/SearchPlaceholder'
+import { SearchScreen } from './src/screens/SearchScreen'
 import { SettingsPlaceholder } from './src/screens/tabs/SettingsPlaceholder'
 import { colors } from './src/theme/tokens'
 import { usePlixFonts } from './src/theme/usePlixFonts'
@@ -97,7 +97,13 @@ export default function App() {
                 onPlayOnTv={playOnTv}
               />
             ) : screen.tab === 'search' ? (
-              <SearchPlaceholder />
+              <SearchScreen
+                onNeedPair={goPair}
+                onOpenMovie={(movieId) => playMedia(movieId, 'movie')}
+                onOpenShow={() => {
+                  dispatch({ type: 'selectTab', tab: 'library' })
+                }}
+              />
             ) : screen.tab === 'devices' ? (
               <DevicesPlaceholder />
             ) : (
