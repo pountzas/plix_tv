@@ -5,10 +5,6 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import './index.css'
 import { App } from './App.tsx'
 
-function handlePlay(streamUrl: string) {
-  void invoke('player_load', { url: streamUrl })
-}
-
 async function handleLanEnabledChange(enabled: boolean): Promise<void> {
   await invoke('set_lan_enabled', { enabled })
 }
@@ -36,7 +32,6 @@ function Root() {
 
   return (
     <App
-      onPlay={handlePlay}
       onLanEnabledChange={handleLanEnabledChange}
       initialLanEnabled={initialLanEnabled}
     />

@@ -2,6 +2,7 @@ import { useMutation, useQuery } from '@tanstack/react-query'
 import type { PlixClient } from '../api/types'
 import { resolvePlayableUrl } from '../lib/playback'
 import { joinStreamUrl } from '../lib/urls'
+import { EmbeddedVideoSurface } from '../player/EmbeddedVideoSurface'
 import { usePlayerChromeStore } from '../stores/playerChromeStore'
 
 export type LibraryViewProps = {
@@ -93,7 +94,18 @@ export function LibraryView({ client, baseUrl, onPlay }: LibraryViewProps) {
       {streamUrl == null ? (
         <p>No stream selected</p>
       ) : (
-        <p>Playing: {streamUrl}</p>
+        <>
+          <EmbeddedVideoSurface streamUrl={streamUrl} />
+          <p className="player-stream-label">Playing: {streamUrl}</p>
+          <button
+            type="button"
+            onClick={() => {
+              setStreamUrl(null)
+            }}
+          >
+            Stop
+          </button>
+        </>
       )}
     </section>
   </>
