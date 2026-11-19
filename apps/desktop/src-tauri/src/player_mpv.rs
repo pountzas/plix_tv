@@ -687,7 +687,7 @@ mod tests {
         player
             .load("http://127.0.0.1:32400/stream/second")
             .expect("second load");
-        let lines = server.wait_lines(already + 1, Duration::from_secs(3));
+        let lines = server.wait_lines(already + 2, Duration::from_secs(3));
         let commands: Vec<Value> = lines.iter().map(|line| ipc_command(line)).collect();
         assert!(
             commands.iter().any(|command| {
