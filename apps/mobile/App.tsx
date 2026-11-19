@@ -56,9 +56,12 @@ export default function App() {
 
   const goPair = useCallback(() => dispatch({ type: 'goPair' }), [])
   const goLibrary = useCallback(() => dispatch({ type: 'goLibrary' }), [])
-  const playMedia = useCallback((mediaId: string, mediaKind: MediaKindDto) => {
-    dispatch({ type: 'playMedia', mediaId, mediaKind })
-  }, [])
+  const playMedia = useCallback(
+    (mediaId: string, mediaKind: MediaKindDto, title: string) => {
+      dispatch({ type: 'playMedia', mediaId, mediaKind, title })
+    },
+    [],
+  )
   const playOnTv = useCallback((mediaId: string, mediaKind: MediaKindDto) => {
     dispatch({ type: 'playOnTv', mediaId, mediaKind })
   }, [])
@@ -129,6 +132,7 @@ export default function App() {
         <PlayerScreen
           mediaId={screen.mediaId}
           mediaKind={screen.mediaKind}
+          title={screen.title}
           onBack={goLibrary}
           onNeedPair={goPair}
           onPlayOnTvHandoff={playOnTvHandoff}

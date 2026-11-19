@@ -389,3 +389,34 @@ fn m4a_with_cover_art_direct_plays() {
     assert_eq!(plan.url_path.as_deref(), Some("/stream/m1"));
     assert_eq!(plan.video_encoder, None);
 }
+
+#[test]
+fn decide_includes_primary_video_height_when_present() {
+    let file = ProbeResult {
+        container: "mp4".into(),
+        duration_ms: Some(1000),
+        video: vec![VideoStream {
+            index: 0,
+            codec: "h264".into(),
+            width: Some(1920),
+            height: Some(1080),
+        }],
+        audio: vec![AudioStream {
+            index: 1,
+            codec: "aac".into(),
+            language: None,
+            channels: None,
+        }],
+        subtitles: vec![],
+    };
+    let caps = ClientCapabilities {
+        video: vec!["h264".into()],
+        audio: vec!["aac".into()],
+        containers: vec!["mp4".into()],
+        max_width: None,
+        hdr: vec![],
+        ..Default::default()
+    };
+    let plan = decide(&file, &caps, "m1");
+    assert_eq!(plan.video_height, Some(1080));
+}

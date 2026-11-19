@@ -21,9 +21,6 @@ export async function castFromPlayerPosition(input: {
 }): Promise<{ tvName: string; sessionId: string }> {
   input.pausePlayer?.()
   await input.client.putProgress(input.mediaId, input.positionMs)
-  if (input.localSessionId !== null && input.localSessionId !== '') {
-    await input.client.deletePlaybackSession(input.localSessionId)
-  }
   const started = await startCast(
     input.client,
     input.mediaId,
@@ -35,6 +32,11 @@ export async function castFromPlayerPosition(input: {
       type: 'Seek',
       positionMs: input.positionMs,
     })
+  }
+  if (input.localSessionId !== null && input.localSessionId !== '') {
+    await input.client
+      .deletePlaybackSession(input.localSessionId)
+      .catch(() => undefined)
   }
   return started
 }

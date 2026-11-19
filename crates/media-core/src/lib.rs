@@ -20,7 +20,10 @@ pub use pairing::{
     new_pairing_pin, pin_matches, DeviceKind, PairingError, PairingPin,
 };
 pub use capabilities::{ClientCapabilities, HwAccel};
-pub use playback::{decide, decide_direct_play, encode_path_segment, PlaybackMode, PlaybackPlan};
+pub use playback::{
+    decide, decide_direct_play, encode_path_segment, primary_video_height, PlaybackMode,
+    PlaybackPlan,
+};
 pub use probe::{
     probe_result_from_ffprobe_json, AudioStream, FakeProbe, Probe, ProbeError, ProbeResult,
     SubtitleStream, VideoStream,

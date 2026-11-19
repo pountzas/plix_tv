@@ -15,3 +15,10 @@ test('resolveResumePositionMs returns zero when nothing is saved', async () => {
   const position = await resolveResumePositionMs('movie-1', undefined, async () => null)
   expect(position).toBe(0)
 })
+
+test('resolveResumePositionMs returns zero when getProgress fails', async () => {
+  const position = await resolveResumePositionMs('movie-1', undefined, async () => {
+    throw new Error('offline')
+  })
+  expect(position).toBe(0)
+})

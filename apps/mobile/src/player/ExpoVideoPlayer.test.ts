@@ -34,20 +34,6 @@ describe('createExpoVideoPlayer', () => {
     expect(player.currentTime).toBe(2.5)
   })
 
-  it('seekToMs writes seconds to currentTime', () => {
-    const player = {
-      currentTime: 0,
-      duration: 90,
-      playing: false,
-      replaceAsync: vi.fn(async () => {}),
-      play: vi.fn(),
-      pause: vi.fn(),
-    }
-    const mediaPlayer = createExpoVideoPlayer(player)
-    mediaPlayer.seekToMs(2500)
-    expect(player.currentTime).toBe(2.5)
-  })
-
   it('load sends Authorization bearer headers when authToken is set', async () => {
     const player = {
       currentTime: 0,

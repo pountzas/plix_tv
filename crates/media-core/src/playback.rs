@@ -18,13 +18,19 @@ pub struct PlaybackPlan {
     pub reason: Option<String>,
     pub video_encoder: Option<String>,
     pub hw_accel: HwAccel,
+    pub video_height: Option<u32>,
 }
 
 fn caps_list_contains(list: &[String], value: &str) -> bool {
     list.iter().any(|entry| entry == value)
 }
 
+pub fn primary_video_height(file: &ProbeResult) -> Option<u32> {
+    file.video.first().and_then(|stream| stream.height)
+}
+
 pub fn decide(file: &ProbeResult, caps: &ClientCapabilities, media_id: &str) -> PlaybackPlan {
+    let video_height = primary_video_height(file);
     if caps.video.is_empty() {
         return PlaybackPlan {
             mode: PlaybackMode::Unavailable,
@@ -32,6 +38,7 @@ pub fn decide(file: &ProbeResult, caps: &ClientCapabilities, media_id: &str) -> 
             reason: Some("no_video_codec".to_string()),
             video_encoder: None,
             hw_accel: HwAccel::None,
+            video_height,
         };
     }
 
@@ -53,6 +60,7 @@ pub fn decide(file: &ProbeResult, caps: &ClientCapabilities, media_id: &str) -> 
                 reason: None,
                 video_encoder: None,
                 hw_accel: HwAccel::None,
+                video_height: None,
             };
         }
         if audio_ok {
@@ -62,6 +70,7 @@ pub fn decide(file: &ProbeResult, caps: &ClientCapabilities, media_id: &str) -> 
                 reason: None,
                 video_encoder: None,
                 hw_accel: HwAccel::None,
+                video_height: None,
             };
         }
         return PlaybackPlan {
@@ -70,6 +79,7 @@ pub fn decide(file: &ProbeResult, caps: &ClientCapabilities, media_id: &str) -> 
             reason: Some("audio_codec_unsupported".to_string()),
             video_encoder: None,
             hw_accel: HwAccel::None,
+            video_height: None,
         };
     }
 
@@ -87,11 +97,12 @@ pub fn decide(file: &ProbeResult, caps: &ClientCapabilities, media_id: &str) -> 
             reason: None,
             video_encoder: None,
             hw_accel: HwAccel::None,
+            video_height,
         };
     }
 
     if !video_ok {
-        return transcode_plan(caps.hw_accel);
+        return transcode_plan(caps.hw_accel, video_height);
     }
 
     if video_ok && audio_ok && !container_ok {
@@ -101,19 +112,21 @@ pub fn decide(file: &ProbeResult, caps: &ClientCapabilities, media_id: &str) -> 
             reason: None,
             video_encoder: None,
             hw_accel: HwAccel::None,
+            video_height,
         };
     }
 
-    transcode_plan(caps.hw_accel)
+    transcode_plan(caps.hw_accel, video_height)
 }
 
-fn transcode_plan(hw_accel: HwAccel) -> PlaybackPlan {
+fn transcode_plan(hw_accel: HwAccel, video_height: Option<u32>) -> PlaybackPlan {
     PlaybackPlan {
         mode: PlaybackMode::Transcode,
         url_path: None,
         reason: None,
         video_encoder: Some(hw_accel.video_encoder().to_string()),
         hw_accel,
+        video_height,
     }
 }
 
@@ -138,6 +151,7 @@ pub fn decide_direct_play(file_exists: bool, media_id: &str) -> PlaybackPlan {
             reason: None,
             video_encoder: None,
             hw_accel: HwAccel::None,
+            video_height: None,
         }
     } else {
         PlaybackPlan {
@@ -146,6 +160,7 @@ pub fn decide_direct_play(file_exists: bool, media_id: &str) -> PlaybackPlan {
             reason: Some("file_not_found".to_string()),
             video_encoder: None,
             hw_accel: HwAccel::None,
+            video_height: None,
         }
     }
 }

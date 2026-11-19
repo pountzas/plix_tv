@@ -6,6 +6,10 @@ export async function resolveResumePositionMs(
   if (startPositionMs !== undefined) {
     return startPositionMs
   }
-  const saved = await getProgress(_mediaId)
-  return saved ?? 0
+  try {
+    const saved = await getProgress(_mediaId)
+    return saved ?? 0
+  } catch {
+    return 0
+  }
 }

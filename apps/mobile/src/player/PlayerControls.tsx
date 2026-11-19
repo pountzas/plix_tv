@@ -3,6 +3,7 @@ import {
   StyleSheet,
   Text,
   View,
+  type AccessibilityActionEvent,
   type LayoutChangeEvent,
 } from 'react-native'
 import { useCallback, useState } from 'react'
@@ -50,6 +51,17 @@ export function PlayerControls({
     setScrubWidth(event.nativeEvent.layout.width)
   }, [])
 
+  const onScrubAccessibilityAction = useCallback(
+    (event: AccessibilityActionEvent) => {
+      if (event.nativeEvent.actionName === 'increment') {
+        onSeekForward()
+      } else if (event.nativeEvent.actionName === 'decrement') {
+        onSeekBack()
+      }
+    },
+    [onSeekBack, onSeekForward],
+  )
+
   const timeLabel =
     durationMs > 0
       ? formatPlaybackRange(elapsedMs, durationMs)
@@ -82,6 +94,17 @@ export function PlayerControls({
         }}
         accessibilityRole="adjustable"
         accessibilityLabel="Playback position"
+        accessibilityValue={{
+          min: 0,
+          max: durationMs,
+          now: elapsedMs,
+          text: timeLabel,
+        }}
+        accessibilityActions={[
+          { name: 'increment', label: 'Seek forward 10 seconds' },
+          { name: 'decrement', label: 'Seek back 10 seconds' },
+        ]}
+        onAccessibilityAction={onScrubAccessibilityAction}
       >
         <View
           style={[
@@ -96,7 +119,12 @@ export function PlayerControls({
         />
       </Pressable>
       <View style={styles.transportRow}>
-        <Pressable onPress={onSeekBack} style={styles.transportButton} accessibilityRole="button">
+        <Pressable
+          onPress={onSeekBack}
+          style={styles.transportButton}
+          accessibilityRole="button"
+          accessibilityLabel="Seek back 10 seconds"
+        >
           <Text style={styles.transportLabel}>⟲10</Text>
         </Pressable>
         <Pressable
@@ -106,7 +134,12 @@ export function PlayerControls({
         >
           <Text style={styles.playLabel}>{playing ? 'Pause' : 'Play'}</Text>
         </Pressable>
-        <Pressable onPress={onSeekForward} style={styles.transportButton} accessibilityRole="button">
+        <Pressable
+          onPress={onSeekForward}
+          style={styles.transportButton}
+          accessibilityRole="button"
+          accessibilityLabel="Seek forward 10 seconds"
+        >
           <Text style={styles.transportLabel}>10⟳</Text>
         </Pressable>
       </View>

@@ -35,7 +35,7 @@ type TvHandoff = {
 type PlayerScreenProps = {
   mediaId: string
   mediaKind: MediaKindDto
-  title?: string
+  title: string
   startPositionMs?: number
   onBack: () => void
   onNeedPair: () => void
@@ -60,7 +60,6 @@ export function PlayerScreen({
   const [pairing, setPairing] = useState<PairingState | undefined>(undefined)
   const [error, setError] = useState<string | null>(null)
   const [starting, setStarting] = useState(true)
-  const [sessionId, setSessionId] = useState<string | null>(null)
   const [playbackSession, setPlaybackSession] = useState<PlaybackSessionResponse | null>(
     null,
   )
@@ -68,6 +67,7 @@ export function PlayerScreen({
   const [durationMs, setDurationMs] = useState(0)
   const [playing, setPlaying] = useState(false)
   const [castBusy, setCastBusy] = useState(false)
+  const localSessionRef = useRef<string | null>(null)
 
   const videoRef = useRef<VideoViewType>(null)
   const videoPlayer = useVideoPlayer(null, (player) => {
@@ -106,6 +106,7 @@ export function PlayerScreen({
       return
     }
 
+    localSessionRef.current = null
     let cancelled = false
     const client = createClient({
       baseUrl: pairing.baseUrl,
@@ -132,7 +133,6 @@ export function PlayerScreen({
       setDurationMs(mediaPlayer.getDurationMs())
     })
 
-    let activeSessionId: string | null = null
     void (async () => {
       setStarting(true)
       setError(null)
@@ -155,12 +155,13 @@ export function PlayerScreen({
         )
         if (cancelled) {
           if (playback.sessionId !== null && playback.sessionId !== '') {
-            void client.deletePlaybackSession(playback.sessionId)
+            void client
+              .deletePlaybackSession(playback.sessionId)
+              .catch(() => undefined)
           }
           return
         }
-        activeSessionId = playback.sessionId
-        setSessionId(playback.sessionId)
+        localSessionRef.current = playback.sessionId
         setPlaybackSession(playback.session)
         setElapsedMs(mediaPlayer.getPositionMs())
         setDurationMs(mediaPlayer.getDurationMs())
@@ -185,8 +186,9 @@ export function PlayerScreen({
       cancelled = true
       playingSubscription.remove()
       timeSubscription.remove()
-      if (activeSessionId !== null && activeSessionId !== '') {
-        void client.deletePlaybackSession(activeSessionId)
+      const sessionToDelete = localSessionRef.current
+      if (sessionToDelete !== null && sessionToDelete !== '') {
+        void client.deletePlaybackSession(sessionToDelete).catch(() => undefined)
       }
     }
   }, [mediaId, mediaKind, mediaPlayer, pairing, startPositionMs, videoPlayer])
@@ -242,13 +244,13 @@ export function PlayerScreen({
           mediaId,
           mediaKind,
           positionMs: mediaPlayer.getPositionMs(),
-          localSessionId: sessionId,
+          localSessionId: localSessionRef.current,
           selectedTvId: selectedId,
           pausePlayer: () => {
             mediaPlayer.pause()
           },
         })
-        setSessionId(null)
+        localSessionRef.current = null
         onPlayOnTvHandoff(mediaId, mediaKind, handoff)
       } catch (err) {
         setError(err instanceof Error ? err.message : 'Play on TV failed')
@@ -256,7 +258,7 @@ export function PlayerScreen({
         setCastBusy(false)
       }
     })()
-  }, [mediaId, mediaKind, mediaPlayer, onPlayOnTvHandoff, pairing, sessionId, store])
+  }, [mediaId, mediaKind, mediaPlayer, onPlayOnTvHandoff, pairing, store])
 
   if (pairing === undefined) {
     return (
@@ -266,7 +268,7 @@ export function PlayerScreen({
     )
   }
 
-  const displayTitle = title ?? mediaId
+  const displayTitle = title
   const mode = playbackSession?.mode ?? 'direct_play'
 
   return (

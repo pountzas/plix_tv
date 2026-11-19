@@ -6,7 +6,7 @@ export type AppScreen =
   | { name: 'boot' }
   | { name: 'pair' }
   | { name: 'main'; tab: MainTab }
-  | { name: 'player'; mediaId: string; mediaKind: MediaKindDto }
+  | { name: 'player'; mediaId: string; mediaKind: MediaKindDto; title: string }
   | {
       name: 'remote'
       mediaId: string
@@ -21,7 +21,7 @@ export type AppScreenAction =
   | { type: 'selectTab'; tab: MainTab }
   | { type: 'goPair' }
   | { type: 'goLibrary' }
-  | { type: 'playMedia'; mediaId: string; mediaKind: MediaKindDto }
+  | { type: 'playMedia'; mediaId: string; mediaKind: MediaKindDto; title: string }
   | { type: 'playOnTv'; mediaId: string; mediaKind: MediaKindDto }
   | {
       type: 'playOnTvHandoff'
@@ -52,6 +52,7 @@ export function reduceAppScreen(
         name: 'player',
         mediaId: action.mediaId,
         mediaKind: action.mediaKind,
+        title: action.title,
       }
     case 'playOnTv':
       return {

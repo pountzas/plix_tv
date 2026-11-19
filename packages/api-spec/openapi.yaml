@@ -1084,6 +1084,10 @@ components:
           type: string
           nullable: true
           description: Set for transcode. libx264, h264_nvenc, or h264_qsv.
+        videoHeight:
+          type: integer
+          nullable: true
+          description: Pixel height of the primary video stream when client capabilities triggered a probe.
         sessionId:
           type: string
           nullable: true

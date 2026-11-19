@@ -38,7 +38,7 @@ type SelectedMedia = {
 
 type LibraryScreenProps = {
   onNeedPair: () => void
-  onPlay: (mediaId: string, mediaKind: MediaKindDto) => void
+  onPlay: (mediaId: string, mediaKind: MediaKindDto, title: string) => void
   onPlayOnTv: (mediaId: string, mediaKind: MediaKindDto) => void
   store?: KeyValueStore
 }
@@ -209,7 +209,7 @@ export function LibraryScreen({
             pairing={pairing}
             selected={selected?.mediaId === item.id && selected.mediaKind === 'movie'}
             onSelect={() => setSelected({ mediaId: item.id, mediaKind: 'movie' })}
-            onPlay={() => onPlay(item.id, 'movie')}
+            onPlay={() => onPlay(item.id, 'movie', item.title)}
           />
         )}
         ListEmptyComponent={
@@ -250,7 +250,9 @@ export function LibraryScreen({
                 onSelectEpisode={(episodeId) =>
                   setSelected({ mediaId: episodeId, mediaKind: 'episode' })
                 }
-                onPlayEpisode={(episodeId) => onPlay(episodeId, 'episode')}
+                onPlayEpisode={(episodeId, episodeTitle) =>
+                  onPlay(episodeId, 'episode', episodeTitle)
+                }
               />
             )}
             {music === null ? null : (
@@ -261,7 +263,9 @@ export function LibraryScreen({
                     <Text style={styles.rowTitle}>{title}</Text>
                     <Button
                       title="Play"
-                      onPress={() => onPlay(music.playIds[index] ?? '', 'movie')}
+                      onPress={() =>
+                        onPlay(music.playIds[index] ?? '', 'movie', title)
+                      }
                     />
                   </View>
                 ))}
