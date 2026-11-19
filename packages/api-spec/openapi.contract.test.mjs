@@ -34,6 +34,8 @@ const REQUIRED_PATHS = new Set([
   '/api/devices/{id}',
   '/api/devices/{id}/events',
   '/api/devices/{id}/capabilities',
+  '/api/updates/{app}',
+  '/updates/{app}/{fileName}',
 ])
 
 const REQUIRED_SCHEMAS = new Set([
@@ -53,6 +55,7 @@ const REQUIRED_SCHEMAS = new Set([
   'DeviceDto',
   'DeviceKind',
   'ProgressDto',
+  'UpdateManifestDto',
 ])
 
 function loadSpec() {

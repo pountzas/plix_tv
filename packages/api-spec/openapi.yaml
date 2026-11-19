@@ -519,6 +519,102 @@ paths:
         '500':
           $ref: '#/components/responses/InternalError'
 
+  /api/updates/{app}:
+    get:
+      operationId: getUpdateManifest
+      summary: OTA manifest for an app (android-tv or mobile)
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: app
+          in: path
+          required: true
+          schema:
+            type: string
+            enum: [android-tv, mobile]
+      responses:
+        '200':
+          description: Manifest on disk
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UpdateManifestDto'
+        '204':
+          description: No manifest published yet
+        '401':
+          description: Missing or invalid bearer (LAN on)
+        '404':
+          description: Unknown app slug
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /updates/{app}/{fileName}:
+    get:
+      operationId: downloadUpdateApk
+      summary: Download the APK named in the manifest
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: app
+          in: path
+          required: true
+          schema:
+            type: string
+            enum: [android-tv, mobile]
+        - name: fileName
+          in: path
+          required: true
+          schema:
+            type: string
+          description: Must match `fileName` in the manifest (no path segments)
+        - name: Range
+          in: header
+          required: false
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Full APK body
+          headers:
+            Accept-Ranges:
+              schema:
+                type: string
+            Content-Length:
+              schema:
+                type: integer
+          content:
+            application/vnd.android.package-archive:
+              schema:
+                type: string
+                format: binary
+        '206':
+          description: Partial content
+          headers:
+            Accept-Ranges:
+              schema:
+                type: string
+            Content-Range:
+              schema:
+                type: string
+            Content-Length:
+              schema:
+                type: integer
+          content:
+            application/vnd.android.package-archive:
+              schema:
+                type: string
+                format: binary
+        '400':
+          description: Invalid file name (path traversal)
+        '401':
+          description: Missing or invalid bearer (LAN on)
+        '404':
+          description: Unknown app, manifest, file, or name not listed in manifest
+        '416':
+          description: Range not satisfiable
+        '500':
+          $ref: '#/components/responses/InternalError'
+
   /transcode/{sessionId}/master.m3u8:
     get:
       summary: Serve the HLS master playlist for a playback session
@@ -905,6 +1001,37 @@ components:
           type: integer
           minimum: 0
           description: Playback position in milliseconds
+
+    UpdateManifestDto:
+      type: object
+      required:
+        - versionName
+        - versionCode
+        - sha256
+        - size
+        - fileName
+        - minSdk
+      properties:
+        versionName:
+          type: string
+        versionCode:
+          type: integer
+          minimum: 1
+        sha256:
+          type: string
+          description: Lowercase hex SHA-256 of the APK bytes
+        size:
+          type: integer
+          minimum: 0
+        fileName:
+          type: string
+          description: APK file in the app folder; only this name may be downloaded
+        minSdk:
+          type: integer
+          minimum: 1
+        releaseNotes:
+          type: string
+          nullable: true
 
     MediaKind:
       type: string
