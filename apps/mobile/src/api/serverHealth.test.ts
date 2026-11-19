@@ -1,4 +1,4 @@
-import { expect, test } from 'vitest'
+import { afterEach, expect, test, vi } from 'vitest'
 import { formatHealthCheckLine, probeHealth } from './serverHealth'
 
 test('probeHealth returns online and latency when GET /health succeeds', async () => {
@@ -43,4 +43,16 @@ test('probeHealth returns offline when fetch never resolves before timeout', asy
   const fetchImpl: typeof fetch = () => new Promise(() => {})
   const result = await probeHealth(fetchImpl, 'http://192.168.1.5:32400', undefined, 25)
   expect(result).toEqual({ online: false, latencyMs: null })
+})
+
+afterEach(() => {
+  vi.useRealTimers()
+})
+
+test('probeHealth clears the race timeout after a fast successful probe', async () => {
+  vi.useFakeTimers()
+  const fetchImpl: typeof fetch = async () =>
+    new Response(JSON.stringify({ status: 'ok' }), { status: 200 })
+  await probeHealth(fetchImpl, 'http://192.168.1.5:32400')
+  expect(vi.getTimerCount()).toBe(0)
 })

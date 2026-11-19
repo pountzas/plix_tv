@@ -6,12 +6,6 @@ function joinUrl(baseUrl: string, path: string): string {
   return `${baseUrl.replace(/\/$/, '')}${path}`
 }
 
-function healthProbeTimeout(timeoutMs: number): Promise<never> {
-  return new Promise((_, reject) => {
-    setTimeout(() => reject(new Error('health probe timeout')), timeoutMs)
-  })
-}
-
 export async function probeHealth(
   fetchImpl: typeof fetch,
   baseUrl: string,
@@ -19,10 +13,14 @@ export async function probeHealth(
   timeoutMs: number = HEALTH_PROBE_TIMEOUT_MS,
 ): Promise<HealthProbeResult> {
   const started = now()
+  let timer: ReturnType<typeof setTimeout> | undefined
   try {
+    const timeout = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => reject(new Error('health probe timeout')), timeoutMs)
+    })
     const response = await Promise.race([
       fetchImpl(joinUrl(baseUrl, '/health')),
-      healthProbeTimeout(timeoutMs),
+      timeout,
     ])
     if (!response.ok) {
       return { online: false, latencyMs: null }
@@ -31,6 +29,10 @@ export async function probeHealth(
     return { online: true, latencyMs }
   } catch {
     return { online: false, latencyMs: null }
+  } finally {
+    if (timer !== undefined) {
+      clearTimeout(timer)
+    }
   }
 }
 
