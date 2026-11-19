@@ -59,7 +59,9 @@ import tv.plix.ui.EpisodePlayRow
 import tv.plix.ui.HomeScreen
 import tv.plix.ui.PairingScreen
 import tv.plix.ui.PlayerScreen
+import tv.plix.ui.CAST_PLAYER_TITLE
 import tv.plix.ui.buildPlayerHeader
+import tv.plix.ui.playbackModeJsonFromStreamUrl
 import tv.plix.ui.playbackModeLabel
 import tv.plix.ui.ShowEpisodesScreen
 
@@ -166,7 +168,14 @@ fun PlixTvApp(
         remember {
             RemotePlayerController(
                 onPlay = { url, sessionId, startPositionMs ->
-                    route = AppRoute.Player(url, sessionId, startPositionMs)
+                    route =
+                        AppRoute.Player(
+                            url = url,
+                            sessionId = sessionId,
+                            startPositionMs = startPositionMs,
+                            title = CAST_PLAYER_TITLE,
+                            playbackMode = playbackModeJsonFromStreamUrl(url),
+                        )
                 },
                 onStop = {
                     if (route is AppRoute.Player) {

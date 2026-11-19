@@ -1,6 +1,44 @@
 package tv.plix.ui
 
+import android.view.KeyEvent
 import tv.plix.player.MediaPlayer
+
+enum class PlayerKeyAction {
+    ShowOverlay,
+    SeekBack,
+    SeekForward,
+    TogglePlayPause,
+    Play,
+    Pause,
+}
+
+fun playerKeyAction(keyCode: Int): PlayerKeyAction? =
+    when (keyCode) {
+        KeyEvent.KEYCODE_DPAD_CENTER,
+        KeyEvent.KEYCODE_DPAD_UP,
+        -> PlayerKeyAction.ShowOverlay
+        KeyEvent.KEYCODE_DPAD_LEFT,
+        KeyEvent.KEYCODE_MEDIA_REWIND,
+        -> PlayerKeyAction.SeekBack
+        KeyEvent.KEYCODE_DPAD_RIGHT,
+        KeyEvent.KEYCODE_MEDIA_FAST_FORWARD,
+        -> PlayerKeyAction.SeekForward
+        KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE,
+        KeyEvent.KEYCODE_SPACE,
+        -> PlayerKeyAction.TogglePlayPause
+        KeyEvent.KEYCODE_MEDIA_PLAY -> PlayerKeyAction.Play
+        KeyEvent.KEYCODE_MEDIA_PAUSE -> PlayerKeyAction.Pause
+        else -> null
+    }
+
+const val CAST_PLAYER_TITLE = "Play on TV"
+
+fun playbackModeJsonFromStreamUrl(url: String): String =
+    if (url.contains("/transcode/") || url.endsWith(".m3u8")) {
+        "transcode"
+    } else {
+        "direct_play"
+    }
 
 const val PLAYER_OVERLAY_AUTO_HIDE_MS = 5_000L
 const val PLAYER_OVERLAY_SEEK_STEP_MS = 10_000L

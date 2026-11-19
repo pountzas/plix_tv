@@ -1,8 +1,10 @@
 package tv.plix.ui
 
+import android.view.KeyEvent
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class PlayerOverlayStateTest {
@@ -50,5 +52,30 @@ class PlayerOverlayStateTest {
         assertEquals("Direct play", playbackModeLabel("direct_play"))
         assertEquals("Transcode", playbackModeLabel("transcode"))
         assertEquals("Remux", playbackModeLabel("remux"))
+    }
+
+    @Test
+    fun playerKeyActionMapsRemoteKeys() {
+        assertEquals(PlayerKeyAction.ShowOverlay, playerKeyAction(KeyEvent.KEYCODE_DPAD_CENTER))
+        assertEquals(PlayerKeyAction.ShowOverlay, playerKeyAction(KeyEvent.KEYCODE_DPAD_UP))
+        assertEquals(PlayerKeyAction.SeekBack, playerKeyAction(KeyEvent.KEYCODE_DPAD_LEFT))
+        assertEquals(PlayerKeyAction.SeekBack, playerKeyAction(KeyEvent.KEYCODE_MEDIA_REWIND))
+        assertEquals(PlayerKeyAction.SeekForward, playerKeyAction(KeyEvent.KEYCODE_DPAD_RIGHT))
+        assertEquals(PlayerKeyAction.SeekForward, playerKeyAction(KeyEvent.KEYCODE_MEDIA_FAST_FORWARD))
+        assertEquals(PlayerKeyAction.TogglePlayPause, playerKeyAction(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE))
+        assertEquals(PlayerKeyAction.TogglePlayPause, playerKeyAction(KeyEvent.KEYCODE_SPACE))
+        assertEquals(PlayerKeyAction.Play, playerKeyAction(KeyEvent.KEYCODE_MEDIA_PLAY))
+        assertEquals(PlayerKeyAction.Pause, playerKeyAction(KeyEvent.KEYCODE_MEDIA_PAUSE))
+    }
+
+    @Test
+    fun playerKeyActionReturnsNullForBackSoBackHandlerCanRun() {
+        assertNull(playerKeyAction(KeyEvent.KEYCODE_BACK))
+    }
+
+    @Test
+    fun playbackModeJsonFromStreamUrlDetectsHlsAndTranscode() {
+        assertEquals("transcode", playbackModeJsonFromStreamUrl("http://10.0.0.8:32400/transcode/s1/master.m3u8"))
+        assertEquals("direct_play", playbackModeJsonFromStreamUrl("http://10.0.0.8:32400/stream/abc"))
     }
 }

@@ -1,6 +1,7 @@
 package tv.plix.ui
 
 import android.view.KeyEvent
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
@@ -12,6 +13,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.media3.common.Player
 import androidx.media3.ui.compose.PlayerSurface
@@ -36,6 +39,7 @@ fun PlayerScreen(
     modifier: Modifier = Modifier,
 ) {
     val overlayControls = remember(mediaPlayer) { PlayerOverlayControls(mediaPlayer) }
+    val focusRequester = remember { FocusRequester() }
     var overlayState by remember { mutableStateOf(OverlayVisibilityState(visible = false)) }
     var hideGeneration by remember { mutableIntStateOf(0) }
     var positionMs by remember { mutableLongStateOf(0L) }
@@ -49,6 +53,10 @@ fun PlayerScreen(
 
     fun onTransportUsed() {
         showOverlay()
+    }
+
+    LaunchedEffect(Unit) {
+        focusRequester.requestFocus()
     }
 
     LaunchedEffect(hideGeneration, overlayState.visible) {
@@ -72,41 +80,45 @@ fun PlayerScreen(
         modifier =
             modifier
                 .fillMaxSize()
+                .focusRequester(focusRequester)
+                .focusable()
                 .onPreviewKeyEvent { event ->
                     if (event.nativeKeyEvent.action != KeyEvent.ACTION_DOWN) {
                         return@onPreviewKeyEvent false
                     }
-                    when (event.nativeKeyEvent.keyCode) {
-                        KeyEvent.KEYCODE_DPAD_CENTER,
-                        KeyEvent.KEYCODE_DPAD_UP,
-                        -> {
+                    when (playerKeyAction(event.nativeKeyEvent.keyCode)) {
+                        PlayerKeyAction.ShowOverlay -> {
                             overlayState =
                                 reduceOverlayVisibility(overlayState, OverlayVisibilityEvent.UserInteraction)
                             hideGeneration += 1
                             true
                         }
-                        KeyEvent.KEYCODE_DPAD_LEFT,
-                        KeyEvent.KEYCODE_MEDIA_REWIND,
-                        -> {
+                        PlayerKeyAction.SeekBack -> {
                             onTransportUsed()
-                            overlayControls.seekBackTenSeconds(positionMs, durationMs)
+                            overlayControls.seekBackTenSeconds(readPositionMs(), readDurationMs())
                             true
                         }
-                        KeyEvent.KEYCODE_DPAD_RIGHT,
-                        KeyEvent.KEYCODE_MEDIA_FAST_FORWARD,
-                        -> {
+                        PlayerKeyAction.SeekForward -> {
                             onTransportUsed()
-                            overlayControls.seekForwardTenSeconds(positionMs, durationMs)
+                            overlayControls.seekForwardTenSeconds(readPositionMs(), readDurationMs())
                             true
                         }
-                        KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE,
-                        KeyEvent.KEYCODE_SPACE,
-                        -> {
+                        PlayerKeyAction.TogglePlayPause -> {
                             onTransportUsed()
-                            overlayControls.togglePlayPause(isPlaying)
+                            overlayControls.togglePlayPause(player.isPlaying)
                             true
                         }
-                        else -> false
+                        PlayerKeyAction.Play -> {
+                            onTransportUsed()
+                            mediaPlayer.resume()
+                            true
+                        }
+                        PlayerKeyAction.Pause -> {
+                            onTransportUsed()
+                            mediaPlayer.pause()
+                            true
+                        }
+                        null -> false
                     }
                 },
     ) {
