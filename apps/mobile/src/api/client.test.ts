@@ -350,6 +350,56 @@ test('listTracks GETs /api/music/tracks and returns the track array', async () =
   ])
 })
 
+test('probeServerHealth GETs /health without bearer', async () => {
+  let url = ''
+  let authHeader: string | null = null
+  const fetchImpl: typeof fetch = async (input, init) => {
+    url = String(input)
+    authHeader = new Headers(init?.headers).get('Authorization')
+    return new Response(JSON.stringify({ status: 'ok' }), { status: 200 })
+  }
+  const client = createClient({
+    baseUrl: 'http://192.168.1.5:32400',
+    fetchImpl,
+    token: 'tok_abc',
+  })
+  const result = await client.probeServerHealth()
+  expect(url).toBe('http://192.168.1.5:32400/health')
+  expect(authHeader).toBeNull()
+  expect(result.online).toBe(true)
+  expect(result.latencyMs).not.toBeNull()
+})
+
+test('getServerInfo GETs /api/server with bearer', async () => {
+  let url = ''
+  let authHeader: string | null = null
+  const fetchImpl: typeof fetch = async (input, init) => {
+    url = String(input)
+    authHeader = new Headers(init?.headers).get('Authorization')
+    return new Response(
+      JSON.stringify({
+        name: 'NIKOS-PC',
+        version: '0.1.0',
+        apiVersion: '0.3.0-slice3',
+      }),
+      { status: 200 },
+    )
+  }
+  const client = createClient({
+    baseUrl: 'http://192.168.1.5:32400',
+    fetchImpl,
+    token: 'tok_abc',
+  })
+  const info = await client.getServerInfo()
+  expect(url).toBe('http://192.168.1.5:32400/api/server')
+  expect(authHeader).toBe('Bearer tok_abc')
+  expect(info).toEqual({
+    name: 'NIKOS-PC',
+    version: '0.1.0',
+    apiVersion: '0.3.0-slice3',
+  })
+})
+
 test('deletePlaybackSession sends DELETE', async () => {
   let method: string | undefined
   let url = ''

@@ -87,6 +87,17 @@ export type PairingCompleteResponse = {
   certSha256?: string
 }
 
+export type ServerInfoDto = {
+  name: string
+  version: string
+  apiVersion: string
+}
+
+export type HealthProbeResult = {
+  online: boolean
+  latencyMs: number | null
+}
+
 export type PlixClient = {
   completePairing: (input: {
     pin: string
@@ -101,6 +112,8 @@ export type PlixClient = {
     input: PlaybackSessionRequest,
   ) => Promise<PlaybackSessionResponse>
   listDevices: () => Promise<DeviceDto[]>
+  getServerInfo: () => Promise<ServerInfoDto>
+  probeServerHealth: () => Promise<HealthProbeResult>
   sendPlaybackCommand: (
     sessionId: string,
     command: PlaybackCommand,
