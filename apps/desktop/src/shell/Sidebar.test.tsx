@@ -61,6 +61,9 @@ describe('Sidebar', () => {
           id: `show-${index}`,
           title: `Show ${index}`,
           libraryId: 'lib-tv',
+          posterUrl: null,
+          seasonCount: 1,
+          episodeCount: 8,
         })),
       ),
       listLibraries: vi.fn().mockResolvedValue([

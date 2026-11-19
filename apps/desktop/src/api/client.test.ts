@@ -152,7 +152,14 @@ describe('PlixClient', () => {
     const fetchMock = vi.fn().mockResolvedValue({
       ok: true,
       json: async () => [
-        { id: 'show-1', title: 'Severance', libraryId: 'lib-tv' },
+        {
+          id: 'show-1',
+          title: 'Severance',
+          libraryId: 'lib-tv',
+          posterUrl: null,
+          seasonCount: 2,
+          episodeCount: 18,
+        },
       ],
     })
     vi.stubGlobal('fetch', fetchMock)
@@ -161,6 +168,8 @@ describe('PlixClient', () => {
     const shows = await client.listShows()
 
     expect(shows[0].title).toBe('Severance')
+    expect(shows[0].seasonCount).toBe(2)
+    expect(shows[0].episodeCount).toBe(18)
     expect(fetchMock).toHaveBeenCalledWith(
       'http://127.0.0.1:32400/api/shows',
     )
