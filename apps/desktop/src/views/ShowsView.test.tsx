@@ -5,6 +5,23 @@ import type { PlixClient, ShowDto } from '../api/types'
 import { browseShows, showTitleInitials } from './showBrowse'
 import { ShowsView } from './ShowsView'
 
+function baseClient(overrides: Partial<PlixClient> = {}): PlixClient {
+  return {
+    listLibraries: vi.fn(),
+    createLibrary: vi.fn(),
+    listMovies: vi.fn(),
+    listShows: vi.fn().mockResolvedValue([]),
+    listArtists: vi.fn(),
+    listAlbums: vi.fn(),
+    listTracks: vi.fn(),
+    createPlaybackSession: vi.fn(),
+    scanLibrary: vi.fn(),
+    startPairing: vi.fn(),
+    checkHealth: vi.fn(),
+    ...overrides,
+  }
+}
+
 function renderShowsView(client: PlixClient) {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false } },
@@ -68,21 +85,9 @@ describe('ShowsView', () => {
   })
 
   it('lists shows with season counts sorted A–Z', async () => {
-    const client: PlixClient = {
-      listLibraries: vi.fn(),
-      createLibrary: vi.fn(),
-      listMovies: vi.fn(),
-      listShows: vi.fn().mockResolvedValue(sampleShows),
-      listArtists: vi.fn(),
-      listAlbums: vi.fn(),
-      listTracks: vi.fn(),
-      createPlaybackSession: vi.fn(),
-      scanLibrary: vi.fn(),
-      startPairing: vi.fn(),
-      checkHealth: vi.fn(),
-    }
-
-    renderShowsView(client)
+    renderShowsView(
+      baseClient({ listShows: vi.fn().mockResolvedValue(sampleShows) }),
+    )
 
     expect(
       await screen.findByRole('heading', { name: 'All shows · 3 · A–Z' }),
@@ -97,21 +102,9 @@ describe('ShowsView', () => {
   })
 
   it('renders a poster image or an initials tile', async () => {
-    const client: PlixClient = {
-      listLibraries: vi.fn(),
-      createLibrary: vi.fn(),
-      listMovies: vi.fn(),
-      listShows: vi.fn().mockResolvedValue(sampleShows),
-      listArtists: vi.fn(),
-      listAlbums: vi.fn(),
-      listTracks: vi.fn(),
-      createPlaybackSession: vi.fn(),
-      scanLibrary: vi.fn(),
-      startPairing: vi.fn(),
-      checkHealth: vi.fn(),
-    }
-
-    renderShowsView(client)
+    renderShowsView(
+      baseClient({ listShows: vi.fn().mockResolvedValue(sampleShows) }),
+    )
 
     const poster = await screen.findByRole('img', { name: 'The Bear' })
     expect(poster.getAttribute('src')).toBe(
@@ -122,22 +115,35 @@ describe('ShowsView', () => {
     )
   })
 
-  it('filters shows with the search field', async () => {
-    const client: PlixClient = {
-      listLibraries: vi.fn(),
-      createLibrary: vi.fn(),
-      listMovies: vi.fn(),
-      listShows: vi.fn().mockResolvedValue(sampleShows),
-      listArtists: vi.fn(),
-      listAlbums: vi.fn(),
-      listTracks: vi.fn(),
-      createPlaybackSession: vi.fn(),
-      scanLibrary: vi.fn(),
-      startPairing: vi.fn(),
-      checkHealth: vi.fn(),
-    }
+  it('falls back to initials when a poster image fails to load', async () => {
+    renderShowsView(
+      baseClient({
+        listShows: vi.fn().mockResolvedValue([
+          {
+            id: 'show-bear',
+            title: 'The Bear',
+            libraryId: 'lib-tv',
+            posterUrl: '/images/show-bear',
+            seasonCount: 3,
+            episodeCount: 28,
+          },
+        ]),
+      }),
+    )
 
-    renderShowsView(client)
+    const poster = await screen.findByRole('img', { name: 'The Bear' })
+    fireEvent.error(poster)
+
+    expect(screen.queryByRole('img', { name: 'The Bear' })).toBeNull()
+    expect(screen.getByLabelText('The Bear poster initials').textContent).toBe(
+      'TB',
+    )
+  })
+
+  it('filters shows with the search field', async () => {
+    renderShowsView(
+      baseClient({ listShows: vi.fn().mockResolvedValue(sampleShows) }),
+    )
     await screen.findByRole('heading', { name: 'All shows · 3 · A–Z' })
 
     fireEvent.change(screen.getByLabelText('Search shows'), {
@@ -147,26 +153,15 @@ describe('ShowsView', () => {
     expect(screen.getAllByRole('button', { name: /Open show/ }).length).toBe(1)
     expect(screen.getByText('Arcane')).toBeTruthy()
     expect(
-      screen.getByRole('heading', { name: 'All shows · 1 · A–Z' }),
+      screen.getByRole('heading', { name: 'All shows · 3 · A–Z' }),
     ).toBeTruthy()
+    expect(screen.getByText('1 matching')).toBeTruthy()
   })
 
   it('opens a placeholder when a show is selected', async () => {
-    const client: PlixClient = {
-      listLibraries: vi.fn(),
-      createLibrary: vi.fn(),
-      listMovies: vi.fn(),
-      listShows: vi.fn().mockResolvedValue(sampleShows),
-      listArtists: vi.fn(),
-      listAlbums: vi.fn(),
-      listTracks: vi.fn(),
-      createPlaybackSession: vi.fn(),
-      scanLibrary: vi.fn(),
-      startPairing: vi.fn(),
-      checkHealth: vi.fn(),
-    }
-
-    renderShowsView(client)
+    renderShowsView(
+      baseClient({ listShows: vi.fn().mockResolvedValue(sampleShows) }),
+    )
 
     fireEvent.click(
       await screen.findByRole('button', { name: 'Open show Severance' }),
@@ -181,5 +176,32 @@ describe('ShowsView', () => {
     expect(
       screen.getByRole('heading', { name: 'All shows · 3 · A–Z' }),
     ).toBeTruthy()
+  })
+
+  it('shows only the error message when listShows fails', async () => {
+    renderShowsView({
+      ...baseClient(),
+      listShows: vi.fn().mockRejectedValue(new Error('boom')),
+    })
+
+    expect(await screen.findByText('Failed to load shows')).toBeTruthy()
+    expect(screen.queryByText('No shows match your search.')).toBeNull()
+    expect(
+      screen.queryByText('No TV shows yet. Add a TV library and scan it.'),
+    ).toBeNull()
+  })
+
+  it('shows an empty-library message when there are no shows', async () => {
+    renderShowsView({
+      ...baseClient(),
+      listShows: vi.fn().mockResolvedValue([]),
+    })
+
+    expect(
+      await screen.findByText(
+        'No TV shows yet. Add a TV library and scan it.',
+      ),
+    ).toBeTruthy()
+    expect(screen.queryByText('No shows match your search.')).toBeNull()
   })
 })

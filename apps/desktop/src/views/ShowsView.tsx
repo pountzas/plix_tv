@@ -13,6 +13,17 @@ export type ShowsViewProps = {
   baseUrl: string
 }
 
+function ShowPosterInitials({ title }: { title: string }) {
+  return (
+    <div
+      className="shows-grid__poster shows-grid__poster--initials"
+      aria-label={`${title} poster initials`}
+    >
+      {showTitleInitials(title)}
+    </div>
+  )
+}
+
 function ShowPoster({
   show,
   baseUrl,
@@ -20,24 +31,20 @@ function ShowPoster({
   show: ShowDto
   baseUrl: string
 }) {
-  if (show.posterUrl != null) {
+  const [posterFailed, setPosterFailed] = useState(false)
+
+  if (show.posterUrl != null && !posterFailed) {
     return (
       <img
         className="shows-grid__poster"
         src={joinStreamUrl(baseUrl, show.posterUrl)}
         alt={show.title}
+        onError={() => setPosterFailed(true)}
       />
     )
   }
 
-  return (
-    <div
-      className="shows-grid__poster shows-grid__poster--initials"
-      aria-label={`${show.title} poster initials`}
-    >
-      {showTitleInitials(show.title)}
-    </div>
-  )
+  return <ShowPosterInitials title={show.title} />
 }
 
 export function ShowsView({ client, baseUrl }: ShowsViewProps) {
@@ -53,6 +60,9 @@ export function ShowsView({ client, baseUrl }: ShowsViewProps) {
     () => browseShows(showsQuery.data ?? [], search),
     [showsQuery.data, search],
   )
+
+  const totalShowCount = showsQuery.data?.length ?? 0
+  const trimmedSearch = search.trim()
 
   if (selectedShow != null) {
     return (
@@ -75,7 +85,14 @@ export function ShowsView({ client, baseUrl }: ShowsViewProps) {
   return (
     <section className="app-view" aria-label="TV Shows">
       <header className="shows-toolbar">
-        <h1>All shows · {visibleShows.length} · A–Z</h1>
+        <div className="shows-toolbar__heading">
+          <h1>All shows · {totalShowCount} · A–Z</h1>
+          {trimmedSearch !== '' && showsQuery.isSuccess ? (
+            <p className="shows-toolbar__matching">
+              {visibleShows.length} matching
+            </p>
+          ) : null}
+        </div>
         <label className="shows-search">
           Search shows
           <input
@@ -89,8 +106,12 @@ export function ShowsView({ client, baseUrl }: ShowsViewProps) {
       {showsQuery.isPending ? <p>Loading shows…</p> : null}
       {showsQuery.isError ? <p>Failed to load shows</p> : null}
 
-      {visibleShows.length === 0 && !showsQuery.isPending ? (
-        <p className="placeholder-copy">No shows match your search.</p>
+      {showsQuery.isSuccess && visibleShows.length === 0 ? (
+        <p className="placeholder-copy">
+          {trimmedSearch === ''
+            ? 'No TV shows yet. Add a TV library and scan it.'
+            : 'No shows match your search.'}
+        </p>
       ) : null}
 
       <ul className="shows-grid">
