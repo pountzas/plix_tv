@@ -24,6 +24,8 @@ const REQUIRED_PATHS = new Set([
   '/api/playback/{sessionId}/command',
   '/api/playback/{sessionId}/position',
   '/api/progress/{mediaId}',
+  '/api/continue-watching',
+  '/api/episodes/{id}/next',
   '/stream/{id}',
   '/transcode/{sessionId}/master.m3u8',
   '/transcode/{sessionId}/{segment}',
@@ -55,6 +57,8 @@ const REQUIRED_SCHEMAS = new Set([
   'DeviceDto',
   'DeviceKind',
   'ProgressDto',
+  'ProgressWriteDto',
+  'ContinueWatchingItemDto',
   'UpdateManifestDto',
 ])
 
@@ -123,14 +127,22 @@ test('openapi documents Slice 1–3 routes with shared DTO schemas', () => {
   assert.deepEqual(Object.keys(schemas.EpisodeDto?.properties ?? {}).sort(), [
     'episodeNumber',
     'id',
+    'progressMs',
     'seasonNumber',
     'title',
+    'watched',
   ])
   assert.deepEqual(schemas.EpisodeDto.required?.sort(), [
     'episodeNumber',
     'id',
+    'progressMs',
     'seasonNumber',
     'title',
+    'watched',
+  ])
+  assert.deepEqual(Object.keys(schemas.ProgressWriteDto?.properties ?? {}).sort(), [
+    'durationMs',
+    'positionMs',
   ])
 
   assert.deepEqual(schemas.LibraryKind?.enum?.sort(), ['movies', 'tv'])
