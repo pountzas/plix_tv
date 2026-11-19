@@ -148,6 +148,62 @@ describe('PlixClient', () => {
     )
   })
 
+  it('getShow', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        id: 'show-bear',
+        title: 'The Bear',
+        libraryId: 'lib-tv',
+        posterUrl: '/images/show-bear',
+        seasonCount: 2,
+        episodeCount: 18,
+        seasons: [
+          { seasonNumber: 1, episodeCount: 8 },
+          { seasonNumber: 2, episodeCount: 10 },
+        ],
+        resumeEpisodeId: 'ep-s2e4',
+      }),
+    })
+    vi.stubGlobal('fetch', fetchMock)
+
+    const client = createClient('http://127.0.0.1:32400')
+    const show = await client.getShow('show-bear')
+
+    expect(show.title).toBe('The Bear')
+    expect(show.seasons).toHaveLength(2)
+    expect(show.resumeEpisodeId).toBe('ep-s2e4')
+    expect(fetchMock).toHaveBeenCalledWith(
+      'http://127.0.0.1:32400/api/shows/show-bear',
+    )
+  })
+
+  it('listShowEpisodes', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => [
+        {
+          id: 'ep-s2e4',
+          seasonNumber: 2,
+          episodeNumber: 4,
+          title: 'Forks',
+          progressMs: 90_000,
+          watched: false,
+        },
+      ],
+    })
+    vi.stubGlobal('fetch', fetchMock)
+
+    const client = createClient('http://127.0.0.1:32400')
+    const episodes = await client.listShowEpisodes('show/bear')
+
+    expect(episodes[0].title).toBe('Forks')
+    expect(episodes[0].progressMs).toBe(90_000)
+    expect(fetchMock).toHaveBeenCalledWith(
+      'http://127.0.0.1:32400/api/shows/show%2Fbear/episodes',
+    )
+  })
+
   it('listShows', async () => {
     const fetchMock = vi.fn().mockResolvedValue({
       ok: true,

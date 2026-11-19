@@ -4,9 +4,14 @@ import { createRoot } from 'react-dom/client'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import './index.css'
 import { App } from './App.tsx'
+import type { PlayOptions } from './lib/playback'
 
-function handlePlay(streamUrl: string) {
-  void invoke('player_load', { url: streamUrl })
+async function handlePlay(streamUrl: string, options?: PlayOptions) {
+  await invoke('player_load', { url: streamUrl })
+  const positionMs = options?.positionMs
+  if (positionMs != null && positionMs > 0) {
+    await invoke('player_seek', { positionMs })
+  }
 }
 
 async function handleLanEnabledChange(enabled: boolean): Promise<void> {

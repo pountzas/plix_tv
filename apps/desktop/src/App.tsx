@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { createClient } from './api/client'
 import type { PlixClient } from './api/types'
+import type { PlayOptions } from './lib/playback'
 import { MEDIA_SERVER_BASE_URL } from './config/mediaServer'
 import { Sidebar } from './shell/Sidebar'
 import { useAppViewStore } from './stores/appViewStore'
@@ -13,7 +14,7 @@ import './App.css'
 
 export type AppProps = {
   client?: PlixClient
-  onPlay?: (streamUrl: string) => void
+  onPlay?: (streamUrl: string, options?: PlayOptions) => void
   onLanEnabledChange?: (enabled: boolean) => void | Promise<void>
   initialLanEnabled?: boolean
   baseUrl?: string
@@ -38,7 +39,11 @@ export function App({
           <LibraryView client={plixClient} baseUrl={baseUrl} onPlay={onPlay} />
         ) : null}
         {view === 'tv-shows' ? (
-          <ShowsView client={plixClient} baseUrl={baseUrl} />
+          <ShowsView
+            client={plixClient}
+            baseUrl={baseUrl}
+            onPlay={onPlay}
+          />
         ) : null}
         {view === 'libraries' ? (
           <LibrariesView client={plixClient} />

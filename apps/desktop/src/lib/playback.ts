@@ -1,6 +1,10 @@
 import type { PlaybackModeDto, PlaybackSessionResponse } from '../api/types'
 import { joinStreamUrl } from './urls'
 
+export type PlayOptions = {
+  positionMs?: number
+}
+
 export function resolvePlayableUrl(
   baseUrl: string,
   session: PlaybackSessionResponse,
