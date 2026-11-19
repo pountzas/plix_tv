@@ -28,6 +28,7 @@ const REQUIRED_PATHS = new Set([
   '/transcode/{sessionId}/{segment}',
   '/api/pairing/start',
   '/api/pairing/complete',
+  '/api/server',
   '/api/devices',
   '/api/devices/{id}',
   '/api/devices/{id}/events',
@@ -36,6 +37,7 @@ const REQUIRED_PATHS = new Set([
 
 const REQUIRED_SCHEMAS = new Set([
   'HealthResponse',
+  'ServerInfoResponse',
   'LibraryDto',
   'CreateLibraryRequest',
   'ScanSummaryDto',

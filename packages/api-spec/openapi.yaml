@@ -32,7 +32,9 @@ info:
     The Stop event sent to the TV includes that `sessionId`.
 
     **Discovery:** when LAN is on, the server advertises Bonjour/mDNS service type `_plix._tcp`.
-    Clients still complete pairing with a PIN. The advertised name is `Plix`.
+    Clients still complete pairing with a PIN. The advertised mDNS name is the
+    machine hostname (for example `NIKOS-PC`), falling back to `Plix` when unset.
+    `GET /api/server` returns the same `name` plus `version` and `apiVersion`.
 
 servers:
   - url: http://127.0.0.1:32400
@@ -530,6 +532,24 @@ paths:
         '500':
           $ref: '#/components/responses/InternalError'
 
+  /api/server:
+    get:
+      operationId: getServer
+      summary: Server display name and versions
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Server metadata for settings and devices screens
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ServerInfoResponse'
+        '401':
+          description: Missing or invalid bearer (LAN on)
+        '500':
+          $ref: '#/components/responses/InternalError'
+
   /api/devices:
     get:
       operationId: listDevices
@@ -671,6 +691,20 @@ components:
         status:
           type: string
           enum: [ok]
+
+    ServerInfoResponse:
+      type: object
+      required: [name, version, apiVersion]
+      properties:
+        name:
+          type: string
+          description: Same value as the mDNS service name (hostname, or `Plix` when unset)
+        version:
+          type: string
+          description: Installed media-server crate version (`CARGO_PKG_VERSION`)
+        apiVersion:
+          type: string
+          description: OpenAPI `info.version` contract (for example `0.3.0-slice3`)
 
     LibraryKind:
       type: string
