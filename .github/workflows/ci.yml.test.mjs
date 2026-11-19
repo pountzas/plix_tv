@@ -110,3 +110,15 @@ test('every workflow uses: line is pinned to a 40-char commit SHA with a version
     }
   }
 })
+
+test('test job path-filters cargo and Android TV steps and caches their builds', () => {
+  const yaml = readFileSync(workflowPath, 'utf8')
+  const linux = jobBlock(yaml, 'test')
+  assert.match(linux, /dorny\/paths-filter@[0-9a-f]{40} # v/)
+  assert.match(linux, /Swatinem\/rust-cache@[0-9a-f]{40} # v/)
+  assert.match(linux, /cache:\s*gradle/)
+  assert.match(linux, /name: cargo test\s*\n\s*if:.*steps\.changes\.outputs\.rust == 'true'/)
+  assert.match(linux, /name: android tv unit tests\s*\n\s*if:.*steps\.changes\.outputs\.android == 'true'/)
+  assert.match(linux, /apps\/mobile\/modules\/plix-pinned-http\/android\/\*\*/)
+  assert.doesNotMatch(linux, /name: npm test mobile\s*\n\s*if:/)
+})
