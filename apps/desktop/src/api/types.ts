@@ -41,7 +41,7 @@ export type EpisodeDto = {
   title: string | null
   progressMs: number
   watched: boolean
-  durationMs?: number | null
+  durationMs: number | null
 }
 
 export type ArtistDto = {

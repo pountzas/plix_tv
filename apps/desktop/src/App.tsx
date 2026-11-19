@@ -14,7 +14,7 @@ import './App.css'
 
 export type AppProps = {
   client?: PlixClient
-  onPlay?: (streamUrl: string, options?: PlayOptions) => void
+  onPlay?: (streamUrl: string, options?: PlayOptions) => void | Promise<void>
   onLanEnabledChange?: (enabled: boolean) => void | Promise<void>
   initialLanEnabled?: boolean
   baseUrl?: string

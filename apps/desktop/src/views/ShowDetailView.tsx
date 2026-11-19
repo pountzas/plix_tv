@@ -1,6 +1,6 @@
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { useMemo, useState } from 'react'
-import type { EpisodeDto, PlixClient } from '../api/types'
+import type { EpisodeDto, PlixClient, PlaybackSessionResponse } from '../api/types'
 import { episodePlaybackRequest } from '../lib/playEpisode'
 import { resolvePlayableUrl, type PlayOptions } from '../lib/playback'
 import { joinStreamUrl } from '../lib/urls'
@@ -20,7 +20,15 @@ export type ShowDetailViewProps = {
   client: PlixClient
   baseUrl: string
   onBack: () => void
-  onPlay?: (streamUrl: string, options?: PlayOptions) => void
+  onPlay?: (streamUrl: string, options?: PlayOptions) => void | Promise<void>
+}
+
+function playbackUnavailableMessage(session: PlaybackSessionResponse): string {
+  const reason = session.reason?.trim()
+  if (reason != null && reason !== '') {
+    return reason
+  }
+  return 'Playback is unavailable for this episode'
 }
 
 function ShowDetailPoster({
@@ -58,9 +66,11 @@ function ShowDetailPoster({
 function EpisodeRow({
   episode,
   onPlay,
+  playDisabled,
 }: {
   episode: EpisodeDto
   onPlay: (episode: EpisodeDto) => void
+  playDisabled: boolean
 }) {
   const tag = episodeProgressTag(episode)
   const title = episodeRowTitle(episode)
@@ -83,6 +93,7 @@ function EpisodeRow({
       <button
         type="button"
         className="show-detail__play-episode"
+        disabled={playDisabled}
         onClick={() => onPlay(episode)}
       >
         Play {title}
@@ -98,6 +109,8 @@ export function ShowDetailView({
   onBack,
   onPlay,
 }: ShowDetailViewProps) {
+  const [playbackError, setPlaybackError] = useState<string | null>(null)
+
   const showQuery = useQuery({
     queryKey: ['show', showId],
     queryFn: () => client.getShow(showId),
@@ -134,22 +147,35 @@ export function ShowDetailView({
       )
       return { session, episode: input.episode, fromStart: input.fromStart }
     },
-    onSuccess: ({ session, episode, fromStart }) => {
+    onMutate: () => {
+      setPlaybackError(null)
+    },
+    onError: () => {
+      setPlaybackError('Could not start playback')
+    },
+    onSuccess: async ({ session, episode, fromStart }) => {
       const absoluteUrl = resolvePlayableUrl(baseUrl, session)
       if (absoluteUrl == null) {
+        setPlaybackError(playbackUnavailableMessage(session))
         return
       }
       const positionMs =
         fromStart || episode.progressMs <= 0 ? undefined : episode.progressMs
-      onPlay?.(
-        absoluteUrl,
-        positionMs == null ? undefined : { positionMs },
-      )
+      try {
+        await onPlay?.(
+          absoluteUrl,
+          positionMs == null ? undefined : { positionMs },
+        )
+      } catch {
+        setPlaybackError('Could not start playback in the player')
+      }
     },
   })
 
+  const playPending = playMutation.isPending
+
   const playEpisode = (episode: EpisodeDto, fromStart = true) => {
-    playMutation.mutate({ episode, fromStart: fromStart })
+    playMutation.mutate({ episode, fromStart })
   }
 
   if (showQuery.isPending || episodesQuery.isPending) {
@@ -180,6 +206,12 @@ export function ShowDetailView({
         Back to all shows
       </button>
 
+      {playbackError != null ? (
+        <p className="show-detail__error" role="alert">
+          {playbackError}
+        </p>
+      ) : null}
+
       <header className="show-detail__header">
         <ShowDetailPoster
           title={show.title}
@@ -196,6 +228,7 @@ export function ShowDetailView({
               <button
                 type="button"
                 className="show-detail__primary"
+                disabled={playPending}
                 onClick={() => playEpisode(resumeEpisode, false)}
               >
                 {resumeButtonLabel(resumeEpisode)}
@@ -205,6 +238,7 @@ export function ShowDetailView({
               <button
                 type="button"
                 className="show-detail__secondary"
+                disabled={playPending}
                 onClick={() => playEpisode(startEpisode, true)}
               >
                 Play from start
@@ -244,6 +278,7 @@ export function ShowDetailView({
           <EpisodeRow
             key={episode.id}
             episode={episode}
+            playDisabled={playPending}
             onPlay={(row) => playEpisode(row, true)}
           />
         ))}

@@ -212,6 +212,11 @@
   font-size: 0.875rem;
 }
 
+.show-detail__error {
+  color: var(--color-danger);
+  margin-bottom: var(--space-3);
+}
+
 .show-detail__header {
   display: flex;
   gap: var(--space-4);

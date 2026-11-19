@@ -39,11 +39,10 @@ export function episodeProgressTag(episode: EpisodeDto): string | null {
   if (episode.progressMs <= 0) {
     return null
   }
-  const durationMs = episode.durationMs ?? null
-  if (durationMs != null && durationMs > episode.progressMs) {
-    return `${formatMinutesLeft(durationMs - episode.progressMs)} left`
+  if (episode.durationMs != null && episode.durationMs > episode.progressMs) {
+    return `${formatMinutesLeft(episode.durationMs - episode.progressMs)} left`
   }
-  return 'In progress'
+  return null
 }
 
 export function episodesForSeason(

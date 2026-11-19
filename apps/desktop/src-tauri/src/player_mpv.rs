@@ -214,9 +214,22 @@ impl Drop for MpvPlayer {
 }
 
 impl MediaPlayer for MpvPlayer {
-    fn load(&mut self, url: &str) -> Result<(), PlayerError> {
+    fn load_with_start(
+        &mut self,
+        url: &str,
+        start_ms: Option<u64>,
+    ) -> Result<(), PlayerError> {
         if !self.is_running()? {
             self.spawn_and_connect()?;
+        }
+        match start_ms {
+            Some(ms) if ms > 0 => {
+                let seconds = ms as f64 / 1000.0;
+                self.send(serde_json::json!(["set_property", "start", seconds]))?;
+            }
+            _ => {
+                self.send(serde_json::json!(["set_property", "start", "none"]))?;
+            }
         }
         self.send(serde_json::json!(["loadfile", url, "replace"]))
     }
@@ -484,6 +497,39 @@ mod tests {
     }
 
     #[test]
+    fn load_sets_start_before_loadfile() {
+        let ipc_path = test_ipc_path("start");
+        let server = FakeIpc::listen(&ipc_path).expect("ipc server");
+        let stub = MpvStub::stay();
+        let mut player = MpvPlayer::with_ipc_path(stub.launch.clone(), &ipc_path);
+
+        player
+            .load_with_start("http://127.0.0.1:32400/stream/abc", None)
+            .expect("load from start");
+        player
+            .load_with_start("http://127.0.0.1:32400/stream/resume", Some(120_000))
+            .expect("load with resume");
+
+        let lines = server.wait_lines(4, Duration::from_secs(3));
+        assert_eq!(
+            lines
+                .iter()
+                .map(|line| ipc_command(line))
+                .collect::<Vec<_>>(),
+            vec![
+                json!(["set_property", "start", "none"]),
+                json!(["loadfile", "http://127.0.0.1:32400/stream/abc", "replace"]),
+                json!(["set_property", "start", 120.0]),
+                json!([
+                    "loadfile",
+                    "http://127.0.0.1:32400/stream/resume",
+                    "replace"
+                ]),
+            ]
+        );
+    }
+
+    #[test]
     fn load_sends_stream_and_transcode_urls_over_ipc() {
         let ipc_path = test_ipc_path("load");
         let server = FakeIpc::listen(&ipc_path).expect("ipc server");
@@ -497,14 +543,16 @@ mod tests {
             .load("http://127.0.0.1:32400/transcode/sess/master.m3u8")
             .expect("load transcode");
 
-        let lines = server.wait_lines(2, Duration::from_secs(3));
+        let lines = server.wait_lines(4, Duration::from_secs(3));
         assert_eq!(
             lines
                 .iter()
                 .map(|line| ipc_command(line))
                 .collect::<Vec<_>>(),
             vec![
+                json!(["set_property", "start", "none"]),
                 json!(["loadfile", "http://127.0.0.1:32400/stream/abc", "replace"]),
+                json!(["set_property", "start", "none"]),
                 json!([
                     "loadfile",
                     "http://127.0.0.1:32400/transcode/sess/master.m3u8",
@@ -534,11 +582,12 @@ mod tests {
         player.resume().expect("resume");
         player.seek_ms(1500).expect("seek");
 
-        let lines = server.wait_lines(4, Duration::from_secs(3));
+        let lines = server.wait_lines(5, Duration::from_secs(3));
         let commands: Vec<Value> = lines.iter().map(|line| ipc_command(line)).collect();
         assert_eq!(
             commands,
             vec![
+                json!(["set_property", "start", "none"]),
                 json!(["loadfile", "http://127.0.0.1:32400/stream/abc", "replace"]),
                 json!(["set_property", "pause", true]),
                 json!(["set_property", "pause", false]),

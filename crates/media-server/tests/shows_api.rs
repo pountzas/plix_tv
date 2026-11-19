@@ -621,6 +621,8 @@ async fn episode_list_includes_progress_and_watched() {
     assert_eq!(by_number[&1]["watched"], true);
     assert_eq!(by_number[&2]["progressMs"], 1000);
     assert_eq!(by_number[&2]["watched"], false);
+    assert_eq!(by_number[&1]["durationMs"], 10_000);
+    assert_eq!(by_number[&2]["durationMs"], 10_000);
 }
 
 #[tokio::test]

@@ -17,6 +17,7 @@ const sampleEpisodes: EpisodeDto[] = [
     title: 'Pilot',
     progressMs: 0,
     watched: false,
+    durationMs: null,
   },
   {
     id: 'ep-s1e2',
@@ -25,6 +26,7 @@ const sampleEpisodes: EpisodeDto[] = [
     title: null,
     progressMs: 0,
     watched: true,
+    durationMs: null,
   },
   {
     id: 'ep-s2e4',
@@ -57,7 +59,7 @@ describe('showDetail helpers', () => {
         ...sampleEpisodes[2],
         durationMs: null,
       }),
-    ).toBe('In progress')
+    ).toBeNull()
   })
 
   it('episodesForSeason filters episodes', () => {

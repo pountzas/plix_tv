@@ -7,10 +7,17 @@ import { App } from './App.tsx'
 import type { PlayOptions } from './lib/playback'
 
 async function handlePlay(streamUrl: string, options?: PlayOptions) {
-  await invoke('player_load', { url: streamUrl })
   const positionMs = options?.positionMs
-  if (positionMs != null && positionMs > 0) {
-    await invoke('player_seek', { positionMs })
+  const startMs =
+    positionMs != null && positionMs > 0 ? positionMs : undefined
+  try {
+    await invoke('player_load', {
+      url: streamUrl,
+      startMs: startMs ?? null,
+    })
+  } catch (error) {
+    console.error('player_load failed', error)
+    throw error
   }
 }
 

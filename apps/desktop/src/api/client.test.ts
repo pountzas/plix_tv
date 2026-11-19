@@ -189,6 +189,7 @@ describe('PlixClient', () => {
           title: 'Forks',
           progressMs: 90_000,
           watched: false,
+          durationMs: 3_600_000,
         },
       ],
     })

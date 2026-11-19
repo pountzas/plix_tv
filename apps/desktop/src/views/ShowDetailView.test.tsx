@@ -26,6 +26,7 @@ const episodes: EpisodeDto[] = [
     title: 'Pilot',
     progressMs: 0,
     watched: false,
+    durationMs: null,
   },
   {
     id: 'ep-s1e2',
@@ -34,6 +35,7 @@ const episodes: EpisodeDto[] = [
     title: null,
     progressMs: 0,
     watched: true,
+    durationMs: null,
   },
   {
     id: 'ep-s2e3',
@@ -42,6 +44,7 @@ const episodes: EpisodeDto[] = [
     title: 'Menus',
     progressMs: 0,
     watched: false,
+    durationMs: null,
   },
   {
     id: 'ep-s2e4',
@@ -136,6 +139,69 @@ describe('ShowDetailView', () => {
         'http://127.0.0.1:32400/stream/ep-s2e3',
         undefined,
       )
+    })
+  })
+
+  it('shows an alert when playback session creation fails', async () => {
+    renderShowDetail(
+      baseClient({
+        createPlaybackSession: vi
+          .fn()
+          .mockRejectedValue(new Error('session failed')),
+      }),
+    )
+
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Play from start' }),
+    )
+
+    expect((await screen.findByRole('alert')).textContent).toContain(
+      'Could not start playback',
+    )
+  })
+
+  it('shows an alert when the session is unavailable', async () => {
+    renderShowDetail(
+      baseClient({
+        createPlaybackSession: vi.fn().mockResolvedValue({
+          mode: 'unavailable',
+          url: null,
+          reason: 'No codec',
+        }),
+      }),
+    )
+
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Play from start' }),
+    )
+
+    expect((await screen.findByRole('alert')).textContent).toContain('No codec')
+  })
+
+  it('disables play buttons while a session is pending', async () => {
+    let resolveSession: (value: unknown) => void = () => {}
+    const sessionPromise = new Promise((resolve) => {
+      resolveSession = resolve
+    })
+    renderShowDetail(
+      baseClient({
+        createPlaybackSession: vi.fn().mockReturnValue(sessionPromise),
+      }),
+    )
+
+    const playButton = await screen.findByRole('button', {
+      name: 'Play from start',
+    })
+    fireEvent.click(playButton)
+
+    expect((playButton as HTMLButtonElement).disabled).toBe(true)
+    resolveSession({
+      mode: 'direct_play',
+      url: '/stream/ep-s1e1',
+      reason: null,
+    })
+    await waitFor(() => {
+      expect((playButton as HTMLButtonElement).disabled).toBe(false)
     })
   })
 
