@@ -288,10 +288,7 @@ fun PlixTvApp(
         }
 
         AppRoute.Home -> {
-            LaunchedEffect(clients.baseUrl, homeTab) {
-                if (homeTab != HomeTab.Library) {
-                    return@LaunchedEffect
-                }
+            LaunchedEffect(clients.baseUrl) {
                 val failures = mutableListOf<String>()
                 try {
                     movies = api.listMovies()
@@ -336,7 +333,7 @@ fun PlixTvApp(
                     } catch (cancelled: CancellationException) {
                         throw cancelled
                     } catch (_: Exception) {
-                        serverReachable = false
+                        ownDevice = null
                     }
                 }
                 settingsContent =
@@ -353,7 +350,7 @@ fun PlixTvApp(
             TvScreen {
                 Column(modifier = Modifier.fillMaxSize()) {
                     HomeTopTabs(
-                        selected = homeTab,
+                        selectedTab = homeTab,
                         onSelect = { tab ->
                             homeTab = tab
                             if (tab == HomeTab.Settings) {

@@ -9,8 +9,11 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.Button
+import androidx.tv.material3.ButtonDefaults
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import tv.plix.ui.theme.PlixDesignTokens
@@ -40,8 +43,19 @@ fun SettingsScreen(
         ) {
             Text(text = "Settings", style = MaterialTheme.typography.headlineMedium)
             SettingsCategory.entries.forEach { item ->
+                val active = item == category
                 Button(
                     onClick = { onCategory(item) },
+                    modifier = Modifier.semantics { selected = active },
+                    colors =
+                        if (active) {
+                            ButtonDefaults.colors(
+                                containerColor = MaterialTheme.colorScheme.primary,
+                                contentColor = MaterialTheme.colorScheme.onPrimary,
+                            )
+                        } else {
+                            ButtonDefaults.colors()
+                        },
                     scale = plixButtonScale(),
                     shape = plixButtonShape(),
                     border = plixButtonBorder(),

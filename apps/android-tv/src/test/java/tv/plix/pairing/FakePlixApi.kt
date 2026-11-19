@@ -6,6 +6,7 @@ import tv.plix.api.MovieDto
 import tv.plix.api.PairingComplete
 import tv.plix.api.PlaybackSessionDto
 import tv.plix.api.PlixApi
+import tv.plix.api.PlixHttpException
 import tv.plix.api.ServerInfoDto
 import tv.plix.api.ShowDto
 import tv.plix.capabilities.ReportedCapabilities
@@ -41,7 +42,7 @@ class FakePlixApi(
         private set
     var deletedDeviceId: String? = null
         private set
-    var failDeleteDevice: Boolean = false
+    var deleteDeviceHttpCode: Int? = null
     private val serverInfo =
         ServerInfoDto(name = "Plix Server", version = "0.4.0", apiVersion = "0.3.0-slice3")
     private val devices: List<DeviceDto> = emptyList()
@@ -97,9 +98,10 @@ class FakePlixApi(
     override suspend fun listDevices(): List<DeviceDto> = devices
 
     override suspend fun deleteDevice(deviceId: String) {
-        if (failDeleteDevice) {
-            error("delete device failed")
-        }
         deletedDeviceId = deviceId
+        val code = deleteDeviceHttpCode
+        if (code != null) {
+            throw PlixHttpException(code, "DELETE /api/devices/$deviceId failed: $code")
+        }
     }
 }

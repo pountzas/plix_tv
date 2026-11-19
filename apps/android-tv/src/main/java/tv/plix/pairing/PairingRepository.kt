@@ -3,6 +3,7 @@ package tv.plix.pairing
 import android.util.Log
 import kotlinx.coroutines.CancellationException
 import tv.plix.api.PlixApi
+import tv.plix.api.PlixHttpException
 import tv.plix.capabilities.ReportedCapabilities
 
 /** Device id whose profile was already published, shared across repository instances. */
@@ -60,6 +61,10 @@ class PairingRepository(
             api.deleteDevice(stored.deviceId)
         } catch (cancelled: CancellationException) {
             throw cancelled
+        } catch (error: PlixHttpException) {
+            if (error.code != 401 && error.code != 404) {
+                throw UnpairServerException(error)
+            }
         } catch (error: Exception) {
             throw UnpairServerException(error)
         }

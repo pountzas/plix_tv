@@ -4,6 +4,7 @@ import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlinx.coroutines.test.runTest
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
@@ -71,6 +72,15 @@ class OkHttpPlixApiServerTest {
         assertEquals("DELETE", recorded.method)
         assertEquals("/api/devices/tv-self", recorded.path)
         assertEquals("Bearer secret-token", recorded.getHeader("Authorization"))
+    }
+
+    @Test
+    fun serverInfo_failedResponse_throwsPlixHttpExceptionWithCode() = runTest {
+        server.enqueue(MockResponse().setResponseCode(401))
+
+        val error = assertFailsWith<PlixHttpException> { api.serverInfo() }
+
+        assertEquals(401, error.code)
     }
 
     @Test

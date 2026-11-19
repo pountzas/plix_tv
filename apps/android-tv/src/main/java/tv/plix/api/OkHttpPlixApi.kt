@@ -13,6 +13,11 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import tv.plix.capabilities.ReportedCapabilities
 import tv.plix.pairing.TokenStore
 
+class PlixHttpException(
+    val code: Int,
+    message: String,
+) : IllegalStateException(message)
+
 class OkHttpPlixApi(
     private val baseUrl: String,
     private val tokenStore: TokenStore,
@@ -197,7 +202,10 @@ class OkHttpPlixApi(
         client.newCall(request).execute().use { response ->
             val text = response.body?.string().orEmpty()
             if (!response.isSuccessful) {
-                error("${request.method} ${request.url.encodedPath} failed: ${response.code}")
+                throw PlixHttpException(
+                    response.code,
+                    "${request.method} ${request.url.encodedPath} failed: ${response.code}",
+                )
             }
             return parse(text)
         }

@@ -37,6 +37,28 @@ class SettingsContentTest {
     }
 
     @Test
+    fun buildSettingsContent_staysConnectedWhenOwnDeviceMissing() {
+        val content =
+            buildSettingsContent(
+                serverUrl = "https://192.168.1.9:32400",
+                serverInfo =
+                    ServerInfoDto(
+                        name = "NIKOS-PC",
+                        version = "0.4.0",
+                        apiVersion = "0.3.0-slice3",
+                    ),
+                ownDevice = null,
+                appVersion = "0.4.0",
+                hasToken = true,
+                serverReachable = true,
+            )
+
+        assertTrue(content.serverConnected)
+        assertEquals("This TV", content.thisTvName)
+        assertEquals("tv", content.thisTvKind)
+    }
+
+    @Test
     fun buildSettingsContent_marksDisconnectedWhenServerUnreachable() {
         val content =
             buildSettingsContent(
