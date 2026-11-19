@@ -17,9 +17,10 @@ test('security.yml scans dependencies and secrets on pull requests and a weekly 
   assert.match(yaml, /schedule/)
   assert.match(yaml, /cron:/)
 
-  // CodeQL is off to save Actions minutes (private Free tier, results could not be uploaded anyway).
+  // CodeQL is off to save Actions minutes until the 2026-12-01 reset; restore it after that.
   assert.doesNotMatch(yaml, /codeql/i)
-  assert.match(yaml, /paths-ignore:\s*\n\s*-\s*docs\/\*\*\s*\n\s*-\s*"\*\*\/\*\.md"\s*\n\s*-\s*third_party\/\*\*/)
+  // Secret scan must run on every PR, including docs-only changes.
+  assert.doesNotMatch(yaml, /paths-ignore/)
 
   assert.match(yaml, /cargo audit/)
   assert.match(yaml, /npm audit --audit-level=high/)
