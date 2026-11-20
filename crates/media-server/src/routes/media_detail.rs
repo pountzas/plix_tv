@@ -75,7 +75,7 @@ impl From<MediaPlaybackDetailDto> for MediaPlaybackDetailFields {
 }
 
 fn file_name_from_path(path: &str) -> String {
-    path.rsplit(|c| c == '/' || c == '\\')
+    path.rsplit(['/', '\\'])
         .next()
         .unwrap_or_default()
         .to_string()
