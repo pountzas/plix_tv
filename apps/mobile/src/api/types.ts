@@ -126,4 +126,5 @@ export type PlixClient = {
   putProgress: (mediaId: string, positionMs: number) => Promise<void>
   getProgress: (mediaId: string) => Promise<number | null>
   getSessionPosition: (sessionId: string) => Promise<number | null>
+  deleteDevice: (deviceId: string) => Promise<void>
 }

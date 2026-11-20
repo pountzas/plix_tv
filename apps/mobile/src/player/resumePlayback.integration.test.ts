@@ -28,6 +28,7 @@ function fakeClient(session: PlaybackSessionResponse): PlixClient {
     putProgress: async () => {},
     getProgress: async () => 33_000,
     getSessionPosition: async () => null,
+    deleteDevice: async () => {},
   }
 }
 

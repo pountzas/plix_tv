@@ -48,6 +48,9 @@ function fakeClient(session: PlaybackSessionResponse): {
     getSessionPosition: async () => {
       throw new Error('not implemented')
     },
+    deleteDevice: async () => {
+      throw new Error('not implemented')
+    },
   }
   return { client, requests }
 }

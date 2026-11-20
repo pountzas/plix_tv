@@ -231,5 +231,14 @@ export function createClient(opts: {
       const data = (await response.json()) as { positionMs: number }
       return data.positionMs
     },
+    deleteDevice: async (deviceId) => {
+      const response = await fetchFn(
+        joinUrl(opts.baseUrl, `/api/devices/${encodeURIComponent(deviceId)}`),
+        { method: 'DELETE', headers: authHeaders() },
+      )
+      if (!response.ok) {
+        throw new Error(`deleteDevice failed: ${response.status}`)
+      }
+    },
   }
 }

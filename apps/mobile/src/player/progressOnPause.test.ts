@@ -47,6 +47,9 @@ function fakeClient(): PlixClient & {
     getSessionPosition: async () => {
       throw new Error('not implemented')
     },
+    deleteDevice: async () => {
+      throw new Error('not implemented')
+    },
   }
 }
 

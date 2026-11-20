@@ -13,6 +13,10 @@ export default defineConfig({
     alias: {
       'plix-pinned-http': path.resolve(here, 'test/mocks/plix-pinned-http.ts'),
       'react-native': path.resolve(here, 'test/mocks/react-native.tsx'),
+      'react-native-safe-area-context': path.resolve(
+        here,
+        'test/mocks/react-native-safe-area.tsx',
+      ),
     },
   },
 })
