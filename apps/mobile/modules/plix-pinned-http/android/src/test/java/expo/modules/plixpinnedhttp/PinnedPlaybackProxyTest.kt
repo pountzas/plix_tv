@@ -120,4 +120,81 @@ class PinnedPlaybackProxyTest {
       PinnedPlaybackProxy.localUrl("http://127.0.0.1/x", emptyMap(), null)
     }
   }
+
+  @Test
+  fun proxy_emitsSingleContentLengthHeaderOnPartialContent() {
+    server.start()
+    server.enqueue(
+      MockResponse()
+        .setResponseCode(206)
+        .setHeader("Content-Range", "bytes 0-3/100")
+        .setHeader("Accept-Ranges", "bytes")
+        .setHeader("Content-Length", "4")
+        .setBody("abcd"),
+    )
+    val pin = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    val local =
+      PinnedPlaybackProxy.localUrl(
+        upstreamUrl = server.url("/media").toString(),
+        headers = emptyMap(),
+        certSha256 = pin,
+      )
+    val client = OkHttpClient()
+    client
+      .newCall(Request.Builder().url(local).header("Range", "bytes=0-3").build())
+      .execute()
+      .use { response ->
+        assertEquals(206, response.code)
+        assertEquals(1, response.headers("Content-Length").size)
+        assertEquals("4", response.header("Content-Length"))
+      }
+  }
+
+  @Test
+  fun proxy_servesSequentialRangeRequestsOnSameRoute() {
+    server.start()
+    val chunkA = ByteArray(8192) { 1 }
+    val chunkB = ByteArray(8192) { 2 }
+    server.enqueue(
+      MockResponse()
+        .setResponseCode(206)
+        .setHeader("Content-Range", "bytes 0-8191/16384")
+        .setHeader("Accept-Ranges", "bytes")
+        .setBody(okio.Buffer().write(chunkA)),
+    )
+    server.enqueue(
+      MockResponse()
+        .setResponseCode(206)
+        .setHeader("Content-Range", "bytes 8192-16383/16384")
+        .setHeader("Accept-Ranges", "bytes")
+        .setBody(okio.Buffer().write(chunkB)),
+    )
+    val pin = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    val local =
+      PinnedPlaybackProxy.localUrl(
+        upstreamUrl = server.url("/media").toString(),
+        headers = emptyMap(),
+        certSha256 = pin,
+      )
+    val client = OkHttpClient()
+
+    client
+      .newCall(Request.Builder().url(local).header("Range", "bytes=0-8191").build())
+      .execute()
+      .use { first ->
+        assertEquals(206, first.code)
+        assertEquals(8192, first.body?.bytes()?.size)
+      }
+    client
+      .newCall(Request.Builder().url(local).header("Range", "bytes=8192-16383").build())
+      .execute()
+      .use { second ->
+        assertEquals(206, second.code)
+        assertEquals(8192, second.body?.bytes()?.size)
+      }
+
+    assertEquals(2, server.requestCount)
+    assertEquals("bytes=0-8191", server.takeRequest().getHeader("Range"))
+    assertEquals("bytes=8192-16383", server.takeRequest().getHeader("Range"))
+  }
 }
