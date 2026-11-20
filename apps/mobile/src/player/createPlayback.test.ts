@@ -29,6 +29,10 @@ function fakeClient(session: PlaybackSessionResponse): {
       return session
     },
     listDevices: async () => [],
+    getServerInfo: async () => {
+      throw new Error('not implemented')
+    },
+    probeServerHealth: async () => ({ online: true, latencyMs: 1 }),
     sendPlaybackCommand: async () => {
       throw new Error('not implemented')
     },

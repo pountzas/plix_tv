@@ -7,7 +7,7 @@ use tower_http::cors::{Any, CorsLayer};
 use crate::auth;
 use crate::routes::{
     catalog, events, health, images, libraries, music, pairing, playback, progress, scan, server,
-    shows, stream, transcode, updates,
+    episodes, shows, stream, transcode, updates,
 };
 use crate::AppState;
 
@@ -69,6 +69,14 @@ pub fn app(state: AppState) -> Router {
         .route(
             "/api/progress/{mediaId}",
             get(progress::get_progress_handler).put(progress::put_progress_handler),
+        )
+        .route(
+            "/api/continue-watching",
+            get(progress::list_continue_watching_handler),
+        )
+        .route(
+            "/api/episodes/{id}/next",
+            get(episodes::get_next_episode_handler),
         )
         .route("/stream/{id}", get(stream::stream_media))
         .route("/api/updates/{app}", get(updates::get_update_manifest))

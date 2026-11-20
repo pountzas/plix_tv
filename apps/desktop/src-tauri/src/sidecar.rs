@@ -126,12 +126,24 @@ pub fn write_lan_enabled(app_data_dir: &Path, enabled: bool) -> Result<(), Sidec
 }
 
 /// Env vars passed to the media-server sidecar.
+/// App update bundles live beside the sqlite file: `.../media.db` → `.../updates`.
+pub fn updates_dir_for_db(db_path: &Path) -> PathBuf {
+    match db_path.parent() {
+        Some(parent) if !parent.as_os_str().is_empty() => parent.join("updates"),
+        _ => PathBuf::from("updates"),
+    }
+}
+
 pub fn media_server_env(
     db_path: &str,
     lan_enabled: bool,
     tmdb_api_key: Option<&str>,
+    updates_dir: &str,
 ) -> Vec<(String, String)> {
-    let mut env = vec![("PLIX_DB_PATH".into(), db_path.to_string())];
+    let mut env = vec![
+        ("PLIX_DB_PATH".into(), db_path.to_string()),
+        ("PLIX_UPDATES_DIR".into(), updates_dir.to_string()),
+    ];
     if lan_enabled {
         env.push(("PLIX_LAN_ENABLED".into(), "1".into()));
     }
@@ -181,6 +193,11 @@ pub fn spawn_media_server(
     db_path: &Path,
     lan_enabled: bool,
 ) -> Result<SidecarChild, SidecarError> {
+    let updates_dir = updates_dir_for_db(db_path)
+        .to_str()
+        .ok_or_else(|| SidecarError::Spawn("updates dir is not UTF-8".into()))?
+        .to_string();
+
     let db_path = db_path
         .to_str()
         .ok_or_else(|| SidecarError::Spawn("database path is not UTF-8".into()))?
@@ -192,7 +209,12 @@ pub fn spawn_media_server(
         .map_err(|e| SidecarError::Spawn(e.to_string()))?;
 
     let tmdb_api_key = std::env::var("TMDB_API_KEY").ok();
-    for (key, value) in media_server_env(&db_path, lan_enabled, tmdb_api_key.as_deref()) {
+    for (key, value) in media_server_env(
+        &db_path,
+        lan_enabled,
+        tmdb_api_key.as_deref(),
+        &updates_dir,
+    ) {
         command = command.env(key, value);
     }
 
@@ -228,16 +250,19 @@ mod tests {
 
     #[test]
     fn media_server_env_omits_lan_when_disabled() {
-        let env = media_server_env("data/media.db", false, None);
+        let env = media_server_env("data/media.db", false, None, "data/updates");
         assert_eq!(
             env,
-            vec![("PLIX_DB_PATH".into(), "data/media.db".into())]
+            vec![
+                ("PLIX_DB_PATH".into(), "data/media.db".into()),
+                ("PLIX_UPDATES_DIR".into(), "data/updates".into()),
+            ]
         );
     }
 
     #[test]
     fn media_server_env_sets_lan_when_enabled() {
-        let env = media_server_env("data/media.db", true, None);
+        let env = media_server_env("data/media.db", true, None, "data/updates");
         assert!(env
             .iter()
             .any(|(k, v)| k == "PLIX_DB_PATH" && v == "data/media.db"));
@@ -246,12 +271,24 @@ mod tests {
     }
 
     #[test]
+    fn updates_dir_for_db_sits_beside_the_database() {
+        assert_eq!(
+            updates_dir_for_db(Path::new("C:/plix/media.db")),
+            PathBuf::from("C:/plix/updates"),
+        );
+        assert_eq!(
+            updates_dir_for_db(Path::new("media.db")),
+            PathBuf::from("updates"),
+        );
+    }
+
+    #[test]
     fn media_server_env_forwards_tmdb_key_when_present() {
-        let env = media_server_env("data/media.db", false, Some("  test-key  "));
+        let env = media_server_env("data/media.db", false, Some("  test-key  "), "data/updates");
         assert!(env
             .iter()
             .any(|(k, v)| k == "TMDB_API_KEY" && v == "test-key"));
-        let omitted = media_server_env("data/media.db", false, Some("   "));
+        let omitted = media_server_env("data/media.db", false, Some("   "), "data/updates");
         assert!(!omitted.iter().any(|(k, _)| k == "TMDB_API_KEY"));
     }
 

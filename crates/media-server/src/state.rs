@@ -59,6 +59,8 @@ pub struct AppState {
     pub session_idle_timeout: Duration,
     /// Root directory for OTA artifacts (`android-tv/`, `mobile/`, …).
     pub updates_dir: PathBuf,
+    /// Last successful `last_seen_at` DB write per device, for throttling bearer traffic.
+    pub device_last_seen_throttle: Arc<Mutex<HashMap<String, u64>>>,
 }
 
 impl AppState {
@@ -80,6 +82,7 @@ impl AppState {
             hw_accel: HwAccel::None,
             session_idle_timeout: SESSION_IDLE_TIMEOUT,
             updates_dir: PathBuf::from("updates"),
+            device_last_seen_throttle: Arc::new(Mutex::new(HashMap::new())),
         }
     }
 
@@ -117,6 +120,7 @@ impl AppState {
                     .map(crate::config::updates_dir_for)
                     .unwrap_or_else(|| PathBuf::from("updates"))
             }),
+            device_last_seen_throttle: Arc::new(Mutex::new(HashMap::new())),
         }
     }
 

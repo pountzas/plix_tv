@@ -83,13 +83,13 @@ async fn scan_shows_fixture(state: &AppState) -> String {
     .expect("insert library");
 
     let response = app(state.clone())
-        .oneshot(
-            local(Request::builder()
+        .oneshot(local(
+            Request::builder()
                 .method("POST")
                 .uri(format!("/api/libraries/{library_id}/scan"))
                 .body(Body::empty())
-                .unwrap()),
-        )
+                .unwrap(),
+        ))
         .await
         .unwrap();
     assert_eq!(response.status(), StatusCode::OK);
@@ -107,12 +107,12 @@ async fn get_shows_after_scan_lists_the_bear() {
     let show_id = stable_show_id(&library_id, "The Bear");
 
     let response = app(state)
-        .oneshot(
-            local(Request::builder()
+        .oneshot(local(
+            Request::builder()
                 .uri("/api/shows")
                 .body(Body::empty())
-                .unwrap()),
-        )
+                .unwrap(),
+        ))
         .await
         .unwrap();
 
@@ -197,12 +197,12 @@ async fn get_shows_poster_url_follows_in_memory_store() {
         .insert(show_id.clone(), b"\xff\xd8fake".to_vec());
 
     let response = app(state)
-        .oneshot(
-            local(Request::builder()
+        .oneshot(local(
+            Request::builder()
                 .uri("/api/shows")
                 .body(Body::empty())
-                .unwrap()),
-        )
+                .unwrap(),
+        ))
         .await
         .unwrap();
 
@@ -226,15 +226,15 @@ async fn get_show_episodes_after_scan_lists_bear_s02e04() {
     let episode_id = stable_episode_id(&season_id, 4);
 
     let response = app(state)
-        .oneshot(
-            local(Request::builder()
+        .oneshot(local(
+            Request::builder()
                 .uri(format!(
                     "/api/shows/{}/episodes",
                     encode_path_segment(&show_id)
                 ))
                 .body(Body::empty())
-                .unwrap()),
-        )
+                .unwrap(),
+        ))
         .await
         .unwrap();
 
@@ -290,15 +290,15 @@ async fn get_show_episodes_orders_by_season_then_episode() {
     }
 
     let response = app(state)
-        .oneshot(
-            local(Request::builder()
+        .oneshot(local(
+            Request::builder()
                 .uri(format!(
                     "/api/shows/{}/episodes",
                     encode_path_segment(&show.id)
                 ))
                 .body(Body::empty())
-                .unwrap()),
-        )
+                .unwrap(),
+        ))
         .await
         .unwrap();
     assert_eq!(response.status(), StatusCode::OK);
@@ -324,14 +324,12 @@ async fn get_show_episodes_unknown_id_is_404() {
     let state = test_state().await;
 
     let response = app(state)
-        .oneshot(
-            local(
-                Request::builder()
-                    .uri("/api/shows/missing-show/episodes")
-                    .body(Body::empty())
-                    .unwrap(),
-            ),
-        )
+        .oneshot(local(
+            Request::builder()
+                .uri("/api/shows/missing-show/episodes")
+                .body(Body::empty())
+                .unwrap(),
+        ))
         .await
         .unwrap();
 
@@ -397,15 +395,12 @@ async fn get_show_detail_returns_seasons_and_counts() {
     }
 
     let response = app(state)
-        .oneshot(
-            local(Request::builder()
-                .uri(format!(
-                    "/api/shows/{}",
-                    encode_path_segment(&show.id)
-                ))
+        .oneshot(local(
+            Request::builder()
+                .uri(format!("/api/shows/{}", encode_path_segment(&show.id)))
                 .body(Body::empty())
-                .unwrap()),
-        )
+                .unwrap(),
+        ))
         .await
         .unwrap();
 
@@ -432,14 +427,12 @@ async fn get_show_detail_unknown_id_is_404() {
     let state = test_state().await;
 
     let response = app(state)
-        .oneshot(
-            local(
-                Request::builder()
-                    .uri("/api/shows/missing-show")
-                    .body(Body::empty())
-                    .unwrap(),
-            ),
-        )
+        .oneshot(local(
+            Request::builder()
+                .uri("/api/shows/missing-show")
+                .body(Body::empty())
+                .unwrap(),
+        ))
         .await
         .unwrap();
 
@@ -505,12 +498,12 @@ async fn get_show_list_includes_season_and_episode_counts_for_multi_season_show(
     }
 
     let response = app(state)
-        .oneshot(
-            local(Request::builder()
+        .oneshot(local(
+            Request::builder()
                 .uri("/api/shows")
                 .body(Body::empty())
-                .unwrap()),
-        )
+                .unwrap(),
+        ))
         .await
         .unwrap();
 
@@ -526,6 +519,275 @@ async fn get_show_list_includes_season_and_episode_counts_for_multi_season_show(
         .expect("show in list");
     assert_eq!(show_row["seasonCount"], 3);
     assert_eq!(show_row["episodeCount"], 6);
+}
+
+async fn put_progress(state: &AppState, media_id: &str, body: &str) {
+    let encoded = encode_path_segment(media_id);
+    let response = app(state.clone())
+        .oneshot(local(
+            Request::builder()
+                .method("PUT")
+                .uri(format!("/api/progress/{encoded}"))
+                .header("content-type", "application/json")
+                .body(Body::from(body.to_string()))
+                .unwrap(),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::NO_CONTENT);
+}
+
+#[tokio::test]
+async fn episode_list_includes_progress_and_watched() {
+    let state = test_state().await;
+    let library_id = "lib-tv".to_string();
+    insert_library(
+        &state.pool,
+        &LibraryRecord {
+            id: library_id.clone(),
+            name: "TV".to_string(),
+            kind: LibraryKind::Tv,
+            path: shows_fixture_path().to_string_lossy().into_owned(),
+        },
+    )
+    .await
+    .expect("insert library");
+
+    let show = ShowRecord {
+        id: stable_show_id(&library_id, "Progress Show"),
+        library_id: library_id.clone(),
+        title: "Progress Show".to_string(),
+    };
+    let season = SeasonRecord {
+        id: stable_season_id(&show.id, 1),
+        show_id: show.id.clone(),
+        season_number: 1,
+    };
+    let watched_ep = EpisodeRecord {
+        id: stable_episode_id(&season.id, 1),
+        season_id: season.id.clone(),
+        episode_number: 1,
+        title: None,
+    };
+    let in_progress_ep = EpisodeRecord {
+        id: stable_episode_id(&season.id, 2),
+        season_id: season.id.clone(),
+        episode_number: 2,
+        title: None,
+    };
+    for ep in [&watched_ep, &in_progress_ep] {
+        upsert_show_tree(&state.pool, &show, &season, ep)
+            .await
+            .expect("upsert");
+    }
+
+    put_progress(
+        &state,
+        &watched_ep.id,
+        r#"{"positionMs":9500,"durationMs":10000}"#,
+    )
+    .await;
+    put_progress(
+        &state,
+        &in_progress_ep.id,
+        r#"{"positionMs":1000,"durationMs":10000}"#,
+    )
+    .await;
+
+    let response = app(state)
+        .oneshot(local(
+            Request::builder()
+                .uri(format!(
+                    "/api/shows/{}/episodes",
+                    encode_path_segment(&show.id)
+                ))
+                .body(Body::empty())
+                .unwrap(),
+        ))
+        .await
+        .unwrap();
+
+    assert_eq!(response.status(), StatusCode::OK);
+    let listed: serde_json::Value =
+        serde_json::from_slice(&response.into_body().collect().await.unwrap().to_bytes())
+            .expect("episodes json");
+    let by_number: std::collections::HashMap<i64, &serde_json::Value> = listed
+        .as_array()
+        .expect("array")
+        .iter()
+        .map(|row| (row["episodeNumber"].as_i64().unwrap(), row))
+        .collect();
+    assert_eq!(by_number[&1]["progressMs"], 9500);
+    assert_eq!(by_number[&1]["watched"], true);
+    assert_eq!(by_number[&2]["progressMs"], 1000);
+    assert_eq!(by_number[&2]["watched"], false);
+    assert_eq!(by_number[&1]["durationMs"], 10_000);
+    assert_eq!(by_number[&2]["durationMs"], 10_000);
+}
+
+#[tokio::test]
+async fn show_detail_includes_resume_episode_id() {
+    let state = test_state().await;
+    let library_id = "lib-tv".to_string();
+    insert_library(
+        &state.pool,
+        &LibraryRecord {
+            id: library_id.clone(),
+            name: "TV".to_string(),
+            kind: LibraryKind::Tv,
+            path: shows_fixture_path().to_string_lossy().into_owned(),
+        },
+    )
+    .await
+    .expect("insert library");
+
+    let show = ShowRecord {
+        id: stable_show_id(&library_id, "Resume Show"),
+        library_id: library_id.clone(),
+        title: "Resume Show".to_string(),
+    };
+    let season = SeasonRecord {
+        id: stable_season_id(&show.id, 1),
+        show_id: show.id.clone(),
+        season_number: 1,
+    };
+    let ep1 = EpisodeRecord {
+        id: stable_episode_id(&season.id, 1),
+        season_id: season.id.clone(),
+        episode_number: 1,
+        title: None,
+    };
+    let ep2 = EpisodeRecord {
+        id: stable_episode_id(&season.id, 2),
+        season_id: season.id.clone(),
+        episode_number: 2,
+        title: None,
+    };
+    for ep in [&ep1, &ep2] {
+        upsert_show_tree(&state.pool, &show, &season, ep)
+            .await
+            .expect("upsert");
+    }
+
+    put_progress(&state, &ep1.id, r#"{"positionMs":100,"durationMs":10000}"#).await;
+    tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    put_progress(&state, &ep2.id, r#"{"positionMs":2000,"durationMs":10000}"#).await;
+
+    let response = app(state)
+        .oneshot(local(
+            Request::builder()
+                .uri(format!("/api/shows/{}", encode_path_segment(&show.id)))
+                .body(Body::empty())
+                .unwrap(),
+        ))
+        .await
+        .unwrap();
+
+    assert_eq!(response.status(), StatusCode::OK);
+    let detail: serde_json::Value =
+        serde_json::from_slice(&response.into_body().collect().await.unwrap().to_bytes())
+            .expect("show detail json");
+    assert_eq!(detail["resumeEpisodeId"], ep2.id);
+}
+
+#[tokio::test]
+async fn next_episode_crosses_season_and_204_after_last() {
+    let state = test_state().await;
+    let library_id = "lib-tv".to_string();
+    insert_library(
+        &state.pool,
+        &LibraryRecord {
+            id: library_id.clone(),
+            name: "TV".to_string(),
+            kind: LibraryKind::Tv,
+            path: shows_fixture_path().to_string_lossy().into_owned(),
+        },
+    )
+    .await
+    .expect("insert library");
+
+    let show = ShowRecord {
+        id: stable_show_id(&library_id, "Next Show"),
+        library_id: library_id.clone(),
+        title: "Next Show".to_string(),
+    };
+    let s1 = SeasonRecord {
+        id: stable_season_id(&show.id, 1),
+        show_id: show.id.clone(),
+        season_number: 1,
+    };
+    let s1e2 = EpisodeRecord {
+        id: stable_episode_id(&s1.id, 2),
+        season_id: s1.id.clone(),
+        episode_number: 2,
+        title: None,
+    };
+    let s2 = SeasonRecord {
+        id: stable_season_id(&show.id, 2),
+        show_id: show.id.clone(),
+        season_number: 2,
+    };
+    let s2e1 = EpisodeRecord {
+        id: stable_episode_id(&s2.id, 1),
+        season_id: s2.id.clone(),
+        episode_number: 1,
+        title: None,
+    };
+    upsert_show_tree(&state.pool, &show, &s1, &s1e2)
+        .await
+        .expect("upsert");
+    upsert_show_tree(&state.pool, &show, &s2, &s2e1)
+        .await
+        .expect("upsert");
+
+    put_progress(
+        &state,
+        &s2e1.id,
+        r#"{"positionMs":3000,"durationMs":10000}"#,
+    )
+    .await;
+
+    let next_from_s1e2 = app(state.clone())
+        .oneshot(local(
+            Request::builder()
+                .uri(format!(
+                    "/api/episodes/{}/next",
+                    encode_path_segment(&s1e2.id)
+                ))
+                .body(Body::empty())
+                .unwrap(),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(next_from_s1e2.status(), StatusCode::OK);
+    let next: serde_json::Value = serde_json::from_slice(
+        &next_from_s1e2
+            .into_body()
+            .collect()
+            .await
+            .unwrap()
+            .to_bytes(),
+    )
+    .expect("next json");
+    assert_eq!(next["id"], s2e1.id);
+    assert_eq!(next["seasonNumber"], 2);
+    assert_eq!(next["episodeNumber"], 1);
+    assert_eq!(next["progressMs"], 3000);
+    assert_eq!(next["watched"], false);
+
+    let after_last = app(state)
+        .oneshot(local(
+            Request::builder()
+                .uri(format!(
+                    "/api/episodes/{}/next",
+                    encode_path_segment(&s2e1.id)
+                ))
+                .body(Body::empty())
+                .unwrap(),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(after_last.status(), StatusCode::NO_CONTENT);
 }
 
 #[tokio::test]

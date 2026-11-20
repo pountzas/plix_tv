@@ -103,6 +103,27 @@ test('goLibrary from player returns to library tab', () => {
   expect(shouldShowTabBar(reduceAppScreen(player, { type: 'goLibrary' }))).toBe(true)
 })
 
+test('openShow switches to library tab and passes show id', () => {
+  const search: AppScreen = { name: 'main', tab: 'search' }
+  expect(reduceAppScreen(search, { type: 'openShow', showId: 'show-bear' })).toEqual({
+    name: 'main',
+    tab: 'library',
+    libraryOpenShowId: 'show-bear',
+  })
+})
+
+test('selectTab clears libraryOpenShowId', () => {
+  const library: AppScreen = {
+    name: 'main',
+    tab: 'library',
+    libraryOpenShowId: 'show-bear',
+  }
+  expect(reduceAppScreen(library, { type: 'selectTab', tab: 'search' })).toEqual({
+    name: 'main',
+    tab: 'search',
+  })
+})
+
 test('shouldShowTabBar is true only on main shell', () => {
   expect(shouldShowTabBar({ name: 'boot' })).toBe(false)
   expect(shouldShowTabBar({ name: 'pair' })).toBe(false)

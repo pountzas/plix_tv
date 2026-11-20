@@ -40,7 +40,7 @@
       "binaries/ffprobe",
       "binaries/mpv"
     ],
-    "resources": ["licenses/"],
+    "resources": ["licenses/", "bundled-updates/"],
     "android": {
       "debugApplicationIdSuffix": ".debug"
     }

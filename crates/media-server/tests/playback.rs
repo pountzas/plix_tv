@@ -186,6 +186,7 @@ async fn seed_device(state: &AppState, id: &str, kind: DeviceKind) {
             kind,
             token_hash: format!("hash-{id}"),
             capabilities_json: None,
+            last_seen_at: None,
         },
     )
     .await
