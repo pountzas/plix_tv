@@ -18,7 +18,7 @@ import { LibraryScreen } from './src/screens/LibraryScreen'
 import { NowPlayingScreen } from './src/screens/NowPlayingScreen'
 import { PairScreen } from './src/screens/PairScreen'
 import { PlayerScreen } from './src/screens/PlayerScreen'
-import { DevicesPlaceholder } from './src/screens/tabs/DevicesPlaceholder'
+import { DevicesScreen } from './src/screens/DevicesScreen'
 import { SearchScreen } from './src/screens/SearchScreen'
 import { SettingsPlaceholder } from './src/screens/tabs/SettingsPlaceholder'
 import { colors } from './src/theme/tokens'
@@ -109,7 +109,7 @@ export default function App() {
                 onOpenShow={(showId) => dispatch({ type: 'openShow', showId })}
               />
             ) : screen.tab === 'devices' ? (
-              <DevicesPlaceholder />
+              <DevicesScreen onNeedPair={goPair} />
             ) : (
               <SettingsPlaceholder />
             )}

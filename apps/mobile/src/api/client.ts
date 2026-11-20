@@ -3,6 +3,7 @@ import type {
   EpisodeDto,
   MovieDto,
   PairingCompleteResponse,
+  ServerInfoDto,
   ShowDto,
   TrackDto,
   PlaybackCommand,
@@ -12,6 +13,7 @@ import type {
 } from './types'
 import { pinnedFetch } from 'plix-pinned-http'
 import { createPinnedNativeFetch } from './pinnedTransport'
+import { probeHealth } from './serverHealth'
 
 function joinUrl(baseUrl: string, path: string): string {
   return `${baseUrl.replace(/\/$/, '')}${path}`
@@ -144,6 +146,16 @@ export function createClient(opts: {
       }
       return (await response.json()) as DeviceDto[]
     },
+    getServerInfo: async (): Promise<ServerInfoDto> => {
+      const response = await fetchFn(joinUrl(opts.baseUrl, '/api/server'), {
+        headers: authHeaders(),
+      })
+      if (!response.ok) {
+        throw new Error(`getServerInfo failed: ${response.status}`)
+      }
+      return (await response.json()) as ServerInfoDto
+    },
+    probeServerHealth: async () => probeHealth(fetchFn, opts.baseUrl),
     sendPlaybackCommand: async (sessionId, command: PlaybackCommand) => {
       const response = await fetchFn(
         joinUrl(
