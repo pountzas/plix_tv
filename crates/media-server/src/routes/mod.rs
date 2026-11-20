@@ -1,5 +1,6 @@
 mod capabilities;
 pub mod catalog;
+pub mod episodes;
 pub mod events;
 pub mod health;
 pub mod server;

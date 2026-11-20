@@ -19,9 +19,13 @@ info:
 
     Protected catalog/playback routes include `GET/PUT /api/progress/{mediaId}` for resume position.
 
+    **Continue watching:** `GET /api/continue-watching` lists in-progress movies and episodes
+    (newest first). `PUT /api/progress/{mediaId}` accepts optional `durationMs`.
+
     **Shows:** `GET /api/shows` lists scanned shows (`ShowDto`). `GET /api/shows/{id}` returns one
-    show with per-season episode counts (`ShowDetailDto`). `GET /api/shows/{id}/episodes`
-    lists that show's episodes (`EpisodeDto`), ordered by season then episode. Percent-encode
+    show with per-season episode counts (`ShowDetailDto`) and optional `resumeEpisodeId`.
+    `GET /api/shows/{id}/episodes` lists episodes (`EpisodeDto`) with `progressMs` and `watched`.
+    `GET /api/episodes/{id}/next` returns the next episode or `204` after the finale. Percent-encode
     `id` (ids contain `:` and may contain spaces). Play an episode with
     `POST /api/playback/session` and `mediaKind: episode`, using the episode `id` as `mediaId`.
     `posterUrl` is null until a poster is stored for that show id.
@@ -450,12 +454,70 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/ProgressDto'
+              $ref: '#/components/schemas/ProgressWriteDto'
       responses:
         '204':
           description: Progress saved
         '401':
           description: Missing or invalid bearer (LAN on)
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /api/continue-watching:
+    get:
+      operationId: listContinueWatching
+      summary: In-progress movies and episodes, newest first
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            default: 20
+            minimum: 1
+            maximum: 100
+      responses:
+        '200':
+          description: Continue-watching rows
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ContinueWatchingItemDto'
+        '401':
+          description: Missing or invalid bearer (LAN on)
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /api/episodes/{id}/next:
+    get:
+      operationId: getNextEpisode
+      summary: Next episode in the same show
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: Current episode id (percent-encode when needed).
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Next episode
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EpisodeDto'
+        '204':
+          description: Current episode is the last in the show
+        '401':
+          description: Missing or invalid bearer (LAN on)
+        '404':
+          description: Unknown episode id
         '500':
           $ref: '#/components/responses/InternalError'
 
@@ -956,12 +1018,16 @@ components:
       allOf:
         - $ref: '#/components/schemas/ShowDto'
         - type: object
-          required: [seasons]
+          required: [seasons, resumeEpisodeId]
           properties:
             seasons:
               type: array
               items:
                 $ref: '#/components/schemas/SeasonSummaryDto'
+            resumeEpisodeId:
+              type: string
+              nullable: true
+              description: In-progress episode id for resume, or null when none.
 
     SeasonSummaryDto:
       type: object
@@ -976,7 +1042,7 @@ components:
 
     EpisodeDto:
       type: object
-      required: [id, seasonNumber, episodeNumber, title]
+      required: [id, seasonNumber, episodeNumber, title, progressMs, watched]
       properties:
         id:
           type: string
@@ -992,6 +1058,50 @@ components:
           type: string
           nullable: true
           description: Null when the filename scan did not include an episode title.
+        progressMs:
+          type: integer
+          minimum: 0
+          description: Saved playback position for this episode.
+        watched:
+          type: boolean
+          description: True when position is at least 95% of known duration.
+
+    ContinueWatchingItemDto:
+      type: object
+      required:
+        [
+          mediaId,
+          mediaKind,
+          title,
+          positionMs,
+          posterUrl,
+        ]
+      properties:
+        mediaId:
+          type: string
+        mediaKind:
+          $ref: '#/components/schemas/MediaKind'
+        title:
+          type: string
+        showTitle:
+          type: string
+          description: Present for episodes.
+        seasonNumber:
+          type: integer
+          description: Present for episodes.
+        episodeNumber:
+          type: integer
+          description: Present for episodes.
+        positionMs:
+          type: integer
+          minimum: 0
+        durationMs:
+          type: integer
+          nullable: true
+          minimum: 0
+        posterUrl:
+          type: string
+          nullable: true
 
     ProgressDto:
       type: object
@@ -1001,6 +1111,18 @@ components:
           type: integer
           minimum: 0
           description: Playback position in milliseconds
+
+    ProgressWriteDto:
+      type: object
+      required: [positionMs]
+      properties:
+        positionMs:
+          type: integer
+          minimum: 0
+        durationMs:
+          type: integer
+          minimum: 0
+          description: Optional duration from the client; used for watched detection.
 
     UpdateManifestDto:
       type: object
@@ -1176,6 +1298,13 @@ components:
             Profile this device reported. Omitted when it has not reported yet.
             Phone cast sends this object as clientCapabilities, and falls back
             to h264 / aac / mp4 when it is missing.
+        lastSeenAt:
+          type: integer
+          format: int64
+          nullable: true
+          description: >
+            Unix timestamp in milliseconds when this device last made an
+            authenticated request. Omitted when unknown.
 
     ClientCapabilities:
       type: object

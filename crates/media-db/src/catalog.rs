@@ -306,6 +306,42 @@ pub async fn get_season(pool: &SqlitePool, id: &str) -> Result<Option<SeasonReco
     }))
 }
 
+pub async fn get_next_episode(
+    pool: &SqlitePool,
+    episode_id: &str,
+) -> Result<Option<ShowEpisodeRecord>, DbError> {
+    let Some(current) = get_episode(pool, episode_id).await? else {
+        return Ok(None);
+    };
+    let Some(season) = get_season(pool, &current.season_id).await? else {
+        return Ok(None);
+    };
+    let row: Option<(String, i32, i32, Option<String>)> = sqlx::query_as(
+        "SELECT e.id, s.season_number, e.episode_number, e.title
+         FROM episodes e
+         INNER JOIN seasons s ON s.id = e.season_id
+         WHERE s.show_id = $1
+           AND (
+             s.season_number > $2
+             OR (s.season_number = $2 AND e.episode_number > $3)
+           )
+         ORDER BY s.season_number, e.episode_number
+         LIMIT 1",
+    )
+    .bind(&season.show_id)
+    .bind(season.season_number)
+    .bind(current.episode_number)
+    .fetch_optional(pool)
+    .await?;
+
+    Ok(row.map(|(id, season_number, episode_number, title)| ShowEpisodeRecord {
+        id,
+        season_number,
+        episode_number,
+        title,
+    }))
+}
+
 pub async fn get_episode(pool: &SqlitePool, id: &str) -> Result<Option<EpisodeRecord>, DbError> {
     let row: Option<(String, String, i32, Option<String>)> = sqlx::query_as(
         "SELECT id, season_id, episode_number, title FROM episodes WHERE id = $1",
