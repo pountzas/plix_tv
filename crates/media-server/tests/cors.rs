@@ -46,9 +46,15 @@ async fn pair_and_get_token(app: &mut axum::routing::RouterIntoService<Body>) ->
         .await
         .unwrap();
     assert_eq!(pair_response.status(), StatusCode::OK);
-    let paired: serde_json::Value =
-        serde_json::from_slice(&pair_response.into_body().collect().await.unwrap().to_bytes())
-            .expect("pair json");
+    let paired: serde_json::Value = serde_json::from_slice(
+        &pair_response
+            .into_body()
+            .collect()
+            .await
+            .unwrap()
+            .to_bytes(),
+    )
+    .expect("pair json");
     paired["token"].as_str().expect("token").to_string()
 }
 
@@ -62,12 +68,14 @@ async fn movies_with_origin_and_bearer_returns_cors_headers_when_lan_on() {
     let mut app = app(state).into_service();
     let token = pair_and_get_token(&mut app).await;
 
-    let movies = lan_peer(Request::builder()
-        .uri("/api/movies")
-        .header(header::ORIGIN, "http://localhost")
-        .header(header::AUTHORIZATION, format!("Bearer {token}"))
-        .body(Body::empty())
-        .unwrap());
+    let movies = lan_peer(
+        Request::builder()
+            .uri("/api/movies")
+            .header(header::ORIGIN, "http://localhost")
+            .header(header::AUTHORIZATION, format!("Bearer {token}"))
+            .body(Body::empty())
+            .unwrap(),
+    );
     let response = ServiceExt::<Request<Body>>::ready(&mut app)
         .await
         .unwrap()

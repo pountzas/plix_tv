@@ -36,9 +36,10 @@ pub async fn list_movies_handler(
     Ok(Json(
         rows.into_iter()
             .map(|rec| {
-                let poster_url = state.posters.contains(&rec.id).then(|| {
-                    format!("/images/{}", encode_path_segment(&rec.id))
-                });
+                let poster_url = state
+                    .posters
+                    .contains(&rec.id)
+                    .then(|| format!("/images/{}", encode_path_segment(&rec.id)));
                 to_dto(rec, poster_url)
             })
             .collect(),

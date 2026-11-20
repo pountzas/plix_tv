@@ -150,8 +150,7 @@ async fn to_episode_dto(
     state: &AppState,
     rec: ShowEpisodeRecord,
 ) -> Result<EpisodeDto, StatusCode> {
-    let (progress_ms, watched, duration_ms) =
-        episode_progress_fields(&state.pool, &rec.id).await?;
+    let (progress_ms, watched, duration_ms) = episode_progress_fields(&state.pool, &rec.id).await?;
     Ok(EpisodeDto {
         id: rec.id,
         season_number: rec.season_number,

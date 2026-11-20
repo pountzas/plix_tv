@@ -49,9 +49,7 @@ pub(crate) async fn serve_local_file(
         .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
         .len();
 
-    let range_header = headers
-        .get(header::RANGE)
-        .and_then(|v| v.to_str().ok());
+    let range_header = headers.get(header::RANGE).and_then(|v| v.to_str().ok());
 
     match range_header {
         None => {

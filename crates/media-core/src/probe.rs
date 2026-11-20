@@ -137,7 +137,8 @@ fn duration_ms_from_format(format: Option<&FfprobeFormat>) -> Option<u64> {
 }
 
 pub fn probe_result_from_ffprobe_json(json: &str) -> Result<ProbeResult, ProbeError> {
-    let parsed: FfprobeJson = serde_json::from_str(json).map_err(|e| ProbeError::InvalidJson(e.to_string()))?;
+    let parsed: FfprobeJson =
+        serde_json::from_str(json).map_err(|e| ProbeError::InvalidJson(e.to_string()))?;
 
     let mut video = Vec::new();
     let mut audio = Vec::new();

@@ -6,8 +6,8 @@ use tower_http::cors::{Any, CorsLayer};
 
 use crate::auth;
 use crate::routes::{
-    catalog, events, health, images, libraries, music, pairing, playback, progress, scan, server,
-    episodes, shows, stream, transcode, updates,
+    catalog, episodes, events, health, images, libraries, music, pairing, playback, progress, scan,
+    server, shows, stream, transcode, updates,
 };
 use crate::AppState;
 

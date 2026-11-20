@@ -224,10 +224,7 @@ pub async fn scan_library<P: Probe, C: Catalog>(
                 summary.episodes_upserted += 1;
             }
             (LibraryKind::Music, _) => {}
-            (
-                LibraryKind::Movies,
-                ParsedMediaName::Episode(_) | ParsedMediaName::Unrecognized,
-            ) => {}
+            (LibraryKind::Movies, ParsedMediaName::Episode(_) | ParsedMediaName::Unrecognized) => {}
             (LibraryKind::Tv, ParsedMediaName::Movie(_) | ParsedMediaName::Unrecognized) => {}
         }
     }
@@ -279,12 +276,7 @@ fn collect_video_files_rec(dir: &Path, out: &mut Vec<PathBuf>) -> Result<(), Sca
 fn is_video_extension(path: &Path) -> bool {
     path.extension()
         .and_then(|e| e.to_str())
-        .is_some_and(|ext| {
-            matches!(
-                ext.to_ascii_lowercase().as_str(),
-                "mkv" | "mp4" | "avi"
-            )
-        })
+        .is_some_and(|ext| matches!(ext.to_ascii_lowercase().as_str(), "mkv" | "mp4" | "avi"))
 }
 
 pub fn stable_movie_id(library_id: &str, title: &str, year: Option<i32>) -> String {

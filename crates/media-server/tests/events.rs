@@ -110,12 +110,12 @@ async fn seed_device(state: &AppState, id: &str, kind: DeviceKind) {
 async fn unknown_device_events_are_not_found() {
     let state = test_state().await;
     let response = app(state)
-        .oneshot(
-            local(Request::builder()
+        .oneshot(local(
+            Request::builder()
                 .uri("/api/devices/missing/events")
                 .body(Body::empty())
-                .unwrap()),
-        )
+                .unwrap(),
+        ))
         .await
         .unwrap();
     assert_eq!(response.status(), StatusCode::NOT_FOUND);
@@ -130,12 +130,12 @@ async fn connected_tv_receives_play_as_sse() {
 
     let response = tokio::time::timeout(
         Duration::from_secs(2),
-        app.oneshot(
-            local(Request::builder()
+        app.oneshot(local(
+            Request::builder()
                 .uri("/api/devices/tv-1/events")
                 .body(Body::empty())
-                .unwrap()),
-        ),
+                .unwrap(),
+        )),
     )
     .await
     .expect("response headers")
@@ -197,12 +197,12 @@ async fn idle_event_stream_emits_keep_alive_comment() {
 
     let response = tokio::time::timeout(
         Duration::from_secs(2),
-        app.oneshot(
-            local(Request::builder()
+        app.oneshot(local(
+            Request::builder()
                 .uri("/api/devices/tv-idle/events")
                 .body(Body::empty())
-                .unwrap()),
-        ),
+                .unwrap(),
+        )),
     )
     .await
     .expect("response headers")
