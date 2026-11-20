@@ -28,7 +28,8 @@
     },
     "plugins": [
       "expo-secure-store",
-      "expo-video"
+      "expo-video",
+      "./modules/plix-pinned-http/app.plugin.js"
     ]
   }
 }

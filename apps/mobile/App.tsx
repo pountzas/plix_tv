@@ -124,7 +124,7 @@ export default function App() {
             ) : screen.tab === 'search' ? (
               <SearchScreen
                 onNeedPair={goPair}
-                onOpenMovie={(movieId) => playMedia(movieId, 'movie')}
+                onOpenMovie={(movieId, title) => playMedia(movieId, 'movie', title)}
                 onOpenShow={(showId) => dispatch({ type: 'openShow', showId })}
               />
             ) : screen.tab === 'devices' ? (
