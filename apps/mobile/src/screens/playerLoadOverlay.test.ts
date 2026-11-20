@@ -1,7 +1,24 @@
 import { describe, expect, it } from 'vitest'
-import { showPlayerLoadOverlay, type ExpoVideoLoadStatus } from './playerLoadOverlay'
+import {
+  PLAYER_LOAD_TIMEOUT_MS,
+  isPlayerLoadTimedOut,
+  showPlayerLoadOverlay,
+  type ExpoVideoLoadStatus,
+} from './playerLoadOverlay'
 
 const STATUSES: ExpoVideoLoadStatus[] = ['idle', 'loading', 'readyToPlay', 'error']
+
+describe('isPlayerLoadTimedOut', () => {
+  it('is false until the timeout elapses while the overlay would still show', () => {
+    expect(isPlayerLoadTimedOut(false, 'loading', PLAYER_LOAD_TIMEOUT_MS - 1)).toBe(false)
+    expect(isPlayerLoadTimedOut(false, 'loading', PLAYER_LOAD_TIMEOUT_MS)).toBe(true)
+  })
+
+  it('is false once the player is ready or errored', () => {
+    expect(isPlayerLoadTimedOut(false, 'readyToPlay', PLAYER_LOAD_TIMEOUT_MS)).toBe(false)
+    expect(isPlayerLoadTimedOut(false, 'error', PLAYER_LOAD_TIMEOUT_MS)).toBe(false)
+  })
+})
 
 describe('showPlayerLoadOverlay', () => {
   it('stays visible while the playback session is being prepared', () => {

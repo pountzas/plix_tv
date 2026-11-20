@@ -2,6 +2,7 @@ import { useVideoPlayer, VideoView, type VideoView as VideoViewType } from 'expo
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   ActivityIndicator,
+  Pressable,
   StyleSheet,
   Text,
   View,
@@ -27,6 +28,7 @@ import { wireProgressOnPause } from '../player/progressOnPause'
 import { resolveResumePositionMs } from '../player/resumePlayback'
 import { colors, fonts, typography } from '../theme/tokens'
 import {
+  isPlayerLoadTimedOut,
   showPlayerLoadOverlay,
   type ExpoVideoLoadStatus,
 } from './playerLoadOverlay'
@@ -72,7 +74,10 @@ export function PlayerScreen({
   const [durationMs, setDurationMs] = useState(0)
   const [playing, setPlaying] = useState(false)
   const [castBusy, setCastBusy] = useState(false)
+  const [playbackAttempt, setPlaybackAttempt] = useState(0)
+  const [loadElapsedMs, setLoadElapsedMs] = useState(0)
   const localSessionRef = useRef<string | null>(null)
+  const loadStartedAtRef = useRef<number | null>(null)
 
   const videoRef = useRef<VideoViewType>(null)
   const videoPlayer = useVideoPlayer(null, (player) => {
@@ -139,10 +144,15 @@ export function PlayerScreen({
     })
     const statusSubscription = videoPlayer.addListener('statusChange', ({ status, error }) => {
       setPlayerStatus(status)
+      if (status === 'readyToPlay') {
+        loadStartedAtRef.current = null
+      }
       if (status === 'error' && error?.message) {
         setError(error.message)
       }
     })
+
+    loadStartedAtRef.current = Date.now()
 
     void (async () => {
       setSessionPreparing(true)
@@ -180,6 +190,7 @@ export function PlayerScreen({
         setPlaying(mediaPlayer.isPlaying())
         if ((videoPlayer.status as ExpoVideoLoadStatus) === 'readyToPlay') {
           setPlayerStatus('readyToPlay')
+          loadStartedAtRef.current = null
         }
       } catch (err) {
         if (cancelled) {
@@ -208,7 +219,25 @@ export function PlayerScreen({
         void client.deletePlaybackSession(sessionToDelete).catch(() => undefined)
       }
     }
-  }, [mediaId, mediaKind, mediaPlayer, pairing, startPositionMs, videoPlayer])
+  }, [mediaId, mediaKind, mediaPlayer, pairing, playbackAttempt, startPositionMs, videoPlayer])
+
+  useEffect(() => {
+    if (pairing === undefined || pairing === null) {
+      return
+    }
+    const id = setInterval(() => {
+      const startedAt = loadStartedAtRef.current
+      setLoadElapsedMs(startedAt === null ? 0 : Date.now() - startedAt)
+    }, 500)
+    return () => {
+      clearInterval(id)
+    }
+  }, [pairing, playbackAttempt])
+
+  const retryStalledPlayback = useCallback(() => {
+    setError(null)
+    setPlaybackAttempt((attempt) => attempt + 1)
+  }, [])
 
   const togglePlay = useCallback(() => {
     if (mediaPlayer.isPlaying()) {
@@ -287,7 +316,9 @@ export function PlayerScreen({
 
   const displayTitle = title
   const mode = playbackSession?.mode ?? 'direct_play'
-  const loadOverlayVisible = showPlayerLoadOverlay(sessionPreparing, playerStatus)
+  const loadTimedOut = isPlayerLoadTimedOut(sessionPreparing, playerStatus, loadElapsedMs)
+  const loadOverlayVisible =
+    showPlayerLoadOverlay(sessionPreparing, playerStatus) && !loadTimedOut
 
   return (
     <View style={styles.container}>
@@ -305,6 +336,18 @@ export function PlayerScreen({
           <View style={styles.loadOverlay} accessibilityRole="progressbar">
             <ActivityIndicator color={colors.accent} size="large" />
             <Text style={styles.loadOverlayText}>Loading video…</Text>
+          </View>
+        ) : null}
+        {loadTimedOut ? (
+          <View style={styles.loadOverlay}>
+            <Text style={styles.loadOverlayText}>Video is taking too long to load.</Text>
+            <Pressable
+              accessibilityRole="button"
+              onPress={retryStalledPlayback}
+              style={styles.retryButton}
+            >
+              <Text style={styles.retryButtonText}>Retry</Text>
+            </Pressable>
           </View>
         ) : null}
       </View>
@@ -355,6 +398,18 @@ const styles = StyleSheet.create({
     color: colors.text,
     fontFamily: fonts.sans,
     fontSize: typography.size.body,
+  },
+  retryButton: {
+    paddingHorizontal: 20,
+    paddingVertical: 10,
+    borderRadius: 8,
+    backgroundColor: colors.accent,
+  },
+  retryButtonText: {
+    color: colors.bg,
+    fontFamily: fonts.sans,
+    fontSize: typography.size.body,
+    fontWeight: '600',
   },
   error: {
     color: colors.danger,
