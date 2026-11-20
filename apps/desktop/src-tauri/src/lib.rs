@@ -1,6 +1,7 @@
 mod player;
 mod player_mpv;
 mod sidecar;
+mod tv_update;
 
 use std::path::PathBuf;
 use std::sync::Mutex;
@@ -10,6 +11,7 @@ use player_mpv::{MpvLaunch, MpvPlayer};
 use sidecar::{CloseAction, Killable, SidecarChild, SidecarManager};
 use tauri::menu::{MenuBuilder, MenuItemBuilder};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
+use tauri::path::BaseDirectory;
 use tauri::{Manager, WindowEvent};
 
 struct AppPlayer(Mutex<MpvPlayer>);
@@ -194,7 +196,24 @@ pub fn run() {
             let app_data: PathBuf = app.path().app_data_dir().map_err(|e| e.to_string())?;
             std::fs::create_dir_all(&app_data).map_err(|e| e.to_string())?;
             let db_path = app_data.join("media.db");
+            let updates_dir = sidecar::updates_dir_for_db(&db_path);
             let lan_enabled = sidecar::read_lan_enabled(&app_data);
+
+            if let Ok(bundled_tv_dir) =
+                app.path()
+                    .resolve("bundled-updates/android-tv", BaseDirectory::Resource)
+            {
+                match tv_update::sync_bundled_android_tv(&bundled_tv_dir, &updates_dir) {
+                    Ok(tv_update::SyncOutcome::Installed) => {
+                        log::info!("installed bundled Android TV OTA files into {}", updates_dir.display());
+                    }
+                    Ok(tv_update::SyncOutcome::SkippedNewerPresent) => {
+                        log::info!("kept newer Android TV OTA files already in {}", updates_dir.display());
+                    }
+                    Ok(tv_update::SyncOutcome::SkippedNoBundle) => {}
+                    Err(err) => log::warn!("android-tv bundled update sync failed: {err}"),
+                }
+            }
 
             let handle = app.handle().clone();
             tauri::async_runtime::spawn(async move {
