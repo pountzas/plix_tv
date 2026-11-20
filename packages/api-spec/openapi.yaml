@@ -1098,6 +1098,7 @@ components:
             - audioTracks
             - subtitleTracks
             - progressMs
+            - watched
           properties:
             posterUrl:
               type: string
@@ -1126,6 +1127,9 @@ components:
               type: integer
               nullable: true
               minimum: 0
+            watched:
+              type: boolean
+              description: True when progress is at least 95% of known duration.
 
     ShowDto:
       type: object
@@ -1193,6 +1197,7 @@ components:
         - audioTracks
         - subtitleTracks
         - progressMs
+        - watched
       properties:
         id:
           type: string
@@ -1231,6 +1236,9 @@ components:
           type: integer
           nullable: true
           minimum: 0
+        watched:
+          type: boolean
+          description: True when progress is at least 95% of known duration.
 
     EpisodeDto:
       type: object

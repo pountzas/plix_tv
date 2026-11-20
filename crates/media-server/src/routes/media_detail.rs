@@ -1,7 +1,8 @@
-use std::path::Path;
-
 use axum::http::StatusCode;
-use media_db::{get_media_info, get_progress, AudioStreamRecord, SubtitleStreamRecord};
+use media_db::{
+    effective_duration_ms, get_media_info, get_progress_for_media, is_watched, AudioStreamRecord,
+    SubtitleStreamRecord,
+};
 use serde::Serialize;
 use sqlx::SqlitePool;
 
@@ -43,6 +44,7 @@ pub struct MediaPlaybackDetailDto {
     pub audio_tracks: Vec<AudioTrackDto>,
     pub subtitle_tracks: Vec<SubtitleTrackDto>,
     pub progress_ms: Option<u64>,
+    pub watched: bool,
 }
 
 #[derive(Debug, Serialize, PartialEq, Eq)]
@@ -55,6 +57,7 @@ pub struct MediaPlaybackDetailFields {
     pub audio_tracks: Vec<AudioTrackDto>,
     pub subtitle_tracks: Vec<SubtitleTrackDto>,
     pub progress_ms: Option<u64>,
+    pub watched: bool,
 }
 
 impl From<MediaPlaybackDetailDto> for MediaPlaybackDetailFields {
@@ -66,14 +69,14 @@ impl From<MediaPlaybackDetailDto> for MediaPlaybackDetailFields {
             audio_tracks: value.audio_tracks,
             subtitle_tracks: value.subtitle_tracks,
             progress_ms: value.progress_ms,
+            watched: value.watched,
         }
     }
 }
 
 fn file_name_from_path(path: &str) -> String {
-    Path::new(path)
-        .file_name()
-        .and_then(|name| name.to_str())
+    path.rsplit(|c| c == '/' || c == '\\')
+        .next()
         .unwrap_or_default()
         .to_string()
 }
@@ -118,7 +121,8 @@ pub async fn media_playback_detail(
     let info = get_media_info(pool, media_id)
         .await
         .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
-    let (duration_ms, video, audio_tracks, subtitle_tracks) = match info {
+    let probe_duration = info.as_ref().and_then(|i| u64_from_i64(i.duration_ms));
+    let (video, audio_tracks, subtitle_tracks) = match info {
         Some(info) => {
             let video = info.video.first().map(|stream| VideoSummaryDto {
                 codec: stream.codec.clone(),
@@ -126,18 +130,30 @@ pub async fn media_playback_detail(
                 height: stream.height,
             });
             (
-                u64_from_i64(info.duration_ms),
                 video,
                 info.audio.into_iter().map(audio_dto).collect(),
                 info.subtitles.into_iter().map(subtitle_dto).collect(),
             )
         }
-        None => (None, None, Vec::new(), Vec::new()),
+        None => (None, Vec::new(), Vec::new()),
     };
 
-    let progress_ms = get_progress(pool, media_id)
+    let progress_row = get_progress_for_media(pool, media_id)
         .await
         .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    let (progress_ms, progress_duration) = match progress_row {
+        Some((position, duration)) => (Some(position), duration),
+        None => (None, None),
+    };
+    let mut duration_ms = effective_duration_ms(pool, media_id, progress_duration)
+        .await
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    if duration_ms.is_none() {
+        duration_ms = probe_duration;
+    }
+    let watched = progress_ms
+        .map(|position| is_watched(position, duration_ms))
+        .unwrap_or(false);
 
     Ok(MediaPlaybackDetailDto {
         file_name,
@@ -147,13 +163,12 @@ pub async fn media_playback_detail(
         audio_tracks,
         subtitle_tracks,
         progress_ms,
+        watched,
     })
 }
 
 #[cfg(test)]
 mod tests {
-    use std::path::PathBuf;
-
     use super::*;
 
     #[test]
@@ -166,9 +181,8 @@ mod tests {
 
     #[test]
     fn file_name_from_posix_path() {
-        let path = PathBuf::from("/media/movies/Heat (1995).mkv");
         assert_eq!(
-            file_name_from_path(path.to_str().expect("utf8")),
+            file_name_from_path("/media/movies/Heat (1995).mkv"),
             "Heat (1995).mkv"
         );
     }

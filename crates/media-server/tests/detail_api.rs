@@ -215,6 +215,33 @@ async fn get_movie_detail_returns_expected_fields_for_trusted_local() {
         "ell"
     );
     assert_eq!(detail["progressMs"], 6_312_000);
+    assert_eq!(detail["watched"], false);
+}
+
+#[tokio::test]
+async fn movie_detail_marks_watched_when_progress_past_threshold() {
+    let state = test_state_with_probe(rich_probe()).await;
+    let movie_id = scan_movies(&state).await;
+    put_progress(&state.pool, &movie_id, 9_700_000, Some(10_000_000))
+        .await
+        .expect("progress");
+
+    let response = app(state)
+        .oneshot(local(
+            Request::builder()
+                .uri(format!("/api/movies/{}", encode_path_segment(&movie_id)))
+                .body(Body::empty())
+                .unwrap(),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    let detail: serde_json::Value =
+        serde_json::from_slice(&response.into_body().collect().await.unwrap().to_bytes())
+            .expect("json");
+    assert_eq!(detail["progressMs"], 9_700_000);
+    assert_eq!(detail["durationMs"], 10_000_000);
+    assert_eq!(detail["watched"], true);
 }
 
 #[tokio::test]
@@ -248,6 +275,7 @@ async fn get_episode_detail_returns_expected_fields_for_trusted_local() {
     assert!(detail["path"].as_str().is_some());
     assert_eq!(detail["durationMs"], 10_200_000);
     assert!(detail["progressMs"].is_null());
+    assert_eq!(detail["watched"], false);
 }
 
 #[tokio::test]
@@ -340,5 +368,36 @@ async fn device_bearer_gets_file_name_but_not_absolute_path() {
         serde_json::from_slice(&response.into_body().collect().await.unwrap().to_bytes())
             .expect("json");
     assert_eq!(detail["fileName"], "Heat (1995).mkv");
+    assert!(detail.get("path").is_none() || detail["path"].is_null());
+}
+
+#[tokio::test]
+async fn device_bearer_episode_omits_absolute_path() {
+    let state = test_state_with_probe(rich_probe()).await;
+    let (_, episode_id) = scan_shows(&state).await;
+    let token = pair_lan_token(&state).await;
+
+    let mut service = app({
+        let mut lan = state.clone();
+        lan.lan_enabled = true;
+        lan
+    })
+    .into_service();
+
+    let response = service
+        .ready()
+        .await
+        .unwrap()
+        .call(bearer_get(
+            &format!("/api/episodes/{}", encode_path_segment(&episode_id)),
+            &token,
+        ))
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    let detail: serde_json::Value =
+        serde_json::from_slice(&response.into_body().collect().await.unwrap().to_bytes())
+            .expect("json");
+    assert_eq!(detail["fileName"], "The.Bear.S02E04.mkv");
     assert!(detail.get("path").is_none() || detail["path"].is_null());
 }
