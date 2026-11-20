@@ -53,4 +53,33 @@ describe('createExpoVideoPlayer', () => {
     })
     expect(player.play).toHaveBeenCalledOnce()
   })
+
+  it('maps expo audio and subtitle tracks through the adapter', async () => {
+    const audioTrack = { id: 'a1', language: 'en', label: 'English', name: 'English 5.1' }
+    const subtitleTrack = { id: 's1', language: 'en', label: 'English' }
+    const player = {
+      currentTime: 0,
+      duration: 10,
+      playing: false,
+      replaceAsync: vi.fn(async () => {}),
+      play: vi.fn(),
+      pause: vi.fn(),
+      availableAudioTracks: [audioTrack],
+      availableSubtitleTracks: [subtitleTrack],
+      audioTrack,
+      subtitleTrack: null,
+      addListener: vi.fn(() => ({ remove: vi.fn() })),
+    }
+
+    const mediaPlayer = createExpoVideoPlayer(player)
+    expect(mediaPlayer.getAvailableAudioTracks()).toEqual([audioTrack])
+    expect(mediaPlayer.getAvailableSubtitleTracks()).toEqual([subtitleTrack])
+    expect(mediaPlayer.getSelectedAudioTrack()).toEqual(audioTrack)
+    expect(mediaPlayer.getSelectedSubtitleTrack()).toBeNull()
+
+    mediaPlayer.setSubtitleTrack(subtitleTrack)
+    expect(player.subtitleTrack).toStrictEqual(subtitleTrack)
+    mediaPlayer.setSubtitleTrack(null)
+    expect(player.subtitleTrack).toBeNull()
+  })
 })
