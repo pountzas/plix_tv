@@ -42,7 +42,7 @@ import { moviePosterSource } from './libraryRows'
 
 type SearchScreenProps = {
   onNeedPair: () => void
-  onOpenMovie: (movieId: string) => void
+  onOpenMovie: (movieId: string, title: string) => void
   onOpenShow: (showId: string) => void
   store?: KeyValueStore
 }
@@ -256,7 +256,7 @@ export function SearchScreen({
             onPress={() => {
               void persistQuery()
               if (item.kind === 'movie') {
-                onOpenMovie(item.id)
+                onOpenMovie(item.id, item.title)
                 return
               }
               onOpenShow(item.id)

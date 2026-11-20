@@ -66,6 +66,8 @@ export type PlaybackSessionResponse = {
   url: string | null
   reason: string | null
   sessionId?: string | null
+  videoHeight?: number | null
+  videoEncoder?: string | null
 }
 
 export type DeviceDto = {

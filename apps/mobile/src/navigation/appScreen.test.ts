@@ -45,9 +45,37 @@ test('playMedia opens player and hides tab bar', () => {
     type: 'playMedia',
     mediaId: 'm1',
     mediaKind: movieKind,
+    title: 'Heat',
   })
-  expect(next).toEqual({ name: 'player', mediaId: 'm1', mediaKind: movieKind })
+  expect(next).toEqual({
+    name: 'player',
+    mediaId: 'm1',
+    mediaKind: movieKind,
+    title: 'Heat',
+  })
   expect(shouldShowTabBar(next)).toBe(false)
+})
+
+test('playOnTvHandoff opens remote with an existing cast session', () => {
+  const player: AppScreen = {
+    name: 'player',
+    mediaId: 'm1',
+    mediaKind: movieKind,
+    title: 'Heat',
+  }
+  const next = reduceAppScreen(player, {
+    type: 'playOnTvHandoff',
+    mediaId: 'm1',
+    mediaKind: movieKind,
+    sessionId: 'sess-handoff',
+    tvName: 'Living room',
+  })
+  expect(next).toEqual({
+    name: 'remote',
+    mediaId: 'm1',
+    mediaKind: movieKind,
+    castSession: { sessionId: 'sess-handoff', tvName: 'Living room' },
+  })
 })
 
 test('playOnTv opens remote and hides tab bar', () => {
@@ -66,6 +94,7 @@ test('goLibrary from player returns to library tab', () => {
     name: 'player',
     mediaId: 'm1',
     mediaKind: movieKind,
+    title: 'Heat',
   }
   expect(reduceAppScreen(player, { type: 'goLibrary' })).toEqual({
     name: 'main',
@@ -100,6 +129,11 @@ test('shouldShowTabBar is true only on main shell', () => {
   expect(shouldShowTabBar({ name: 'pair' })).toBe(false)
   expect(shouldShowTabBar({ name: 'main', tab: 'search' })).toBe(true)
   expect(
-    shouldShowTabBar({ name: 'player', mediaId: 'x', mediaKind: movieKind }),
+    shouldShowTabBar({
+      name: 'player',
+      mediaId: 'x',
+      mediaKind: movieKind,
+      title: 'Example',
+    }),
   ).toBe(false)
 })

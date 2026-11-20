@@ -13,7 +13,7 @@ type ShowsSectionProps = {
   selectedEpisodeId: string | null
   onOpenShow: (showId: string) => void
   onSelectEpisode: (episodeId: string) => void
-  onPlayEpisode: (episodeId: string) => void
+  onPlayEpisode: (episodeId: string, title: string) => void
 }
 
 export function ShowsSection({
@@ -78,7 +78,7 @@ function EpisodeList({
   error: string | null
   selectedEpisodeId: string | null
   onSelectEpisode: (episodeId: string) => void
-  onPlayEpisode: (episodeId: string) => void
+  onPlayEpisode: (episodeId: string, title: string) => void
 }) {
   if (pending) {
     return <ActivityIndicator />
@@ -103,7 +103,10 @@ function EpisodeList({
               accessibilityRole="button"
             >
               <Text style={styles.rowTitle}>{episode.label}</Text>
-              <Button title="Play" onPress={() => onPlayEpisode(episode.mediaId)} />
+              <Button
+                title="Play"
+                onPress={() => onPlayEpisode(episode.mediaId, episode.label)}
+              />
             </Pressable>
           ))}
         </View>

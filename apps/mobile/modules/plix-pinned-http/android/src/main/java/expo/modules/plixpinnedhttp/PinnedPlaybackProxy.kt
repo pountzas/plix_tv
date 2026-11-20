@@ -61,7 +61,6 @@ internal object PinnedPlaybackProxy {
           }
         upstream.header("Content-Range")?.let { response.addHeader("Content-Range", it) }
         upstream.header("Accept-Ranges")?.let { response.addHeader("Accept-Ranges", it) }
-        upstream.header("Content-Length")?.let { response.addHeader("Content-Length", it) }
         return response
       }
     }.also { it.start(NanoHTTPD.SOCKET_READ_TIMEOUT, false) }

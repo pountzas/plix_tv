@@ -887,6 +887,7 @@ async fn hls_temp_dir_is_removed_when_ffmpeg_stop_fails() {
     assert_eq!(created.status(), StatusCode::OK);
     let body: serde_json::Value =
         serde_json::from_slice(&created.into_body().collect().await.unwrap().to_bytes()).unwrap();
+    assert_eq!(body["videoHeight"].as_u64(), Some(1080));
     let session_id = body["sessionId"].as_str().expect("sessionId");
     let dir = std::env::temp_dir().join(format!("plix-hls-{session_id}"));
     assert!(dir.exists(), "hls dir should exist before stop");

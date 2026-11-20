@@ -56,12 +56,31 @@ export default function App() {
 
   const goPair = useCallback(() => dispatch({ type: 'goPair' }), [])
   const goLibrary = useCallback(() => dispatch({ type: 'goLibrary' }), [])
-  const playMedia = useCallback((mediaId: string, mediaKind: MediaKindDto) => {
-    dispatch({ type: 'playMedia', mediaId, mediaKind })
-  }, [])
+  const playMedia = useCallback(
+    (mediaId: string, mediaKind: MediaKindDto, title: string) => {
+      dispatch({ type: 'playMedia', mediaId, mediaKind, title })
+    },
+    [],
+  )
   const playOnTv = useCallback((mediaId: string, mediaKind: MediaKindDto) => {
     dispatch({ type: 'playOnTv', mediaId, mediaKind })
   }, [])
+  const playOnTvHandoff = useCallback(
+    (
+      mediaId: string,
+      mediaKind: MediaKindDto,
+      handoff: { sessionId: string; tvName: string },
+    ) => {
+      dispatch({
+        type: 'playOnTvHandoff',
+        mediaId,
+        mediaKind,
+        sessionId: handoff.sessionId,
+        tvName: handoff.tvName,
+      })
+    },
+    [],
+  )
   const selectTab = useCallback((tab: MainTab) => {
     dispatch({ type: 'selectTab', tab })
   }, [])
@@ -105,7 +124,7 @@ export default function App() {
             ) : screen.tab === 'search' ? (
               <SearchScreen
                 onNeedPair={goPair}
-                onOpenMovie={(movieId) => playMedia(movieId, 'movie')}
+                onOpenMovie={(movieId, title) => playMedia(movieId, 'movie', title)}
                 onOpenShow={(showId) => dispatch({ type: 'openShow', showId })}
               />
             ) : screen.tab === 'devices' ? (
@@ -123,8 +142,10 @@ export default function App() {
         <PlayerScreen
           mediaId={screen.mediaId}
           mediaKind={screen.mediaKind}
+          title={screen.title}
           onBack={goLibrary}
           onNeedPair={goPair}
+          onPlayOnTvHandoff={playOnTvHandoff}
         />
       )
       break
@@ -133,6 +154,7 @@ export default function App() {
         <NowPlayingScreen
           mediaId={screen.mediaId}
           mediaKind={screen.mediaKind}
+          initialCastSession={screen.castSession}
           onBack={goLibrary}
           onNeedPair={goPair}
         />
