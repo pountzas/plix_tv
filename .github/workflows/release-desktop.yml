@@ -51,8 +51,91 @@ jobs:
           fi
           echo "Updater signing secret is present."
 
-  build-windows:
+  build-android-tv-apk:
     needs: [release-please, validate-release-secrets]
+    if: ${{ needs.release-please.outputs.release_created == 'true' }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout release commit
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ needs.release-please.outputs.sha }}
+          persist-credentials: false
+
+      - name: Validate TV release keystore secrets
+        id: validate-tv-keystore
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        run: |
+          if [ -z "$ANDROID_KEYSTORE_BASE64" ] || [ -z "$ANDROID_KEYSTORE_PASSWORD" ] || [ -z "$ANDROID_KEY_ALIAS" ]; then
+            echo "::error::Android TV release keystore secrets are not fully configured."
+            echo "Set ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, and ANDROID_KEY_ALIAS."
+            exit 1
+          fi
+          echo "Android TV keystore secrets are present."
+
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4
+
+      - name: Assemble release APK for desktop bundle
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          ANDROID_TV_RELEASE_CREATED: ${{ needs.release-please.outputs.android_tv_release_created }}
+          ANDROID_TV_TAG: ${{ needs.release-please.outputs.android_tv_tag }}
+        run: |
+          echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.keystore"
+          export ANDROID_KEYSTORE_PATH="$RUNNER_TEMP/release.keystore"
+
+          if [ "$ANDROID_TV_RELEASE_CREATED" = "true" ]; then
+            VERSION="${ANDROID_TV_TAG#android-tv-v}"
+          else
+            VERSION=$(grep 'versionName = "' apps/android-tv/build.gradle.kts | head -n 1 | sed -E 's/.*"([0-9]+\.[0-9]+\.[0-9]+)".*/\1/')
+          fi
+          if [ -z "$VERSION" ]; then
+            echo "::error::Could not resolve Android TV version"
+            exit 1
+          fi
+          IFS=. read -r MAJOR MINOR PATCH <<< "$VERSION"
+          CODE=$((MAJOR * 10000 + MINOR * 100 + PATCH))
+          bash ./gradlew :android-tv:assembleRelease -PplixVersionCode="$CODE" -PplixRequireReleaseSigning=true
+
+      - name: Stage bundled TV OTA files
+        env:
+          ANDROID_TV_RELEASE_CREATED: ${{ needs.release-please.outputs.android_tv_release_created }}
+          ANDROID_TV_TAG: ${{ needs.release-please.outputs.android_tv_tag }}
+        run: |
+          if [ "$ANDROID_TV_RELEASE_CREATED" = "true" ]; then
+            VERSION="${ANDROID_TV_TAG#android-tv-v}"
+          else
+            VERSION=$(grep 'versionName = "' apps/android-tv/build.gradle.kts | head -n 1 | sed -E 's/.*"([0-9]+\.[0-9]+\.[0-9]+)".*/\1/')
+          fi
+          APK=$(find apps/android-tv/build/outputs/apk/release -name '*.apk' | head -n 1)
+          if [ -z "$APK" ]; then
+            echo "::error::Release APK was not produced"
+            exit 1
+          fi
+          DEST="bundle/android-tv"
+          mkdir -p "$DEST"
+          cp "$APK" "$DEST/plix-tv.apk"
+          TV_VERSION_NAME="$VERSION" TV_APK_PATH="$DEST/plix-tv.apk" TV_OUTPUT_DIR="$DEST" node .github/scripts/tv-apk-manifest.mjs
+
+      - name: Upload bundled Android TV OTA artifact
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: bundled-android-tv-ota
+          path: bundle/android-tv/
+
+  build-windows:
+    needs: [release-please, validate-release-secrets, build-android-tv-apk]
     if: ${{ needs.release-please.outputs.release_created == 'true' }}
     runs-on: windows-latest
     steps:
@@ -61,6 +144,12 @@ jobs:
         with:
           ref: ${{ needs.release-please.outputs.sha }}
           persist-credentials: false
+
+      - name: Download bundled Android TV OTA
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: bundled-android-tv-ota
+          path: apps/desktop/src-tauri/bundled-updates/android-tv
 
       - name: Setup Node.js
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4

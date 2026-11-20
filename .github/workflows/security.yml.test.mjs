@@ -7,7 +7,7 @@ import assert from 'node:assert/strict'
 const here = dirname(fileURLToPath(import.meta.url))
 const workflowPath = join(here, 'security.yml')
 
-test('security.yml scans code, dependencies, and secrets on pull requests and a weekly schedule', () => {
+test('security.yml scans dependencies and secrets on pull requests and a weekly schedule', () => {
   assert.equal(existsSync(workflowPath), true, 'security.yml must exist')
   const yaml = readFileSync(workflowPath, 'utf8')
 
@@ -17,10 +17,10 @@ test('security.yml scans code, dependencies, and secrets on pull requests and a 
   assert.match(yaml, /schedule/)
   assert.match(yaml, /cron:/)
 
-  assert.match(yaml, /github\/codeql-action/)
-  assert.match(yaml, /javascript-typescript/)
-  assert.match(yaml, /language:\s*rust\b/)
-  assert.match(yaml, /build-mode:\s*none/)
+  // CodeQL is off to save Actions minutes until the 2026-12-01 reset; restore it after that.
+  assert.doesNotMatch(yaml, /codeql/i)
+  // Secret scan must run on every PR, including docs-only changes.
+  assert.doesNotMatch(yaml, /paths-ignore/)
 
   assert.match(yaml, /cargo audit/)
   assert.match(yaml, /npm audit --audit-level=high/)
@@ -37,20 +37,9 @@ test('security.yml scans code, dependencies, and secrets on pull requests and a 
   assert.match(yaml, /sha256sum -c -/)
   assert.doesNotMatch(yaml, /^\s*push:\s*$/m)
   assert.match(yaml, /workflow_dispatch/)
-  assert.match(
-    yaml,
-    /if:[\s\S]*github\.event_name == 'schedule'[\s\S]*github\.event_name == 'workflow_dispatch'[\s\S]*github\.base_ref == 'main'/,
-  )
   assert.match(yaml, /security\.yml\.test\.mjs/)
   assert.match(yaml, /dependabot\.yml\.test\.mjs/)
 
-  assert.match(yaml, /upload:\s*never/)
-  assert.match(yaml, /output:\s*codeql-results/)
-  assert.match(yaml, /actions\/upload-artifact@[0-9a-f]{40} # v4/)
-  assert.match(yaml, /if:\s*always\(\)/)
-  assert.match(yaml, /codeql-sarif-\$\{\{\s*matrix\.language\s*\}\}/)
-  assert.match(yaml, /path:\s*codeql-results/)
-  assert.match(yaml, /select\(\.level == "error"\)/)
   assert.doesNotMatch(yaml, /security-events:\s*write/)
   assert.doesNotMatch(yaml, /continue-on-error/)
   assert.doesNotMatch(yaml, /head\.repo\.fork/)

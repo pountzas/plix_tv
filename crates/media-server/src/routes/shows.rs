@@ -53,6 +53,7 @@ pub struct EpisodeDto {
     pub title: Option<String>,
     pub progress_ms: u64,
     pub watched: bool,
+    pub duration_ms: Option<u64>,
 }
 
 fn poster_url_for(state: &AppState, show_id: &str) -> Option<String> {
@@ -149,7 +150,8 @@ async fn to_episode_dto(
     state: &AppState,
     rec: ShowEpisodeRecord,
 ) -> Result<EpisodeDto, StatusCode> {
-    let (progress_ms, watched) = episode_progress_fields(&state.pool, &rec.id).await?;
+    let (progress_ms, watched, duration_ms) =
+        episode_progress_fields(&state.pool, &rec.id).await?;
     Ok(EpisodeDto {
         id: rec.id,
         season_number: rec.season_number,
@@ -157,24 +159,28 @@ async fn to_episode_dto(
         title: rec.title,
         progress_ms,
         watched,
+        duration_ms,
     })
 }
 
 pub(crate) async fn episode_progress_fields(
     pool: &sqlx::SqlitePool,
     episode_id: &str,
-) -> Result<(u64, bool), StatusCode> {
+) -> Result<(u64, bool, Option<u64>), StatusCode> {
     let Some((position_ms, progress_duration)) = get_progress_for_media(pool, episode_id)
         .await
         .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
     else {
-        return Ok((0, false));
+        let duration_ms = effective_duration_ms(pool, episode_id, None)
+            .await
+            .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+        return Ok((0, false, duration_ms));
     };
     let duration_ms = effective_duration_ms(pool, episode_id, progress_duration)
         .await
         .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
     let watched = is_watched(position_ms, duration_ms);
-    Ok((position_ms, watched))
+    Ok((position_ms, watched, duration_ms))
 }
 
 pub async fn list_show_episodes_handler(

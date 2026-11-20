@@ -14,4 +14,4 @@ Binary APKs are produced with `eas build --local` on the GitHub runner (Android 
 
 ## Android TV
 
-Release APKs are built with Gradle on Linux (`release-android-tv`); no EAS quota applies.
+Release APKs are built with Gradle on Linux (`release-android-tv`); no EAS quota applies. The desktop release workflow also builds a release-signed TV APK, writes `manifest.json`, bundles both into the Windows installer, and the desktop app copies them into the media-server `updates/android-tv/` folder on first run when the bundled build is newer than what is already on disk.

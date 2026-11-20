@@ -211,3 +211,133 @@
   color: var(--color-text-muted);
   font-size: 0.875rem;
 }
+
+.show-detail__error {
+  color: var(--color-danger);
+  margin-bottom: var(--space-3);
+}
+
+.show-detail__header {
+  display: flex;
+  gap: var(--space-4);
+  margin-bottom: var(--space-5);
+}
+
+.show-detail__poster {
+  width: 8.5rem;
+  aspect-ratio: 2 / 3;
+  object-fit: cover;
+  border-radius: var(--radius-md);
+  background: var(--color-bg);
+  flex-shrink: 0;
+}
+
+.show-detail__poster--initials {
+  display: grid;
+  place-items: center;
+  font-size: 1.75rem;
+  font-weight: 600;
+  color: var(--color-accent);
+  background: linear-gradient(
+    145deg,
+    color-mix(in srgb, var(--color-accent) 22%, var(--color-bg)),
+    var(--color-bg)
+  );
+}
+
+.show-detail__meta {
+  color: var(--color-text-muted);
+  margin: var(--space-2) 0 var(--space-4);
+}
+
+.show-detail__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+
+.show-detail__primary,
+.show-detail__secondary,
+.show-detail__play-episode {
+  padding: var(--space-2) var(--space-4);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+
+.show-detail__primary {
+  border: 1px solid var(--color-accent-border);
+  background: var(--color-accent);
+  color: var(--color-bg);
+}
+
+.show-detail__secondary,
+.show-detail__play-episode {
+  border: 1px solid var(--color-border);
+  background: var(--color-surface);
+  color: var(--color-text);
+}
+
+.show-detail__season-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-bottom: var(--space-4);
+}
+
+.show-detail__season-tab {
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+  color: var(--color-text-muted);
+  cursor: pointer;
+}
+
+.show-detail__season-tab--active {
+  color: var(--color-text);
+  border-color: var(--color-accent-border);
+  background: color-mix(in srgb, var(--color-accent) 12%, var(--color-surface));
+}
+
+.show-detail__episodes {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  gap: var(--space-2);
+}
+
+.show-detail__episode {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+}
+
+.show-detail__episode-main {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.show-detail__tag {
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-sm);
+}
+
+.show-detail__tag--watched {
+  color: var(--color-success);
+  background: color-mix(in srgb, var(--color-success) 18%, transparent);
+}
+
+.show-detail__tag--progress {
+  color: var(--color-text-muted);
+  background: var(--color-bg);
+}

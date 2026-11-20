@@ -69,6 +69,23 @@ test('release-desktop.yml ships a signed updater build on main, not on pull requ
   assert.doesNotMatch(updater, /\[skip ci\]/)
   assert.doesNotMatch(updater, /upload-to-blob/)
   assert.doesNotMatch(yaml, /BLOB_READ_WRITE_TOKEN/)
+
+  assert.match(yaml, /build-android-tv-apk/)
+  assert.match(yaml, /tv-apk-manifest\.mjs/)
+  assert.match(yaml, /bundled-updates\/android-tv/)
+  const bundleTv = jobBlock(yaml, 'build-android-tv-apk')
+  assert.match(bundleTv, /:android-tv:assembleRelease/)
+  assert.match(bundleTv, /validate-tv-keystore/)
+
+  const windows = jobBlock(yaml, 'build-windows')
+  assert.match(windows, /build-android-tv-apk/)
+  assert.match(windows, /bundled-updates/)
+  assert.ok(
+    (tauriConf.bundle.resources ?? []).some((entry) =>
+      String(entry).includes('bundled-updates'),
+    ),
+    'tauri bundle must include bundled-updates',
+  )
 })
 
 test('release docs note disabled updater and a public releases repo if enabled later', () => {

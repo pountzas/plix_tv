@@ -5,7 +5,7 @@ export type MainTab = 'library' | 'search' | 'devices' | 'settings'
 export type AppScreen =
   | { name: 'boot' }
   | { name: 'pair' }
-  | { name: 'main'; tab: MainTab }
+  | { name: 'main'; tab: MainTab; libraryOpenShowId?: string }
   | { name: 'player'; mediaId: string; mediaKind: MediaKindDto }
   | { name: 'remote'; mediaId: string; mediaKind: MediaKindDto }
 
@@ -18,6 +18,7 @@ export type AppScreenAction =
   | { type: 'goLibrary' }
   | { type: 'playMedia'; mediaId: string; mediaKind: MediaKindDto }
   | { type: 'playOnTv'; mediaId: string; mediaKind: MediaKindDto }
+  | { type: 'openShow'; showId: string }
 
 export function reduceAppScreen(
   screen: AppScreen,
@@ -31,6 +32,12 @@ export function reduceAppScreen(
         return { name: 'main', tab: action.tab }
       }
       return screen
+    case 'openShow':
+      return {
+        name: 'main',
+        tab: 'library',
+        libraryOpenShowId: action.showId,
+      }
     case 'goPair':
       return { name: 'pair' }
     case 'goLibrary':
