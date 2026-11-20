@@ -40,6 +40,7 @@ type LibraryScreenProps = {
   onNeedPair: () => void
   onPlay: (mediaId: string, mediaKind: MediaKindDto) => void
   onPlayOnTv: (mediaId: string, mediaKind: MediaKindDto) => void
+  initialOpenShowId?: string
   store?: KeyValueStore
 }
 
@@ -47,11 +48,14 @@ export function LibraryScreen({
   onNeedPair,
   onPlay,
   onPlayOnTv,
+  initialOpenShowId,
   store,
 }: LibraryScreenProps) {
   const [pairing, setPairing] = useState<PairingState | undefined>(undefined)
   const [selected, setSelected] = useState<SelectedMedia | null>(null)
-  const [openShowId, setOpenShowId] = useState<string | null>(null)
+  const [openShowId, setOpenShowId] = useState<string | null>(
+    () => initialOpenShowId ?? null,
+  )
   const [selectedTvId, setSelectedTvId] = useState<string | null>(null)
 
   useEffect(() => {
