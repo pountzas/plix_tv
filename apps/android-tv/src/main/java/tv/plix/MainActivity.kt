@@ -39,7 +39,9 @@ import tv.plix.api.PlixClients
 import tv.plix.api.ShowDto
 import tv.plix.capabilities.TvCapabilities
 import tv.plix.discovery.PlixNsdBrowser
+import tv.plix.BuildConfig
 import tv.plix.pairing.DeviceNamePolicy
+import tv.plix.pairing.UnpairServerException
 import tv.plix.pairing.PinEntryState
 import tv.plix.pairing.PrefsTokenStore
 import tv.plix.pairing.ServerUrlSelection
@@ -57,13 +59,19 @@ import tv.plix.player.RemotePlayerController
 import tv.plix.player.reportSessionProgress
 import tv.plix.ui.EpisodePlayRow
 import tv.plix.ui.HomeScreen
+import tv.plix.ui.HomeTab
+import tv.plix.ui.HomeTopTabs
 import tv.plix.ui.PairingScreen
 import tv.plix.ui.PlayerScreen
+import tv.plix.ui.SettingsCategory
+import tv.plix.ui.SettingsContent
+import tv.plix.ui.SettingsScreen
 import tv.plix.ui.CAST_PLAYER_TITLE
 import tv.plix.ui.buildPlayerHeader
 import tv.plix.ui.playbackModeJsonFromStreamUrl
 import tv.plix.ui.playbackModeLabel
 import tv.plix.ui.ShowEpisodesScreen
+import tv.plix.ui.buildSettingsContent
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -134,6 +142,12 @@ fun PlixTvApp(
     var episodeList by remember { mutableStateOf<List<EpisodeDto>>(emptyList()) }
     var episodesLoading by remember { mutableStateOf(false) }
     var homeError by remember { mutableStateOf<String?>(null) }
+    var homeTab by remember { mutableStateOf(HomeTab.Library) }
+    var settingsCategory by remember { mutableStateOf(SettingsCategory.Server) }
+    var settingsContent by remember { mutableStateOf<SettingsContent?>(null) }
+    var settingsLoading by remember { mutableStateOf(false) }
+    var unpairBusy by remember { mutableStateOf(false) }
+    var unpairServerError by remember { mutableStateOf(false) }
 
     val clients =
         remember(tokenStore) {
@@ -307,9 +321,57 @@ fun PlixTvApp(
                 }
                 homeError = failures.firstOrNull()
             }
+            LaunchedEffect(clients.baseUrl, homeTab) {
+                if (homeTab != HomeTab.Settings) {
+                    return@LaunchedEffect
+                }
+                settingsLoading = true
+                unpairServerError = false
+                val stored = tokenStore.read()
+                var serverInfo: tv.plix.api.ServerInfoDto? = null
+                var ownDevice: tv.plix.api.DeviceDto? = null
+                var serverReachable = false
+                try {
+                    serverInfo = api.serverInfo()
+                    serverReachable = true
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    serverReachable = false
+                }
+                if (serverReachable) {
+                    try {
+                        ownDevice =
+                            api.listDevices().find { device -> device.id == stored?.deviceId }
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (_: Exception) {
+                        ownDevice = null
+                    }
+                }
+                settingsContent =
+                    buildSettingsContent(
+                        serverUrl = clients.baseUrl,
+                        serverInfo = serverInfo,
+                        ownDevice = ownDevice,
+                        appVersion = BuildConfig.VERSION_NAME,
+                        hasToken = !stored?.token.isNullOrBlank(),
+                        serverReachable = serverReachable,
+                    )
+                settingsLoading = false
+            }
             TvScreen {
                 Column(modifier = Modifier.fillMaxSize()) {
-                    if (homeError != null) {
+                    HomeTopTabs(
+                        selectedTab = homeTab,
+                        onSelect = { tab ->
+                            homeTab = tab
+                            if (tab == HomeTab.Settings) {
+                                unpairServerError = false
+                            }
+                        },
+                    )
+                    if (homeTab == HomeTab.Library && homeError != null) {
                         Column(
                             verticalArrangement = Arrangement.spacedBy(PlixDesignTokens.SpaceMd.dp),
                         ) {
@@ -330,40 +392,84 @@ fun PlixTvApp(
                             }
                         }
                     }
-                    HomeScreen(
-                        movies = movies,
-                        shows = shows,
-                        baseUrl = clients.baseUrl,
-                        token = tokenStore.read()?.token.orEmpty(),
-                        certSha256 = tokenStore.read()?.certSha256,
-                        onPlay = { movie ->
-                            playMedia(
-                                scope = scope,
-                                api = api,
+                    when (homeTab) {
+                        HomeTab.Library ->
+                            HomeScreen(
+                                movies = movies,
+                                shows = shows,
                                 baseUrl = clients.baseUrl,
-                                mediaId = movie.id,
-                                mediaKind = "movie",
-                                title = movie.title,
-                                onPlayer = { url, sessionId, playbackMode, title ->
-                                    homeError = null
-                                    route =
-                                        AppRoute.Player(
-                                            url = url,
-                                            sessionId = sessionId,
-                                            title = title,
-                                            playbackMode = playbackMode,
-                                        )
+                                token = tokenStore.read()?.token.orEmpty(),
+                                certSha256 = tokenStore.read()?.certSha256,
+                                onPlay = { movie ->
+                                    playMedia(
+                                        scope = scope,
+                                        api = api,
+                                        baseUrl = clients.baseUrl,
+                                        mediaId = movie.id,
+                                        mediaKind = "movie",
+                                        title = movie.title,
+                                        onPlayer = { url, sessionId, playbackMode, title ->
+                                            homeError = null
+                                            route =
+                                                AppRoute.Player(
+                                                    url = url,
+                                                    sessionId = sessionId,
+                                                    title = title,
+                                                    playbackMode = playbackMode,
+                                                )
+                                        },
+                                        onError = { homeError = it },
+                                    )
                                 },
-                                onError = { homeError = it },
+                                onOpenShow = { show ->
+                                    episodeList = emptyList()
+                                    episodesLoading = true
+                                    homeError = null
+                                    route = AppRoute.Episodes(show)
+                                },
                             )
-                        },
-                        onOpenShow = { show ->
-                            episodeList = emptyList()
-                            episodesLoading = true
-                            homeError = null
-                            route = AppRoute.Episodes(show)
-                        },
-                    )
+                        HomeTab.Settings -> {
+                            val content = settingsContent
+                            if (settingsLoading || content == null) {
+                                Text(text = "Loading settings…", style = MaterialTheme.typography.bodyLarge)
+                            } else {
+                                SettingsScreen(
+                                    content = content,
+                                    category = settingsCategory,
+                                    onCategory = { settingsCategory = it },
+                                    onUnpair = {
+                                        scope.launch {
+                                            unpairBusy = true
+                                            unpairServerError = false
+                                            try {
+                                                pairingRepository.unpair()
+                                                clients.refreshTlsFromStore()
+                                                selection.reset()
+                                                homeTab = HomeTab.Library
+                                                route = AppRoute.Pairing
+                                            } catch (cancelled: CancellationException) {
+                                                throw cancelled
+                                            } catch (_: UnpairServerException) {
+                                                unpairServerError = true
+                                            } finally {
+                                                unpairBusy = false
+                                            }
+                                        }
+                                    },
+                                    unpairBusy = unpairBusy,
+                                    unpairServerError = unpairServerError,
+                                    onForgetOnThisTv = {
+                                        pairingRepository.forgetOnThisTv()
+                                        clients.refreshTlsFromStore()
+                                        selection.reset()
+                                        unpairServerError = false
+                                        homeTab = HomeTab.Library
+                                        route = AppRoute.Pairing
+                                    },
+                                )
+                            }
+                        }
+                    }
                 }
             }
         }

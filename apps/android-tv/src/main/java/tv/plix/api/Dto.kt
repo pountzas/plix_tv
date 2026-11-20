@@ -29,6 +29,20 @@ data class EpisodeDto(
 )
 
 @Serializable
+data class ServerInfoDto(
+    val name: String,
+    val version: String,
+    val apiVersion: String,
+)
+
+@Serializable
+data class DeviceDto(
+    val id: String,
+    val name: String,
+    val kind: String,
+)
+
+@Serializable
 data class PlaybackSessionDto(
     val mode: String,
     val url: String? = null,
