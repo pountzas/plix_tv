@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import React from 'react'
-import TestRenderer, { act } from 'react-test-renderer'
+import * as React from 'react'
+import TestRenderer from 'react-test-renderer'
 import { beforeEach, expect, test, vi } from 'vitest'
 import { PAIRING_KEY } from '../pairing/pairingStore'
 import { RECENT_SEARCHES_KEY } from '../search/recentSearches'
@@ -53,19 +53,17 @@ test('SearchScreen without store prop creates one secure store adapter and bound
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   })
-  await act(async () => {
-    TestRenderer.create(
-      <QueryClientProvider client={client}>
-        <SearchScreen
-          onNeedPair={() => undefined}
-          onOpenMovie={() => undefined}
-          onOpenShow={() => undefined}
-        />
-      </QueryClientProvider>,
-    )
-    await new Promise((resolve) => {
-      setTimeout(resolve, 0)
-    })
+  TestRenderer.create(
+    <QueryClientProvider client={client}>
+      <SearchScreen
+        onNeedPair={() => undefined}
+        onOpenMovie={() => undefined}
+        onOpenShow={() => undefined}
+      />
+    </QueryClientProvider>,
+  )
+  await new Promise((resolve) => {
+    setTimeout(resolve, 0)
   })
   expect(adapterCreates).toBe(1)
   expect(getItemMock.mock.calls.length).toBeLessThanOrEqual(6)

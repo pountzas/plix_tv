@@ -7,7 +7,6 @@ const here = path.dirname(fileURLToPath(import.meta.url))
 export default defineConfig({
   test: {
     environment: 'node',
-    include: ['src/**/*.test.ts', 'modules/**/*.test.ts'],
     setupFiles: [path.resolve(here, 'test/vitest.setup.ts')],
   },
   resolve: {
