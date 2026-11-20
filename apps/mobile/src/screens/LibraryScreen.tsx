@@ -10,6 +10,7 @@ import {
   Text,
   View,
 } from 'react-native'
+import { StateView } from '../components/StateView'
 import { createClient } from '../api/client'
 import type {
   DeviceDto,
@@ -30,6 +31,12 @@ import {
 } from '../pairing/pairingStore'
 import { createSecureStoreAdapter } from '../pairing/secureStoreAdapter'
 import { colors } from '../theme/tokens'
+import {
+  isLikelyNetworkError,
+  libraryEmptyCopy,
+  libraryLoadingCopy,
+  libraryOfflineCopy,
+} from './libraryState'
 
 type SelectedMedia = {
   mediaId: string
@@ -82,18 +89,30 @@ export function LibraryScreen({
     }
   }, [onNeedPair, store])
 
+  const client =
+    pairing !== undefined && pairing !== null
+      ? createClient({
+          baseUrl: pairing.baseUrl,
+          token: pairing.token,
+          certSha256: pairing.certSha256,
+        })
+      : null
+
+  const serverInfoQuery = useQuery({
+    queryKey: ['serverInfo', pairing?.baseUrl, pairing?.token],
+    enabled: client !== null,
+    queryFn: () => client!.getServerInfo(),
+  })
+
+  const serverName = serverInfoQuery.data?.name ?? 'your PC'
+
   const moviesQuery = useQuery({
     queryKey: ['movies', pairing?.baseUrl, pairing?.token],
-    enabled: pairing !== undefined && pairing !== null,
+    enabled: client !== null,
     queryFn: async (): Promise<MovieDto[]> => {
-      if (pairing === undefined || pairing === null) {
+      if (client === null) {
         return []
       }
-      const client = createClient({
-        baseUrl: pairing.baseUrl,
-        token: pairing.token,
-        certSha256: pairing.certSha256,
-      })
       return client.listMovies()
     },
   })
@@ -173,10 +192,19 @@ export function LibraryScreen({
   if (pairing === undefined || pairing === null) {
     return (
       <View style={styles.centered}>
-        <ActivityIndicator />
+        <StateView
+          icon={<ActivityIndicator color={colors.accent} />}
+          body={libraryLoadingCopy()}
+        />
       </View>
     )
   }
+
+  const moviesOffline =
+    moviesQuery.isError && isLikelyNetworkError(moviesQuery.error)
+  const moviesLoading = moviesQuery.isPending && moviesQuery.data === undefined
+  const emptyCopy = libraryEmptyCopy()
+  const offlineCopy = libraryOfflineCopy(serverName)
 
   return (
     <View style={styles.container}>
@@ -195,17 +223,43 @@ export function LibraryScreen({
           Select a movie or episode, then Play on TV. Tap Play for this phone.
         </Text>
       ) : null}
-      {moviesQuery.isPending ? <ActivityIndicator /> : null}
-      {moviesQuery.isError ? (
-        <Text style={styles.error}>
-          {moviesQuery.error instanceof Error
-            ? moviesQuery.error.message
-            : 'Failed to load movies'}
-        </Text>
+      {moviesLoading ? (
+        <StateView
+          icon={<ActivityIndicator color={colors.accent} />}
+          body={libraryLoadingCopy()}
+        />
+      ) : null}
+      {moviesOffline ? (
+        <StateView
+          title={offlineCopy.title}
+          body={offlineCopy.body}
+          action={{
+            label: offlineCopy.actionLabel,
+            onPress: () => {
+              void moviesQuery.refetch()
+            },
+          }}
+        />
+      ) : null}
+      {!moviesLoading && !moviesOffline && moviesQuery.isError ? (
+        <StateView
+          title="Couldn't load movies"
+          body={
+            moviesQuery.error instanceof Error
+              ? moviesQuery.error.message
+              : 'Failed to load movies'
+          }
+          action={{
+            label: 'Retry',
+            onPress: () => {
+              void moviesQuery.refetch()
+            },
+          }}
+        />
       ) : null}
       <FlatList
         style={styles.list}
-        data={moviesQuery.data ?? []}
+        data={moviesOffline || moviesLoading ? [] : (moviesQuery.data ?? [])}
         keyExtractor={(item) => item.id}
         renderItem={({ item }) => (
           <MovieRow
@@ -217,8 +271,8 @@ export function LibraryScreen({
           />
         )}
         ListEmptyComponent={
-          moviesQuery.isPending ? null : (
-            <Text style={styles.empty}>No movies yet</Text>
+          moviesQuery.isPending || moviesOffline || moviesLoading ? null : (
+            <StateView title={emptyCopy.title} body={emptyCopy.body} />
           )
         }
         ListFooterComponent={

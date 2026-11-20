@@ -1,3 +1,4 @@
+import { useQuery } from '@tanstack/react-query'
 import { useVideoPlayer, VideoView, type VideoView as VideoViewType } from 'expo-video'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
@@ -7,6 +8,7 @@ import {
   Text,
   View,
 } from 'react-native'
+import { StateView } from '../components/StateView'
 import { createClient } from '../api/client'
 import type { MediaKindDto, PlaybackSessionResponse } from '../api/types'
 import { castFromPlayerPosition } from '../player/castFromPlayer'
@@ -17,6 +19,10 @@ import {
   type PairingState,
 } from '../pairing/pairingStore'
 import { createSecureStoreAdapter } from '../pairing/secureStoreAdapter'
+import {
+  describePlaybackError,
+  type DescribedPlaybackError,
+} from '../player/describePlaybackError'
 import {
   PlaybackUnavailableError,
   startLocalPlayback,
@@ -43,6 +49,7 @@ import {
   showPlayerLoadOverlay,
   type ExpoVideoLoadStatus,
 } from './playerLoadOverlay'
+import { isLikelyNetworkError } from './libraryState'
 
 type TvHandoff = {
   sessionId: string
@@ -76,6 +83,9 @@ export function PlayerScreen({
 }: PlayerScreenProps) {
   const [pairing, setPairing] = useState<PairingState | undefined>(undefined)
   const [error, setError] = useState<string | null>(null)
+  const [playbackErrorView, setPlaybackErrorView] = useState<DescribedPlaybackError | null>(
+    null,
+  )
   const [sessionPreparing, setSessionPreparing] = useState(false)
   const [playerStatus, setPlayerStatus] = useState<ExpoVideoLoadStatus>('idle')
   const [playbackSession, setPlaybackSession] = useState<PlaybackSessionResponse | null>(
@@ -105,6 +115,23 @@ export function PlayerScreen({
   const videoPlayer = useVideoPlayer(null, (player) => {
     player.timeUpdateEventInterval = 0.5
   })
+  const serverInfoQuery = useQuery({
+    queryKey: ['serverInfo', pairing?.baseUrl, pairing?.token],
+    enabled: pairing !== undefined && pairing !== null,
+    queryFn: async () => {
+      if (pairing === undefined || pairing === null) {
+        throw new Error('unpaired')
+      }
+      const client = createClient({
+        baseUrl: pairing.baseUrl,
+        token: pairing.token,
+        certSha256: pairing.certSha256,
+      })
+      return client.getServerInfo()
+    },
+  })
+  const serverName = serverInfoQuery.data?.name ?? 'your PC'
+
   const mediaPlayer = useMemo(
     () =>
       createExpoVideoPlayer(videoPlayer, {
@@ -210,6 +237,7 @@ export function PlayerScreen({
       setSessionPreparing(true)
       setPlayerStatus(videoPlayer.status as ExpoVideoLoadStatus)
       setError(null)
+      setPlaybackErrorView(null)
       try {
         const resumePositionMs = await resolveResumePositionMs(
           mediaId,
@@ -249,9 +277,15 @@ export function PlayerScreen({
           return
         }
         if (err instanceof PlaybackUnavailableError) {
-          setError(err.message)
+          setPlaybackErrorView(describePlaybackError(err.reason, { serverName }))
+        } else if (isLikelyNetworkError(err)) {
+          setPlaybackErrorView(describePlaybackError('network', { serverName }))
         } else {
-          setError(err instanceof Error ? err.message : 'Playback failed')
+          const reason =
+            err instanceof Error && err.message.trim() !== ''
+              ? err.message
+              : 'unknown'
+          setPlaybackErrorView(describePlaybackError(reason, { serverName }))
         }
         setPlayerStatus('error')
       } finally {
@@ -278,6 +312,7 @@ export function PlayerScreen({
     pairing,
     playbackAttempt,
     refreshTracksFromPlayer,
+    serverName,
     startPositionMs,
     videoPlayer,
   ])
@@ -297,8 +332,31 @@ export function PlayerScreen({
 
   const retryStalledPlayback = useCallback(() => {
     setError(null)
+    setPlaybackErrorView(null)
     setPlaybackAttempt((attempt) => attempt + 1)
   }, [])
+
+  const onPlaybackErrorAction = useCallback(() => {
+    if (playbackErrorView === null) {
+      return
+    }
+    switch (playbackErrorView.kind) {
+      case 'file_not_found':
+      case 'unknown':
+        onBack()
+        break
+      case 'unsupported_codec':
+        setPlaybackErrorView(null)
+        break
+      case 'network':
+        retryStalledPlayback()
+        break
+      default: {
+        const _exhaustive: never = playbackErrorView.kind
+        throw new Error(`Unhandled playback error kind: ${String(_exhaustive)}`)
+      }
+    }
+  }, [onBack, playbackErrorView, retryStalledPlayback])
 
   const togglePlay = useCallback(() => {
     if (mediaPlayer.isPlaying()) {
@@ -407,7 +465,6 @@ export function PlayerScreen({
 
   return (
     <View style={styles.container}>
-      {error !== null ? <Text style={styles.error}>{error}</Text> : null}
       <View style={styles.videoFrame}>
         <VideoView
           ref={videoRef}
@@ -435,7 +492,28 @@ export function PlayerScreen({
             </Pressable>
           </View>
         ) : null}
+        {playbackErrorView !== null ? (
+          <View style={styles.stateOverlay}>
+            <StateView
+              title={playbackErrorView.title}
+              body={playbackErrorView.body}
+              action={
+                playbackErrorView.actionLabel !== undefined
+                  ? {
+                      label: playbackErrorView.actionLabel,
+                      onPress: onPlaybackErrorAction,
+                    }
+                  : undefined
+              }
+            />
+          </View>
+        ) : null}
       </View>
+      {error !== null && playbackErrorView === null ? (
+        <View style={styles.inlineError}>
+          <StateView title="Something went wrong" body={error} />
+        </View>
+      ) : null}
       <PlayerControls
         title={displayTitle}
         playbackMode={mode}
@@ -497,6 +575,17 @@ const styles = StyleSheet.create({
     gap: 12,
     backgroundColor: 'rgba(0, 0, 0, 0.55)',
   },
+  stateOverlay: {
+    ...StyleSheet.absoluteFill,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(0, 0, 0, 0.85)',
+    paddingHorizontal: 8,
+  },
+  inlineError: {
+    paddingHorizontal: 16,
+    paddingTop: 8,
+  },
   loadOverlayText: {
     color: colors.text,
     fontFamily: fonts.sans,
@@ -513,11 +602,6 @@ const styles = StyleSheet.create({
     fontFamily: fonts.sans,
     fontSize: typography.size.body,
     fontWeight: '600',
-  },
-  error: {
-    color: colors.danger,
-    paddingHorizontal: 16,
-    paddingTop: 8,
   },
   video: {
     width: '100%',
