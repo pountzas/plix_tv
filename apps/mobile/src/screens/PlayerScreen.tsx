@@ -25,7 +25,11 @@ import { PlayerControls } from '../player/PlayerControls'
 import { SEEK_STEP_MS, seekByDeltaMs } from '../player/playerSeek'
 import { wireProgressOnPause } from '../player/progressOnPause'
 import { resolveResumePositionMs } from '../player/resumePlayback'
-import { colors } from '../theme/tokens'
+import { colors, fonts, typography } from '../theme/tokens'
+import {
+  showPlayerLoadOverlay,
+  type ExpoVideoLoadStatus,
+} from './playerLoadOverlay'
 
 type TvHandoff = {
   sessionId: string
@@ -59,7 +63,8 @@ export function PlayerScreen({
 }: PlayerScreenProps) {
   const [pairing, setPairing] = useState<PairingState | undefined>(undefined)
   const [error, setError] = useState<string | null>(null)
-  const [starting, setStarting] = useState(true)
+  const [sessionPreparing, setSessionPreparing] = useState(false)
+  const [playerStatus, setPlayerStatus] = useState<ExpoVideoLoadStatus>('idle')
   const [playbackSession, setPlaybackSession] = useState<PlaybackSessionResponse | null>(
     null,
   )
@@ -132,9 +137,16 @@ export function PlayerScreen({
       setElapsedMs(mediaPlayer.getPositionMs())
       setDurationMs(mediaPlayer.getDurationMs())
     })
+    const statusSubscription = videoPlayer.addListener('statusChange', ({ status, error }) => {
+      setPlayerStatus(status)
+      if (status === 'error' && error?.message) {
+        setError(error.message)
+      }
+    })
 
     void (async () => {
-      setStarting(true)
+      setSessionPreparing(true)
+      setPlayerStatus(videoPlayer.status as ExpoVideoLoadStatus)
       setError(null)
       try {
         const resumePositionMs = await resolveResumePositionMs(
@@ -166,6 +178,9 @@ export function PlayerScreen({
         setElapsedMs(mediaPlayer.getPositionMs())
         setDurationMs(mediaPlayer.getDurationMs())
         setPlaying(mediaPlayer.isPlaying())
+        if ((videoPlayer.status as ExpoVideoLoadStatus) === 'readyToPlay') {
+          setPlayerStatus('readyToPlay')
+        }
       } catch (err) {
         if (cancelled) {
           return
@@ -175,9 +190,10 @@ export function PlayerScreen({
         } else {
           setError(err instanceof Error ? err.message : 'Playback failed')
         }
+        setPlayerStatus('error')
       } finally {
         if (!cancelled) {
-          setStarting(false)
+          setSessionPreparing(false)
         }
       }
     })()
@@ -186,6 +202,7 @@ export function PlayerScreen({
       cancelled = true
       playingSubscription.remove()
       timeSubscription.remove()
+      statusSubscription.remove()
       const sessionToDelete = localSessionRef.current
       if (sessionToDelete !== null && sessionToDelete !== '') {
         void client.deletePlaybackSession(sessionToDelete).catch(() => undefined)
@@ -270,23 +287,27 @@ export function PlayerScreen({
 
   const displayTitle = title
   const mode = playbackSession?.mode ?? 'direct_play'
+  const loadOverlayVisible = showPlayerLoadOverlay(sessionPreparing, playerStatus)
 
   return (
     <View style={styles.container}>
-      {starting ? (
-        <View style={styles.centeredOverlay}>
-          <ActivityIndicator color={colors.accent} />
-        </View>
-      ) : null}
       {error !== null ? <Text style={styles.error}>{error}</Text> : null}
-      <VideoView
-        ref={videoRef}
-        style={styles.video}
-        player={videoPlayer}
-        nativeControls={false}
-        contentFit="contain"
-        fullscreenOptions={{ enable: true }}
-      />
+      <View style={styles.videoFrame}>
+        <VideoView
+          ref={videoRef}
+          style={styles.video}
+          player={videoPlayer}
+          nativeControls={false}
+          contentFit="contain"
+          fullscreenOptions={{ enable: true }}
+        />
+        {loadOverlayVisible ? (
+          <View style={styles.loadOverlay} accessibilityRole="progressbar">
+            <ActivityIndicator color={colors.accent} size="large" />
+            <Text style={styles.loadOverlayText}>Loading video…</Text>
+          </View>
+        ) : null}
+      </View>
       <PlayerControls
         title={displayTitle}
         playbackMode={mode}
@@ -318,13 +339,22 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     backgroundColor: colors.bg,
   },
-  centeredOverlay: {
-    position: 'absolute',
-    top: 80,
-    left: 0,
-    right: 0,
-    zIndex: 2,
+  videoFrame: {
+    width: '100%',
+    aspectRatio: 16 / 9,
+    backgroundColor: '#000',
+  },
+  loadOverlay: {
+    ...StyleSheet.absoluteFill,
     alignItems: 'center',
+    justifyContent: 'center',
+    gap: 12,
+    backgroundColor: 'rgba(0, 0, 0, 0.55)',
+  },
+  loadOverlayText: {
+    color: colors.text,
+    fontFamily: fonts.sans,
+    fontSize: typography.size.body,
   },
   error: {
     color: colors.danger,
@@ -333,7 +363,6 @@ const styles = StyleSheet.create({
   },
   video: {
     width: '100%',
-    aspectRatio: 16 / 9,
-    backgroundColor: '#000',
+    height: '100%',
   },
 })
