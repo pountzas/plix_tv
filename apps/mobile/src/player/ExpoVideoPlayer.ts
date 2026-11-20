@@ -1,6 +1,7 @@
 import { pinnedPlaybackLocalUrl } from 'plix-pinned-http'
 import type { MediaPlayer } from './MediaPlayer'
 import type { PhonePlatform } from './phonePlayback'
+import type { PlayerAudioTrack, PlayerSubtitleTrack } from './playerTracks'
 
 /** Duck-typed subset of expo-video `VideoPlayer` used by the MediaPlayer adapter. */
 export type ExpoVideoLike = {
@@ -12,6 +13,18 @@ export type ExpoVideoLike = {
   ) => Promise<void>
   play: () => void
   pause: () => void
+  availableAudioTracks?: PlayerAudioTrack[]
+  availableSubtitleTracks?: PlayerSubtitleTrack[]
+  audioTrack?: PlayerAudioTrack | null
+  subtitleTrack?: PlayerSubtitleTrack | null
+  addListener?: (
+    event:
+      | 'audioTrackChange'
+      | 'subtitleTrackChange'
+      | 'availableAudioTracksChange'
+      | 'availableSubtitleTracksChange',
+    listener: () => void,
+  ) => { remove: () => void }
 }
 
 export type CreateExpoVideoPlayerOptions = {
@@ -33,6 +46,22 @@ export function phoneStreamLoadSource(
     }
   }
   return url
+}
+
+function copyAudioTrack(track: PlayerAudioTrack | null | undefined): PlayerAudioTrack | null {
+  if (track === null || track === undefined) {
+    return null
+  }
+  return { ...track }
+}
+
+function copySubtitleTrack(
+  track: PlayerSubtitleTrack | null | undefined,
+): PlayerSubtitleTrack | null {
+  if (track === null || track === undefined) {
+    return null
+  }
+  return { ...track }
 }
 
 export function createExpoVideoPlayer(
@@ -76,6 +105,40 @@ export function createExpoVideoPlayer(
     },
     isPlaying(): boolean {
       return player.playing
+    },
+    getAvailableAudioTracks(): PlayerAudioTrack[] {
+      return [...(player.availableAudioTracks ?? [])]
+    },
+    getAvailableSubtitleTracks(): PlayerSubtitleTrack[] {
+      return [...(player.availableSubtitleTracks ?? [])]
+    },
+    getSelectedAudioTrack(): PlayerAudioTrack | null {
+      return copyAudioTrack(player.audioTrack)
+    },
+    getSelectedSubtitleTrack(): PlayerSubtitleTrack | null {
+      return copySubtitleTrack(player.subtitleTrack)
+    },
+    setAudioTrack(track: PlayerAudioTrack | null): void {
+      player.audioTrack = track === null ? null : { ...track }
+    },
+    setSubtitleTrack(track: PlayerSubtitleTrack | null): void {
+      player.subtitleTrack = track === null ? null : { ...track }
+    },
+    addTrackChangeListener(listener: () => void): () => void {
+      if (player.addListener === undefined) {
+        return () => undefined
+      }
+      const subscriptions = [
+        player.addListener('audioTrackChange', listener),
+        player.addListener('subtitleTrackChange', listener),
+        player.addListener('availableAudioTracksChange', listener),
+        player.addListener('availableSubtitleTracksChange', listener),
+      ]
+      return () => {
+        for (const subscription of subscriptions) {
+          subscription.remove()
+        }
+      }
     },
   }
 }

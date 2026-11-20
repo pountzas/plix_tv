@@ -28,6 +28,10 @@ export type PlayerControlsProps = {
   onScrub: (positionMs: number) => void
   onFullScreen: () => void
   onPlayOnTv: () => void
+  audioTrackLabel?: string
+  subtitleTrackLabel?: string
+  onOpenAudioTracks?: () => void
+  onOpenSubtitleTracks?: () => void
 }
 
 export function PlayerControls({
@@ -45,6 +49,10 @@ export function PlayerControls({
   onScrub,
   onFullScreen,
   onPlayOnTv,
+  audioTrackLabel,
+  subtitleTrackLabel,
+  onOpenAudioTracks,
+  onOpenSubtitleTracks,
 }: PlayerControlsProps) {
   const [scrubWidth, setScrubWidth] = useState(0)
   const onTrackLayout = useCallback((event: LayoutChangeEvent) => {
@@ -81,6 +89,26 @@ export function PlayerControls({
       </View>
       <Text style={styles.title}>{title}</Text>
       <Text style={styles.meta}>{meta}</Text>
+      {audioTrackLabel !== undefined && subtitleTrackLabel !== undefined ? (
+        <View style={styles.trackRow}>
+          <Pressable
+            onPress={onOpenAudioTracks}
+            style={styles.trackButton}
+            accessibilityRole="button"
+            accessibilityLabel={audioTrackLabel}
+          >
+            <Text style={styles.trackButtonLabel}>{audioTrackLabel}</Text>
+          </Pressable>
+          <Pressable
+            onPress={onOpenSubtitleTracks}
+            style={styles.trackButton}
+            accessibilityRole="button"
+            accessibilityLabel={subtitleTrackLabel}
+          >
+            <Text style={styles.trackButtonLabel}>{subtitleTrackLabel}</Text>
+          </Pressable>
+        </View>
+      ) : null}
       <Text style={styles.clock}>{timeLabel}</Text>
       <Pressable
         style={styles.scrubTrack}
@@ -198,6 +226,25 @@ const styles = StyleSheet.create({
     color: colors.textMuted,
     fontFamily: fonts.sans,
     fontSize: typography.size.body,
+  },
+  trackRow: {
+    flexDirection: 'row',
+    gap: spacing.sm,
+    flexWrap: 'wrap',
+  },
+  trackButton: {
+    borderRadius: radius.full,
+    borderWidth: 1,
+    borderColor: colors.border,
+    paddingVertical: spacing.xs,
+    paddingHorizontal: spacing.md,
+    backgroundColor: colors.surface,
+  },
+  trackButtonLabel: {
+    color: colors.text,
+    fontFamily: fonts.sans,
+    fontSize: typography.size.caption,
+    fontWeight: '600',
   },
   clock: {
     color: colors.text,
