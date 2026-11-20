@@ -54,14 +54,16 @@ async fn create_then_list_libraries_movies_kind() {
     let state = test_state().await;
     let mut app = app(state).into_service();
 
-    let create = local(Request::builder()
-        .method("POST")
-        .uri("/api/libraries")
-        .header("content-type", "application/json")
-        .body(Body::from(
-            r#"{"name":"Films","kind":"movies","path":"/media/movies"}"#,
-        ))
-        .unwrap());
+    let create = local(
+        Request::builder()
+            .method("POST")
+            .uri("/api/libraries")
+            .header("content-type", "application/json")
+            .body(Body::from(
+                r#"{"name":"Films","kind":"movies","path":"/media/movies"}"#,
+            ))
+            .unwrap(),
+    );
 
     let create_response = ServiceExt::<Request<Body>>::ready(&mut app)
         .await
@@ -70,18 +72,26 @@ async fn create_then_list_libraries_movies_kind() {
         .await
         .unwrap();
     assert_eq!(create_response.status(), StatusCode::OK);
-    let created: serde_json::Value =
-        serde_json::from_slice(&create_response.into_body().collect().await.unwrap().to_bytes())
-            .expect("create json");
+    let created: serde_json::Value = serde_json::from_slice(
+        &create_response
+            .into_body()
+            .collect()
+            .await
+            .unwrap()
+            .to_bytes(),
+    )
+    .expect("create json");
     assert_eq!(created["name"], "Films");
     assert_eq!(created["kind"], "movies");
     assert_eq!(created["path"], "/media/movies");
     assert!(created["id"].as_str().is_some_and(|id| !id.is_empty()));
 
-    let list = local(Request::builder()
-        .uri("/api/libraries")
-        .body(Body::empty())
-        .unwrap());
+    let list = local(
+        Request::builder()
+            .uri("/api/libraries")
+            .body(Body::empty())
+            .unwrap(),
+    );
     let list_response = ServiceExt::<Request<Body>>::ready(&mut app)
         .await
         .unwrap()
@@ -89,9 +99,15 @@ async fn create_then_list_libraries_movies_kind() {
         .await
         .unwrap();
     assert_eq!(list_response.status(), StatusCode::OK);
-    let listed: serde_json::Value =
-        serde_json::from_slice(&list_response.into_body().collect().await.unwrap().to_bytes())
-            .expect("list json");
+    let listed: serde_json::Value = serde_json::from_slice(
+        &list_response
+            .into_body()
+            .collect()
+            .await
+            .unwrap()
+            .to_bytes(),
+    )
+    .expect("list json");
     let arr = listed.as_array().expect("array");
     assert_eq!(arr.len(), 1);
     assert_eq!(arr[0]["kind"], "movies");
@@ -127,12 +143,12 @@ async fn list_movies_after_insert() {
 
     let app = app(state);
     let response = app
-        .oneshot(
-            local(Request::builder()
+        .oneshot(local(
+            Request::builder()
                 .uri("/api/movies")
                 .body(Body::empty())
-                .unwrap()),
-        )
+                .unwrap(),
+        ))
         .await
         .unwrap();
 
