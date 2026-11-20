@@ -5,10 +5,8 @@ import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -19,16 +17,10 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.tv.material3.Button
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
-import tv.plix.ui.theme.PlixDesignTokens
 import tv.plix.ui.theme.PlixTvTheme
 import tv.plix.ui.theme.TvScreen
-import tv.plix.ui.theme.plixButtonBorder
-import tv.plix.ui.theme.plixButtonGlow
-import tv.plix.ui.theme.plixButtonScale
-import tv.plix.ui.theme.plixButtonShape
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -52,6 +44,9 @@ import tv.plix.pairing.TokenStore
 import tv.plix.pairing.logCapabilityReportFailure
 import tv.plix.pairing.resolveServerUrl
 import tv.plix.playback.PlaybackDecision
+import tv.plix.playback.TvStateAction
+import tv.plix.playback.TvStateContent
+import tv.plix.playback.describePlaybackFailure
 import tv.plix.playback.mapSession
 import tv.plix.player.Media3Player
 import tv.plix.player.MediaPlayer
@@ -71,6 +66,7 @@ import tv.plix.ui.buildPlayerHeader
 import tv.plix.ui.playbackModeJsonFromStreamUrl
 import tv.plix.ui.playbackModeLabel
 import tv.plix.ui.ShowEpisodesScreen
+import tv.plix.ui.StateScreen
 import tv.plix.ui.buildSettingsContent
 
 class MainActivity : ComponentActivity() {
@@ -141,7 +137,12 @@ fun PlixTvApp(
     var shows by remember { mutableStateOf<List<ShowDto>>(emptyList()) }
     var episodeList by remember { mutableStateOf<List<EpisodeDto>>(emptyList()) }
     var episodesLoading by remember { mutableStateOf(false) }
-    var homeError by remember { mutableStateOf<String?>(null) }
+    var stateOverlay by remember { mutableStateOf<TvStateContent?>(null) }
+    var homeReloadNonce by remember { mutableStateOf(0) }
+    val serverLabel =
+        remember(serverUrl, selection.discoveredName) {
+            serverCardLabel(serverUrl, selection.discoveredName)
+        }
     var homeTab by remember { mutableStateOf(HomeTab.Library) }
     var settingsCategory by remember { mutableStateOf(SettingsCategory.Server) }
     var settingsContent by remember { mutableStateOf<SettingsContent?>(null) }
@@ -301,25 +302,32 @@ fun PlixTvApp(
         }
 
         AppRoute.Home -> {
-            LaunchedEffect(clients.baseUrl) {
-                val failures = mutableListOf<String>()
+            LaunchedEffect(clients.baseUrl, homeReloadNonce) {
+                var loadFailure: Exception? = null
                 try {
                     movies = api.listMovies()
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (e: Exception) {
-                    failures += e.message ?: "Failed to load movies"
+                    loadFailure = e
                     movies = emptyList()
                 }
-                try {
-                    shows = api.listShows()
-                } catch (cancelled: CancellationException) {
-                    throw cancelled
-                } catch (e: Exception) {
-                    failures += e.message ?: "Failed to load shows"
+                if (loadFailure == null) {
+                    try {
+                        shows = api.listShows()
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (e: Exception) {
+                        loadFailure = e
+                        shows = emptyList()
+                    }
+                } else {
                     shows = emptyList()
                 }
-                homeError = failures.firstOrNull()
+                stateOverlay =
+                    loadFailure?.let { error ->
+                        describePlaybackFailure(error = error, serverLabel = serverLabel)
+                    }
             }
             LaunchedEffect(clients.baseUrl, homeTab) {
                 if (homeTab != HomeTab.Settings) {
@@ -360,6 +368,7 @@ fun PlixTvApp(
                     )
                 settingsLoading = false
             }
+            val overlay = stateOverlay
             TvScreen {
                 Column(modifier = Modifier.fillMaxSize()) {
                     HomeTopTabs(
@@ -371,63 +380,75 @@ fun PlixTvApp(
                             }
                         },
                     )
-                    if (homeTab == HomeTab.Library && homeError != null) {
-                        Column(
-                            verticalArrangement = Arrangement.spacedBy(PlixDesignTokens.SpaceMd.dp),
-                        ) {
-                            Text(text = homeError!!, style = MaterialTheme.typography.bodyLarge)
-                            Button(
-                                onClick = {
-                                    tokenStore.clear()
-                                    homeError = null
-                                    selection.reset()
-                                    route = AppRoute.Pairing
-                                },
-                                scale = plixButtonScale(),
-                                shape = plixButtonShape(),
-                                border = plixButtonBorder(),
-                                glow = plixButtonGlow(),
-                            ) {
-                                Text("Re-pair")
-                            }
-                        }
-                    }
                     when (homeTab) {
                         HomeTab.Library ->
-                            HomeScreen(
-                                movies = movies,
-                                shows = shows,
-                                baseUrl = clients.baseUrl,
-                                token = tokenStore.read()?.token.orEmpty(),
-                                certSha256 = tokenStore.read()?.certSha256,
-                                onPlay = { movie ->
-                                    playMedia(
-                                        scope = scope,
-                                        api = api,
-                                        baseUrl = clients.baseUrl,
-                                        mediaId = movie.id,
-                                        mediaKind = "movie",
-                                        title = movie.title,
-                                        onPlayer = { url, sessionId, playbackMode, title ->
-                                            homeError = null
-                                            route =
-                                                AppRoute.Player(
-                                                    url = url,
-                                                    sessionId = sessionId,
-                                                    title = title,
-                                                    playbackMode = playbackMode,
-                                                )
-                                        },
-                                        onError = { homeError = it },
-                                    )
-                                },
-                                onOpenShow = { show ->
-                                    episodeList = emptyList()
-                                    episodesLoading = true
-                                    homeError = null
-                                    route = AppRoute.Episodes(show)
-                                },
-                            )
+                            if (overlay != null) {
+                                StateScreen(
+                                    content = overlay,
+                                    onPrimary = {
+                                        handleStatePrimary(
+                                            content = overlay,
+                                            onDismiss = { stateOverlay = null },
+                                            onRetryHome = { homeReloadNonce += 1 },
+                                            onRePair = {
+                                                tokenStore.clear()
+                                                stateOverlay = null
+                                                selection.reset()
+                                                route = AppRoute.Pairing
+                                            },
+                                        )
+                                    },
+                                    onSecondary = {
+                                        handleStateSecondary(
+                                            content = overlay,
+                                            onRePair = {
+                                                tokenStore.clear()
+                                                stateOverlay = null
+                                                selection.reset()
+                                                route = AppRoute.Pairing
+                                            },
+                                        )
+                                    },
+                                    modifier = Modifier.fillMaxSize(),
+                                    wrapInTvScreen = false,
+                                )
+                            } else {
+                                HomeScreen(
+                                    movies = movies,
+                                    shows = shows,
+                                    baseUrl = clients.baseUrl,
+                                    token = tokenStore.read()?.token.orEmpty(),
+                                    certSha256 = tokenStore.read()?.certSha256,
+                                    onPlay = { movie ->
+                                        playMedia(
+                                            scope = scope,
+                                            api = api,
+                                            baseUrl = clients.baseUrl,
+                                            mediaId = movie.id,
+                                            mediaKind = "movie",
+                                            title = movie.title,
+                                            serverLabel = serverLabel,
+                                            onPlayer = { url, sessionId, playbackMode, title ->
+                                                stateOverlay = null
+                                                route =
+                                                    AppRoute.Player(
+                                                        url = url,
+                                                        sessionId = sessionId,
+                                                        title = title,
+                                                        playbackMode = playbackMode,
+                                                    )
+                                            },
+                                            onState = { stateOverlay = it },
+                                        )
+                                    },
+                                    onOpenShow = { show ->
+                                        episodeList = emptyList()
+                                        episodesLoading = true
+                                        stateOverlay = null
+                                        route = AppRoute.Episodes(show)
+                                    },
+                                )
+                            }
                         HomeTab.Settings -> {
                             val content = settingsContent
                             if (settingsLoading || content == null) {
@@ -480,46 +501,102 @@ fun PlixTvApp(
                 episodesLoading = true
                 try {
                     episodeList = api.listShowEpisodes(show.id)
-                    homeError = null
+                    stateOverlay = null
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (e: Exception) {
                     episodeList = emptyList()
-                    homeError = e.message ?: "Failed to load episodes"
+                    stateOverlay =
+                        describePlaybackFailure(error = e, serverLabel = serverLabel)
                 } finally {
                     episodesLoading = false
                 }
             }
-            BackHandler { route = AppRoute.Home }
-            ShowEpisodesScreen(
-                showTitle = show.title,
-                episodes = episodeList,
-                loading = episodesLoading,
-                error = homeError,
-                onPlay = { episode: EpisodePlayRow ->
-                    playMedia(
-                        scope = scope,
-                        api = api,
-                        baseUrl = clients.baseUrl,
-                        mediaId = episode.mediaId,
-                        mediaKind = episode.mediaKind,
-                        title = "${show.title} · ${episode.label}",
-                        onPlayer = { url, sessionId, playbackMode, title ->
-                            homeError = null
-                            route =
-                                AppRoute.Player(
-                                    url = url,
-                                    sessionId = sessionId,
-                                    returnTo = AppRoute.Episodes(show),
-                                    title = title,
-                                    playbackMode = playbackMode,
-                                )
-                        },
-                        onError = { homeError = it },
-                    )
-                },
-                modifier = Modifier.fillMaxSize(),
-            )
+            BackHandler {
+                if (stateOverlay != null) {
+                    stateOverlay = null
+                } else {
+                    route = AppRoute.Home
+                }
+            }
+            val episodeOverlay = stateOverlay
+            if (episodeOverlay != null) {
+                StateScreen(
+                    content = episodeOverlay,
+                    onPrimary = {
+                        handleStatePrimary(
+                            content = episodeOverlay,
+                            onDismiss = { stateOverlay = null },
+                            onRetryHome = {
+                                stateOverlay = null
+                                episodesLoading = true
+                                scope.launch {
+                                    try {
+                                        episodeList = api.listShowEpisodes(show.id)
+                                    } catch (cancelled: CancellationException) {
+                                        throw cancelled
+                                    } catch (e: Exception) {
+                                        episodeList = emptyList()
+                                        stateOverlay =
+                                            describePlaybackFailure(error = e, serverLabel = serverLabel)
+                                    } finally {
+                                        episodesLoading = false
+                                    }
+                                }
+                            },
+                            onRePair = {
+                                tokenStore.clear()
+                                stateOverlay = null
+                                selection.reset()
+                                route = AppRoute.Pairing
+                            },
+                        )
+                    },
+                    onSecondary = {
+                        handleStateSecondary(
+                            content = episodeOverlay,
+                            onRePair = {
+                                tokenStore.clear()
+                                stateOverlay = null
+                                selection.reset()
+                                route = AppRoute.Pairing
+                            },
+                        )
+                    },
+                    modifier = Modifier.fillMaxSize(),
+                )
+            } else {
+                ShowEpisodesScreen(
+                    showTitle = show.title,
+                    episodes = episodeList,
+                    loading = episodesLoading,
+                    error = null,
+                    onPlay = { episode: EpisodePlayRow ->
+                        playMedia(
+                            scope = scope,
+                            api = api,
+                            baseUrl = clients.baseUrl,
+                            mediaId = episode.mediaId,
+                            mediaKind = episode.mediaKind,
+                            title = "${show.title} · ${episode.label}",
+                            serverLabel = serverLabel,
+                            onPlayer = { url, sessionId, playbackMode, title ->
+                                stateOverlay = null
+                                route =
+                                    AppRoute.Player(
+                                        url = url,
+                                        sessionId = sessionId,
+                                        returnTo = AppRoute.Episodes(show),
+                                        title = title,
+                                        playbackMode = playbackMode,
+                                    )
+                            },
+                            onState = { stateOverlay = it },
+                        )
+                    },
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
         }
 
         is AppRoute.Player -> {
@@ -588,8 +665,9 @@ private fun playMedia(
     mediaId: String,
     mediaKind: String,
     title: String,
+    serverLabel: String,
     onPlayer: (url: String, sessionId: String?, playbackMode: String, title: String) -> Unit,
-    onError: (String) -> Unit,
+    onState: (TvStateContent) -> Unit,
 ) {
     scope.launch {
         try {
@@ -607,11 +685,21 @@ private fun playMedia(
                     is PlaybackDecision.DirectPlay -> decision.url
                     is PlaybackDecision.Transcode -> decision.url
                     is PlaybackDecision.Unavailable -> {
-                        onError(decision.reason)
+                        onState(
+                            describePlaybackFailure(
+                                reason = decision.reason,
+                                serverLabel = serverLabel,
+                            ),
+                        )
                         null
                     }
                     is PlaybackDecision.Unsupported -> {
-                        onError(decision.reason)
+                        onState(
+                            describePlaybackFailure(
+                                reason = decision.reason,
+                                serverLabel = serverLabel,
+                            ),
+                        )
                         null
                     }
                 }
@@ -621,7 +709,39 @@ private fun playMedia(
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
-            onError(error.message ?: "Playback session failed")
+            onState(describePlaybackFailure(error = error, serverLabel = serverLabel))
         }
+    }
+}
+
+private fun handleStatePrimary(
+    content: TvStateContent,
+    onDismiss: () -> Unit,
+    onRetryHome: () -> Unit,
+    onRePair: () -> Unit,
+) {
+    when (content.primaryAction) {
+        TvStateAction.Back,
+        TvStateAction.Ok,
+        -> onDismiss()
+        TvStateAction.Retry -> {
+            onDismiss()
+            onRetryHome()
+        }
+        TvStateAction.RePair -> onRePair()
+    }
+}
+
+private fun handleStateSecondary(
+    content: TvStateContent,
+    onRePair: () -> Unit,
+) {
+    when (val action = content.secondaryAction) {
+        TvStateAction.RePair -> onRePair()
+        TvStateAction.Back,
+        TvStateAction.Ok,
+        TvStateAction.Retry,
+        null,
+        -> Unit
     }
 }
