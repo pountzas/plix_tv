@@ -1,9 +1,11 @@
 import type {
   AlbumDto,
   ArtistDto,
+  EpisodeDto,
   LibraryDto,
   LibraryKindDto,
   MovieDto,
+  ShowDetailDto,
   ShowDto,
   PairingStartResponse,
   PlaybackSessionRequest,
@@ -54,6 +56,27 @@ export function createClient(baseUrl: string): PlixClient {
         throw new Error(`listShows failed: ${response.status}`)
       }
       return (await response.json()) as ShowDto[]
+    },
+    getShow: async (showId: string): Promise<ShowDetailDto> => {
+      const response = await fetch(
+        joinUrl(baseUrl, `/api/shows/${encodeURIComponent(showId)}`),
+      )
+      if (!response.ok) {
+        throw new Error(`getShow failed: ${response.status}`)
+      }
+      return (await response.json()) as ShowDetailDto
+    },
+    listShowEpisodes: async (showId: string): Promise<EpisodeDto[]> => {
+      const response = await fetch(
+        joinUrl(
+          baseUrl,
+          `/api/shows/${encodeURIComponent(showId)}/episodes`,
+        ),
+      )
+      if (!response.ok) {
+        throw new Error(`listShowEpisodes failed: ${response.status}`)
+      }
+      return (await response.json()) as EpisodeDto[]
     },
     listArtists: async (): Promise<ArtistDto[]> => {
       const response = await fetch(joinUrl(baseUrl, '/api/music/artists'))

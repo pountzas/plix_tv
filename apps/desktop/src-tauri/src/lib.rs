@@ -34,9 +34,15 @@ fn with_player(
 }
 
 #[tauri::command]
-async fn player_load(app: tauri::AppHandle, url: String) -> Result<(), String> {
+async fn player_load(
+    app: tauri::AppHandle,
+    url: String,
+    start_ms: Option<u64>,
+) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || {
-        with_player(app.state::<AppPlayer>(), |player| player.load(&url))
+        with_player(app.state::<AppPlayer>(), |player| {
+            player.load_with_start(&url, start_ms)
+        })
     })
     .await
     .map_err(|err| format!("player task failed: {err}"))?

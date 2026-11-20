@@ -23,7 +23,8 @@ pub async fn get_next_episode_handler(
         .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
     Ok(match next {
         Some(rec) => {
-            let (progress_ms, watched) = episode_progress_fields(&state.pool, &rec.id).await?;
+            let (progress_ms, watched, duration_ms) =
+                episode_progress_fields(&state.pool, &rec.id).await?;
             Json(EpisodeDto {
                 id: rec.id,
                 season_number: rec.season_number,
@@ -31,6 +32,7 @@ pub async fn get_next_episode_handler(
                 title: rec.title,
                 progress_ms,
                 watched,
+                duration_ms,
             })
             .into_response()
         }
