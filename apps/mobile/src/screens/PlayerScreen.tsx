@@ -21,8 +21,19 @@ import {
   PlaybackUnavailableError,
   startLocalPlayback,
 } from '../player/createPlayback'
+import { applyPlaybackTrackPreferences } from '../player/applyPlaybackTrackPreferences'
 import { createExpoVideoPlayer } from '../player/ExpoVideoPlayer'
+import { loadPlaybackPreferences, type PlaybackPreferences } from '../player/playbackPreferences'
 import { PlayerControls } from '../player/PlayerControls'
+import {
+  audioTrackPickerOptions,
+  findAudioTrackByKey,
+  findSubtitleTrackByKey,
+  playerTrackButtonLabels,
+  subtitleTrackPickerOptions,
+} from '../player/playerTrackPickers'
+import type { PlayerAudioTrack, PlayerSubtitleTrack } from '../player/playerTracks'
+import { TrackPickerSheet } from '../player/TrackPickerSheet'
 import { SEEK_STEP_MS, seekByDeltaMs } from '../player/playerSeek'
 import { wireProgressOnPause } from '../player/progressOnPause'
 import { resolveResumePositionMs } from '../player/resumePlayback'
@@ -76,8 +87,19 @@ export function PlayerScreen({
   const [castBusy, setCastBusy] = useState(false)
   const [playbackAttempt, setPlaybackAttempt] = useState(0)
   const [loadElapsedMs, setLoadElapsedMs] = useState(0)
+  const [playbackPreferences, setPlaybackPreferences] = useState<PlaybackPreferences | null>(
+    null,
+  )
+  const [audioTracks, setAudioTracks] = useState<PlayerAudioTrack[]>([])
+  const [subtitleTracks, setSubtitleTracks] = useState<PlayerSubtitleTrack[]>([])
+  const [selectedAudioTrack, setSelectedAudioTrack] = useState<PlayerAudioTrack | null>(null)
+  const [selectedSubtitleTrack, setSelectedSubtitleTrack] = useState<PlayerSubtitleTrack | null>(
+    null,
+  )
+  const [openTrackPicker, setOpenTrackPicker] = useState<'audio' | 'subtitle' | null>(null)
   const localSessionRef = useRef<string | null>(null)
   const loadStartedAtRef = useRef<number | null>(null)
+  const trackDefaultsAppliedRef = useRef(false)
 
   const videoRef = useRef<VideoViewType>(null)
   const videoPlayer = useVideoPlayer(null, (player) => {
@@ -105,11 +127,40 @@ export function PlayerScreen({
         return
       }
       setPairing(loaded)
+      const prefs = await loadPlaybackPreferences(store ?? createSecureStoreAdapter())
+      if (!cancelled) {
+        setPlaybackPreferences(prefs)
+      }
     })()
     return () => {
       cancelled = true
     }
   }, [onNeedPair, store])
+
+  const refreshTracksFromPlayer = useCallback(() => {
+    if (
+      playbackPreferences !== null &&
+      !trackDefaultsAppliedRef.current &&
+      mediaPlayer.getAvailableAudioTracks().length > 0
+    ) {
+      applyPlaybackTrackPreferences(mediaPlayer, playbackPreferences)
+      trackDefaultsAppliedRef.current = true
+    }
+    setAudioTracks(mediaPlayer.getAvailableAudioTracks())
+    setSubtitleTracks(mediaPlayer.getAvailableSubtitleTracks())
+    setSelectedAudioTrack(mediaPlayer.getSelectedAudioTrack())
+    setSelectedSubtitleTrack(mediaPlayer.getSelectedSubtitleTrack())
+  }, [mediaPlayer, playbackPreferences])
+
+  useEffect(() => {
+    trackDefaultsAppliedRef.current = false
+  }, [playbackAttempt, mediaId])
+
+  useEffect(() => {
+    return mediaPlayer.addTrackChangeListener(() => {
+      refreshTracksFromPlayer()
+    })
+  }, [mediaPlayer, refreshTracksFromPlayer, playbackAttempt])
 
   useEffect(() => {
     if (pairing === undefined || pairing === null) {
@@ -146,6 +197,7 @@ export function PlayerScreen({
       setPlayerStatus(status)
       if (status === 'readyToPlay') {
         loadStartedAtRef.current = null
+        refreshTracksFromPlayer()
       }
       if (status === 'error' && error?.message) {
         setError(error.message)
@@ -219,7 +271,16 @@ export function PlayerScreen({
         void client.deletePlaybackSession(sessionToDelete).catch(() => undefined)
       }
     }
-  }, [mediaId, mediaKind, mediaPlayer, pairing, playbackAttempt, startPositionMs, videoPlayer])
+  }, [
+    mediaId,
+    mediaKind,
+    mediaPlayer,
+    pairing,
+    playbackAttempt,
+    refreshTracksFromPlayer,
+    startPositionMs,
+    videoPlayer,
+  ])
 
   useEffect(() => {
     if (pairing === undefined || pairing === null) {
@@ -270,6 +331,30 @@ export function PlayerScreen({
   const enterFullScreen = useCallback(() => {
     void videoRef.current?.enterFullscreen()
   }, [])
+
+  const trackButtonLabels = playerTrackButtonLabels(selectedAudioTrack, selectedSubtitleTrack)
+
+  const onSelectAudioTrack = useCallback(
+    (key: string) => {
+      const track = findAudioTrackByKey(audioTracks, key)
+      if (track !== null) {
+        mediaPlayer.setAudioTrack(track)
+        refreshTracksFromPlayer()
+      }
+      setOpenTrackPicker(null)
+    },
+    [audioTracks, mediaPlayer, refreshTracksFromPlayer],
+  )
+
+  const onSelectSubtitleTrack = useCallback(
+    (key: string) => {
+      const track = findSubtitleTrackByKey(subtitleTracks, key)
+      mediaPlayer.setSubtitleTrack(track)
+      refreshTracksFromPlayer()
+      setOpenTrackPicker(null)
+    },
+    [mediaPlayer, refreshTracksFromPlayer, subtitleTracks],
+  )
 
   const playOnTv = useCallback(() => {
     if (pairing === undefined || pairing === null) {
@@ -366,6 +451,24 @@ export function PlayerScreen({
         onScrub={scrubTo}
         onFullScreen={enterFullScreen}
         onPlayOnTv={playOnTv}
+        audioTrackLabel={trackButtonLabels.audio}
+        subtitleTrackLabel={trackButtonLabels.subtitle}
+        onOpenAudioTracks={() => setOpenTrackPicker('audio')}
+        onOpenSubtitleTracks={() => setOpenTrackPicker('subtitle')}
+      />
+      <TrackPickerSheet
+        visible={openTrackPicker === 'audio'}
+        title="Audio track"
+        options={audioTrackPickerOptions(audioTracks, selectedAudioTrack)}
+        onSelect={onSelectAudioTrack}
+        onDismiss={() => setOpenTrackPicker(null)}
+      />
+      <TrackPickerSheet
+        visible={openTrackPicker === 'subtitle'}
+        title="Subtitles"
+        options={subtitleTrackPickerOptions(subtitleTracks, selectedSubtitleTrack)}
+        onSelect={onSelectSubtitleTrack}
+        onDismiss={() => setOpenTrackPicker(null)}
       />
     </View>
   )

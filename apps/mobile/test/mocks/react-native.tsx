@@ -26,6 +26,8 @@ export const TextInput = simple('TextInput')
 export const Pressable = simple('Pressable')
 export const Image = simple('Image')
 export const ActivityIndicator = simple('ActivityIndicator')
+export const Modal = simple('Modal')
+export const ScrollView = simple('ScrollView')
 
 export const FlatList = <T,>({
   data,
