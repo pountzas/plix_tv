@@ -9,6 +9,7 @@ import {
   Text,
   View,
 } from 'react-native'
+import { StateView } from '../components/StateView'
 import { createClient } from '../api/client'
 import type { EpisodeDto, MediaKindDto, MovieDto, ShowDto, TrackDto } from '../api/types'
 import { ContinueWatchingRow } from './ContinueWatchingRow'
@@ -25,6 +26,12 @@ import {
   sortMoviesAz,
   sortShowsAz,
 } from './libraryRows'
+import {
+  isLikelyNetworkError,
+  libraryEmptyCopy,
+  libraryLoadingCopy,
+  libraryOfflineCopy,
+} from './libraryState'
 import {
   loadPairing,
   type KeyValueStore,
@@ -166,21 +173,37 @@ export function LibraryScreen({
   )
   const music = musicSection(tracksQuery.data ?? [])
   const continueItems = continueQuery.data ?? []
-  const loadingLibrary =
-    moviesQuery.isPending || showsQuery.isPending || serverQuery.isPending
-  const loadError =
-    moviesQuery.isError || showsQuery.isError
-      ? moviesQuery.error instanceof Error
-        ? moviesQuery.error.message
-        : showsQuery.error instanceof Error
-          ? showsQuery.error.message
-          : 'Failed to load library'
+
+  const activeQuery = tab === 'movies' ? moviesQuery : showsQuery
+  const catalogLoading =
+    activeQuery.isPending && activeQuery.data === undefined
+  const catalogOffline =
+    activeQuery.isError && isLikelyNetworkError(activeQuery.error)
+  const catalogFetchError =
+    activeQuery.isError && !catalogOffline
+      ? activeQuery.error instanceof Error
+        ? activeQuery.error.message
+        : tab === 'movies'
+          ? 'Failed to load movies'
+          : 'Failed to load shows'
       : null
+
+  const emptyCopy = libraryEmptyCopy()
+  const offlineCopy = libraryOfflineCopy(serverQuery.data?.name ?? 'your PC')
+
+  const retryCatalog = () => {
+    void moviesQuery.refetch()
+    void showsQuery.refetch()
+    void serverQuery.refetch()
+  }
 
   if (pairing === undefined) {
     return (
       <View style={styles.centered}>
-        <ActivityIndicator color={colors.accent} />
+        <StateView
+          icon={<ActivityIndicator color={colors.accent} />}
+          body={libraryLoadingCopy()}
+        />
       </View>
     )
   }
@@ -219,52 +242,91 @@ export function LibraryScreen({
         />
       )}
 
-      {loadingLibrary ? <ActivityIndicator color={colors.accent} /> : null}
-      {loadError !== null ? <Text style={styles.error}>{loadError}</Text> : null}
-
-      {tab === 'movies' ? (
-        <MoviesGrid
-          heading={moviesGridHeading(sortedMovies.length)}
-          movies={sortedMovies}
-          pairing={pairing}
-          onOpenMovie={onOpenMovie}
-          onPlayOnTv={onPlayOnTv}
+      {catalogLoading ? (
+        <StateView
+          icon={<ActivityIndicator color={colors.accent} />}
+          body={libraryLoadingCopy()}
         />
-      ) : (
-        <>
-          <ShowsGrid
-            heading={showsGridHeading(sortedShows.length)}
-            shows={sortedShows}
+      ) : null}
+
+      {catalogOffline ? (
+        <StateView
+          title={offlineCopy.title}
+          body={offlineCopy.body}
+          action={{
+            label: offlineCopy.actionLabel,
+            onPress: retryCatalog,
+          }}
+        />
+      ) : null}
+
+      {!catalogLoading && !catalogOffline && catalogFetchError !== null ? (
+        <StateView
+          title={tab === 'movies' ? "Couldn't load movies" : "Couldn't load TV shows"}
+          body={catalogFetchError}
+          action={{
+            label: 'Retry',
+            onPress: retryCatalog,
+          }}
+        />
+      ) : null}
+
+      {!catalogLoading && !catalogOffline && catalogFetchError === null && tab === 'movies' ? (
+        sortedMovies.length === 0 ? (
+          <StateView title={emptyCopy.title} body={emptyCopy.body} />
+        ) : (
+          <MoviesGrid
+            heading={moviesGridHeading(sortedMovies.length)}
+            movies={sortedMovies}
             pairing={pairing}
-            onOpenShow={handleOpenShowFromGrid}
+            onOpenMovie={onOpenMovie}
+            onPlayOnTv={onPlayOnTv}
           />
-          {openShowId === null ? null : (
-            <ShowsSection
-              heading="Shows"
-              shows={sortedShows.filter((show) => show.id === openShowId)}
+        )
+      ) : null}
+
+      {!catalogLoading && !catalogOffline && catalogFetchError === null && tab === 'shows' ? (
+        sortedShows.length === 0 ? (
+          <StateView
+            title="No TV shows yet"
+            body="Add a TV folder in Plix on your PC, then scan your libraries."
+          />
+        ) : (
+          <>
+            <ShowsGrid
+              heading={showsGridHeading(sortedShows.length)}
+              shows={sortedShows}
               pairing={pairing}
-              openShowId={openShowId}
-              episodes={episodesQuery.data ?? []}
-              episodesPending={episodesQuery.isLoading}
-              episodesError={
-                episodesQuery.isError
-                  ? episodesQuery.error instanceof Error
-                    ? episodesQuery.error.message
-                    : 'Failed to load episodes'
-                  : null
-              }
-              selectedEpisodeId={selectedEpisodeId}
-              onOpenShow={(showId) => {
-                setOpenShowId((current) => (current === showId ? null : showId))
-                setSelectedEpisodeId(null)
-              }}
-              onSelectEpisode={(episodeId) => { setSelectedEpisodeId(episodeId); }}
-              onPlayEpisode={(episodeId, episodeTitle) => { onPlay(episodeId, 'episode', episodeTitle); }
-              }
+              onOpenShow={handleOpenShowFromGrid}
             />
-          )}
-        </>
-      )}
+            {openShowId === null ? null : (
+              <ShowsSection
+                heading="Shows"
+                shows={sortedShows.filter((show) => show.id === openShowId)}
+                pairing={pairing}
+                openShowId={openShowId}
+                episodes={episodesQuery.data ?? []}
+                episodesPending={episodesQuery.isLoading}
+                episodesError={
+                  episodesQuery.isError
+                    ? episodesQuery.error instanceof Error
+                      ? episodesQuery.error.message
+                      : 'Failed to load episodes'
+                    : null
+                }
+                selectedEpisodeId={selectedEpisodeId}
+                onOpenShow={(showId) => {
+                  setOpenShowId((current) => (current === showId ? null : showId))
+                  setSelectedEpisodeId(null)
+                }}
+                onSelectEpisode={(episodeId) => { setSelectedEpisodeId(episodeId); }}
+                onPlayEpisode={(episodeId, episodeTitle) => { onPlay(episodeId, 'episode', episodeTitle); }
+                }
+              />
+            )}
+          </>
+        )
+      ) : null}
 
       {music === null ? null : (
         <View style={styles.musicBlock}>
@@ -365,10 +427,6 @@ const styles = StyleSheet.create({
   tabTextActive: {
     color: colors.text,
     fontWeight: '600',
-  },
-  error: {
-    color: colors.danger,
-    marginBottom: spacing.sm,
   },
   musicBlock: {
     marginTop: spacing.xl,
