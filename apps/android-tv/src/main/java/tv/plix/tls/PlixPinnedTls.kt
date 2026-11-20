@@ -63,6 +63,7 @@ fun requireCertPin(certSha256: String?): String {
     return pin
 }
 
+@androidx.media3.common.util.UnstableApi
 fun plixHttpDataSourceFactory(
     certSha256: String?,
     authToken: String?,

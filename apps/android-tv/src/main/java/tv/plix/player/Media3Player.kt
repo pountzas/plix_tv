@@ -15,6 +15,7 @@ import tv.plix.tls.requireCertPin
  *
  * Docs: https://developer.android.com/media/media3/exoplayer/hello-world
  */
+@androidx.media3.common.util.UnstableApi
 class Media3Player(
     context: Context,
     authToken: String?,

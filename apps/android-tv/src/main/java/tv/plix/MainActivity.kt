@@ -69,6 +69,7 @@ import tv.plix.ui.ShowEpisodesScreen
 import tv.plix.ui.StateScreen
 import tv.plix.ui.buildSettingsContent
 
+@androidx.media3.common.util.UnstableApi
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -110,6 +111,7 @@ private sealed interface AppRoute {
     ) : AppRoute
 }
 
+@androidx.media3.common.util.UnstableApi
 @Composable
 fun PlixTvApp(
     baseUrl: String,

@@ -29,6 +29,7 @@ import tv.plix.player.MediaPlayer
  * - https://developer.android.com/media/media3/ui/androidtv
  * - https://developer.android.com/media/media3/ui/surface
  */
+@androidx.media3.common.util.UnstableApi
 @Composable
 fun PlayerScreen(
     player: Player,
