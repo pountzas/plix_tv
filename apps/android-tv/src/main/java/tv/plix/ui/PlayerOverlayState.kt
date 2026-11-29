@@ -118,6 +118,137 @@ enum class PlayerSideSheet {
     Subtitles,
 }
 
+sealed interface SideSheetKeyEffect {
+    data class Navigate(val focusIndex: Int) : SideSheetKeyEffect
+
+    data object Close : SideSheetKeyEffect
+
+    data object Confirm : SideSheetKeyEffect
+
+    data class Consume(val focusIndex: Int) : SideSheetKeyEffect
+}
+
+private fun sideSheetMaxIndex(
+    sheet: PlayerSideSheet,
+    audioCount: Int,
+    subtitleCount: Int,
+): Int =
+    when (sheet) {
+        PlayerSideSheet.Audio -> (audioCount - 1).coerceAtLeast(0)
+        PlayerSideSheet.Subtitles -> subtitleCount.coerceAtLeast(0)
+        PlayerSideSheet.None -> 0
+    }
+
+fun reduceSideSheetKey(
+    sheet: PlayerSideSheet,
+    focusIndex: Int,
+    keyCode: Int,
+    audioCount: Int,
+    subtitleCount: Int,
+): SideSheetKeyEffect {
+    if (sheet == PlayerSideSheet.None) {
+        return SideSheetKeyEffect.Consume(focusIndex)
+    }
+    return when (keyCode) {
+        KeyEvent.KEYCODE_BACK,
+        KeyEvent.KEYCODE_ESCAPE,
+        -> SideSheetKeyEffect.Close
+        KeyEvent.KEYCODE_DPAD_UP -> {
+            SideSheetKeyEffect.Navigate(focusIndex = (focusIndex - 1).coerceAtLeast(0))
+        }
+        KeyEvent.KEYCODE_DPAD_DOWN -> {
+            val max = sideSheetMaxIndex(sheet, audioCount, subtitleCount)
+            SideSheetKeyEffect.Navigate(focusIndex = (focusIndex + 1).coerceAtMost(max))
+        }
+        KeyEvent.KEYCODE_DPAD_CENTER,
+        KeyEvent.KEYCODE_ENTER,
+        -> SideSheetKeyEffect.Confirm
+        else -> SideSheetKeyEffect.Consume(focusIndex)
+    }
+}
+
+enum class PlayerOverlayFocus {
+    Transport,
+    Audio,
+    Subtitles,
+    NextEpisode,
+}
+
+data class PlayerOverlayFocusOptions(
+    val audioAvailable: Boolean,
+    val subtitlesAvailable: Boolean,
+    val nextEpisodeAvailable: Boolean,
+)
+
+sealed interface PlayerOverlayKeyEffect {
+    data class Navigate(val focus: PlayerOverlayFocus) : PlayerOverlayKeyEffect
+
+    data object ActivateAudio : PlayerOverlayKeyEffect
+
+    data object ActivateSubtitles : PlayerOverlayKeyEffect
+
+    data object ActivateNextEpisode : PlayerOverlayKeyEffect
+}
+
+fun overlayFocusOrder(options: PlayerOverlayFocusOptions): List<PlayerOverlayFocus> =
+    buildList {
+        add(PlayerOverlayFocus.Transport)
+        if (options.audioAvailable) {
+            add(PlayerOverlayFocus.Audio)
+        }
+        if (options.subtitlesAvailable) {
+            add(PlayerOverlayFocus.Subtitles)
+        }
+        if (options.nextEpisodeAvailable) {
+            add(PlayerOverlayFocus.NextEpisode)
+        }
+    }
+
+fun reducePlayerOverlayKey(
+    focus: PlayerOverlayFocus,
+    keyCode: Int,
+    options: PlayerOverlayFocusOptions,
+): PlayerOverlayKeyEffect? {
+    val order = overlayFocusOrder(options)
+    val index = order.indexOf(focus)
+    if (index < 0) {
+        return null
+    }
+  return when (keyCode) {
+        KeyEvent.KEYCODE_DPAD_CENTER,
+        KeyEvent.KEYCODE_ENTER,
+        -> {
+            when (focus) {
+                PlayerOverlayFocus.Audio -> PlayerOverlayKeyEffect.ActivateAudio
+                PlayerOverlayFocus.Subtitles -> PlayerOverlayKeyEffect.ActivateSubtitles
+                PlayerOverlayFocus.NextEpisode -> PlayerOverlayKeyEffect.ActivateNextEpisode
+                PlayerOverlayFocus.Transport -> null
+            }
+        }
+        KeyEvent.KEYCODE_DPAD_DOWN,
+        KeyEvent.KEYCODE_DPAD_RIGHT,
+        -> {
+            if (focus == PlayerOverlayFocus.NextEpisode) {
+                return null
+            }
+            val next = order.getOrNull(index + 1) ?: return null
+            PlayerOverlayKeyEffect.Navigate(next)
+        }
+        KeyEvent.KEYCODE_DPAD_UP,
+        KeyEvent.KEYCODE_DPAD_LEFT,
+        -> {
+            if (focus == PlayerOverlayFocus.Transport) {
+                return null
+            }
+            val previous = order.getOrNull(index - 1) ?: return null
+            PlayerOverlayKeyEffect.Navigate(previous)
+        }
+        else -> null
+    }
+}
+
+fun overlayAutoHideBlocked(sideSheet: PlayerSideSheet): Boolean = sideSheet != PlayerSideSheet.None
+
 class PlayerTrackControls(private val player: MediaPlayer) {
     fun cycleAudio(): PlayerAudioTrack? {
         val tracks = player.availableAudioTracks()

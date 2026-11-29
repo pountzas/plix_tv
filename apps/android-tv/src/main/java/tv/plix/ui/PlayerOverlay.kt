@@ -18,10 +18,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import androidx.tv.material3.Button
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import tv.plix.ui.theme.PlixDesignTokens
 import tv.plix.ui.theme.PlixSafeInsets
+import tv.plix.ui.theme.plixButtonBorder
+import tv.plix.ui.theme.plixButtonGlow
+import tv.plix.ui.theme.plixButtonScale
+import tv.plix.ui.theme.plixButtonShape
 
 @Composable
 fun PlayerOverlay(
@@ -33,6 +38,11 @@ fun PlayerOverlay(
     audioLabel: String? = null,
     subtitleLabel: String? = null,
     nextEpisodeLabel: String? = null,
+    errorMessage: String? = null,
+    overlayFocus: PlayerOverlayFocus = PlayerOverlayFocus.Transport,
+    onAudioClick: (() -> Unit)? = null,
+    onSubtitlesClick: (() -> Unit)? = null,
+    onNextEpisodeClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     AnimatedVisibility(
@@ -55,12 +65,21 @@ fun PlayerOverlay(
                         .padding(top = PlixDesignTokens.Space2xl.dp),
                 verticalArrangement = Arrangement.SpaceBetween,
             ) {
-                if (header.isNotBlank()) {
-                    Text(
-                        text = header,
-                        style = MaterialTheme.typography.titleMedium,
-                        color = Color(PlixDesignTokens.TextPrimary),
-                    )
+                Column(verticalArrangement = Arrangement.spacedBy(PlixDesignTokens.SpaceSm.dp)) {
+                    if (header.isNotBlank()) {
+                        Text(
+                            text = header,
+                            style = MaterialTheme.typography.titleMedium,
+                            color = Color(PlixDesignTokens.TextPrimary),
+                        )
+                    }
+                    if (!errorMessage.isNullOrBlank()) {
+                        Text(
+                            text = errorMessage,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = Color(PlixDesignTokens.AccentStrong),
+                        )
+                    }
                 }
                 Column(
                     modifier = Modifier.fillMaxWidth(),
@@ -102,28 +121,62 @@ fun PlayerOverlay(
                             color = Color(PlixDesignTokens.TextPrimary),
                         )
                     }
-                    val trackLines =
-                        listOfNotNull(
-                            audioLabel?.takeIf { it.isNotBlank() },
-                            subtitleLabel?.takeIf { it.isNotBlank() },
-                            nextEpisodeLabel?.takeIf { it.isNotBlank() },
-                        )
-                    if (trackLines.isNotEmpty()) {
-                        Column(
-                            verticalArrangement = Arrangement.spacedBy(PlixDesignTokens.SpaceSm.dp),
-                        ) {
-                            trackLines.forEach { line ->
-                                Text(
-                                    text = line,
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = Color(PlixDesignTokens.TextSecondary),
-                                )
-                            }
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(PlixDesignTokens.SpaceMd.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        if (!audioLabel.isNullOrBlank() && onAudioClick != null) {
+                            PlayerOverlayTrackButton(
+                                label = audioLabel,
+                                selected = overlayFocus == PlayerOverlayFocus.Audio,
+                                onClick = onAudioClick,
+                            )
+                        }
+                        if (!subtitleLabel.isNullOrBlank() && onSubtitlesClick != null) {
+                            PlayerOverlayTrackButton(
+                                label = subtitleLabel,
+                                selected = overlayFocus == PlayerOverlayFocus.Subtitles,
+                                onClick = onSubtitlesClick,
+                            )
+                        }
+                        if (!nextEpisodeLabel.isNullOrBlank() && onNextEpisodeClick != null) {
+                            PlayerOverlayTrackButton(
+                                label = nextEpisodeLabel,
+                                selected = overlayFocus == PlayerOverlayFocus.NextEpisode,
+                                onClick = onNextEpisodeClick,
+                            )
                         }
                     }
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun PlayerOverlayTrackButton(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    Button(
+        onClick = onClick,
+        scale = plixButtonScale(),
+        shape = plixButtonShape(),
+        border = plixButtonBorder(),
+        glow = if (selected) plixButtonGlow() else plixButtonGlow(),
+        modifier = Modifier.height(40.dp),
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelLarge,
+            color =
+                if (selected) {
+                    Color(PlixDesignTokens.AccentStrong)
+                } else {
+                    Color(PlixDesignTokens.TextSecondary)
+                },
+        )
     }
 }
 

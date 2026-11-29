@@ -17,6 +17,8 @@ fun readAudioTracksFromMedia3(tracks: Tracks): List<PlayerAudioTrack> {
         }
         for (trackIndex in 0 until group.length) {
             val format = group.getTrackFormat(trackIndex)
+            val isDefault =
+                (format.selectionFlags and C.SELECTION_FLAG_DEFAULT) != 0
             result.add(
                 mapPlayerAudioTrack(
                     groupIndex = audioGroupIndex,
@@ -25,7 +27,7 @@ fun readAudioTracksFromMedia3(tracks: Tracks): List<PlayerAudioTrack> {
                     label = format.label,
                     channelCount = format.channelCount,
                     codecs = format.codecs,
-                    isSelected = group.isTrackSelected(trackIndex),
+                    isDefault = isDefault,
                 ),
             )
         }
@@ -43,13 +45,15 @@ fun readSubtitleTracksFromMedia3(tracks: Tracks): List<PlayerSubtitleTrack> {
         }
         for (trackIndex in 0 until group.length) {
             val format = group.getTrackFormat(trackIndex)
+            val isDefault =
+                (format.selectionFlags and C.SELECTION_FLAG_DEFAULT) != 0
             result.add(
                 mapPlayerSubtitleTrack(
                     groupIndex = textGroupIndex,
                     trackIndex = trackIndex,
                     language = format.language,
                     label = format.label,
-                    isSelected = group.isTrackSelected(trackIndex),
+                    isDefault = isDefault,
                 ),
             )
         }

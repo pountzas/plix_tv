@@ -528,6 +528,7 @@ fun PlixTvApp(
 
         is AppRoute.Player -> {
             val stored = tokenStore.read()
+            var playerError by remember(current.url) { mutableStateOf<String?>(null) }
             var nextEpisode by remember(current.episodeId) { mutableStateOf<EpisodeDto?>(null) }
             LaunchedEffect(current.episodeId) {
                 nextEpisode = null
@@ -613,10 +614,11 @@ fun PlixTvApp(
                                             episodeId = mediaId,
                                         )
                                 },
-                                onError = { homeError = it },
+                                onError = { playerError = it },
                             )
                         }
                     },
+                errorMessage = playerError,
                 header =
                     buildPlayerHeader(
                         title = current.title,

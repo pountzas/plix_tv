@@ -59,77 +59,14 @@ fun formatSubtitleTrackButton(track: PlayerSubtitleTrack?): String {
 
 fun formatAudioPickerLabel(track: PlayerAudioTrack, selected: PlayerAudioTrack?): String {
     val title = track.name?.trim()?.takeIf { it.isNotEmpty() } ?: track.label
-    val isSelected =
-        selected != null &&
-            (selected.id == track.id ||
-                (selected.language == track.language && selected.label == track.label))
+    val isSelected = selected != null && selected.id == track.id
     return if (isSelected) "✓ $title" else title
 }
 
 fun formatSubtitlePickerLabel(track: PlayerSubtitleTrack, selected: PlayerSubtitleTrack?): String {
     val title = track.name?.trim()?.takeIf { it.isNotEmpty() } ?: track.label
-    val isSelected =
-        selected != null &&
-            (selected.id == track.id ||
-                (selected.language == track.language && selected.label == track.label))
+    val isSelected = selected != null && selected.id == track.id
     return if (isSelected) "✓ $title" else title
-}
-
-private fun normalizeLanguageToken(value: String): String = value.trim().lowercase()
-
-fun audioTrackMatchesLanguage(track: PlayerAudioTrack, preferredLanguage: String): Boolean {
-    val wanted = normalizeLanguageToken(preferredLanguage)
-    val lang = normalizeLanguageToken(track.language)
-    val label = normalizeLanguageToken(track.label)
-    val name = normalizeLanguageToken(track.name.orEmpty())
-
-    if (wanted == "english" || wanted == "en") {
-        return lang.startsWith("en") || lang == "eng" || "english" in label || "english" in name
-    }
-    if (wanted == "greek" || wanted == "el" || wanted == "ell") {
-        return lang == "ell" || lang == "el" || "greek" in label || "greek" in name
-    }
-
-    return lang == wanted ||
-        lang.startsWith("$wanted-") ||
-        wanted.startsWith("$lang-") ||
-        wanted in label ||
-        wanted in name
-}
-
-fun subtitleTrackMatchesLanguage(track: PlayerSubtitleTrack, preferredLanguage: String): Boolean =
-    audioTrackMatchesLanguage(
-        PlayerAudioTrack(id = track.id, language = track.language, label = track.label, name = track.name),
-        preferredLanguage,
-    )
-
-fun pickPreferredAudioTrack(
-    tracks: List<PlayerAudioTrack>,
-    preferredLanguage: String,
-): PlayerAudioTrack? {
-    if (tracks.isEmpty()) {
-        return null
-    }
-    tracks.find { audioTrackMatchesLanguage(it, preferredLanguage) }?.let { return it }
-    tracks.find { it.isDefault }?.let { return it }
-    return tracks.firstOrNull()
-}
-
-fun pickPreferredSubtitleTrack(
-    tracks: List<PlayerSubtitleTrack>,
-    subtitleMode: String,
-    preferredLanguage: String,
-): PlayerSubtitleTrack? {
-    if (subtitleMode == "off") {
-        return null
-    }
-    if (tracks.isEmpty()) {
-        return null
-    }
-    val language = if (subtitleMode == "auto") preferredLanguage else subtitleMode
-    tracks.find { subtitleTrackMatchesLanguage(it, language) }?.let { return it }
-    tracks.find { it.isDefault }?.let { return it }
-    return null
 }
 
 fun cycleAudioTrack(
@@ -176,12 +113,13 @@ fun mapPlayerAudioTrack(
     label: String?,
     channelCount: Int,
     codecs: String?,
-    isSelected: Boolean,
+    isDefault: Boolean,
 ): PlayerAudioTrack {
     val lang = language?.trim().takeUnless { it.isNullOrEmpty() } ?: "und"
     val baseLabel = label?.trim().takeUnless { it.isNullOrEmpty() } ?: lang
     val channelSuffix =
         when {
+            channelCount >= 8 -> "7.1"
             channelCount >= 6 -> "5.1"
             channelCount == 2 -> "stereo"
             else -> null
@@ -195,7 +133,7 @@ fun mapPlayerAudioTrack(
         language = lang,
         label = baseLabel,
         name = name,
-        isDefault = isSelected,
+        isDefault = isDefault,
     )
 }
 
@@ -204,7 +142,7 @@ fun mapPlayerSubtitleTrack(
     trackIndex: Int,
     language: String?,
     label: String?,
-    isSelected: Boolean,
+    isDefault: Boolean,
 ): PlayerSubtitleTrack {
     val lang = language?.trim().takeUnless { it.isNullOrEmpty() } ?: "und"
     val baseLabel = label?.trim().takeUnless { it.isNullOrEmpty() } ?: lang
@@ -213,6 +151,6 @@ fun mapPlayerSubtitleTrack(
         language = lang,
         label = baseLabel,
         name = baseLabel,
-        isDefault = isSelected,
+        isDefault = isDefault,
     )
 }
