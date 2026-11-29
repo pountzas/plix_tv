@@ -1,10 +1,19 @@
 import { expect, test } from 'vitest'
+import type { ContinueWatchingItemDto, MovieDto, ShowDto } from '../api/types'
 import {
+  continueWatchingCardTitle,
   episodePlayRows,
+  moviesGridHeading,
   moviePosterSource,
   musicSection,
+  posterInitials,
+  progressFraction,
   seasonSections,
+  showsGridHeading,
   showsSection,
+  sortMoviesAz,
+  sortShowsAz,
+  showSeasonCountLabel,
 } from './libraryRows'
 
 const pairing = { baseUrl: 'http://192.168.1.5:32400', token: 'secret' }
@@ -146,4 +155,79 @@ test('musicSection lists track titles under Music', () => {
       },
     ]),
   ).toEqual({ heading: 'Music', titles: ['Teardrop'], playIds: ['t1'] })
+})
+
+test('sortMoviesAz orders titles A–Z', () => {
+  const movies: MovieDto[] = [
+    { id: 'm-heat', title: 'Heat', year: 1995, libraryId: 'lib' },
+    { id: 'm-avatar', title: 'Avatar', year: 2009, libraryId: 'lib' },
+    { id: 'm-bear', title: 'The Bear', year: null, libraryId: 'lib' },
+  ]
+  expect(sortMoviesAz(movies).map((row) => row.title)).toEqual([
+    'Avatar',
+    'Heat',
+    'The Bear',
+  ])
+})
+
+test('sortShowsAz orders titles A–Z', () => {
+  const shows: ShowDto[] = [
+    { id: 's-bear', title: 'The Bear', libraryId: 'lib' },
+    { id: 's-ad', title: 'Adolescence', libraryId: 'lib' },
+  ]
+  expect(sortShowsAz(shows).map((row) => row.title)).toEqual([
+    'Adolescence',
+    'The Bear',
+  ])
+})
+
+test('moviesGridHeading shows count and A–Z', () => {
+  expect(moviesGridHeading(128)).toBe('All movies · 128 · A–Z')
+})
+
+test('showsGridHeading shows count and A–Z', () => {
+  expect(showsGridHeading(24)).toBe('All shows · 24 · A–Z')
+})
+
+test('showSeasonCountLabel pluralizes season count', () => {
+  expect(showSeasonCountLabel(1)).toBe('1 season')
+  expect(showSeasonCountLabel(3)).toBe('3 seasons')
+})
+
+test('progressFraction clamps position over duration', () => {
+  expect(progressFraction(900_000, 3_600_000)).toBeCloseTo(0.25)
+  expect(progressFraction(4_000, 0)).toBeNull()
+  expect(progressFraction(100, null)).toBeNull()
+})
+
+test('posterInitials uses up to two word initials', () => {
+  expect(posterInitials('The Bear')).toBe('TB')
+  expect(posterInitials('Heat')).toBe('HE')
+})
+
+test('continueWatchingCardTitle formats episode with show and code', () => {
+  const item: ContinueWatchingItemDto = {
+    mediaId: 'ep-bear-s2e4',
+    mediaKind: 'episode',
+    title: 'Honeydew',
+    showTitle: 'The Bear',
+    seasonNumber: 2,
+    episodeNumber: 4,
+    positionMs: 120_000,
+    durationMs: 600_000,
+    posterUrl: null,
+  }
+  expect(continueWatchingCardTitle(item)).toBe('The Bear · S2 E4')
+})
+
+test('continueWatchingCardTitle uses movie title', () => {
+  const item: ContinueWatchingItemDto = {
+    mediaId: 'm-heat',
+    mediaKind: 'movie',
+    title: 'Heat',
+    positionMs: 1,
+    durationMs: 100,
+    posterUrl: null,
+  }
+  expect(continueWatchingCardTitle(item)).toBe('Heat')
 })
