@@ -273,11 +273,13 @@ impl MediaPlayer for MpvPlayer {
 impl MpvPlayer {
     pub(crate) fn stop_playback(&mut self) -> Result<(), PlayerError> {
         if !self.is_running()? {
+            self.embed_wid = None;
             self.shutdown();
             return Ok(());
         }
         let result = self.send(serde_json::json!(["stop"]));
         self.shutdown();
+        self.embed_wid = None;
         result
     }
 }

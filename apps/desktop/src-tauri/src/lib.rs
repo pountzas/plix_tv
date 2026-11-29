@@ -172,17 +172,16 @@ async fn player_set_bounds(app: tauri::AppHandle, bounds: PlayerBounds) -> Resul
 #[tauri::command]
 async fn player_stop(app: tauri::AppHandle) -> Result<(), String> {
     let app_for_main = app.clone();
-    on_main_thread(&app, move || video_surface_hide(&app_for_main)).await?;
+    let hide = on_main_thread(&app, move || video_surface_hide(&app_for_main)).await;
 
     let app_for_player = app.clone();
-    tauri::async_runtime::spawn_blocking(move || {
-        with_player(app_for_player.state::<AppPlayer>(), |player| {
-            player.set_embed_wid(None);
-            player.stop_playback()
-        })
+    let stop = tauri::async_runtime::spawn_blocking(move || {
+        with_player(app_for_player.state::<AppPlayer>(), |player| player.stop_playback())
     })
     .await
-    .map_err(|err| format!("player task failed: {err}"))?
+    .map_err(|err| format!("player task failed: {err}"))?;
+
+    hide.and(stop)
 }
 
 #[tauri::command]
