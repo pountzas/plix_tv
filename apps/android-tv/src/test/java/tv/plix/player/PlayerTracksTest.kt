@@ -43,40 +43,20 @@ class PlayerTracksTest {
     }
 
     @Test
-    fun audioTrackMatchesLanguage_handlesIsoCodes() {
-        assertTrue(audioTrackMatchesLanguage(enTrack, "en"))
-        assertTrue(audioTrackMatchesLanguage(elTrack, "el"))
-        assertTrue(audioTrackMatchesLanguage(elTrack, "ell"))
-    }
-
-    @Test
-    fun pickPreferredAudioTrack_usesLanguageThenDefault() {
-        val picked = pickPreferredAudioTrack(listOf(elTrack, enTrack), "en")
-        assertEquals("a1", picked?.id)
-        val tracks =
-            listOf(
-                elTrack.copy(isDefault = true),
-                enTrack.copy(isDefault = false),
-            )
-        assertEquals("a2", pickPreferredAudioTrack(tracks, "de")?.id)
-    }
-
-    @Test
-    fun pickPreferredSubtitleTrack_respectsOffMode() {
-        val subs =
-            listOf(
-                PlayerSubtitleTrack(id = "s1", language = "en", label = "English"),
-                PlayerSubtitleTrack(id = "s2", language = "ell", label = "Greek"),
-            )
-        assertNull(pickPreferredSubtitleTrack(subs, "off", "en"))
-        assertEquals("s1", pickPreferredSubtitleTrack(subs, "en", "en")?.id)
-    }
-
-    @Test
-    fun formatAudioPickerLabel_marksSelection() {
+    fun formatAudioPickerLabel_marksSelectionByIdOnly() {
         assertTrue(formatAudioPickerLabel(enTrack, enTrack).contains("✓"))
-        assertTrue(!formatAudioPickerLabel(enTrack, elTrack).contains("✓"))
+        val sameLanguageDifferentId =
+            enTrack.copy(id = "a99", label = enTrack.label, language = enTrack.language)
+        assertTrue(!formatAudioPickerLabel(enTrack, sameLanguageDifferentId).contains("✓"))
         assertTrue(formatAudioPickerLabel(enTrack, enTrack).contains("English 5.1"))
+    }
+
+    @Test
+    fun formatSubtitlePickerLabel_marksSelectionByIdOnly() {
+        val sub = PlayerSubtitleTrack(id = "s1", language = "en", label = "English")
+        val other = sub.copy(id = "s2")
+        assertTrue(formatSubtitlePickerLabel(sub, sub).startsWith("✓"))
+        assertTrue(!formatSubtitlePickerLabel(sub, other).startsWith("✓"))
     }
 
     @Test
@@ -100,18 +80,30 @@ class PlayerTracksTest {
 
     @Test
     fun mapPlayerAudioTrack_buildsSurroundFromChannelCount() {
-        val mapped = mapPlayerAudioTrack(
+        val mapped51 = mapPlayerAudioTrack(
             groupIndex = 0,
             trackIndex = 1,
             language = "en",
             label = "English",
             channelCount = 6,
             codecs = "eac3",
-            isSelected = true,
+            isDefault = false,
         )
-        assertEquals("g0:t1", mapped.id)
-        assertEquals("Audio · EN 5.1", formatAudioTrackButton(mapped))
-        assertTrue(mapped.name?.contains("5.1") == true)
+        assertEquals("g0:t1", mapped51.id)
+        assertEquals("Audio · EN 5.1", formatAudioTrackButton(mapped51))
+        assertTrue(mapped51.name?.contains("5.1") == true)
+        val mapped71 =
+            mapPlayerAudioTrack(
+                groupIndex = 1,
+                trackIndex = 0,
+                language = "en",
+                label = "English",
+                channelCount = 8,
+                codecs = null,
+                isDefault = true,
+            )
+        assertTrue(mapped71.isDefault)
+        assertTrue(mapped71.name?.contains("7.1") == true)
     }
 
     @Test
