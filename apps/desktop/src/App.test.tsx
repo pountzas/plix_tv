@@ -175,6 +175,44 @@ describe('browse and play UI', () => {
     expect(screen.queryByRole('img', { name: 'Plain' })).toBeNull()
   })
 
+  it('lists track titles and plays a track through the stream url', async () => {
+    const onPlay = vi.fn()
+    const createPlaybackSession = vi.fn().mockResolvedValue({
+      mode: 'direct_play',
+      url: '/stream/track-1',
+      reason: null,
+    })
+    const client = createFakeClient({
+      listTracks: vi.fn().mockResolvedValue([
+        {
+          id: 'track-1',
+          libraryId: 'lib-music',
+          artistId: 'artist-1',
+          albumId: 'album-1',
+          title: 'So What',
+          trackNumber: 1,
+          path: '/music/so-what.mp3',
+        },
+      ]),
+      createPlaybackSession,
+    })
+
+    renderApp(client, onPlay)
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Play So What' }))
+
+    await waitFor(() => {
+      expect(createPlaybackSession).toHaveBeenCalledWith({
+        mediaId: 'track-1',
+        mediaKind: 'movie',
+      })
+      expect(onPlay).toHaveBeenCalledWith(
+        'http://127.0.0.1:32400/stream/track-1',
+      )
+      expect(screen.getByText(/Playing:/)).toBeTruthy()
+    })
+  })
+
   it('resumes continue watching from the movies view', async () => {
     const onPlay = vi.fn()
     const createPlaybackSession = vi.fn().mockResolvedValue({

@@ -1,6 +1,7 @@
 import type { PlixClient } from '../api/types'
 import type { PlayOptions } from '../lib/playback'
 import { LibraryMovieStub } from './LibraryMovieStub'
+import { LibraryMusicPlayer } from './LibraryMusicPlayer'
 import { LibraryMoviesBrowse } from './LibraryMoviesBrowse'
 import { useLibraryMoviesView } from './useLibraryMoviesView'
 
@@ -22,5 +23,10 @@ export function LibraryView({ client, baseUrl, onPlay }: LibraryViewProps) {
     )
   }
 
-  return <LibraryMoviesBrowse model={model} />
+  return (
+    <>
+      <LibraryMoviesBrowse model={model} />
+      <LibraryMusicPlayer client={client} baseUrl={baseUrl} onPlay={onPlay} />
+    </>
+  )
 }

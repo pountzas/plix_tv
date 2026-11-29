@@ -2,6 +2,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import type { ContinueWatchingItemDto, MovieDto, PlixClient } from '../api/types'
 import type { PlayOptions } from '../lib/playback'
+import { usePlayerChromeStore } from '../stores/playerChromeStore'
 import { libraryMoviesHeading } from './libraryCopy'
 import {
   useLibraryMovieScanMutation,
@@ -31,7 +32,9 @@ export type LibraryMoviesViewModel = {
   moviesLibraryName: string | null
   moviesLibraryId: string | null
   scanPending: boolean
+  scanError: boolean
   resumePending: boolean
+  resumeAlertTitle: string | null
   scanLibrary: () => void
   resumeItem: (item: ContinueWatchingItemDto) => void
 }
@@ -51,10 +54,15 @@ export function useLibraryMoviesView({
   const [search, setSearch] = useState('')
   const [sort, setSort] = useState<MovieSort>('title-asc')
   const [selectedMovie, setSelectedMovie] = useState<MovieDto | null>(null)
+  const [resumeAlertTitle, setResumeAlertTitle] = useState<string | null>(null)
+  const setStreamUrl = usePlayerChromeStore((state) => state.setStreamUrl)
 
   const queries = useLibraryMoviesQueries(client, search, sort)
   const scanLibraryMutation = useLibraryMovieScanMutation(client, queryClient)
-  const resumeMutation = useLibraryResumeMutation(client, baseUrl, onPlay)
+  const resumeMutation = useLibraryResumeMutation(client, baseUrl, onPlay, {
+    setStreamUrl,
+    onResumeAlert: setResumeAlertTitle,
+  })
 
   const trimmedSearch = search.trim()
   const libraryHeading = libraryMoviesHeading(
@@ -83,7 +91,9 @@ export function useLibraryMoviesView({
     moviesLibraryName: queries.moviesLibrary?.name ?? null,
     moviesLibraryId: queries.moviesLibrary?.id ?? null,
     scanPending: scanLibraryMutation.isPending,
+    scanError: scanLibraryMutation.isError,
     resumePending: resumeMutation.isPending,
+    resumeAlertTitle,
     scanLibrary: () => {
       const libraryId = queries.moviesLibrary?.id
       if (libraryId != null) {

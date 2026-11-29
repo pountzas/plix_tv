@@ -243,6 +243,21 @@ describe('PlixClient', () => {
     expect(fetchMock).toHaveBeenCalledWith('http://127.0.0.1:32400/health')
   })
 
+  it('getContinueWatching throws when the response is not ok', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({
+        ok: false,
+        status: 503,
+      }),
+    )
+
+    const client = createClient('http://127.0.0.1:32400')
+    await expect(client.getContinueWatching()).rejects.toThrow(
+      'getContinueWatching failed: 503',
+    )
+  })
+
   it('getContinueWatching', async () => {
     const fetchMock = vi.fn().mockResolvedValue({
       ok: true,

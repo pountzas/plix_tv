@@ -24,14 +24,19 @@ export function LibraryMoviesBrowse({ model }: { model: LibraryMoviesViewModel }
             />
           </label>
           {model.moviesLibraryName != null ? (
-            <button
-              type="button"
-              className="library-toolbar__scan"
-              disabled={model.scanPending}
-              onClick={model.scanLibrary}
-            >
-              Scan {model.moviesLibraryName}
-            </button>
+            <>
+              <button
+                type="button"
+                className="library-toolbar__scan"
+                disabled={model.scanPending}
+                onClick={model.scanLibrary}
+              >
+                Scan {model.moviesLibraryName}
+              </button>
+              {model.scanError ? (
+                <p role="alert">Scan failed</p>
+              ) : null}
+            </>
           ) : null}
         </div>
       </header>
@@ -42,6 +47,7 @@ export function LibraryMoviesBrowse({ model }: { model: LibraryMoviesViewModel }
           baseUrl={model.baseUrl}
           movieYearById={model.movieYearById}
           resumePending={model.resumePending}
+          resumeAlertTitle={model.resumeAlertTitle}
           onResume={model.resumeItem}
         />
       ) : null}

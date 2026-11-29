@@ -47,6 +47,7 @@
 .settings-pin button,
 .library-form button,
 .library-list button,
+.track-list button,
 .library-toolbar__scan {
   padding: var(--space-2) var(--space-4);
   border: 1px solid var(--color-accent-border);
@@ -83,7 +84,8 @@
   justify-self: start;
 }
 
-.library-list {
+.library-list,
+.track-list {
   list-style: none;
   padding: 0;
   margin: 0;
@@ -91,7 +93,8 @@
   gap: var(--space-3);
 }
 
-.library-list li {
+.library-list li,
+.track-list li {
   display: flex;
   align-items: center;
   gap: var(--space-3);
@@ -101,7 +104,8 @@
   background: var(--color-surface);
 }
 
-.library-list button {
+.library-list button,
+.track-list button {
   margin-left: auto;
 }
 

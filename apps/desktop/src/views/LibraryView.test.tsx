@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { ContinueWatchingItemDto, MovieDto, PlixClient } from '../api/types'
+import { usePlayerChromeStore } from '../stores/playerChromeStore'
 import { LibraryView } from './LibraryView'
 
 function baseClient(overrides: Partial<PlixClient> = {}): PlixClient {
@@ -21,7 +22,7 @@ function baseClient(overrides: Partial<PlixClient> = {}): PlixClient {
     listShowEpisodes: vi.fn(),
     listArtists: vi.fn(),
     listAlbums: vi.fn(),
-    listTracks: vi.fn(),
+    listTracks: vi.fn().mockResolvedValue([]),
     createPlaybackSession: vi.fn(),
     scanLibrary: vi.fn(),
     getContinueWatching: vi.fn().mockResolvedValue([]),
@@ -97,6 +98,7 @@ const continueWatching: ContinueWatchingItemDto[] = [
 
 describe('LibraryView', () => {
   afterEach(() => {
+    usePlayerChromeStore.setState({ streamUrl: null })
     vi.restoreAllMocks()
   })
 
@@ -193,6 +195,94 @@ describe('LibraryView', () => {
         positionMs: 6_312_000,
       })
     })
+  })
+
+  it('shows music tracks and updates the player section when a track plays', async () => {
+    const onPlay = vi.fn()
+    const createPlaybackSession = vi.fn().mockResolvedValue({
+      mode: 'direct_play',
+      url: '/stream/track-1',
+      reason: null,
+    })
+    renderLibraryView(
+      baseClient({
+        listMovies: vi.fn().mockResolvedValue(sampleMovies),
+        listTracks: vi.fn().mockResolvedValue([
+          {
+            id: 'track-1',
+            libraryId: 'lib-music',
+            artistId: 'artist-1',
+            albumId: 'album-1',
+            title: 'So What',
+            trackNumber: 1,
+            path: '/music/so-what.flac',
+          },
+        ]),
+        createPlaybackSession,
+      }),
+      onPlay,
+    )
+
+    expect(await screen.findByRole('heading', { name: 'Music' })).toBeTruthy()
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Play So What' }),
+    )
+
+    await waitFor(() => {
+      expect(onPlay).toHaveBeenCalledWith(
+        'http://127.0.0.1:32400/stream/track-1',
+      )
+      expect(screen.getByText(/Playing:/)).toBeTruthy()
+    })
+  })
+
+  it('shows scan failed when scanLibrary rejects', async () => {
+    renderLibraryView(
+      baseClient({
+        listMovies: vi.fn().mockResolvedValue(sampleMovies),
+        scanLibrary: vi.fn().mockRejectedValue(new Error('boom')),
+      }),
+    )
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Scan Films' }))
+
+    expect((await screen.findByRole('alert')).textContent).toBe('Scan failed')
+  })
+
+  it('shows resume error when continue watching playback is rejected', async () => {
+    renderLibraryView(
+      baseClient({
+        listMovies: vi.fn().mockResolvedValue(sampleMovies),
+        getContinueWatching: vi.fn().mockResolvedValue(continueWatching),
+        createPlaybackSession: vi.fn().mockRejectedValue(new Error('nope')),
+      }),
+    )
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Resume Heat' }))
+
+    expect((await screen.findByRole('alert')).textContent).toBe(
+      "Couldn't resume Heat",
+    )
+  })
+
+  it('shows resume error when continue watching playback is unavailable', async () => {
+    renderLibraryView(
+      baseClient({
+        listMovies: vi.fn().mockResolvedValue(sampleMovies),
+        getContinueWatching: vi.fn().mockResolvedValue(continueWatching),
+        createPlaybackSession: vi.fn().mockResolvedValue({
+          mode: 'unavailable',
+          url: null,
+          reason: null,
+        }),
+      }),
+    )
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Resume Heat' }))
+
+    expect((await screen.findByRole('alert')).textContent).toBe(
+      "Couldn't resume Heat",
+    )
   })
 
   it('scan button triggers scanLibrary for the movies library', async () => {

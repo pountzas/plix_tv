@@ -1,5 +1,6 @@
 import type { ContinueWatchingItemDto } from '../api/types'
 import { ContinuePoster } from './libraryPosters'
+import { resumeErrorMessage } from './libraryResumeCopy'
 import { continueWatchingLabel } from './movieBrowse'
 
 type LibraryContinueRowProps = {
@@ -7,6 +8,7 @@ type LibraryContinueRowProps = {
   baseUrl: string
   movieYearById: ReadonlyMap<string, number | null>
   resumePending: boolean
+  resumeAlertTitle: string | null
   onResume: (item: ContinueWatchingItemDto) => void
 }
 
@@ -15,6 +17,7 @@ export function LibraryContinueRow({
   baseUrl,
   movieYearById,
   resumePending,
+  resumeAlertTitle,
   onResume,
 }: LibraryContinueRowProps) {
   if (items.length === 0) {
@@ -24,6 +27,9 @@ export function LibraryContinueRow({
   return (
     <section className="library-continue" aria-label="Continue watching">
       <h2>Continue watching</h2>
+      {resumeAlertTitle != null ? (
+        <p role="alert">{resumeErrorMessage(resumeAlertTitle)}</p>
+      ) : null}
       <ul className="library-continue__list">
         {items.map((item) => (
           <li key={`${item.mediaKind}-${item.mediaId}`}>
