@@ -104,4 +104,8 @@ class FakePlixApi(
             throw PlixHttpException(code, "DELETE /api/devices/$deviceId failed: $code")
         }
     }
+
+    override suspend fun getNextEpisode(episodeId: String): EpisodeDto? {
+        throw UnsupportedOperationException("getNextEpisode not implemented")
+    }
 }

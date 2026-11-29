@@ -180,6 +180,10 @@ class OkHttpPlixApi(
         }
     }
 
+    override suspend fun getNextEpisode(episodeId: String): EpisodeDto? {
+        throw UnsupportedOperationException("getNextEpisode not implemented")
+    }
+
     private fun Request.Builder.applyAuth(): Request.Builder {
         val token = tokenStore.read()?.token
         if (!token.isNullOrBlank()) {

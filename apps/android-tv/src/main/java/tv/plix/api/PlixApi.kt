@@ -30,4 +30,7 @@ interface PlixApi {
     suspend fun listDevices(): List<DeviceDto>
 
     suspend fun deleteDevice(deviceId: String)
+
+    /** Returns the successor episode, or null when the current one is the finale (HTTP 204). */
+    suspend fun getNextEpisode(episodeId: String): EpisodeDto?
 }
