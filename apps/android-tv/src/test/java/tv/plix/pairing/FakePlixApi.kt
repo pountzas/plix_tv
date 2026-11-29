@@ -104,4 +104,9 @@ class FakePlixApi(
             throw PlixHttpException(code, "DELETE /api/devices/$deviceId failed: $code")
         }
     }
+
+    var nextEpisodeById: Map<String, EpisodeDto?> = emptyMap()
+
+    override suspend fun getNextEpisode(episodeId: String): EpisodeDto? =
+        nextEpisodeById[episodeId]
 }

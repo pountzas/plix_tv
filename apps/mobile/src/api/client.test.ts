@@ -400,6 +400,50 @@ test('getServerInfo GETs /api/server with bearer', async () => {
   })
 })
 
+test('getContinueWatching GETs /api/continue-watching with bearer', async () => {
+  let url = ''
+  let authHeader: string | null = null
+  const fetchImpl: typeof fetch = async (input, init) => {
+    url = String(input)
+    authHeader = new Headers(init?.headers).get('Authorization')
+    return new Response(
+      JSON.stringify([
+        {
+          mediaId: 'm-heat',
+          mediaKind: 'movie',
+          title: 'Heat',
+          positionMs: 900_000,
+          durationMs: 3_600_000,
+          posterUrl: '/images/m-heat',
+        },
+        {
+          mediaId: 'ep-bear-s2e4',
+          mediaKind: 'episode',
+          title: 'Honeydew',
+          showTitle: 'The Bear',
+          seasonNumber: 2,
+          episodeNumber: 4,
+          positionMs: 120_000,
+          durationMs: 600_000,
+          posterUrl: null,
+        },
+      ]),
+      { status: 200 },
+    )
+  }
+  const client = createClient({
+    baseUrl: 'http://192.168.1.5:32400',
+    fetchImpl,
+    token: 'tok_abc',
+  })
+  const items = await client.getContinueWatching()
+  expect(url).toBe('http://192.168.1.5:32400/api/continue-watching')
+  expect(authHeader).toBe('Bearer tok_abc')
+  expect(items).toHaveLength(2)
+  expect(items[0]?.mediaKind).toBe('movie')
+  expect(items[1]?.showTitle).toBe('The Bear')
+})
+
 test('deleteDevice sends DELETE with bearer', async () => {
   let method: string | undefined
   let url = ''

@@ -119,6 +119,7 @@ export default function App() {
                 onNeedPair={goPair}
                 onPlay={playMedia}
                 onPlayOnTv={playOnTv}
+                onOpenMovie={(movieId, title) => playMedia(movieId, 'movie', title)}
                 initialOpenShowId={screen.libraryOpenShowId}
               />
             ) : screen.tab === 'search' ? (
