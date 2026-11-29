@@ -117,8 +117,9 @@ pub async fn upsert_parsed_track(
 }
 
 pub async fn list_artists(pool: &SqlitePool) -> Result<Vec<ArtistRecord>, DbError> {
-    let rows: Vec<(String, String)> =
-        sqlx::query_as("SELECT id, name FROM artists ORDER BY name").fetch_all(pool).await?;
+    let rows: Vec<(String, String)> = sqlx::query_as("SELECT id, name FROM artists ORDER BY name")
+        .fetch_all(pool)
+        .await?;
     Ok(rows
         .into_iter()
         .map(|(id, name)| ArtistRecord { id, name })
@@ -212,7 +213,10 @@ pub async fn get_track_by_title(
     ))
 }
 
-pub async fn scan_music_library(pool: &SqlitePool, library: &LibraryRecord) -> Result<u32, DbError> {
+pub async fn scan_music_library(
+    pool: &SqlitePool,
+    library: &LibraryRecord,
+) -> Result<u32, DbError> {
     let mut upserted = 0u32;
     scan_music_dir(pool, library, Path::new(&library.path), &mut upserted).await?;
     Ok(upserted)
@@ -238,9 +242,10 @@ async fn scan_music_dir(
         if !file_type.is_file() {
             continue;
         }
-        let is_audio = path.extension().and_then(|ext| ext.to_str()).is_some_and(|ext| {
-            matches!(ext.to_ascii_lowercase().as_str(), "mp3" | "flac" | "m4a")
-        });
+        let is_audio = path
+            .extension()
+            .and_then(|ext| ext.to_str())
+            .is_some_and(|ext| matches!(ext.to_ascii_lowercase().as_str(), "mp3" | "flac" | "m4a"));
         if !is_audio {
             continue;
         }

@@ -1,3 +1,4 @@
+use media_core::ProbeResult;
 use media_core::{
     Catalog, CatalogEpisode, CatalogError, CatalogMediaFile, CatalogMovie, CatalogSeason,
     CatalogShow,
@@ -6,7 +7,6 @@ use media_db::{
     replace_streams_for_file, upsert_media_file, upsert_movie, upsert_show_tree, EpisodeRecord,
     MediaFileRecord, MovieRecord, SeasonRecord, ShowRecord,
 };
-use media_core::ProbeResult;
 use sqlx::SqlitePool;
 
 pub struct DbCatalog<'a> {

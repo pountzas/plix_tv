@@ -64,12 +64,12 @@ impl Ffmpeg for CommandFfmpeg {
         hw_accel: HwAccel,
     ) -> Result<FfmpegSession, FfmpegError> {
         let argv = hls_argv(mode, input, out_dir, hw_accel);
-        let program = argv.first().ok_or_else(|| FfmpegError::new("empty ffmpeg argv"))?;
+        let program = argv
+            .first()
+            .ok_or_else(|| FfmpegError::new("empty ffmpeg argv"))?;
         let program = crate::resolve_tool(program, crate::bundled_dir().as_deref());
         let mut command = Command::new(program);
-        command
-            .args(&argv[1..])
-            .stdin(std::process::Stdio::null());
+        command.args(&argv[1..]).stdin(std::process::Stdio::null());
         let child = command
             .spawn()
             .map_err(|err| FfmpegError::new(err.to_string()))?;
@@ -354,7 +354,9 @@ mod tests {
             HwAccel::None,
         );
         let input = Path::new("media/in.mkv");
-        assert!(args.windows(2).any(|pair| pair == ["-i", input.to_str().unwrap()]));
+        assert!(args
+            .windows(2)
+            .any(|pair| pair == ["-i", input.to_str().unwrap()]));
         assert!(args.windows(2).any(|pair| pair == ["-c:v", "libx264"]));
         assert!(args.windows(2).any(|pair| pair == ["-c:a", "aac"]));
         assert!(args.windows(2).any(|pair| pair == ["-pix_fmt", "yuv420p"]));
@@ -373,7 +375,9 @@ mod tests {
         );
         assert!(args.windows(2).any(|pair| pair == ["-c", "copy"]));
         assert!(!args.iter().any(|arg| arg == "libx264" || arg == "aac"));
-        assert!(!args.iter().any(|arg| arg == "h264_nvenc" || arg == "h264_qsv"));
+        assert!(!args
+            .iter()
+            .any(|arg| arg == "h264_nvenc" || arg == "h264_qsv"));
         assert!(!args.iter().any(|arg| arg == "-pix_fmt"));
         let playlist = Path::new("out").join("master.m3u8");
         assert_eq!(args.last().map(String::as_str), playlist.to_str());
@@ -411,7 +415,9 @@ mod tests {
             Path::new("out"),
             HwAccel::Nvenc,
         );
-        assert!(!args.iter().any(|arg| arg == "-c:v" || arg == "h264_nvenc" || arg == "libx264"));
+        assert!(!args
+            .iter()
+            .any(|arg| arg == "-c:v" || arg == "h264_nvenc" || arg == "libx264"));
     }
 
     #[test]

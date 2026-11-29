@@ -126,6 +126,8 @@ fn fake_probe_returns_canned_probe_result() {
         subtitles: vec![],
     };
     let probe = FakeProbe::new(canned.clone());
-    let got = probe.probe(Path::new("ignored.mkv")).expect("fake probe ok");
+    let got = probe
+        .probe(Path::new("ignored.mkv"))
+        .expect("fake probe ok");
     assert_eq!(got, canned);
 }

@@ -1,11 +1,11 @@
 package tv.plix.api
 
-import java.net.URLEncoder
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -74,10 +74,9 @@ class OkHttpPlixApi(
 
     override suspend fun listShowEpisodes(showId: String): List<EpisodeDto> =
         withContext(Dispatchers.IO) {
-            val encodedId = URLEncoder.encode(showId, Charsets.UTF_8.name())
             val request =
                 Request.Builder()
-                    .url(joinUrl("/api/shows/$encodedId/episodes"))
+                    .url(apiUrl("api", "shows", showId, "episodes"))
                     .get()
                     .applyAuth()
                     .build()
@@ -114,7 +113,7 @@ class OkHttpPlixApi(
             val body = json.encodeToString(capabilities)
             val request =
                 Request.Builder()
-                    .url(joinUrl("/api/devices/$deviceId/capabilities"))
+                    .url(apiUrl("api", "devices", deviceId, "capabilities"))
                     .put(body.toRequestBody(JSON))
                     .applyAuth()
                     .build()
@@ -171,10 +170,9 @@ class OkHttpPlixApi(
 
     override suspend fun deleteDevice(deviceId: String) {
         withContext(Dispatchers.IO) {
-            val encodedId = URLEncoder.encode(deviceId, Charsets.UTF_8.name())
             val request =
                 Request.Builder()
-                    .url(joinUrl("/api/devices/$encodedId"))
+                    .url(apiUrl("api", "devices", deviceId))
                     .delete()
                     .applyAuth()
                     .build()
@@ -193,6 +191,15 @@ class OkHttpPlixApi(
     private fun joinUrl(path: String): String {
         val base = baseUrl.trimEnd('/')
         return if (path.startsWith("/")) "$base$path" else "$base/$path"
+    }
+
+    private fun apiUrl(vararg pathSegments: String): String {
+        val root =
+            baseUrl.trimEnd('/').toHttpUrlOrNull()
+                ?: throw IllegalArgumentException("Invalid Plix base URL: $baseUrl")
+        val builder = root.newBuilder()
+        pathSegments.forEach { builder.addPathSegment(it) }
+        return builder.build().toString()
     }
 
     private inline fun <T> execute(
