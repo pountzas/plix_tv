@@ -19,6 +19,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.Button
+import androidx.tv.material3.ButtonDefaults
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import tv.plix.ui.theme.PlixDesignTokens
@@ -164,7 +165,7 @@ private fun PlayerOverlayTrackButton(
         scale = plixButtonScale(),
         shape = plixButtonShape(),
         border = plixButtonBorder(),
-        glow = if (selected) plixButtonGlow() else plixButtonGlow(),
+        glow = if (selected) plixButtonGlow() else ButtonDefaults.glow(),
         modifier = Modifier.height(40.dp),
     ) {
         Text(

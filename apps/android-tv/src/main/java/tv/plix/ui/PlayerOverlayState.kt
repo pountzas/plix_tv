@@ -190,6 +190,18 @@ sealed interface PlayerOverlayKeyEffect {
     data object ActivateNextEpisode : PlayerOverlayKeyEffect
 }
 
+fun coerceOverlayFocus(
+    focus: PlayerOverlayFocus,
+    options: PlayerOverlayFocusOptions,
+): PlayerOverlayFocus {
+    val order = overlayFocusOrder(options)
+    return if (focus in order) {
+        focus
+    } else {
+        PlayerOverlayFocus.Transport
+    }
+}
+
 fun overlayFocusOrder(options: PlayerOverlayFocusOptions): List<PlayerOverlayFocus> =
     buildList {
         add(PlayerOverlayFocus.Transport)
@@ -214,7 +226,7 @@ fun reducePlayerOverlayKey(
     if (index < 0) {
         return null
     }
-  return when (keyCode) {
+    return when (keyCode) {
         KeyEvent.KEYCODE_DPAD_CENTER,
         KeyEvent.KEYCODE_ENTER,
         -> {
@@ -225,23 +237,41 @@ fun reducePlayerOverlayKey(
                 PlayerOverlayFocus.Transport -> null
             }
         }
-        KeyEvent.KEYCODE_DPAD_DOWN,
-        KeyEvent.KEYCODE_DPAD_RIGHT,
-        -> {
-            if (focus == PlayerOverlayFocus.NextEpisode) {
+        KeyEvent.KEYCODE_DPAD_DOWN -> {
+            if (focus != PlayerOverlayFocus.Transport) {
                 return null
             }
-            val next = order.getOrNull(index + 1) ?: return null
+            val next = order.getOrNull(1) ?: return null
             PlayerOverlayKeyEffect.Navigate(next)
         }
-        KeyEvent.KEYCODE_DPAD_UP,
-        KeyEvent.KEYCODE_DPAD_LEFT,
-        -> {
-            if (focus == PlayerOverlayFocus.Transport) {
-                return null
+        KeyEvent.KEYCODE_DPAD_RIGHT -> {
+            when (focus) {
+                PlayerOverlayFocus.Transport,
+                PlayerOverlayFocus.NextEpisode,
+                -> null
+                else -> {
+                    val next = order.getOrNull(index + 1) ?: return null
+                    PlayerOverlayKeyEffect.Navigate(next)
+                }
             }
-            val previous = order.getOrNull(index - 1) ?: return null
-            PlayerOverlayKeyEffect.Navigate(previous)
+        }
+        KeyEvent.KEYCODE_DPAD_LEFT -> {
+            when (focus) {
+                PlayerOverlayFocus.Transport,
+                PlayerOverlayFocus.Audio,
+                -> null
+                else -> {
+                    val previous = order.getOrNull(index - 1) ?: return null
+                    PlayerOverlayKeyEffect.Navigate(previous)
+                }
+            }
+        }
+        KeyEvent.KEYCODE_DPAD_UP -> {
+            if (focus == PlayerOverlayFocus.Transport) {
+                null
+            } else {
+                PlayerOverlayKeyEffect.Navigate(PlayerOverlayFocus.Transport)
+            }
         }
         else -> null
     }

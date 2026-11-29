@@ -229,6 +229,18 @@ fun PlayerScreen(
         }
     }
 
+    LaunchedEffect(overlayState.visible) {
+        if (!overlayState.visible) {
+            overlayFocus = PlayerOverlayFocus.Transport
+        }
+    }
+
+    LaunchedEffect(focusOptions) {
+        overlayFocus = coerceOverlayFocus(overlayFocus, focusOptions)
+    }
+
+    val effectiveOverlayFocus = coerceOverlayFocus(overlayFocus, focusOptions)
+
     LaunchedEffect(hideGeneration, overlayState.visible, sideSheet) {
         if (!overlayState.visible) {
             closeSideSheet()
@@ -372,7 +384,7 @@ fun PlayerScreen(
             subtitleLabel = subtitleLabel,
             nextEpisodeLabel = nextEpisodeLabel,
             errorMessage = errorMessage,
-            overlayFocus = overlayFocus,
+            overlayFocus = effectiveOverlayFocus,
             onAudioClick = if (audioLabel != null) { { activateAudioPicker() } } else null,
             onSubtitlesClick = if (subtitleLabel != null) { { activateSubtitlePicker() } } else null,
             onNextEpisodeClick = if (nextEpisodeLabel != null) { { activateNextEpisode() } } else null,
