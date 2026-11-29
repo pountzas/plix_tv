@@ -69,12 +69,7 @@ function ContinueWatchingCard({
       onLongPress={onPlayOnTv}
       accessibilityRole="button"
     >
-      <PosterTile
-        title={label}
-        posterUrl={item.posterUrl}
-        pairing={pairing}
-        onLongPress={onPlayOnTv}
-      />
+      <PosterTile title={label} posterUrl={item.posterUrl} pairing={pairing} />
       <Text style={styles.cardTitle} numberOfLines={2}>
         {label}
       </Text>

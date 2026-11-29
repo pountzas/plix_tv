@@ -1,28 +1,33 @@
 import { act } from 'react'
 import TestRenderer from 'react-test-renderer'
-import { Pressable, View } from 'react-native'
+import { Image, Pressable } from 'react-native'
 import { expect, test, vi } from 'vitest'
 import { MoviesGrid, PosterTile } from './MoviesGrid'
 
 const pairing = {
   baseUrl: 'http://192.168.1.5:32400',
   token: 'tok',
-  certSha256: null,
+  certSha256: 'a'.repeat(64),
   deviceId: 'phone-1',
 }
 
 test('PosterTile is not pressable', () => {
-  const tree = TestRenderer.create(
-    <PosterTile title="Heat" posterUrl={null} pairing={pairing} />,
-  )
-  let hasPressable = true
-  try {
-    tree.root.findByType(Pressable)
-  } catch {
-    hasPressable = false
-  }
-  expect(hasPressable).toBe(false)
-  expect(tree.root.findByType(View)).toBeDefined()
+  let placeholder: TestRenderer.ReactTestRenderer | undefined
+  act(() => {
+    placeholder = TestRenderer.create(
+      <PosterTile title="Heat" posterUrl={null} pairing={pairing} />,
+    )
+  })
+  expect(placeholder!.root.findAllByType(Pressable)).toHaveLength(0)
+
+  let withPoster: TestRenderer.ReactTestRenderer | undefined
+  act(() => {
+    withPoster = TestRenderer.create(
+      <PosterTile title="Heat" posterUrl="/images/m-heat" pairing={pairing} />,
+    )
+  })
+  expect(withPoster!.root.findAllByType(Pressable)).toHaveLength(0)
+  expect(withPoster!.root.findAllByType(Image)).toHaveLength(1)
 })
 
 test('tapping a movie poster calls onOpenMovie', () => {

@@ -22,7 +22,6 @@ import {
   moviesGridHeading,
   musicSection,
   showsGridHeading,
-  showsSection,
   sortMoviesAz,
   sortShowsAz,
 } from './libraryRows'
@@ -39,7 +38,6 @@ type LibraryScreenProps = {
   onPlay: (mediaId: string, mediaKind: MediaKindDto, title: string) => void
   onPlayOnTv: (mediaId: string, mediaKind: MediaKindDto) => void
   onOpenMovie: (movieId: string, title: string) => void
-  onOpenShow: (showId: string) => void
   initialOpenShowId?: string
   store?: KeyValueStore
 }
@@ -49,7 +47,6 @@ export function LibraryScreen({
   onPlay,
   onPlayOnTv,
   onOpenMovie,
-  onOpenShow,
   initialOpenShowId,
   store,
 }: LibraryScreenProps) {
@@ -166,7 +163,6 @@ export function LibraryScreen({
     () => sortShowsAz(showsQuery.data ?? []),
     [showsQuery.data],
   )
-  const shows = showsSection(showsQuery.data ?? [])
   const music = musicSection(tracksQuery.data ?? [])
   const continueItems = continueQuery.data ?? []
   const loadingLibrary =
@@ -192,7 +188,7 @@ export function LibraryScreen({
 
   const handleOpenShowFromGrid = (showId: string) => {
     setOpenShowId(showId)
-    onOpenShow(showId)
+    setSelectedEpisodeId(null)
   }
 
   return (
@@ -241,10 +237,10 @@ export function LibraryScreen({
             pairing={pairing}
             onOpenShow={handleOpenShowFromGrid}
           />
-          {shows === null ? null : (
+          {openShowId === null ? null : (
             <ShowsSection
-              heading={shows.heading}
-              shows={shows.shows}
+              heading="Shows"
+              shows={sortedShows.filter((show) => show.id === openShowId)}
               pairing={pairing}
               openShowId={openShowId}
               episodes={episodesQuery.data ?? []}

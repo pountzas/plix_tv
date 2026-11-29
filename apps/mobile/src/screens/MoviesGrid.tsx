@@ -42,7 +42,6 @@ export function MoviesGrid({
           title={item.title}
           posterUrl={item.posterUrl}
           pairing={pairing}
-          onLongPress={() => onPlayOnTv(item.id, 'movie')}
         />
         <Text style={styles.title} numberOfLines={2}>
           {item.title}
@@ -61,35 +60,21 @@ export function PosterTile({
   title,
   posterUrl,
   pairing,
-  onLongPress,
 }: {
   title: string
   posterUrl?: string | null
   pairing: Exclude<PairingState, null>
-  onLongPress?: () => void
 }) {
   const source = moviePosterSource({ posterUrl }, pairing)
   if (source === null) {
     return (
-      <Pressable
-        onLongPress={onLongPress}
-        accessibilityRole="image"
-        accessibilityLabel={title}
-      >
-        <View style={styles.posterPlaceholder}>
-          <Text style={styles.initials}>{posterInitials(title)}</Text>
-        </View>
-      </Pressable>
+      <View style={styles.posterPlaceholder} accessibilityLabel={title}>
+        <Text style={styles.initials}>{posterInitials(title)}</Text>
+      </View>
     )
   }
   return (
-    <Pressable
-      onLongPress={onLongPress}
-      accessibilityRole="image"
-      accessibilityLabel={title}
-    >
-      <Image source={source} style={styles.poster} />
-    </Pressable>
+    <Image source={source} style={styles.poster} accessibilityLabel={title} />
   )
 }
 
