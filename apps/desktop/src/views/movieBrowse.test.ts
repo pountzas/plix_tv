@@ -53,6 +53,15 @@ describe('movieBrowse helpers', () => {
     ).toEqual(['Ronin', 'Heat', 'Arcane'])
   })
 
+  it('browseMovies sorts by title Z–A and year ascending', () => {
+    expect(
+      browseMovies(sampleMovies, '', 'title-desc').map((m) => m.title),
+    ).toEqual(['Ronin', 'Heat', 'Arcane'])
+    expect(
+      browseMovies(sampleMovies, '', 'year-asc').map((m) => m.title),
+    ).toEqual(['Heat', 'Ronin', 'Arcane'])
+  })
+
   it('continueWatchingLabel formats movie and episode rows', () => {
     const years = new Map<string, number | null>([
       ['movie-heat', 1995],
