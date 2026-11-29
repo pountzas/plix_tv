@@ -1,10 +1,12 @@
 package tv.plix.playback
 
+import java.io.IOException
 import java.net.ConnectException
 import java.net.SocketTimeoutException
 import java.net.UnknownHostException
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 class DescribePlaybackFailureTest {
     @Test
@@ -41,7 +43,31 @@ class DescribePlaybackFailureTest {
                 "Check the PC is on, Plix is running in the tray, and this TV is on the same Wi‑Fi.",
                 screen.body,
             )
+            assertTrue(screen.showRePairSecondary, error::class.simpleName)
         }
+    }
+
+    @Test
+    fun networkFailureInCauseChainMapsToUnreachableServer() {
+        val screen =
+            describePlaybackFailure(
+                exception = RuntimeException(ConnectException("refused")),
+                serverDisplayName = "NIKOS-PC",
+            )
+        assertEquals("Can't reach NIKOS-PC", screen.title)
+        assertEquals(StateScreenAction.Retry, screen.primaryAction)
+        assertTrue(screen.showRePairSecondary)
+    }
+
+    @Test
+    fun ioExceptionWithConnectHeuristicMapsToNetwork() {
+        val screen =
+            describePlaybackFailure(
+                exception = IOException("failed to connect to /10.0.0.8"),
+                serverDisplayName = "Plix Server",
+            )
+        assertEquals(StateScreenAction.Retry, screen.primaryAction)
+        assertTrue(screen.showRePairSecondary)
     }
 
     @Test
