@@ -27,14 +27,25 @@ class PlayerOverlayFocusTest {
     }
 
     @Test
-    fun dpadRightFromTransport_focusesAudio() {
-        val result =
+    fun dpadRightFromTransport_fallsThroughToSeek() {
+        assertNull(
             reducePlayerOverlayKey(
                 focus = PlayerOverlayFocus.Transport,
                 keyCode = KeyEvent.KEYCODE_DPAD_RIGHT,
                 options = options,
+            ),
+        )
+    }
+
+    @Test
+    fun dpadUpFromAudio_returnsTransport() {
+        val result =
+            reducePlayerOverlayKey(
+                focus = PlayerOverlayFocus.Audio,
+                keyCode = KeyEvent.KEYCODE_DPAD_UP,
+                options = options,
             )
-        assertEquals(PlayerOverlayFocus.Audio, assertIs<PlayerOverlayKeyEffect.Navigate>(result).focus)
+        assertEquals(PlayerOverlayFocus.Transport, assertIs<PlayerOverlayKeyEffect.Navigate>(result).focus)
     }
 
     @Test
