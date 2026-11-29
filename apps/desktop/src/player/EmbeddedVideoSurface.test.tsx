@@ -41,6 +41,7 @@ describe('EmbeddedVideoSurface', () => {
     })
     expect(invoke).toHaveBeenCalledWith('player_load', {
       url: 'http://127.0.0.1:32400/stream/abc',
+      startMs: null,
     })
 
     for (const callback of resizeObserverCallbacks) {

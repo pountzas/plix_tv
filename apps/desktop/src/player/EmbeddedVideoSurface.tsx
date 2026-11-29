@@ -5,9 +5,13 @@ import { layoutRectToPhysicalBounds } from '../lib/videoBounds'
 
 type EmbeddedVideoSurfaceProps = {
   streamUrl: string | null
+  startMs?: number | null
 }
 
-export function EmbeddedVideoSurface({ streamUrl }: EmbeddedVideoSurfaceProps) {
+export function EmbeddedVideoSurface({
+  streamUrl,
+  startMs = null,
+}: EmbeddedVideoSurfaceProps) {
   const hostRef = useRef<HTMLDivElement>(null)
   const mountedRef = useRef(true)
 
@@ -56,7 +60,12 @@ export function EmbeddedVideoSurface({ streamUrl }: EmbeddedVideoSurfaceProps) {
     void (async () => {
       await syncBounds()
       if (!cancelled) {
-        await invoke('player_load', { url: streamUrl })
+        const start =
+          startMs != null && startMs > 0 ? startMs : null
+        await invoke('player_load', {
+          url: streamUrl,
+          startMs: start,
+        })
       }
     })()
 
@@ -64,7 +73,7 @@ export function EmbeddedVideoSurface({ streamUrl }: EmbeddedVideoSurfaceProps) {
       cancelled = true
       document.documentElement.classList.remove('player-active')
     }
-  }, [streamUrl, syncBounds])
+  }, [streamUrl, startMs, syncBounds])
 
   useEffect(() => {
     if (streamUrl == null) {
