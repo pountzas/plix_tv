@@ -5,7 +5,10 @@ import { resolvePlayableUrl } from '../lib/playback'
 import { continueWatchingResumeTitle } from './libraryResumeCopy'
 
 type LibraryResumeMutationOptions = {
-  setStreamUrl: (streamUrl: string | null) => void
+  setStreamUrl: (
+    streamUrl: string | null,
+    playbackStartMs?: number | null,
+  ) => void
   onResumeAlert: (title: string | null) => void
 }
 
