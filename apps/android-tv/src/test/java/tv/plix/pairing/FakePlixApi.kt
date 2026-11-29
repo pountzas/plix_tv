@@ -1,10 +1,13 @@
 package tv.plix.pairing
 
+import tv.plix.api.DeviceDto
 import tv.plix.api.EpisodeDto
 import tv.plix.api.MovieDto
 import tv.plix.api.PairingComplete
 import tv.plix.api.PlaybackSessionDto
 import tv.plix.api.PlixApi
+import tv.plix.api.PlixHttpException
+import tv.plix.api.ServerInfoDto
 import tv.plix.api.ShowDto
 import tv.plix.capabilities.ReportedCapabilities
 
@@ -37,6 +40,12 @@ class FakePlixApi(
         private set
     var capabilityReportCount: Int = 0
         private set
+    var deletedDeviceId: String? = null
+        private set
+    var deleteDeviceHttpCode: Int? = null
+    private val serverInfo =
+        ServerInfoDto(name = "Plix Server", version = "0.4.0", apiVersion = "0.3.0-slice3")
+    private val devices: List<DeviceDto> = emptyList()
 
     override suspend fun completePairing(
         pin: String,
@@ -82,5 +91,17 @@ class FakePlixApi(
 
     override suspend fun putSessionPosition(sessionId: String, positionMs: Long) {
         reportedPosition = sessionId to positionMs
+    }
+
+    override suspend fun serverInfo(): ServerInfoDto = serverInfo
+
+    override suspend fun listDevices(): List<DeviceDto> = devices
+
+    override suspend fun deleteDevice(deviceId: String) {
+        deletedDeviceId = deviceId
+        val code = deleteDeviceHttpCode
+        if (code != null) {
+            throw PlixHttpException(code, "DELETE /api/devices/$deviceId failed: $code")
+        }
     }
 }

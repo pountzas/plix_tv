@@ -18,8 +18,8 @@ import { LibraryScreen } from './src/screens/LibraryScreen'
 import { NowPlayingScreen } from './src/screens/NowPlayingScreen'
 import { PairScreen } from './src/screens/PairScreen'
 import { PlayerScreen } from './src/screens/PlayerScreen'
-import { DevicesPlaceholder } from './src/screens/tabs/DevicesPlaceholder'
-import { SearchPlaceholder } from './src/screens/tabs/SearchPlaceholder'
+import { DevicesScreen } from './src/screens/DevicesScreen'
+import { SearchScreen } from './src/screens/SearchScreen'
 import { SettingsPlaceholder } from './src/screens/tabs/SettingsPlaceholder'
 import { colors } from './src/theme/tokens'
 import { usePlixFonts } from './src/theme/usePlixFonts'
@@ -56,12 +56,31 @@ export default function App() {
 
   const goPair = useCallback(() => dispatch({ type: 'goPair' }), [])
   const goLibrary = useCallback(() => dispatch({ type: 'goLibrary' }), [])
-  const playMedia = useCallback((mediaId: string, mediaKind: MediaKindDto) => {
-    dispatch({ type: 'playMedia', mediaId, mediaKind })
-  }, [])
+  const playMedia = useCallback(
+    (mediaId: string, mediaKind: MediaKindDto, title: string) => {
+      dispatch({ type: 'playMedia', mediaId, mediaKind, title })
+    },
+    [],
+  )
   const playOnTv = useCallback((mediaId: string, mediaKind: MediaKindDto) => {
     dispatch({ type: 'playOnTv', mediaId, mediaKind })
   }, [])
+  const playOnTvHandoff = useCallback(
+    (
+      mediaId: string,
+      mediaKind: MediaKindDto,
+      handoff: { sessionId: string; tvName: string },
+    ) => {
+      dispatch({
+        type: 'playOnTvHandoff',
+        mediaId,
+        mediaKind,
+        sessionId: handoff.sessionId,
+        tvName: handoff.tvName,
+      })
+    },
+    [],
+  )
   const selectTab = useCallback((tab: MainTab) => {
     dispatch({ type: 'selectTab', tab })
   }, [])
@@ -92,14 +111,24 @@ export default function App() {
           <View style={styles.mainContent}>
             {screen.tab === 'library' ? (
               <LibraryScreen
+                key={
+                  screen.libraryOpenShowId !== undefined
+                    ? `library-${screen.libraryOpenShowId}`
+                    : 'library'
+                }
                 onNeedPair={goPair}
                 onPlay={playMedia}
                 onPlayOnTv={playOnTv}
+                initialOpenShowId={screen.libraryOpenShowId}
               />
             ) : screen.tab === 'search' ? (
-              <SearchPlaceholder />
+              <SearchScreen
+                onNeedPair={goPair}
+                onOpenMovie={(movieId, title) => playMedia(movieId, 'movie', title)}
+                onOpenShow={(showId) => dispatch({ type: 'openShow', showId })}
+              />
             ) : screen.tab === 'devices' ? (
-              <DevicesPlaceholder />
+              <DevicesScreen onNeedPair={goPair} />
             ) : (
               <SettingsPlaceholder />
             )}
@@ -113,8 +142,10 @@ export default function App() {
         <PlayerScreen
           mediaId={screen.mediaId}
           mediaKind={screen.mediaKind}
+          title={screen.title}
           onBack={goLibrary}
           onNeedPair={goPair}
+          onPlayOnTvHandoff={playOnTvHandoff}
         />
       )
       break
@@ -123,6 +154,7 @@ export default function App() {
         <NowPlayingScreen
           mediaId={screen.mediaId}
           mediaKind={screen.mediaKind}
+          initialCastSession={screen.castSession}
           onBack={goLibrary}
           onNeedPair={goPair}
         />

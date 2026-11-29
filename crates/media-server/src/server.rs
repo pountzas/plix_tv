@@ -1,11 +1,11 @@
-use std::net::{IpAddr, SocketAddr};
-use std::path::Path;
 use anyhow::Context;
 use axum::Router;
 use hyper_util::rt::TokioExecutor;
 use hyper_util::server::conn::auto::Builder;
 use hyper_util::service::TowerToHyperService;
 use sqlx::sqlite::{SqliteConnectOptions, SqlitePool};
+use std::net::{IpAddr, SocketAddr};
+use std::path::Path;
 use tokio::net::TcpListener;
 use tokio::task::JoinHandle;
 use tower::Service;
@@ -99,7 +99,9 @@ pub async fn serve_with(
             .await
             .with_context(|| format!("bind loopback HTTP on {loopback_addr}"))?;
 
-        let lan_bound = lan_listener.local_addr().context("read LAN bound address")?;
+        let lan_bound = lan_listener
+            .local_addr()
+            .context("read LAN bound address")?;
         let loopback_bound = loopback_listener
             .local_addr()
             .context("read loopback bound address")?;

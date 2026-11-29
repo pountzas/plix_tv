@@ -1,9 +1,23 @@
-import type { MediaKindDto, PlaybackModeDto, PlixClient } from '../api/types'
+import type {
+  MediaKindDto,
+  PlaybackModeDto,
+  PlaybackSessionResponse,
+  PlixClient,
+} from '../api/types'
 import type { MediaPlayer } from './MediaPlayer'
 import {
   buildPhonePlaybackSessionRequest,
   resolvePhoneStreamUrl,
 } from './phonePlayback'
+
+export type LocalPlaybackResult = {
+  sessionId: string | null
+  session: PlaybackSessionResponse
+}
+
+export type StartLocalPlaybackOptions = {
+  resumePositionMs?: number
+}
 
 export class PlaybackUnavailableError extends Error {
   readonly reason: string
@@ -19,26 +33,40 @@ function resolvePlaybackUrl(baseUrl: string, url: string): string {
   return resolvePhoneStreamUrl(baseUrl, url, 'android')
 }
 
+async function loadPlaybackUrl(
+  player: MediaPlayer,
+  baseUrl: string,
+  url: string,
+  resumePositionMs?: number,
+): Promise<void> {
+  const absoluteUrl = resolvePlaybackUrl(baseUrl, url)
+  await player.load(absoluteUrl)
+  if (resumePositionMs !== undefined && resumePositionMs > 0) {
+    player.seekToMs(resumePositionMs)
+  }
+}
+
 export async function startLocalPlayback(
   client: PlixClient,
   player: MediaPlayer,
   mediaId: string,
   mediaKind: MediaKindDto,
   baseUrl: string,
-): Promise<string | null> {
+  options?: StartLocalPlaybackOptions,
+): Promise<LocalPlaybackResult> {
   const session = await client.createPlaybackSession(
     buildPhonePlaybackSessionRequest(mediaId, mediaKind, 'android'),
   )
   const mode: PlaybackModeDto = session.mode
+  const resumePositionMs = options?.resumePositionMs
 
   switch (mode) {
     case 'direct_play': {
       if (session.url === null) {
         throw new PlaybackUnavailableError('missing_url')
       }
-      const absoluteUrl = resolvePlaybackUrl(baseUrl, session.url)
-      await player.load(absoluteUrl)
-      return session.sessionId ?? null
+      await loadPlaybackUrl(player, baseUrl, session.url, resumePositionMs)
+      return { sessionId: session.sessionId ?? null, session }
     }
     case 'unavailable':
       throw new PlaybackUnavailableError(session.reason ?? 'unavailable')
@@ -47,9 +75,8 @@ export async function startLocalPlayback(
       if (session.url === null || session.url.trim() === '') {
         throw new PlaybackUnavailableError('missing_url')
       }
-      const absoluteUrl = resolvePlaybackUrl(baseUrl, session.url)
-      await player.load(absoluteUrl)
-      return session.sessionId ?? null
+      await loadPlaybackUrl(player, baseUrl, session.url, resumePositionMs)
+      return { sessionId: session.sessionId ?? null, session }
     }
     default: {
       const _exhaustive: never = mode

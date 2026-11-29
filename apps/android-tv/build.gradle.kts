@@ -6,6 +6,7 @@ plugins {
 }
 
 val plixVersionCode = (findProperty("plixVersionCode") as String?)?.toIntOrNull() ?: 1
+val plixRequireReleaseSigning = (findProperty("plixRequireReleaseSigning") as String?) == "true"
 
 android {
     namespace = "tv.plix"
@@ -35,6 +36,11 @@ android {
 
     buildTypes {
         release {
+            if (plixRequireReleaseSigning && System.getenv("ANDROID_KEYSTORE_PATH") == null) {
+                throw GradleException(
+                    "Release build requires ANDROID_KEYSTORE_PATH when plixRequireReleaseSigning is set",
+                )
+            }
             signingConfig = if (System.getenv("ANDROID_KEYSTORE_PATH") != null) {
                 signingConfigs.getByName("release")
             } else {

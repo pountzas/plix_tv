@@ -11,7 +11,7 @@ export type LibraryViewProps = {
   onPlay?: (streamUrl: string) => void
 }
 
-export function LibraryView({ client, baseUrl, onPlay }: LibraryViewProps) {
+export function LibraryView({ client, baseUrl }: LibraryViewProps) {
   const streamUrl = usePlayerChromeStore((state) => state.streamUrl)
   const setStreamUrl = usePlayerChromeStore((state) => state.setStreamUrl)
 
@@ -40,7 +40,6 @@ export function LibraryView({ client, baseUrl, onPlay }: LibraryViewProps) {
         return
       }
       setStreamUrl(absoluteUrl)
-      onPlay?.(absoluteUrl)
     },
   })
 

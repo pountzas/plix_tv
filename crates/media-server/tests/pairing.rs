@@ -1,7 +1,9 @@
+use std::convert::Infallible;
 use std::sync::Arc;
 
 use axum::body::Body;
 use axum::http::{Request, StatusCode};
+use axum::response::Response;
 use http_body_util::BodyExt;
 use media_core::PairingPin;
 use media_server::{app, AppState};
@@ -9,7 +11,7 @@ use sqlx::sqlite::{SqliteConnectOptions, SqlitePool};
 use tower::Service;
 
 mod common;
-use common::local;
+use common::{lan_peer, local};
 use tower::ServiceExt;
 
 async fn test_state() -> AppState {
@@ -168,11 +170,7 @@ async fn new_pairing_after_lockout_resets_failure_count() {
         serde_json::from_slice(&start.into_body().collect().await.unwrap().to_bytes()).unwrap();
     let pin = started["pin"].as_str().expect("pin").to_string();
 
-    let wrong_pin = if pin == "000000" {
-        "111111"
-    } else {
-        "000000"
-    };
+    let wrong_pin = if pin == "000000" { "111111" } else { "000000" };
     let wrong = app
         .clone()
         .oneshot(pairing_complete_request(wrong_pin))
@@ -181,7 +179,11 @@ async fn new_pairing_after_lockout_resets_failure_count() {
     assert_eq!(wrong.status(), StatusCode::UNAUTHORIZED);
     let _ = wrong.into_body().collect().await;
 
-    let ok = app.clone().oneshot(pairing_complete_request(&pin)).await.unwrap();
+    let ok = app
+        .clone()
+        .oneshot(pairing_complete_request(&pin))
+        .await
+        .unwrap();
     assert_eq!(ok.status(), StatusCode::OK);
 }
 
@@ -313,8 +315,7 @@ async fn pairing_complete_includes_cert_pin_when_lan_enabled() {
         .unwrap();
     assert_eq!(response.status(), StatusCode::OK);
     let body: serde_json::Value =
-        serde_json::from_slice(&response.into_body().collect().await.unwrap().to_bytes())
-            .unwrap();
+        serde_json::from_slice(&response.into_body().collect().await.unwrap().to_bytes()).unwrap();
     assert_eq!(body["certSha256"], "abcd1234");
 }
 
@@ -334,4 +335,274 @@ async fn health_without_bearer_on_lan_returns_200() {
         .unwrap();
 
     assert_eq!(response.status(), StatusCode::OK);
+}
+
+fn bearer_get(uri: &str, token: &str) -> Request<Body> {
+    lan_peer(
+        Request::builder()
+            .uri(uri)
+            .header("authorization", format!("Bearer {token}"))
+            .body(Body::empty())
+            .unwrap(),
+    )
+}
+
+async fn device_last_seen_ms(pool: &SqlitePool, id: &str) -> Option<i64> {
+    sqlx::query_scalar("SELECT last_seen_at FROM devices WHERE id = ?")
+        .bind(id)
+        .fetch_optional(pool)
+        .await
+        .expect("query last_seen_at")
+        .flatten()
+}
+
+struct PairedPhone {
+    device_id: String,
+    token: String,
+}
+
+async fn pair_phone_on_lan<S>(service: &mut S) -> PairedPhone
+where
+    S: Service<Request<Body>, Response = Response, Error = Infallible> + Send,
+    S::Future: Send,
+{
+    let response = ServiceExt::<Request<Body>>::ready(service)
+        .await
+        .expect("pairing service ready")
+        .call(lan_peer(
+            Request::builder()
+                .method("POST")
+                .uri("/api/pairing/complete")
+                .header("content-type", "application/json")
+                .body(Body::from(
+                    r#"{"pin":"123456","deviceName":"Pixel","deviceKind":"phone"}"#,
+                ))
+                .unwrap(),
+        ))
+        .await
+        .expect("pairing response");
+    assert_eq!(response.status(), StatusCode::OK);
+    let body: serde_json::Value =
+        serde_json::from_slice(&response.into_body().collect().await.unwrap().to_bytes()).unwrap();
+    PairedPhone {
+        device_id: body["deviceId"].as_str().expect("device id").to_string(),
+        token: body["token"].as_str().expect("token").to_string(),
+    }
+}
+
+/// Acceptance: once the throttle window has passed, the next bearer request writes again.
+#[tokio::test]
+async fn bearer_rewrites_last_seen_after_throttle_window() {
+    let state = test_state_lan().await;
+    let pool = state.pool.clone();
+    let throttle = state.device_last_seen_throttle.clone();
+    *state.pairing_pin.lock().expect("pin lock") = Some(PairingPin {
+        pin: "123456".into(),
+        expires_at_unix: u64::MAX,
+    });
+    let mut service = app(state).into_service();
+
+    let PairedPhone { device_id, token } = pair_phone_on_lan(&mut service).await;
+
+    let first = ServiceExt::<Request<Body>>::ready(&mut service)
+        .await
+        .unwrap()
+        .call(bearer_get("/api/movies", &token))
+        .await
+        .unwrap();
+    assert_eq!(first.status(), StatusCode::OK);
+    let _ = first.into_body().collect().await;
+    let after_first = device_last_seen_ms(&pool, &device_id)
+        .await
+        .expect("first bearer request should set last_seen_at");
+
+    let stale_ms = after_first - 61_000;
+    sqlx::query("UPDATE devices SET last_seen_at = ? WHERE id = ?")
+        .bind(stale_ms)
+        .bind(&device_id)
+        .execute(&pool)
+        .await
+        .expect("seed stale last_seen_at");
+    throttle
+        .lock()
+        .expect("throttle lock")
+        .insert(device_id.clone(), u64::try_from(stale_ms / 1000).unwrap());
+
+    let second = ServiceExt::<Request<Body>>::ready(&mut service)
+        .await
+        .unwrap()
+        .call(bearer_get("/api/movies", &token))
+        .await
+        .unwrap();
+    assert_eq!(second.status(), StatusCode::OK);
+    let _ = second.into_body().collect().await;
+
+    let after_second = device_last_seen_ms(&pool, &device_id)
+        .await
+        .expect("rewrite after throttle window");
+    assert!(
+        after_second > stale_ms,
+        "request after the window must rewrite last_seen_at (got {after_second}, stale {stale_ms})"
+    );
+}
+
+/// Acceptance: `GET /api/devices` returns `lastSeenAt` after authenticated requests.
+#[tokio::test]
+async fn list_devices_includes_last_seen_after_bearer_request() {
+    let state = test_state_lan().await;
+    let pool = state.pool.clone();
+    *state.pairing_pin.lock().expect("pin lock") = Some(PairingPin {
+        pin: "123456".into(),
+        expires_at_unix: u64::MAX,
+    });
+    let mut service = app(state.clone()).into_service();
+
+    let PairedPhone { device_id, token } = pair_phone_on_lan(&mut service).await;
+
+    let touch = ServiceExt::<Request<Body>>::ready(&mut service)
+        .await
+        .unwrap()
+        .call(bearer_get("/api/movies", &token))
+        .await
+        .unwrap();
+    assert_eq!(touch.status(), StatusCode::OK);
+    let _ = touch.into_body().collect().await;
+
+    let list = ServiceExt::<Request<Body>>::ready(&mut service)
+        .await
+        .unwrap()
+        .call(bearer_get("/api/devices", &token))
+        .await
+        .unwrap();
+    assert_eq!(list.status(), StatusCode::OK);
+    let devices: serde_json::Value =
+        serde_json::from_slice(&list.into_body().collect().await.unwrap().to_bytes()).unwrap();
+    let entry = devices
+        .as_array()
+        .expect("device array")
+        .iter()
+        .find(|row| row["id"].as_str() == Some(device_id.as_str()))
+        .expect("paired device in list");
+    assert!(
+        entry.get("lastSeenAt").and_then(|v| v.as_i64()).is_some(),
+        "lastSeenAt should be set after bearer traffic: {entry}"
+    );
+    assert_eq!(
+        entry["lastSeenAt"].as_i64(),
+        device_last_seen_ms(&pool, &device_id).await,
+        "API lastSeenAt should match database"
+    );
+}
+
+/// Acceptance: at most one DB write per device per throttle window.
+#[tokio::test]
+async fn bearer_throttles_last_seen_writes_within_sixty_seconds() {
+    let state = test_state_lan().await;
+    let pool = state.pool.clone();
+    *state.pairing_pin.lock().expect("pin lock") = Some(PairingPin {
+        pin: "123456".into(),
+        expires_at_unix: u64::MAX,
+    });
+    let mut service = app(state).into_service();
+
+    let PairedPhone { device_id, token } = pair_phone_on_lan(&mut service).await;
+
+    let first = ServiceExt::<Request<Body>>::ready(&mut service)
+        .await
+        .unwrap()
+        .call(bearer_get("/api/movies", &token))
+        .await
+        .unwrap();
+    assert_eq!(first.status(), StatusCode::OK);
+    let _ = first.into_body().collect().await;
+
+    let after_first = device_last_seen_ms(&pool, &device_id)
+        .await
+        .expect("first bearer request should set last_seen_at");
+
+    let second = ServiceExt::<Request<Body>>::ready(&mut service)
+        .await
+        .unwrap()
+        .call(bearer_get("/api/movies", &token))
+        .await
+        .unwrap();
+    assert_eq!(second.status(), StatusCode::OK);
+    let _ = second.into_body().collect().await;
+
+    let after_second = device_last_seen_ms(&pool, &device_id).await;
+    assert_eq!(
+        after_second,
+        Some(after_first),
+        "second request inside throttle window must not rewrite last_seen_at"
+    );
+}
+
+/// Acceptance: trusted-local loopback requests do not update any device row.
+#[tokio::test]
+async fn trusted_local_requests_do_not_touch_last_seen() {
+    let state = test_state_lan().await;
+    let pool = state.pool.clone();
+    *state.pairing_pin.lock().expect("pin lock") = Some(PairingPin {
+        pin: "123456".into(),
+        expires_at_unix: u64::MAX,
+    });
+    let mut service = app(state.clone()).into_service();
+
+    let PairedPhone { device_id, token } = pair_phone_on_lan(&mut service).await;
+
+    assert!(
+        device_last_seen_ms(&pool, &device_id).await.is_none(),
+        "newly paired device should have no last_seen_at yet"
+    );
+
+    let local_list = ServiceExt::<Request<Body>>::ready(&mut service)
+        .await
+        .unwrap()
+        .call(local(
+            Request::builder()
+                .uri("/api/devices")
+                .body(Body::empty())
+                .unwrap(),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(local_list.status(), StatusCode::OK);
+    let _ = local_list.into_body().collect().await;
+
+    assert!(
+        device_last_seen_ms(&pool, &device_id).await.is_none(),
+        "trusted-local list must not set last_seen_at"
+    );
+
+    let bearer = ServiceExt::<Request<Body>>::ready(&mut service)
+        .await
+        .unwrap()
+        .call(bearer_get("/api/movies", &token))
+        .await
+        .unwrap();
+    assert_eq!(bearer.status(), StatusCode::OK);
+    let _ = bearer.into_body().collect().await;
+    let seen = device_last_seen_ms(&pool, &device_id)
+        .await
+        .expect("bearer should set last_seen");
+
+    let local_movies = ServiceExt::<Request<Body>>::ready(&mut service)
+        .await
+        .unwrap()
+        .call(local(
+            Request::builder()
+                .uri("/api/movies")
+                .body(Body::empty())
+                .unwrap(),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(local_movies.status(), StatusCode::OK);
+    let _ = local_movies.into_body().collect().await;
+
+    assert_eq!(
+        device_last_seen_ms(&pool, &device_id).await,
+        Some(seen),
+        "trusted-local protected route must not change last_seen_at"
+    );
 }

@@ -46,20 +46,21 @@ fn ensure_rustls_provider() {
 pub fn load_or_generate_lan_tls(dir: &Path) -> anyhow::Result<LanTlsIdentity> {
     ensure_rustls_provider();
     let (cert_path, key_path) = lan_tls_paths(dir);
-    if let (Ok(cert_pem), Ok(key_pem)) = (fs::read_to_string(&cert_path), fs::read_to_string(&key_path))
-    {
+    if let (Ok(cert_pem), Ok(key_pem)) = (
+        fs::read_to_string(&cert_path),
+        fs::read_to_string(&key_path),
+    ) {
         return identity_from_pem(&cert_pem, &key_pem);
     }
 
     fs::create_dir_all(dir).with_context(|| format!("create tls dir {}", dir.display()))?;
 
     let key_pair = KeyPair::generate().context("generate LAN TLS key")?;
-    let mut params = CertificateParams::new(vec!["plix.local".into()])
-        .context("LAN TLS certificate params")?;
-    params.distinguished_name.push(
-        rcgen::DnType::OrganizationName,
-        "Plix",
-    );
+    let mut params =
+        CertificateParams::new(vec!["plix.local".into()]).context("LAN TLS certificate params")?;
+    params
+        .distinguished_name
+        .push(rcgen::DnType::OrganizationName, "Plix");
     params
         .subject_alt_names
         .push(SanType::IpAddress(std::net::IpAddr::V4(
@@ -69,8 +70,7 @@ pub fn load_or_generate_lan_tls(dir: &Path) -> anyhow::Result<LanTlsIdentity> {
     let cert_pem = cert.pem();
     let key_pem = key_pair.serialize_pem();
 
-    fs::write(&cert_path, &cert_pem)
-        .with_context(|| format!("write {}", cert_path.display()))?;
+    fs::write(&cert_path, &cert_pem).with_context(|| format!("write {}", cert_path.display()))?;
     write_private_key_pem(&key_path, &key_pem)?;
 
     identity_from_pem(&cert_pem, &key_pem)
@@ -138,7 +138,9 @@ fn parse_private_key_der(pem: &str) -> anyhow::Result<Vec<u8>> {
     anyhow::bail!("missing PKCS#8 or SEC1 private key in PEM")
 }
 
-pub fn rustls_client_config_pinned(expected_cert_sha256_hex: &str) -> anyhow::Result<rustls::ClientConfig> {
+pub fn rustls_client_config_pinned(
+    expected_cert_sha256_hex: &str,
+) -> anyhow::Result<rustls::ClientConfig> {
     ensure_rustls_provider();
     let expected = expected_cert_sha256_hex.to_ascii_lowercase();
     let verifier = Arc::new(PinnedCertVerifier { expected });
@@ -228,8 +230,14 @@ mod tests {
         load_or_generate_lan_tls(dir.path()).expect("generate");
         let key_path = dir.path().join(LAN_KEY_FILE);
         use std::os::unix::fs::PermissionsExt;
-        let mode = fs::metadata(&key_path).expect("metadata").permissions().mode();
-        assert_eq!(mode & 0o077, 0, "lan-key.pem must not be group/world accessible");
+        let mode = fs::metadata(&key_path)
+            .expect("metadata")
+            .permissions()
+            .mode();
+        assert_eq!(
+            mode & 0o077,
+            0,
+            "lan-key.pem must not be group/world accessible"
+        );
     }
-
 }

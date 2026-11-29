@@ -147,12 +147,12 @@ async fn scan_with_fake_provider_persists_show_poster_for_api_and_images() {
         let listed = tower::ServiceExt::ready(&mut live)
             .await
             .unwrap()
-            .call(
-                local(Request::builder()
+            .call(local(
+                Request::builder()
                     .uri("/api/shows")
                     .body(Body::empty())
-                    .unwrap()),
-            )
+                    .unwrap(),
+            ))
             .await
             .unwrap();
         assert_eq!(listed.status(), StatusCode::OK);
@@ -174,12 +174,12 @@ async fn scan_with_fake_provider_persists_show_poster_for_api_and_images() {
     assert!(saw_poster, "show poster did not appear within 2s");
 
     let image = app(state)
-        .oneshot(
-            local(Request::builder()
+        .oneshot(local(
+            Request::builder()
                 .uri(&poster_url)
                 .body(Body::empty())
-                .unwrap()),
-        )
+                .unwrap(),
+        ))
         .await
         .unwrap();
     assert_eq!(image.status(), StatusCode::OK);
@@ -621,6 +621,8 @@ async fn episode_list_includes_progress_and_watched() {
     assert_eq!(by_number[&1]["watched"], true);
     assert_eq!(by_number[&2]["progressMs"], 1000);
     assert_eq!(by_number[&2]["watched"], false);
+    assert_eq!(by_number[&1]["durationMs"], 10_000);
+    assert_eq!(by_number[&2]["durationMs"], 10_000);
 }
 
 #[tokio::test]

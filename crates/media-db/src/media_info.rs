@@ -39,7 +39,9 @@ pub async fn replace_streams_for_file(
     media_file_id: &str,
     probe: &ProbeResult,
 ) -> Result<(), DbError> {
-    let duration_ms = probe.duration_ms.map(|v| i64::try_from(v).unwrap_or(i64::MAX));
+    let duration_ms = probe
+        .duration_ms
+        .map(|v| i64::try_from(v).unwrap_or(i64::MAX));
 
     let mut tx = pool.begin().await?;
 
@@ -82,7 +84,9 @@ pub async fn replace_streams_for_file(
 
     for stream in &probe.audio {
         let id = format!("{media_file_id}:audio:{}", stream.index);
-        let channels = stream.channels.map(|v| i32::try_from(v).unwrap_or(i32::MAX));
+        let channels = stream
+            .channels
+            .map(|v| i32::try_from(v).unwrap_or(i32::MAX));
         sqlx::query(
             "INSERT INTO audio_streams (id, media_file_id, index_n, codec, language, channels)
              VALUES ($1, $2, $3, $4, $5, $6)",
@@ -120,12 +124,11 @@ pub async fn get_media_info(
     pool: &SqlitePool,
     media_file_id: &str,
 ) -> Result<Option<MediaInfo>, DbError> {
-    let duration_ms = sqlx::query_scalar::<_, Option<i64>>(
-        "SELECT duration_ms FROM media_files WHERE id = $1",
-    )
-    .bind(media_file_id)
-    .fetch_optional(pool)
-    .await?;
+    let duration_ms =
+        sqlx::query_scalar::<_, Option<i64>>("SELECT duration_ms FROM media_files WHERE id = $1")
+            .bind(media_file_id)
+            .fetch_optional(pool)
+            .await?;
 
     let Some(duration_ms) = duration_ms else {
         return Ok(None);

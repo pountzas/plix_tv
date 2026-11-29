@@ -74,6 +74,8 @@ pub struct DeviceDto {
     pub kind: DeviceKindDto,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub capabilities: Option<Value>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub last_seen_at: Option<i64>,
 }
 
 fn now_unix() -> u64 {
@@ -164,6 +166,7 @@ pub async fn complete_pairing(
         kind: body.device_kind.into(),
         token_hash: hash_token(&token),
         capabilities_json: None,
+        last_seen_at: None,
     };
     insert_device(&state.pool, &rec)
         .await
@@ -194,6 +197,7 @@ pub async fn list_devices_handler(
             name: row.name,
             kind: row.kind.into(),
             capabilities: capabilities_value(row.capabilities_json)?,
+            last_seen_at: row.last_seen_at,
         });
     }
     Ok(Json(devices))

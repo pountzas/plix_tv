@@ -33,6 +33,8 @@ function createFakeClient(overrides: Partial<PlixClient> = {}): PlixClient {
     createLibrary: vi.fn(),
     listMovies: vi.fn().mockResolvedValue([]),
     listShows: vi.fn().mockResolvedValue([]),
+    getShow: vi.fn(),
+    listShowEpisodes: vi.fn(),
     listArtists: vi.fn().mockResolvedValue([]),
     listAlbums: vi.fn().mockResolvedValue([]),
     listTracks: vi.fn().mockResolvedValue([]),
@@ -173,7 +175,6 @@ describe('browse and play UI', () => {
   })
 
   it('lists track titles and plays a track through the stream url', async () => {
-    const onPlay = vi.fn()
     const createPlaybackSession = vi.fn().mockResolvedValue({
       mode: 'direct_play',
       url: '/stream/track-1',
@@ -194,7 +195,7 @@ describe('browse and play UI', () => {
       createPlaybackSession,
     })
 
-    renderApp(client, onPlay)
+    renderApp(client)
 
     fireEvent.click(await screen.findByRole('button', { name: 'Play So What' }))
 
@@ -203,14 +204,13 @@ describe('browse and play UI', () => {
         mediaId: 'track-1',
         mediaKind: 'movie',
       })
-      expect(onPlay).toHaveBeenCalledWith(
+      expect(usePlayerChromeStore.getState().streamUrl).toBe(
         'http://127.0.0.1:32400/stream/track-1',
       )
     })
   })
 
   it('plays a transcode session url', async () => {
-    const onPlay = vi.fn()
     const client = createFakeClient({
       listMovies: vi.fn().mockResolvedValue([
         {
@@ -227,12 +227,12 @@ describe('browse and play UI', () => {
       }),
     })
 
-    renderApp(client, onPlay)
+    renderApp(client)
 
     fireEvent.click(await screen.findByRole('button', { name: 'Play Heat' }))
 
     await waitFor(() => {
-      expect(onPlay).toHaveBeenCalledWith(
+      expect(usePlayerChromeStore.getState().streamUrl).toBe(
         'http://127.0.0.1:32400/transcode/sess/master.m3u8',
       )
     })
@@ -269,8 +269,7 @@ describe('browse and play UI', () => {
     })
   })
 
-  it('play invokes a callback with stream URL', async () => {
-    const onPlay = vi.fn()
+  it('play sets the embedded player stream URL', async () => {
     const client = createFakeClient({
       listMovies: vi.fn().mockResolvedValue([
         {
@@ -287,12 +286,12 @@ describe('browse and play UI', () => {
       }),
     })
 
-    renderApp(client, onPlay)
+    renderApp(client)
 
     fireEvent.click(await screen.findByRole('button', { name: 'Play Heat' }))
 
     await waitFor(() => {
-      expect(onPlay).toHaveBeenCalledWith(
+      expect(usePlayerChromeStore.getState().streamUrl).toBe(
         'http://127.0.0.1:32400/stream/abc',
       )
     })

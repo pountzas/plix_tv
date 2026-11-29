@@ -10,6 +10,7 @@ pub struct DeviceRecord {
     pub kind: DeviceKind,
     pub token_hash: String,
     pub capabilities_json: Option<String>,
+    pub last_seen_at: Option<i64>,
 }
 
 fn kind_to_db(kind: DeviceKind) -> &'static str {
@@ -20,16 +21,17 @@ fn kind_to_db(kind: DeviceKind) -> &'static str {
     }
 }
 
-type DeviceRow = (String, String, String, String, Option<String>);
+type DeviceRow = (String, String, String, String, Option<String>, Option<i64>);
 
 fn record_from_row(row: DeviceRow) -> Result<DeviceRecord, DbError> {
-    let (id, name, kind, token_hash, capabilities_json) = row;
+    let (id, name, kind, token_hash, capabilities_json, last_seen_at) = row;
     Ok(DeviceRecord {
         id,
         name,
         kind: kind_from_db(&kind)?,
         token_hash,
         capabilities_json,
+        last_seen_at,
     })
 }
 
@@ -56,6 +58,19 @@ pub async fn insert_device(pool: &SqlitePool, rec: &DeviceRecord) -> Result<(), 
     Ok(())
 }
 
+pub async fn set_device_last_seen_at(
+    pool: &SqlitePool,
+    id: &str,
+    last_seen_at_ms: i64,
+) -> Result<(), DbError> {
+    sqlx::query("UPDATE devices SET last_seen_at = $1 WHERE id = $2")
+        .bind(last_seen_at_ms)
+        .bind(id)
+        .execute(pool)
+        .await?;
+    Ok(())
+}
+
 pub async fn set_device_capabilities(
     pool: &SqlitePool,
     id: &str,
@@ -74,7 +89,7 @@ pub async fn find_device_by_token_hash(
     token_hash: &str,
 ) -> Result<Option<DeviceRecord>, DbError> {
     let row: Option<DeviceRow> = sqlx::query_as(
-        "SELECT id, name, kind, token_hash, capabilities_json FROM devices WHERE token_hash = $1",
+        "SELECT id, name, kind, token_hash, capabilities_json, last_seen_at FROM devices WHERE token_hash = $1",
     )
     .bind(token_hash)
     .fetch_optional(pool)
@@ -88,7 +103,7 @@ pub async fn find_device_by_token_hash(
 
 pub async fn list_devices(pool: &SqlitePool) -> Result<Vec<DeviceRecord>, DbError> {
     let rows: Vec<DeviceRow> = sqlx::query_as(
-        "SELECT id, name, kind, token_hash, capabilities_json FROM devices ORDER BY name",
+        "SELECT id, name, kind, token_hash, capabilities_json, last_seen_at FROM devices ORDER BY name",
     )
     .fetch_all(pool)
     .await?;
@@ -102,7 +117,7 @@ pub async fn list_devices(pool: &SqlitePool) -> Result<Vec<DeviceRecord>, DbErro
 
 pub async fn get_device(pool: &SqlitePool, id: &str) -> Result<Option<DeviceRecord>, DbError> {
     let row: Option<DeviceRow> = sqlx::query_as(
-        "SELECT id, name, kind, token_hash, capabilities_json FROM devices WHERE id = $1",
+        "SELECT id, name, kind, token_hash, capabilities_json, last_seen_at FROM devices WHERE id = $1",
     )
     .bind(id)
     .fetch_optional(pool)

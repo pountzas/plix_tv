@@ -140,7 +140,11 @@ fn parse_dot_style_movie(stem: &str) -> Option<ParsedMovie> {
     if parts.len() < 2 {
         return None;
     }
-    let year = parts.last()?.parse::<u16>().ok().filter(|y| (1900..=2100).contains(y))?;
+    let year = parts
+        .last()?
+        .parse::<u16>()
+        .ok()
+        .filter(|y| (1900..=2100).contains(y))?;
     let title = parts[..parts.len() - 1].join(" ");
     Some(ParsedMovie {
         title,

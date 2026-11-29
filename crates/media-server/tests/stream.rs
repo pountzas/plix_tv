@@ -29,8 +29,7 @@ async fn test_state() -> AppState {
 }
 
 fn fixture_path() -> std::path::PathBuf {
-    std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("tests/fixtures/tiny.bin")
+    std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/tiny.bin")
 }
 
 #[tokio::test]
@@ -64,13 +63,13 @@ async fn stream_range_first_five_bytes() {
 
     let app = app(state);
     let response = app
-        .oneshot(
-            local(Request::builder()
+        .oneshot(local(
+            Request::builder()
                 .uri("/stream/file1")
                 .header("range", "bytes=0-4")
                 .body(Body::empty())
-                .unwrap()),
-        )
+                .unwrap(),
+        ))
         .await
         .unwrap();
 
@@ -124,13 +123,13 @@ async fn stream_range_resolves_track_id() {
 
     let app = app(state);
     let response = app
-        .oneshot(
-            local(Request::builder()
+        .oneshot(local(
+            Request::builder()
                 .uri(format!("/stream/{}", encode_path_segment(&track_id)))
                 .header("range", "bytes=0-4")
                 .body(Body::empty())
-                .unwrap()),
-        )
+                .unwrap(),
+        ))
         .await
         .unwrap();
 

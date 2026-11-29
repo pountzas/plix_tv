@@ -212,6 +212,35 @@ paths:
         '500':
           $ref: '#/components/responses/InternalError'
 
+  /api/movies/{id}:
+    get:
+      operationId: getMovieDetail
+      summary: Movie detail with file and stream metadata
+      description: |
+        One movie with playback metadata from the scanned media file. `path` (absolute filesystem path)
+        is present only for trusted-local loopback requests; paired device bearers receive `fileName` only.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Movie detail
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MovieDetailDto'
+        '401':
+          description: Missing or invalid bearer (LAN on)
+        '404':
+          description: Unknown movie id
+        '500':
+          $ref: '#/components/responses/InternalError'
+
   /api/shows:
     get:
       operationId: listShows
@@ -489,6 +518,35 @@ paths:
                   $ref: '#/components/schemas/ContinueWatchingItemDto'
         '401':
           description: Missing or invalid bearer (LAN on)
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /api/episodes/{id}:
+    get:
+      operationId: getEpisodeDetail
+      summary: Episode detail with show context and stream metadata
+      description: |
+        One episode with show fields and playback metadata. `path` is trusted-local only; device
+        bearers receive `fileName` only.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Episode detail
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EpisodeDetailDto'
+        '401':
+          description: Missing or invalid bearer (LAN on)
+        '404':
+          description: Unknown episode id
         '500':
           $ref: '#/components/responses/InternalError'
 
@@ -988,6 +1046,91 @@ components:
         libraryId:
           type: string
 
+    VideoSummaryDto:
+      type: object
+      properties:
+        codec:
+          type: string
+          nullable: true
+        width:
+          type: integer
+          nullable: true
+        height:
+          type: integer
+          nullable: true
+
+    AudioTrackDto:
+      type: object
+      required: [index]
+      properties:
+        index:
+          type: integer
+        codec:
+          type: string
+          nullable: true
+        language:
+          type: string
+          nullable: true
+        channels:
+          type: integer
+          nullable: true
+
+    SubtitleTrackDto:
+      type: object
+      required: [index]
+      properties:
+        index:
+          type: integer
+        codec:
+          type: string
+          nullable: true
+        language:
+          type: string
+          nullable: true
+
+    MovieDetailDto:
+      allOf:
+        - $ref: '#/components/schemas/MovieDto'
+        - type: object
+          required:
+            - fileName
+            - durationMs
+            - audioTracks
+            - subtitleTracks
+            - progressMs
+            - watched
+          properties:
+            posterUrl:
+              type: string
+              nullable: true
+            fileName:
+              type: string
+            path:
+              type: string
+              description: Absolute path; trusted-local only (omitted for device bearers).
+            durationMs:
+              type: integer
+              nullable: true
+              minimum: 0
+            video:
+              $ref: '#/components/schemas/VideoSummaryDto'
+              nullable: true
+            audioTracks:
+              type: array
+              items:
+                $ref: '#/components/schemas/AudioTrackDto'
+            subtitleTracks:
+              type: array
+              items:
+                $ref: '#/components/schemas/SubtitleTrackDto'
+            progressMs:
+              type: integer
+              nullable: true
+              minimum: 0
+            watched:
+              type: boolean
+              description: True when progress is at least 95% of known duration.
+
     ShowDto:
       type: object
       required: [id, title, libraryId, posterUrl, seasonCount, episodeCount]
@@ -1040,9 +1183,66 @@ components:
           type: integer
           example: 8
 
+    EpisodeDetailDto:
+      type: object
+      required:
+        - id
+        - seasonNumber
+        - episodeNumber
+        - title
+        - showId
+        - showTitle
+        - fileName
+        - durationMs
+        - audioTracks
+        - subtitleTracks
+        - progressMs
+        - watched
+      properties:
+        id:
+          type: string
+        seasonNumber:
+          type: integer
+        episodeNumber:
+          type: integer
+        title:
+          type: string
+          nullable: true
+        showId:
+          type: string
+        showTitle:
+          type: string
+        fileName:
+          type: string
+        path:
+          type: string
+          description: Absolute path; trusted-local only.
+        durationMs:
+          type: integer
+          nullable: true
+          minimum: 0
+        video:
+          $ref: '#/components/schemas/VideoSummaryDto'
+          nullable: true
+        audioTracks:
+          type: array
+          items:
+            $ref: '#/components/schemas/AudioTrackDto'
+        subtitleTracks:
+          type: array
+          items:
+            $ref: '#/components/schemas/SubtitleTrackDto'
+        progressMs:
+          type: integer
+          nullable: true
+          minimum: 0
+        watched:
+          type: boolean
+          description: True when progress is at least 95% of known duration.
+
     EpisodeDto:
       type: object
-      required: [id, seasonNumber, episodeNumber, title, progressMs, watched]
+      required: [id, seasonNumber, episodeNumber, title, progressMs, watched, durationMs]
       properties:
         id:
           type: string
@@ -1065,6 +1265,11 @@ components:
         watched:
           type: boolean
           description: True when position is at least 95% of known duration.
+        durationMs:
+          type: integer
+          nullable: true
+          minimum: 0
+          description: Known duration used for progress tags and watched detection.
 
     ContinueWatchingItemDto:
       type: object
@@ -1206,6 +1411,10 @@ components:
           type: string
           nullable: true
           description: Set for transcode. libx264, h264_nvenc, or h264_qsv.
+        videoHeight:
+          type: integer
+          nullable: true
+          description: Pixel height of the primary video stream when client capabilities triggered a probe.
         sessionId:
           type: string
           nullable: true
@@ -1298,6 +1507,13 @@ components:
             Profile this device reported. Omitted when it has not reported yet.
             Phone cast sends this object as clientCapabilities, and falls back
             to h264 / aac / mp4 when it is missing.
+        lastSeenAt:
+          type: integer
+          format: int64
+          nullable: true
+          description: >
+            Unix timestamp in milliseconds when this device last made an
+            authenticated request. Omitted when unknown.
 
     ClientCapabilities:
       type: object
