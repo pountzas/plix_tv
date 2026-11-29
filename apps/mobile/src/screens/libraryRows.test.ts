@@ -3,6 +3,8 @@ import type { ContinueWatchingItemDto, MovieDto, ShowDto } from '../api/types'
 import {
   continueWatchingCardTitle,
   episodePlayRows,
+  libraryScreenInitialOpenShowId,
+  libraryScreenInitialTab,
   moviesGridHeading,
   moviePosterSource,
   musicSection,
@@ -230,4 +232,40 @@ test('continueWatchingCardTitle uses movie title', () => {
     posterUrl: null,
   }
   expect(continueWatchingCardTitle(item)).toBe('Heat')
+})
+
+test('progressFraction caps at 1 and floors at 0', () => {
+  expect(progressFraction(5000, 1000)).toBe(1)
+  expect(progressFraction(-1, 100)).toBe(0)
+})
+
+test('showSeasonCountLabel is empty when season count is unknown', () => {
+  expect(showSeasonCountLabel(undefined)).toBe('')
+})
+
+test('posterInitials is empty for whitespace-only titles', () => {
+  expect(posterInitials('  ')).toBe('')
+})
+
+test('continueWatchingCardTitle uses episode title when season numbers are missing', () => {
+  const item: ContinueWatchingItemDto = {
+    mediaId: 'ep-bear',
+    mediaKind: 'episode',
+    title: 'Honeydew',
+    showTitle: 'The Bear',
+    positionMs: 1,
+    durationMs: 100,
+    posterUrl: null,
+  }
+  expect(continueWatchingCardTitle(item)).toBe('The Bear · Honeydew')
+})
+
+test('libraryScreenInitialTab selects shows when opening from search', () => {
+  expect(libraryScreenInitialTab('show-bear')).toBe('shows')
+  expect(libraryScreenInitialTab(undefined)).toBe('movies')
+})
+
+test('libraryScreenInitialOpenShowId opens the requested show', () => {
+  expect(libraryScreenInitialOpenShowId('show-bear')).toBe('show-bear')
+  expect(libraryScreenInitialOpenShowId(undefined)).toBeNull()
 })
