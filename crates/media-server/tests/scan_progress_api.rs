@@ -1,0 +1,223 @@
+use std::path::Path;
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::time::Duration;
+
+use axum::body::Body;
+use axum::http::{Request, StatusCode};
+use http_body_util::BodyExt;
+use media_core::{FakeProbe, LibraryKind, Probe, ProbeError, ProbeResult};
+use media_db::{insert_library, LibraryRecord};
+use media_server::{app, AppState};
+use sqlx::sqlite::{SqliteConnectOptions, SqlitePool};
+use tokio::time::sleep;
+use tower::ServiceExt;
+
+mod common;
+use common::local;
+
+struct SlowProbe {
+    inner: FakeProbe,
+    delay: Duration,
+}
+
+impl SlowProbe {
+    fn new(inner: FakeProbe, delay: Duration) -> Self {
+        Self { inner, delay }
+    }
+}
+
+impl Probe for SlowProbe {
+    fn probe(&self, path: &Path) -> Result<ProbeResult, ProbeError> {
+        std::thread::sleep(self.delay);
+        self.inner.probe(path)
+    }
+}
+
+async fn test_state_with_probe(probe: Arc<dyn Probe + Send + Sync>) -> AppState {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let db_path = dir.path().join("media.db");
+    std::mem::forget(dir);
+
+    let options = SqliteConnectOptions::new()
+        .filename(&db_path)
+        .create_if_missing(true);
+    let pool = SqlitePool::connect_with(options)
+        .await
+        .expect("connect sqlite");
+    sqlx::migrate!("../media-db/migrations")
+        .run(&pool)
+        .await
+        .expect("migrate");
+    let mut state = AppState::new(pool);
+    state.probe = probe;
+    state
+}
+
+fn movies_fixture_path() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../media-core/tests/fixtures/lib/Movies")
+}
+
+async fn seed_movies_library(state: &AppState) -> String {
+    let library_id = "lib-movies".to_string();
+    insert_library(
+        &state.pool,
+        &LibraryRecord {
+            id: library_id.clone(),
+            name: "Movies".to_string(),
+            kind: LibraryKind::Movies,
+            path: movies_fixture_path().to_string_lossy().into_owned(),
+        },
+    )
+    .await
+    .expect("insert library");
+    library_id
+}
+
+#[tokio::test]
+async fn get_scan_reports_progress_while_async_scan_runs() {
+    let probe = Arc::new(SlowProbe::new(
+        FakeProbe::new(ProbeResult {
+            container: String::new(),
+            duration_ms: None,
+            video: vec![],
+            audio: vec![],
+            subtitles: vec![],
+        }),
+        Duration::from_millis(80),
+    ));
+    let state = test_state_with_probe(probe).await;
+    let library_id = seed_movies_library(&state).await;
+
+    let start = app(state.clone())
+        .oneshot(
+            local(Request::builder()
+                .method("POST")
+                .uri(format!(
+                    "/api/libraries/{library_id}/scan?async=true"
+                ))
+                .body(Body::empty())
+                .unwrap()),
+        )
+        .await
+        .unwrap();
+    assert_eq!(start.status(), StatusCode::ACCEPTED);
+
+    let mut saw_scanning = false;
+    for _ in 0..40 {
+        let progress = app(state.clone())
+            .oneshot(
+                local(Request::builder()
+                    .method("GET")
+                    .uri(format!("/api/libraries/{library_id}/scan"))
+                    .body(Body::empty())
+                    .unwrap()),
+            )
+            .await
+            .unwrap();
+        assert_eq!(progress.status(), StatusCode::OK);
+        let body: serde_json::Value = serde_json::from_slice(
+            &progress.into_body().collect().await.unwrap().to_bytes(),
+        )
+        .expect("progress json");
+        if body["state"] == "scanning" {
+            saw_scanning = true;
+            assert!(body["filesTotal"].as_u64().unwrap_or(0) >= 1);
+        }
+        if body["state"] == "idle" && saw_scanning {
+            assert!(body["lastSummary"]["filesSeen"].as_u64().unwrap_or(0) >= 1);
+            return;
+        }
+        sleep(Duration::from_millis(25)).await;
+    }
+    panic!("expected to observe scanning then idle progress");
+}
+
+#[tokio::test]
+async fn concurrent_scan_of_same_library_returns_409() {
+    let probe = Arc::new(SlowProbe::new(
+        FakeProbe::new(ProbeResult {
+            container: String::new(),
+            duration_ms: None,
+            video: vec![],
+            audio: vec![],
+            subtitles: vec![],
+        }),
+        Duration::from_millis(200),
+    ));
+    let state = test_state_with_probe(probe).await;
+    let library_id = seed_movies_library(&state).await;
+
+    let first = app(state.clone())
+        .oneshot(
+            local(Request::builder()
+                .method("POST")
+                .uri(format!(
+                    "/api/libraries/{library_id}/scan?async=true"
+                ))
+                .body(Body::empty())
+                .unwrap()),
+        )
+        .await
+        .unwrap();
+    assert_eq!(first.status(), StatusCode::ACCEPTED);
+
+    let second = app(state.clone())
+        .oneshot(
+            local(Request::builder()
+                .method("POST")
+                .uri(format!("/api/libraries/{library_id}/scan?async=true"))
+                .body(Body::empty())
+                .unwrap()),
+        )
+        .await
+        .unwrap();
+    assert_eq!(second.status(), StatusCode::CONFLICT);
+}
+
+#[tokio::test]
+async fn list_libraries_includes_persisted_last_scan_after_restart() {
+    let probe = Arc::new(FakeProbe::new(ProbeResult {
+        container: String::new(),
+        duration_ms: None,
+        video: vec![],
+        audio: vec![],
+        subtitles: vec![],
+    }));
+    let state = test_state_with_probe(probe).await;
+    let library_id = seed_movies_library(&state).await;
+    let pool = state.pool.clone();
+
+    let scan = app(state.clone())
+        .oneshot(
+            local(Request::builder()
+                .method("POST")
+                .uri(format!("/api/libraries/{library_id}/scan"))
+                .body(Body::empty())
+                .unwrap()),
+        )
+        .await
+        .unwrap();
+    assert_eq!(scan.status(), StatusCode::OK);
+
+    let relaunched = AppState::new(pool);
+    let list = app(relaunched)
+        .oneshot(
+            local(Request::builder()
+                .method("GET")
+                .uri("/api/libraries")
+                .body(Body::empty())
+                .unwrap()),
+        )
+        .await
+        .unwrap();
+    assert_eq!(list.status(), StatusCode::OK);
+    let libraries: serde_json::Value =
+        serde_json::from_slice(&list.into_body().collect().await.unwrap().to_bytes())
+            .expect("libraries json");
+    let lib = &libraries[0];
+    assert_eq!(lib["id"], library_id);
+    assert!(lib["lastScan"].is_object());
+    assert!(lib["lastScan"]["filesSeen"].as_u64().unwrap_or(0) >= 1);
+}
