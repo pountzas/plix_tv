@@ -68,6 +68,7 @@ import tv.plix.ui.SettingsScreen
 import tv.plix.ui.StateScreen
 import tv.plix.ui.CAST_PLAYER_TITLE
 import tv.plix.ui.buildPlayerHeader
+import tv.plix.ui.nextEpisodeMediaRequest
 import tv.plix.ui.playbackModeJsonFromStreamUrl
 import tv.plix.ui.playbackModeLabel
 import tv.plix.ui.ShowEpisodesScreen
@@ -111,6 +112,7 @@ private sealed interface AppRoute {
         val returnTo: AppRoute = AppRoute.Home,
         val title: String? = null,
         val playbackMode: String? = null,
+        val episodeId: String? = null,
     ) : AppRoute
 }
 
@@ -416,12 +418,13 @@ fun PlixTvApp(
                                         onPlayer = { url, sessionId, playbackMode, title ->
                                             failureScreen = null
                                             route =
-                                                AppRoute.Player(
-                                                    url = url,
-                                                    sessionId = sessionId,
-                                                    title = title,
-                                                    playbackMode = playbackMode,
-                                                )
+                                AppRoute.Player(
+                                    url = url,
+                                    sessionId = sessionId,
+                                    title = title,
+                                    playbackMode = playbackMode,
+                                    episodeId = null,
+                                )
                                         },
                                         onFailure = { failure -> failureScreen = failure },
                                         returnTo = AppRoute.Home,
@@ -549,6 +552,7 @@ fun PlixTvApp(
                                     returnTo = episodesReturn,
                                     title = title,
                                     playbackMode = playbackMode,
+                                    episodeId = episode.mediaId,
                                 )
                         },
                         onFailure = { failure -> failureScreen = failure },
@@ -571,6 +575,15 @@ fun PlixTvApp(
 
         is AppRoute.Player -> {
             val stored = tokenStore.read()
+            var playerError by remember(current.url) { mutableStateOf<String?>(null) }
+            var nextEpisode by remember(current.episodeId) { mutableStateOf<EpisodeDto?>(null) }
+            LaunchedEffect(current.episodeId) {
+                nextEpisode = null
+                val episodeId = current.episodeId ?: return@LaunchedEffect
+                nextEpisode =
+                    runCatching { api.getNextEpisode(episodeId) }
+                        .getOrNull()
+            }
             val mediaPlayer =
                 remember(stored?.token, stored?.certSha256) {
                     Media3Player(
@@ -617,6 +630,42 @@ fun PlixTvApp(
                 mediaPlayer = mediaPlayer,
                 readPositionMs = { mediaPlayer.currentPositionMs() },
                 readDurationMs = { mediaPlayer.durationMs() },
+                streamUrl = current.url,
+                nextEpisode = nextEpisode,
+                onPlayNextEpisode =
+                    nextEpisode?.let { successor ->
+                        {
+                            val (mediaId, mediaKind) = nextEpisodeMediaRequest(successor)
+                            val returnTo = current.returnTo
+                            val showTitle = current.title?.substringBefore(" · ").orEmpty()
+                            playMedia(
+                                scope = scope,
+                                api = api,
+                                baseUrl = clients.baseUrl,
+                                mediaId = mediaId,
+                                mediaKind = mediaKind,
+                                title =
+                                    if (showTitle.isNotEmpty()) {
+                                        "$showTitle · S${successor.seasonNumber} E${successor.episodeNumber} ${successor.title.orEmpty()}".trim()
+                                    } else {
+                                        "S${successor.seasonNumber} E${successor.episodeNumber} ${successor.title.orEmpty()}".trim()
+                                    },
+                                onPlayer = { url, sessionId, playbackMode, title ->
+                                    route =
+                                        AppRoute.Player(
+                                            url = url,
+                                            sessionId = sessionId,
+                                            returnTo = returnTo,
+                                            title = title,
+                                            playbackMode = playbackMode,
+                                            episodeId = mediaId,
+                                        )
+                                },
+                                onError = { playerError = it },
+                            )
+                        }
+                    },
+                errorMessage = playerError,
                 header =
                     buildPlayerHeader(
                         title = current.title,

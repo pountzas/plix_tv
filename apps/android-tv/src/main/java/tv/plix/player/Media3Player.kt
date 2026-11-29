@@ -68,6 +68,26 @@ class Media3Player(
         exoPlayer.clearMediaItems()
     }
 
+    override fun availableAudioTracks(): List<PlayerAudioTrack> =
+        readAudioTracksFromMedia3(exoPlayer.currentTracks)
+
+    override fun availableSubtitleTracks(): List<PlayerSubtitleTrack> =
+        readSubtitleTracksFromMedia3(exoPlayer.currentTracks)
+
+    override fun selectedAudioTrack(): PlayerAudioTrack? =
+        findSelectedAudioTrack(exoPlayer.currentTracks)
+
+    override fun selectedSubtitleTrack(): PlayerSubtitleTrack? =
+        findSelectedSubtitleTrack(exoPlayer.currentTracks)
+
+    override fun setAudioTrack(track: PlayerAudioTrack) {
+        applyAudioTrackSelection(exoPlayer, track)
+    }
+
+    override fun setSubtitleTrack(track: PlayerSubtitleTrack?) {
+        applySubtitleTrackSelection(exoPlayer, track)
+    }
+
     fun release() {
         exoPlayer.release()
     }

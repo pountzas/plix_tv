@@ -180,6 +180,30 @@ class OkHttpPlixApi(
         }
     }
 
+    override suspend fun getNextEpisode(episodeId: String): EpisodeDto? =
+        withContext(Dispatchers.IO) {
+            val request =
+                Request.Builder()
+                    .url(apiUrl("api", "episodes", episodeId, "next"))
+                    .get()
+                    .applyAuth()
+                    .build()
+            client.newCall(request).execute().use { response ->
+                when (response.code) {
+                    204 -> null
+                    in 200..299 -> {
+                        val text = response.body?.string().orEmpty()
+                        json.decodeFromString<EpisodeDto>(text)
+                    }
+                    else ->
+                        throw PlixHttpException(
+                            response.code,
+                            "${request.method} ${request.url.encodedPath} failed: ${response.code}",
+                        )
+                }
+            }
+        }
+
     private fun Request.Builder.applyAuth(): Request.Builder {
         val token = tokenStore.read()?.token
         if (!token.isNullOrBlank()) {
