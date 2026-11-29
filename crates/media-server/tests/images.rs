@@ -39,17 +39,15 @@ async fn test_state() -> AppState {
 #[tokio::test]
 async fn get_image_returns_stored_jpeg_bytes() {
     let state = test_state().await;
-    state
-        .posters
-        .insert("movie-heat", FAKE_JPEG.to_vec());
+    state.posters.insert("movie-heat", FAKE_JPEG.to_vec());
 
     let response = app(state)
-        .oneshot(
-            local(Request::builder()
+        .oneshot(local(
+            Request::builder()
                 .uri("/images/movie-heat")
                 .body(Body::empty())
-                .unwrap()),
-        )
+                .unwrap(),
+        ))
         .await
         .unwrap();
 
@@ -69,12 +67,12 @@ async fn get_image_returns_stored_jpeg_bytes() {
 async fn get_image_missing_id_is_not_found() {
     let state = test_state().await;
     let response = app(state)
-        .oneshot(
-            local(Request::builder()
+        .oneshot(local(
+            Request::builder()
                 .uri("/images/missing")
                 .body(Body::empty())
-                .unwrap()),
-        )
+                .unwrap(),
+        ))
         .await
         .unwrap();
 
@@ -125,12 +123,12 @@ async fn movie_list_poster_url_follows_in_memory_store() {
     let response = tower::ServiceExt::ready(&mut server)
         .await
         .unwrap()
-        .call(
-            local(Request::builder()
+        .call(local(
+            Request::builder()
                 .uri("/api/movies")
                 .body(Body::empty())
-                .unwrap()),
-        )
+                .unwrap(),
+        ))
         .await
         .unwrap();
 
@@ -148,22 +146,17 @@ async fn movie_list_poster_url_follows_in_memory_store() {
         .find(|movie| movie["id"] == "movie-plain")
         .expect("plain");
     let poster_url = heat["posterUrl"].as_str().expect("poster url");
-    assert_eq!(
-        poster_url,
-        "/images/movie%3Alib-1%3AHeat%20%232%3A1995"
-    );
+    assert_eq!(poster_url, "/images/movie%3Alib-1%3AHeat%20%232%3A1995");
 
     let image = tower::ServiceExt::ready(&mut server)
         .await
         .unwrap()
-        .call(
-            local(
-                Request::builder()
-                    .uri(poster_url)
-                    .body(Body::empty())
-                    .unwrap(),
-            ),
-        )
+        .call(local(
+            Request::builder()
+                .uri(poster_url)
+                .body(Body::empty())
+                .unwrap(),
+        ))
         .await
         .unwrap();
     assert_eq!(image.status(), StatusCode::OK);
@@ -226,15 +219,13 @@ async fn get_image_with_bearer_on_lan_returns_jpeg() {
     let image = tower::ServiceExt::ready(&mut server)
         .await
         .unwrap()
-        .call(
-            lan_peer(
-                Request::builder()
-                    .uri("/images/movie-heat")
-                    .header("authorization", format!("Bearer {token}"))
-                    .body(Body::empty())
-                    .unwrap(),
-            ),
-        )
+        .call(lan_peer(
+            Request::builder()
+                .uri("/images/movie-heat")
+                .header("authorization", format!("Bearer {token}"))
+                .body(Body::empty())
+                .unwrap(),
+        ))
         .await
         .unwrap();
     assert_eq!(image.status(), StatusCode::OK);
@@ -312,13 +303,13 @@ async fn scan_with_fake_provider_persists_poster_across_cache_rebuild() {
     .expect("insert library");
 
     let scan = app(state.clone())
-        .oneshot(
-            local(Request::builder()
+        .oneshot(local(
+            Request::builder()
                 .method("POST")
                 .uri(format!("/api/libraries/{library_id}/scan"))
                 .body(Body::empty())
-                .unwrap()),
-        )
+                .unwrap(),
+        ))
         .await
         .unwrap();
     assert_eq!(scan.status(), StatusCode::OK);
@@ -332,12 +323,12 @@ async fn scan_with_fake_provider_persists_poster_across_cache_rebuild() {
         let listed = tower::ServiceExt::ready(&mut live)
             .await
             .unwrap()
-            .call(
-                local(Request::builder()
+            .call(local(
+                Request::builder()
                     .uri("/api/movies")
                     .body(Body::empty())
-                    .unwrap()),
-            )
+                    .unwrap(),
+            ))
             .await
             .unwrap();
         assert_eq!(listed.status(), StatusCode::OK);
@@ -372,12 +363,12 @@ async fn scan_with_fake_provider_persists_poster_across_cache_rebuild() {
     let image = tower::ServiceExt::ready(&mut server)
         .await
         .unwrap()
-        .call(
-            local(Request::builder()
+        .call(local(
+            Request::builder()
                 .uri(&poster_url)
                 .body(Body::empty())
-                .unwrap()),
-        )
+                .unwrap(),
+        ))
         .await
         .unwrap();
     assert_eq!(image.status(), StatusCode::OK);
@@ -413,24 +404,24 @@ async fn scan_keeps_poster_null_when_lookup_fails() {
     .expect("insert library");
 
     let scan = app(state.clone())
-        .oneshot(
-            local(Request::builder()
+        .oneshot(local(
+            Request::builder()
                 .method("POST")
                 .uri(format!("/api/libraries/{library_id}/scan"))
                 .body(Body::empty())
-                .unwrap()),
-        )
+                .unwrap(),
+        ))
         .await
         .unwrap();
     assert_eq!(scan.status(), StatusCode::OK);
 
     let listed = app(state)
-        .oneshot(
-            local(Request::builder()
+        .oneshot(local(
+            Request::builder()
                 .uri("/api/movies")
                 .body(Body::empty())
-                .unwrap()),
-        )
+                .unwrap(),
+        ))
         .await
         .unwrap();
     let movies_json: serde_json::Value =

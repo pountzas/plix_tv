@@ -170,11 +170,7 @@ async fn new_pairing_after_lockout_resets_failure_count() {
         serde_json::from_slice(&start.into_body().collect().await.unwrap().to_bytes()).unwrap();
     let pin = started["pin"].as_str().expect("pin").to_string();
 
-    let wrong_pin = if pin == "000000" {
-        "111111"
-    } else {
-        "000000"
-    };
+    let wrong_pin = if pin == "000000" { "111111" } else { "000000" };
     let wrong = app
         .clone()
         .oneshot(pairing_complete_request(wrong_pin))
@@ -183,7 +179,11 @@ async fn new_pairing_after_lockout_resets_failure_count() {
     assert_eq!(wrong.status(), StatusCode::UNAUTHORIZED);
     let _ = wrong.into_body().collect().await;
 
-    let ok = app.clone().oneshot(pairing_complete_request(&pin)).await.unwrap();
+    let ok = app
+        .clone()
+        .oneshot(pairing_complete_request(&pin))
+        .await
+        .unwrap();
     assert_eq!(ok.status(), StatusCode::OK);
 }
 
@@ -315,8 +315,7 @@ async fn pairing_complete_includes_cert_pin_when_lan_enabled() {
         .unwrap();
     assert_eq!(response.status(), StatusCode::OK);
     let body: serde_json::Value =
-        serde_json::from_slice(&response.into_body().collect().await.unwrap().to_bytes())
-            .unwrap();
+        serde_json::from_slice(&response.into_body().collect().await.unwrap().to_bytes()).unwrap();
     assert_eq!(body["certSha256"], "abcd1234");
 }
 
@@ -370,18 +369,16 @@ where
     let response = ServiceExt::<Request<Body>>::ready(service)
         .await
         .expect("pairing service ready")
-        .call(
-            lan_peer(
-                Request::builder()
-                    .method("POST")
-                    .uri("/api/pairing/complete")
-                    .header("content-type", "application/json")
-                    .body(Body::from(
-                        r#"{"pin":"123456","deviceName":"Pixel","deviceKind":"phone"}"#,
-                    ))
-                    .unwrap(),
-            ),
-        )
+        .call(lan_peer(
+            Request::builder()
+                .method("POST")
+                .uri("/api/pairing/complete")
+                .header("content-type", "application/json")
+                .body(Body::from(
+                    r#"{"pin":"123456","deviceName":"Pixel","deviceKind":"phone"}"#,
+                ))
+                .unwrap(),
+        ))
         .await
         .expect("pairing response");
     assert_eq!(response.status(), StatusCode::OK);

@@ -10,16 +10,14 @@ pub mod playback;
 pub mod probe;
 pub mod scan;
 
+pub use capabilities::{ClientCapabilities, HwAccel};
 pub use events::DeviceEvent;
 pub use filename::{
     parse_media_file_name, LibraryKind, ParsedEpisode, ParsedMediaName, ParsedMovie,
 };
 pub use filename_music::{parse_music_file_name, ParsedTrack};
 pub use metadata::{FakeMetadataProvider, MetadataError, MetadataMatch, MetadataProvider};
-pub use pairing::{
-    new_pairing_pin, pin_matches, DeviceKind, PairingError, PairingPin,
-};
-pub use capabilities::{ClientCapabilities, HwAccel};
+pub use pairing::{new_pairing_pin, pin_matches, DeviceKind, PairingError, PairingPin};
 pub use playback::{
     decide, decide_direct_play, encode_path_segment, primary_video_height, PlaybackMode,
     PlaybackPlan,

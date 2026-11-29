@@ -306,8 +306,7 @@ async fn updates_apk_rejects_file_not_listed_in_manifest() {
         .unwrap();
 
     assert!(
-        response.status() == StatusCode::BAD_REQUEST
-            || response.status() == StatusCode::NOT_FOUND
+        response.status() == StatusCode::BAD_REQUEST || response.status() == StatusCode::NOT_FOUND
     );
 }
 
