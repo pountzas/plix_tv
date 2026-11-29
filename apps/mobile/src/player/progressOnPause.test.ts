@@ -28,6 +28,7 @@ function fakeClient(): PlixClient & {
       throw new Error('not implemented')
     },
     listDevices: async () => [],
+    deleteDevice: async () => undefined,
     getServerInfo: async () => {
       throw new Error('not implemented')
     },

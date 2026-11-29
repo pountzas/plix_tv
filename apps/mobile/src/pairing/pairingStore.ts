@@ -1,3 +1,5 @@
+import { PlixHttpError } from '../api/types'
+
 export type PairingState = {
   baseUrl: string
   token: string
@@ -55,4 +57,40 @@ export async function loadSelectedTv(store: KeyValueStore): Promise<string | nul
     return null
   }
   return raw
+}
+
+export class UnpairServerError extends Error {
+  constructor(cause: unknown) {
+    const message = cause instanceof Error ? cause.message : 'Unpair failed'
+    super(message)
+    this.name = 'UnpairServerError'
+  }
+}
+
+export async function forgetLocalPairing(store: KeyValueStore): Promise<void> {
+  await savePairing(null, store)
+  if (store.deleteItem) {
+    await store.deleteItem(SELECTED_TV_KEY)
+  }
+}
+
+function isBenignUnpairHttpError(error: unknown): boolean {
+  return error instanceof PlixHttpError && (error.status === 401 || error.status === 404)
+}
+
+export async function unpairFromServer(input: {
+  deviceId: string
+  deleteDevice: (deviceId: string) => Promise<void>
+  store: KeyValueStore
+}): Promise<void> {
+  try {
+    await input.deleteDevice(input.deviceId)
+  } catch (error) {
+    if (isBenignUnpairHttpError(error)) {
+      await forgetLocalPairing(input.store)
+      return
+    }
+    throw new UnpairServerError(error)
+  }
+  await forgetLocalPairing(input.store)
 }

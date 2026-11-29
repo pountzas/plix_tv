@@ -1,7 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import * as React from 'react'
 import TestRenderer from 'react-test-renderer'
-import { act } from 'react'
 import { beforeEach, expect, test, vi } from 'vitest'
 import { PAIRING_KEY } from '../pairing/pairingStore'
 import { PLAYBACK_PREFERENCES_KEY } from '../player/playbackPreferences'
@@ -17,6 +16,23 @@ const stableAdapter = {
 
 vi.mock('../pairing/secureStoreAdapter', () => ({
   createSecureStoreAdapter: () => stableAdapter,
+}))
+
+vi.mock('react-native-safe-area-context', () => ({
+  useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
+  SafeAreaProvider: ({ children }: { children: React.ReactNode }) => children,
+}))
+
+vi.mock('../api/client', () => ({
+  createClient: () => ({
+    getServerInfo: async () => ({
+      name: 'NIKOS-PC',
+      version: '0.1.0',
+      apiVersion: '0.1.0-slice1',
+    }),
+    probeServerHealth: async () => ({ online: true, latencyMs: 5 }),
+    deleteDevice: async () => undefined,
+  }),
 }))
 
 const SECRET_TOKEN = 'super-secret-bearer-token-xyz'
@@ -43,31 +59,43 @@ test('SettingsScreen never renders the bearer token value', async () => {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   })
-  let tree: TestRenderer.ReactTestRenderer
-  await act(async () => {
-    tree = TestRenderer.create(
-      <QueryClientProvider client={client}>
-        <SettingsScreen onNeedPair={() => undefined} />
-      </QueryClientProvider>,
-    )
-  })
-  const json = JSON.stringify(tree!.toJSON())
-  expect(json).not.toContain(SECRET_TOKEN)
-  expect(json).toContain('Token saved securely')
+  const tree = TestRenderer.create(
+    <QueryClientProvider client={client}>
+      <SettingsScreen onNeedPair={() => undefined} store={stableAdapter} />
+    </QueryClientProvider>,
+  )
+  for (let attempt = 0; attempt < 20; attempt += 1) {
+    await new Promise((resolve) => {
+      setTimeout(resolve, 0)
+    })
+    const json = JSON.stringify(tree.toJSON())
+    if (json.includes('Token saved securely')) {
+      expect(json).not.toContain(SECRET_TOKEN)
+      return
+    }
+  }
+  expect(JSON.stringify(tree.toJSON())).toContain('Token saved securely')
 })
 
 test('SettingsScreen shows Quality Original read-only', async () => {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   })
-  let tree: TestRenderer.ReactTestRenderer
-  await act(async () => {
-    tree = TestRenderer.create(
-      <QueryClientProvider client={client}>
-        <SettingsScreen onNeedPair={() => undefined} />
-      </QueryClientProvider>,
-    )
-  })
-  const json = JSON.stringify(tree!.toJSON())
+  const tree = TestRenderer.create(
+    <QueryClientProvider client={client}>
+      <SettingsScreen onNeedPair={() => undefined} store={stableAdapter} />
+    </QueryClientProvider>,
+  )
+  for (let attempt = 0; attempt < 20; attempt += 1) {
+    await new Promise((resolve) => {
+      setTimeout(resolve, 0)
+    })
+    const json = JSON.stringify(tree.toJSON())
+    if (json.includes('Original')) {
+      expect(json).toContain('Original')
+      return
+    }
+  }
+  const json = JSON.stringify(tree.toJSON())
   expect(json).toContain('Original')
 })

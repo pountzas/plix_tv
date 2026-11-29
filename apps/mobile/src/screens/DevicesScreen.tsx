@@ -13,12 +13,10 @@ import type { PairingState, KeyValueStore } from '../pairing/pairingStore'
 import { loadPairing } from '../pairing/pairingStore'
 import { createSecureStoreAdapter } from '../pairing/secureStoreAdapter'
 import { colors, fonts, radius, spacing, typography } from '../theme/tokens'
+import { serverConnectionStyles as shared } from './serverConnectionStyles'
 import { pairAnotherDeviceInstructions } from './devicesScreenCopy'
-import {
-  healthBadgeLabel,
-  healthBadgeStyle,
-  healthCheckLineForUi,
-} from './devicesScreenHealth'
+import { healthBadgeStyle, healthCheckLineForUi } from './devicesScreenHealth'
+import { ServerHealthBadge } from './ServerHealthBadge'
 import { pairedDeviceRows } from './devicesView'
 
 type DevicesScreenProps = {
@@ -78,7 +76,7 @@ export function DevicesScreen({ onNeedPair, store }: DevicesScreenProps) {
 
   if (pairing === undefined || pairing === null) {
     return (
-      <View style={styles.centered}>
+      <View style={shared.centered}>
         <ActivityIndicator color={colors.accent} />
       </View>
     )
@@ -93,15 +91,15 @@ export function DevicesScreen({ onNeedPair, store }: DevicesScreenProps) {
 
   return (
     <ScrollView
-      style={styles.root}
+      style={shared.screenShell}
       contentContainerStyle={[
-        styles.content,
+        shared.screenContent,
         { paddingTop: Math.max(insets.top, spacing.lg) },
       ]}
     >
-      <Text style={styles.screenTitle}>Devices</Text>
+      <Text style={shared.screenTitle}>Devices</Text>
 
-      <View style={styles.card}>
+      <View style={shared.card}>
         <View style={styles.serverHeader}>
           <View style={styles.serverTitleBlock}>
             <Text style={styles.serverName}>{serverName}</Text>
@@ -109,39 +107,17 @@ export function DevicesScreen({ onNeedPair, store }: DevicesScreenProps) {
               Plix TV desktop · media server
             </Text>
           </View>
-          <View
-            style={[
-              styles.badge,
-              healthStyle === 'online'
-                ? styles.badgeOnline
-                : healthStyle === 'offline'
-                  ? styles.badgeOffline
-                  : styles.badgeChecking,
-            ]}
-          >
-            <Text
-              style={[
-                styles.badgeText,
-                healthStyle === 'online'
-                  ? styles.badgeTextOnline
-                  : healthStyle === 'offline'
-                    ? styles.badgeTextOffline
-                    : styles.badgeTextChecking,
-              ]}
-            >
-              {healthBadgeLabel(healthQuery.data)}
-            </Text>
-          </View>
+          <ServerHealthBadge health={healthQuery.data} />
         </View>
 
-        <Text style={styles.metaLabel}>Address</Text>
-        <Text style={styles.address}>{pairing.baseUrl}</Text>
+        <Text style={shared.metaLabel}>Address</Text>
+        <Text style={shared.address}>{pairing.baseUrl}</Text>
 
-        <Text style={styles.metaLabel}>Health check</Text>
-        <Text style={styles.healthMono}>{healthLine}</Text>
+        <Text style={shared.metaLabel}>Health check</Text>
+        <Text style={shared.healthMono}>{healthLine}</Text>
       </View>
 
-      <Text style={styles.sectionTitle}>Paired devices</Text>
+      <Text style={shared.sectionTitle}>Paired devices</Text>
       {devicesQuery.isPending ? (
         <ActivityIndicator color={colors.accent} style={styles.inlineSpinner} />
       ) : devicesQuery.isError ? (
@@ -160,8 +136,8 @@ export function DevicesScreen({ onNeedPair, store }: DevicesScreenProps) {
         </View>
       )}
 
-      <Text style={styles.sectionTitle}>Pair another device</Text>
-      <View style={styles.card}>
+      <Text style={shared.sectionTitle}>Pair another device</Text>
+      <View style={shared.card}>
         <Text style={styles.instructions}>{pairAnotherDeviceInstructions}</Text>
       </View>
     </ScrollView>
@@ -169,36 +145,6 @@ export function DevicesScreen({ onNeedPair, store }: DevicesScreenProps) {
 }
 
 const styles = StyleSheet.create({
-  root: {
-    flex: 1,
-    backgroundColor: colors.bg,
-  },
-  content: {
-    paddingHorizontal: spacing.lg,
-    paddingBottom: spacing.xxl,
-    gap: spacing.md,
-  },
-  centered: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: colors.bg,
-  },
-  screenTitle: {
-    fontFamily: fonts.sans,
-    fontSize: typography.size.display,
-    fontWeight: '700',
-    color: colors.text,
-    marginBottom: spacing.sm,
-  },
-  card: {
-    backgroundColor: colors.surface,
-    borderRadius: radius.md,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.border,
-    padding: spacing.lg,
-    gap: spacing.sm,
-  },
   serverHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
@@ -219,59 +165,6 @@ const styles = StyleSheet.create({
     fontFamily: fonts.sans,
     fontSize: typography.size.body,
     color: colors.textMuted,
-  },
-  badge: {
-    borderRadius: radius.full,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.xs,
-  },
-  badgeOnline: {
-    backgroundColor: 'rgba(74, 222, 128, 0.15)',
-  },
-  badgeOffline: {
-    backgroundColor: 'rgba(248, 113, 113, 0.15)',
-  },
-  badgeChecking: {
-    backgroundColor: colors.surfaceRaised,
-  },
-  badgeText: {
-    fontFamily: fonts.sans,
-    fontSize: typography.size.caption,
-    fontWeight: '600',
-  },
-  badgeTextOnline: {
-    color: colors.success,
-  },
-  badgeTextOffline: {
-    color: colors.danger,
-  },
-  badgeTextChecking: {
-    color: colors.textMuted,
-  },
-  metaLabel: {
-    marginTop: spacing.sm,
-    fontFamily: fonts.sans,
-    fontSize: typography.size.caption,
-    color: colors.textSubtle,
-    textTransform: 'uppercase',
-    letterSpacing: 0.5,
-  },
-  address: {
-    fontFamily: fonts.mono,
-    fontSize: typography.size.body,
-    color: colors.text,
-  },
-  healthMono: {
-    fontFamily: fonts.mono,
-    fontSize: typography.size.caption,
-    color: colors.textMuted,
-  },
-  sectionTitle: {
-    marginTop: spacing.md,
-    fontFamily: fonts.sans,
-    fontSize: typography.size.title,
-    fontWeight: '600',
-    color: colors.text,
   },
   deviceList: {
     gap: spacing.sm,
