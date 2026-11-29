@@ -6,8 +6,8 @@ use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::Json;
 use media_core::{
-    count_video_files, scan_library_with_progress, LibraryKind, Probe, ProbeError, ProbeResult,
-    ScanLibrary, ScanSummary,
+    scan_library_with_progress, LibraryKind, Probe, ProbeError, ProbeResult, ScanLibrary,
+    ScanSummary,
 };
 use media_db::{
     get_library, get_library_scan, list_movies, list_shows, scan_music_library,
@@ -19,6 +19,7 @@ use time::OffsetDateTime;
 
 use crate::auth::{require_trusted_local, TrustedLocal};
 use crate::db_catalog::DbCatalog;
+use crate::scan_registry::ScanGuard;
 use crate::AppState;
 
 #[derive(Debug, Serialize, PartialEq, Eq)]
@@ -53,6 +54,10 @@ pub struct LibraryScanStatusDto {
     pub finished_at: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub last_summary: Option<ScanSummaryDto>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub last_error: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub last_error_at: Option<String>,
 }
 
 #[derive(Debug, Serialize, Deserialize, PartialEq, Eq, Clone, Copy)]
@@ -119,6 +124,24 @@ fn record_to_summary(record: &LibraryScanRecord) -> ScanSummaryDto {
     }
 }
 
+fn idle_scan_status(
+    state: &AppState,
+    library_id: &str,
+    last: Option<LibraryScanRecord>,
+) -> LibraryScanStatusDto {
+    let last_error = state.library_scans.get_last_error(library_id);
+    LibraryScanStatusDto {
+        state: ScanStateDto::Idle,
+        files_seen: 0,
+        files_total: 0,
+        started_at: None,
+        finished_at: last.as_ref().map(|row| row.finished_at.clone()),
+        last_summary: last.as_ref().map(record_to_summary),
+        last_error: last_error.as_ref().map(|e| e.message.clone()),
+        last_error_at: last_error.and_then(|e| e.at.format(&Rfc3339).ok()),
+    }
+}
+
 pub async fn get_library_scan_handler(
     State(state): State<AppState>,
     AxumPath(library_id): AxumPath<String>,
@@ -138,20 +161,15 @@ pub async fn get_library_scan_handler(
             started_at: active.started_at.format(&Rfc3339).ok(),
             finished_at: None,
             last_summary: None,
+            last_error: None,
+            last_error_at: None,
         }));
     }
 
     let last = get_library_scan(&state.pool, &library_id)
         .await
         .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
-    Ok(Json(LibraryScanStatusDto {
-        state: ScanStateDto::Idle,
-        files_seen: 0,
-        files_total: 0,
-        started_at: None,
-        finished_at: last.as_ref().map(|row| row.finished_at.clone()),
-        last_summary: last.as_ref().map(record_to_summary),
-    }))
+    Ok(Json(idle_scan_status(&state, &library_id, last)))
 }
 
 pub async fn scan_library_handler(
@@ -168,24 +186,24 @@ pub async fn scan_library_handler(
         return Err(StatusCode::NOT_FOUND);
     };
 
-    if !state.library_scans.try_begin(&library_id) {
+    let Some(guard) = state.library_scans.try_begin(&library_id) else {
         return Err(StatusCode::CONFLICT);
-    }
-
-    if library.kind != LibraryKind::Music {
-        if let Ok(files_total) = count_video_files(Path::new(&library.path)) {
-            state
-                .library_scans
-                .set_progress(&library_id, 0, files_total);
-        }
-    }
+    };
 
     if query.is_async {
         let run_state = state.clone();
         let run_library = library.clone();
         let library_id_for_status = library_id.clone();
         tokio::spawn(async move {
-            let _ = run_library_scan(&run_state, &run_library).await;
+            let library_id_log = guard.id().to_string();
+            match run_library_scan(run_state.clone(), run_library, guard).await {
+                Ok(_) => {}
+                Err(status) => {
+                    eprintln!(
+                        "async library scan failed: library_id={library_id_log} http_status={status}"
+                    );
+                }
+            }
         });
 
         let active = state
@@ -205,28 +223,38 @@ pub async fn scan_library_handler(
                 started_at: active.started_at.format(&Rfc3339).ok(),
                 finished_at: None,
                 last_summary: None,
+                last_error: None,
+                last_error_at: None,
             }),
         )
             .into_response());
     }
 
-    match run_library_scan(&state, &library).await {
-        Ok(dto) => Ok((StatusCode::OK, Json(dto)).into_response()),
-        Err(status) => Err(status),
+    let handle = tokio::spawn(async move { run_library_scan(state.clone(), library, guard).await });
+    match handle.await {
+        Ok(Ok(dto)) => Ok((StatusCode::OK, Json(dto)).into_response()),
+        Ok(Err(status)) => Err(status),
+        Err(_) => Err(StatusCode::INTERNAL_SERVER_ERROR),
     }
 }
 
 async fn run_library_scan(
-    state: &AppState,
-    library: &LibraryRecord,
+    state: AppState,
+    library: LibraryRecord,
+    guard: ScanGuard,
 ) -> Result<ScanSummaryDto, StatusCode> {
-    let library_id = library.id.clone();
-    let result = if library.kind == LibraryKind::Music {
-        state.library_scans.set_progress(&library_id, 0, 1);
-        let tracks = scan_music_library(&state.pool, library)
+    let library_id = guard.id().to_string();
+    let registry = guard.registry().clone();
+
+    let result: Result<ScanSummaryDto, StatusCode> = if library.kind == LibraryKind::Music {
+        registry.set_progress(&library_id, 0, 1);
+        let tracks = scan_music_library(&state.pool, &library)
             .await
-            .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
-        state.library_scans.set_progress(&library_id, 1, 1);
+            .map_err(|err| {
+                registry.record_error(&library_id, err.to_string());
+                StatusCode::INTERNAL_SERVER_ERROR
+            })?;
+        registry.set_progress(&library_id, 1, 1);
         Ok(ScanSummaryDto {
             files_seen: tracks,
             movies_upserted: 0,
@@ -239,13 +267,7 @@ async fn run_library_scan(
             kind: library.kind,
             path: library.path.clone(),
         };
-        let files_total = count_video_files(Path::new(&library.path))
-            .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
-        state
-            .library_scans
-            .set_progress(&library_id, 0, files_total);
         let pool = state.pool.clone();
-        let registry = state.library_scans.clone();
         let progress_library_id = library_id.clone();
         let probe = Arc::new(LogProbe {
             inner: state.probe.clone(),
@@ -263,28 +285,32 @@ async fn run_library_scan(
             })
         })
         .await
-        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
-        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+        .map_err(|join_err| {
+            guard
+                .registry()
+                .record_error(&library_id, join_err.to_string());
+            StatusCode::INTERNAL_SERVER_ERROR
+        })?
+        .map_err(|scan_err| {
+            guard
+                .registry()
+                .record_error(&library_id, scan_err.to_string());
+            StatusCode::INTERNAL_SERVER_ERROR
+        })?;
         Ok(summary.into())
     };
 
+    let dto = result?;
+    persist_scan(&state.pool, &library_id, &dto).await?;
+
     let poster_state = state.clone();
     let poster_library_id = library_id.clone();
-    match result {
-        Ok(dto) => {
-            persist_scan(&state.pool, &library_id, &dto).await?;
-            state.library_scans.finish(&library_id);
-            tokio::spawn(async move {
-                store_movie_posters(&poster_state, &poster_library_id).await;
-                store_show_posters(&poster_state, &poster_library_id).await;
-            });
-            Ok(dto)
-        }
-        Err(status) => {
-            state.library_scans.finish(&library_id);
-            Err(status)
-        }
-    }
+    tokio::spawn(async move {
+        store_movie_posters(&poster_state, &poster_library_id).await;
+        store_show_posters(&poster_state, &poster_library_id).await;
+    });
+
+    Ok(dto)
 }
 
 async fn store_movie_posters(state: &AppState, library_id: &str) {

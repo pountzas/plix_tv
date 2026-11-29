@@ -259,11 +259,6 @@ fn empty_probe_result() -> ProbeResult {
     }
 }
 
-pub fn count_video_files(root: &Path) -> Result<u32, ScanError> {
-    let files = collect_video_files(root)?;
-    Ok(u32::try_from(files.len()).unwrap_or(u32::MAX))
-}
-
 fn collect_video_files(root: &Path) -> Result<Vec<PathBuf>, ScanError> {
     let mut out = Vec::new();
     collect_video_files_rec(root, &mut out)?;

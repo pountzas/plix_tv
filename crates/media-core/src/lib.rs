@@ -27,8 +27,7 @@ pub use probe::{
     SubtitleStream, VideoStream,
 };
 pub use scan::{
-    count_video_files, scan_library, scan_library_with_progress, stable_episode_id,
-    stable_movie_id, stable_season_id, stable_show_id, Catalog, CatalogEpisode, CatalogError,
-    CatalogMediaFile, CatalogMovie, CatalogSeason, CatalogShow, ScanError, ScanLibrary,
-    ScanSummary,
+    scan_library, scan_library_with_progress, stable_episode_id, stable_movie_id, stable_season_id,
+    stable_show_id, Catalog, CatalogEpisode, CatalogError, CatalogMediaFile, CatalogMovie,
+    CatalogSeason, CatalogShow, ScanError, ScanLibrary, ScanSummary,
 };
