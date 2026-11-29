@@ -55,3 +55,15 @@ fn returns_unrecognized_for_random_file() {
     let name = parse_media_file_name("vacation_photos_2023.zip");
     assert_eq!(name, ParsedMediaName::Unrecognized);
 }
+
+#[test]
+fn parses_yify_style_scene_movie_with_quality_tags() {
+    let name = parse_media_file_name("Movie.Name.2019.1080p.BluRay.x264-[YTS.MX].mp4");
+    assert_eq!(
+        name,
+        ParsedMediaName::Movie(ParsedMovie {
+            title: "Movie Name".to_string(),
+            year: Some(2019),
+        }),
+    );
+}
