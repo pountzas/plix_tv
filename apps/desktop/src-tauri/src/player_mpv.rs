@@ -554,9 +554,9 @@ mod tests {
             .load("http://127.0.0.1:32400/stream/embedded")
             .expect("embedded load");
 
-        player.set_embed_wid(None);
         player.stop_playback().expect("stop after embed");
 
+        std::fs::remove_file(&stub.args_file).ok();
         player
             .load("http://127.0.0.1:32400/stream/external")
             .expect("load after stop");
