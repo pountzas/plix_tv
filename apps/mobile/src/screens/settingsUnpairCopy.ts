@@ -1,4 +1,3 @@
-import { PlixHttpError } from '../api/types'
 import { UnpairServerError } from '../pairing/pairingStore'
 
 export const UNPAIR_GENERIC_FAILURE =
