@@ -116,11 +116,10 @@ fn file_stem(file_name: &str) -> &str {
 
 fn parse_paren_year_movie(stem: &str) -> Option<ParsedMovie> {
     let stem = stem.trim();
-    let open = stem.rfind(" (")?;
-    if !stem.ends_with(')') {
-        return None;
-    }
-    let year_str = &stem[open + 2..stem.len() - 1];
+    let open = stem.find(" (")?;
+    let after_open = &stem[open + 2..];
+    let close = after_open.find(')')?;
+    let year_str = after_open[..close].trim();
     let year = year_str
         .parse::<u16>()
         .ok()
@@ -136,18 +135,61 @@ fn parse_paren_year_movie(stem: &str) -> Option<ParsedMovie> {
 }
 
 fn parse_dot_style_movie(stem: &str) -> Option<ParsedMovie> {
+    if !stem.contains('.') {
+        return None;
+    }
+    let stem = strip_bracket_tags(stem);
     let parts: Vec<&str> = stem.split('.').filter(|p| !p.is_empty()).collect();
     if parts.len() < 2 {
         return None;
     }
-    let year = parts
-        .last()?
-        .parse::<u16>()
-        .ok()
-        .filter(|y| (1900..=2100).contains(y))?;
-    let title = parts[..parts.len() - 1].join(" ");
+    let year_idx = parts
+        .iter()
+        .position(|part| parse_year_token(part).is_some())?;
+    if year_idx == 0 {
+        return None;
+    }
+    let year = parse_year_token(parts[year_idx])?;
+    let title = parts[..year_idx]
+        .iter()
+        .map(|part| part.replace('_', " "))
+        .collect::<Vec<_>>()
+        .join(" ");
+    if title.trim().is_empty() {
+        return None;
+    }
     Some(ParsedMovie {
         title,
         year: Some(year),
     })
+}
+
+fn strip_bracket_tags(stem: &str) -> String {
+    let mut out = String::with_capacity(stem.len());
+    let bytes = stem.as_bytes();
+    let mut idx = 0;
+    while idx < bytes.len() {
+        if bytes[idx] == b'[' {
+            idx += 1;
+            while idx < bytes.len() && bytes[idx] != b']' {
+                idx += 1;
+            }
+            if idx < bytes.len() {
+                idx += 1;
+            }
+        } else {
+            out.push(bytes[idx] as char);
+            idx += 1;
+        }
+    }
+    out.trim().to_string()
+}
+
+fn parse_year_token(part: &str) -> Option<u16> {
+    if part.len() != 4 || !part.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    part.parse::<u16>()
+        .ok()
+        .filter(|y| (1900..=2100).contains(y))
 }
