@@ -29,6 +29,7 @@ function fakeClient(session: PlaybackSessionResponse): {
       return session
     },
     listDevices: async () => [],
+    deleteDevice: async () => undefined,
     getServerInfo: async () => {
       throw new Error('not implemented')
     },
