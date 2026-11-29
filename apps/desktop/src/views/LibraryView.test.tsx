@@ -32,20 +32,13 @@ function baseClient(overrides: Partial<PlixClient> = {}): PlixClient {
   }
 }
 
-function renderLibraryView(
-  client: PlixClient,
-  onPlay = vi.fn(),
-) {
+function renderLibraryView(client: PlixClient) {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   })
   return render(
     <QueryClientProvider client={queryClient}>
-      <LibraryView
-        client={client}
-        baseUrl="http://127.0.0.1:32400"
-        onPlay={onPlay}
-      />
+      <LibraryView client={client} baseUrl="http://127.0.0.1:32400" />
     </QueryClientProvider>,
   )
 }
@@ -144,13 +137,11 @@ describe('LibraryView', () => {
 
   it('does not start playback when a poster card is clicked', async () => {
     const createPlaybackSession = vi.fn()
-    const onPlay = vi.fn()
     renderLibraryView(
       baseClient({
         listMovies: vi.fn().mockResolvedValue(sampleMovies),
         createPlaybackSession,
       }),
-      onPlay,
     )
 
     fireEvent.click(
@@ -161,7 +152,6 @@ describe('LibraryView', () => {
       await screen.findByRole('heading', { name: 'Heat' }),
     ).toBeTruthy()
     expect(createPlaybackSession).not.toHaveBeenCalled()
-    expect(onPlay).not.toHaveBeenCalled()
   })
 
   it('resumes continue-watching items with saved position', async () => {

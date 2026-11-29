@@ -542,6 +542,36 @@ mod tests {
     }
 
     #[test]
+    fn stop_after_embed_clears_wid_before_next_spawn_omits_wid_flag() {
+        let ipc_path = test_ipc_path("embed-stop-clear");
+        let server = FakeIpc::listen(&ipc_path).expect("ipc server");
+        let stub = MpvStub::stay();
+        let mut player = MpvPlayer::with_ipc_path(stub.launch.clone(), &ipc_path);
+        let embed_wid = 0x0001_2345usize as isize;
+
+        player.set_embed_wid(Some(embed_wid));
+        player
+            .load("http://127.0.0.1:32400/stream/embedded")
+            .expect("embedded load");
+
+        player.set_embed_wid(None);
+        player.stop_playback().expect("stop after embed");
+
+        player
+            .load("http://127.0.0.1:32400/stream/external")
+            .expect("load after stop");
+        drop(server);
+
+        let args = wait_for_args(&stub.args_file, Duration::from_secs(3));
+        assert!(
+            !args
+                .lines()
+                .any(|line| line.trim_start().starts_with("--wid=")),
+            "mpv relaunch after stop must not embed: {args}"
+        );
+    }
+
+    #[test]
     fn stop_playback_sends_stop_over_ipc_and_shuts_down_mpv() {
         let ipc_path = test_ipc_path("stop");
         let server = FakeIpc::listen(&ipc_path).expect("ipc server");
