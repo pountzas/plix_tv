@@ -1,9 +1,9 @@
 use std::net::SocketAddr;
 
 use axum::body::Body;
+use axum::extract::ConnectInfo;
 use axum::http::{Request, StatusCode};
 use http_body_util::BodyExt;
-use axum::extract::ConnectInfo;
 use media_server::{app, server_display_name, AppState, API_VERSION};
 use sqlx::sqlite::{SqliteConnectOptions, SqlitePool};
 use tower::ServiceExt;
@@ -33,12 +33,12 @@ async fn test_state() -> AppState {
 async fn get_server_returns_name_version_and_api_version() {
     let app = app(test_state().await);
     let response = app
-        .oneshot(
-            local(Request::builder()
+        .oneshot(local(
+            Request::builder()
                 .uri("/api/server")
                 .body(Body::empty())
-                .unwrap()),
-        )
+                .unwrap(),
+        ))
         .await
         .unwrap();
 
@@ -59,10 +59,9 @@ async fn lan_server_without_bearer_returns_401() {
         .uri("/api/server")
         .body(Body::empty())
         .unwrap();
-    request.extensions_mut().insert(ConnectInfo(SocketAddr::from((
-        [10, 0, 0, 8],
-        50_000,
-    ))));
+    request
+        .extensions_mut()
+        .insert(ConnectInfo(SocketAddr::from(([10, 0, 0, 8], 50_000))));
     let response = app.oneshot(request).await.unwrap();
 
     assert_eq!(response.status(), StatusCode::UNAUTHORIZED);

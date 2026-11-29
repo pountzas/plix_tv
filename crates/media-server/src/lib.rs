@@ -2,7 +2,6 @@ mod app;
 mod artwork;
 mod auth;
 mod config;
-mod tls;
 mod db_catalog;
 mod hub;
 mod mdns;
@@ -12,6 +11,7 @@ mod routes;
 mod server;
 mod server_identity;
 mod state;
+mod tls;
 mod tmdb;
 mod tools;
 mod transcode;
@@ -21,16 +21,19 @@ pub use artwork::{ArtworkSource, ProviderArtwork};
 pub use config::{
     default_lan_bind_host, detect_lan_bind_ipv4, poster_dir_for, updates_dir_for, ServerConfig,
 };
-pub use tls::{cert_sha256_hex, lan_tls_paths, load_or_generate_lan_tls, rustls_client_config_pinned, LanTlsIdentity};
 pub use hub::{DeviceHub, HubError};
 pub use mdns::{advertise_lan, Bonjour, FakeBonjour, MdnsAdvertiser, MdnsError, ServiceInfo};
 pub use poster_cache::PosterCache;
+pub use routes::server::API_VERSION;
 pub use server::{
     connect_pool, loopback_addr, parse_lan_enabled, prepare_bind, serve, serve_with, LOOPBACK_BIND,
 };
-pub use routes::server::API_VERSION;
 pub use server_identity::server_display_name;
 pub use state::{AppState, HlsJob, PlaybackSession};
+pub use tls::{
+    cert_sha256_hex, lan_tls_paths, load_or_generate_lan_tls, rustls_client_config_pinned,
+    LanTlsIdentity,
+};
 pub use tmdb::{api_key_from_env, TmdbClient, TMDB_API_KEY_ENV};
 pub use tools::{bundled_dir, encoders_from_ffmpeg_list, resolve_tool};
 pub use transcode::{FakeFfmpeg, Ffmpeg, FfmpegError, FfmpegSession, FfmpegStatus};

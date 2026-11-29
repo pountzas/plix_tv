@@ -93,14 +93,14 @@ async fn transcode_session_serves_master_playlist() {
     let app = app(state);
     let created = app
         .clone()
-        .oneshot(
-            local(Request::builder()
+        .oneshot(local(
+            Request::builder()
                 .method("POST")
                 .uri("/api/playback/session")
                 .header("content-type", "application/json")
                 .body(Body::from(HEVC_SESSION))
-                .unwrap()),
-        )
+                .unwrap(),
+        ))
         .await
         .unwrap();
     assert_eq!(created.status(), StatusCode::OK);
@@ -110,13 +110,13 @@ async fn transcode_session_serves_master_playlist() {
     let url = body["url"].as_str().expect("url");
 
     let playlist = app
-        .oneshot(
-            local(Request::builder()
+        .oneshot(local(
+            Request::builder()
                 .method("GET")
                 .uri(url)
                 .body(Body::empty())
-                .unwrap()),
-        )
+                .unwrap(),
+        ))
         .await
         .unwrap();
     assert_eq!(playlist.status(), StatusCode::OK);
@@ -146,14 +146,14 @@ async fn master_playlist_waits_for_a_slow_first_segment() {
     let app = app(state);
     let created = app
         .clone()
-        .oneshot(
-            local(Request::builder()
+        .oneshot(local(
+            Request::builder()
                 .method("POST")
                 .uri("/api/playback/session")
                 .header("content-type", "application/json")
                 .body(Body::from(HEVC_SESSION))
-                .unwrap()),
-        )
+                .unwrap(),
+        ))
         .await
         .unwrap();
     assert_eq!(created.status(), StatusCode::OK);
@@ -164,13 +164,13 @@ async fn master_playlist_waits_for_a_slow_first_segment() {
 
     let started = Instant::now();
     let playlist = app
-        .oneshot(
-            local(Request::builder()
+        .oneshot(local(
+            Request::builder()
                 .method("GET")
                 .uri(url)
                 .body(Body::empty())
-                .unwrap()),
-        )
+                .unwrap(),
+        ))
         .await
         .unwrap();
     assert!(
@@ -204,14 +204,14 @@ async fn master_playlist_errors_when_ffmpeg_exits_before_it_exists() {
     let app = app(state);
     let created = app
         .clone()
-        .oneshot(
-            local(Request::builder()
+        .oneshot(local(
+            Request::builder()
                 .method("POST")
                 .uri("/api/playback/session")
                 .header("content-type", "application/json")
                 .body(Body::from(HEVC_SESSION))
-                .unwrap()),
-        )
+                .unwrap(),
+        ))
         .await
         .unwrap();
     assert_eq!(created.status(), StatusCode::OK);
@@ -222,13 +222,13 @@ async fn master_playlist_errors_when_ffmpeg_exits_before_it_exists() {
 
     let started = Instant::now();
     let playlist = app
-        .oneshot(
-            local(Request::builder()
+        .oneshot(local(
+            Request::builder()
                 .method("GET")
                 .uri(url)
                 .body(Body::empty())
-                .unwrap()),
-        )
+                .unwrap(),
+        ))
         .await
         .unwrap();
     assert_eq!(playlist.status(), StatusCode::INTERNAL_SERVER_ERROR);
@@ -262,14 +262,14 @@ async fn master_playlist_serves_playlist_when_ffmpeg_already_finished() {
     let app = app(state);
     let created = app
         .clone()
-        .oneshot(
-            local(Request::builder()
+        .oneshot(local(
+            Request::builder()
                 .method("POST")
                 .uri("/api/playback/session")
                 .header("content-type", "application/json")
                 .body(Body::from(HEVC_SESSION))
-                .unwrap()),
-        )
+                .unwrap(),
+        ))
         .await
         .unwrap();
     assert_eq!(created.status(), StatusCode::OK);
@@ -279,13 +279,13 @@ async fn master_playlist_serves_playlist_when_ffmpeg_already_finished() {
     let url = body["url"].as_str().expect("url");
 
     let playlist = app
-        .oneshot(
-            local(Request::builder()
+        .oneshot(local(
+            Request::builder()
                 .method("GET")
                 .uri(url)
                 .body(Body::empty())
-                .unwrap()),
-        )
+                .unwrap(),
+        ))
         .await
         .unwrap();
     assert_eq!(playlist.status(), StatusCode::OK);
@@ -316,14 +316,14 @@ async fn master_playlist_is_not_found_when_session_stops_during_wait() {
     let app = app(state);
     let created = app
         .clone()
-        .oneshot(
-            local(Request::builder()
+        .oneshot(local(
+            Request::builder()
                 .method("POST")
                 .uri("/api/playback/session")
                 .header("content-type", "application/json")
                 .body(Body::from(HEVC_SESSION))
-                .unwrap()),
-        )
+                .unwrap(),
+        ))
         .await
         .unwrap();
     assert_eq!(created.status(), StatusCode::OK);
@@ -337,13 +337,13 @@ async fn master_playlist_is_not_found_when_session_stops_during_wait() {
     let app_for_get = app.clone();
     let pending = tokio::spawn(async move {
         app_for_get
-            .oneshot(
-                local(Request::builder()
+            .oneshot(local(
+                Request::builder()
                     .method("GET")
                     .uri(url)
                     .body(Body::empty())
-                    .unwrap()),
-            )
+                    .unwrap(),
+            ))
             .await
             .unwrap()
     });
@@ -358,13 +358,13 @@ async fn master_playlist_is_not_found_when_session_stops_during_wait() {
 
     let deleted = app
         .clone()
-        .oneshot(
-            local(Request::builder()
+        .oneshot(local(
+            Request::builder()
                 .method("DELETE")
                 .uri(format!("/api/playback/session/{session_id}"))
                 .body(Body::empty())
-                .unwrap()),
-        )
+                .unwrap(),
+        ))
         .await
         .unwrap();
     assert_eq!(deleted.status(), StatusCode::NO_CONTENT);
@@ -387,14 +387,14 @@ async fn master_playlist_is_server_error_when_ffmpeg_status_fails() {
     let app = app(state);
     let created = app
         .clone()
-        .oneshot(
-            local(Request::builder()
+        .oneshot(local(
+            Request::builder()
                 .method("POST")
                 .uri("/api/playback/session")
                 .header("content-type", "application/json")
                 .body(Body::from(HEVC_SESSION))
-                .unwrap()),
-        )
+                .unwrap(),
+        ))
         .await
         .unwrap();
     assert_eq!(created.status(), StatusCode::OK);
@@ -405,13 +405,13 @@ async fn master_playlist_is_server_error_when_ffmpeg_status_fails() {
 
     let started = Instant::now();
     let playlist = app
-        .oneshot(
-            local(Request::builder()
+        .oneshot(local(
+            Request::builder()
                 .method("GET")
                 .uri(url)
                 .body(Body::empty())
-                .unwrap()),
-        )
+                .unwrap(),
+        ))
         .await
         .unwrap();
     assert_eq!(playlist.status(), StatusCode::INTERNAL_SERVER_ERROR);
@@ -430,14 +430,14 @@ async fn transcode_session_serves_segment() {
     let app = app(state);
     let created = app
         .clone()
-        .oneshot(
-            local(Request::builder()
+        .oneshot(local(
+            Request::builder()
                 .method("POST")
                 .uri("/api/playback/session")
                 .header("content-type", "application/json")
                 .body(Body::from(HEVC_SESSION))
-                .unwrap()),
-        )
+                .unwrap(),
+        ))
         .await
         .unwrap();
     assert_eq!(created.status(), StatusCode::OK);
@@ -448,13 +448,13 @@ async fn transcode_session_serves_segment() {
 
     let segment = app
         .clone()
-        .oneshot(
-            local(Request::builder()
+        .oneshot(local(
+            Request::builder()
                 .method("GET")
                 .uri(format!("/transcode/{session_id}/seg0.ts"))
                 .body(Body::empty())
-                .unwrap()),
-        )
+                .unwrap(),
+        ))
         .await
         .unwrap();
     assert_eq!(segment.status(), StatusCode::OK);
@@ -462,13 +462,13 @@ async fn transcode_session_serves_segment() {
     assert_eq!(bytes.as_ref(), b"seg");
 
     let escaped = app
-        .oneshot(
-            local(Request::builder()
+        .oneshot(local(
+            Request::builder()
                 .method("GET")
                 .uri(format!("/transcode/{session_id}/..%2Fsecret"))
                 .body(Body::empty())
-                .unwrap()),
-        )
+                .unwrap(),
+        ))
         .await
         .unwrap();
     assert_eq!(escaped.status(), StatusCode::NOT_FOUND);
@@ -485,14 +485,14 @@ async fn delete_playback_session_stops_ffmpeg() {
     let app = app(state);
     let created = app
         .clone()
-        .oneshot(
-            local(Request::builder()
+        .oneshot(local(
+            Request::builder()
                 .method("POST")
                 .uri("/api/playback/session")
                 .header("content-type", "application/json")
                 .body(Body::from(HEVC_SESSION))
-                .unwrap()),
-        )
+                .unwrap(),
+        ))
         .await
         .unwrap();
     assert_eq!(created.status(), StatusCode::OK);
@@ -503,42 +503,47 @@ async fn delete_playback_session_stops_ffmpeg() {
 
     let stopped = app
         .clone()
-        .oneshot(
-            local(Request::builder()
+        .oneshot(local(
+            Request::builder()
                 .method("DELETE")
                 .uri(format!("/api/playback/session/{session_id}"))
                 .body(Body::empty())
-                .unwrap()),
-        )
+                .unwrap(),
+        ))
         .await
         .unwrap();
     assert_eq!(stopped.status(), StatusCode::NO_CONTENT);
     let ids = fake.stopped_ids().expect("stopped ids");
     assert_eq!(ids.len(), 1, "fake should record one stop, got {ids:?}");
-    assert_eq!(fake.started_modes().expect("modes"), vec![PlaybackMode::Transcode]);
-    assert!(!std::env::temp_dir().join(format!("plix-hls-{session_id}")).exists());
+    assert_eq!(
+        fake.started_modes().expect("modes"),
+        vec![PlaybackMode::Transcode]
+    );
+    assert!(!std::env::temp_dir()
+        .join(format!("plix-hls-{session_id}"))
+        .exists());
 
     let again = app
         .clone()
-        .oneshot(
-            local(Request::builder()
+        .oneshot(local(
+            Request::builder()
                 .method("DELETE")
                 .uri(format!("/api/playback/session/{session_id}"))
                 .body(Body::empty())
-                .unwrap()),
-        )
+                .unwrap(),
+        ))
         .await
         .unwrap();
     assert_eq!(again.status(), StatusCode::NOT_FOUND);
 
     let missing = app
-        .oneshot(
-            local(Request::builder()
+        .oneshot(local(
+            Request::builder()
                 .method("DELETE")
                 .uri("/api/playback/session/does-not-exist")
                 .body(Body::empty())
-                .unwrap()),
-        )
+                .unwrap(),
+        ))
         .await
         .unwrap();
     assert_eq!(missing.status(), StatusCode::NOT_FOUND);
@@ -581,5 +586,8 @@ async fn remux_session_records_remux_mode() {
         .await
         .unwrap();
     assert_eq!(response.status(), StatusCode::OK);
-    assert_eq!(fake.started_modes().expect("modes"), vec![PlaybackMode::Remux]);
+    assert_eq!(
+        fake.started_modes().expect("modes"),
+        vec![PlaybackMode::Remux]
+    );
 }
