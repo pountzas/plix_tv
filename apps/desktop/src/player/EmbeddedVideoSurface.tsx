@@ -3,7 +3,7 @@ import { getCurrentWindow } from '@tauri-apps/api/window'
 import { useCallback, useEffect, useRef } from 'react'
 import { layoutRectToPhysicalBounds } from '../lib/videoBounds'
 
-export type EmbeddedVideoSurfaceProps = {
+type EmbeddedVideoSurfaceProps = {
   streamUrl: string | null
 }
 

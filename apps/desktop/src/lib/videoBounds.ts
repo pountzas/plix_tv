@@ -1,11 +1,11 @@
-export type PhysicalBounds = {
+type PhysicalBounds = {
   x: number
   y: number
   width: number
   height: number
 }
 
-export type LayoutRect = {
+type LayoutRect = {
   left: number
   top: number
   width: number

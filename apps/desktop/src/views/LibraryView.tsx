@@ -5,7 +5,7 @@ import { joinStreamUrl } from '../lib/urls'
 import { EmbeddedVideoSurface } from '../player/EmbeddedVideoSurface'
 import { usePlayerChromeStore } from '../stores/playerChromeStore'
 
-export type LibraryViewProps = {
+type LibraryViewProps = {
   client: PlixClient
   baseUrl: string
   onPlay?: (streamUrl: string) => void
