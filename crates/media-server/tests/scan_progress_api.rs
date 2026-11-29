@@ -1,3 +1,5 @@
+#![allow(clippy::await_holding_lock)]
+
 use std::path::Path;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
@@ -107,6 +109,7 @@ async fn get_scan_reports_progress_while_async_scan_runs() {
     assert_eq!(start.status(), StatusCode::ACCEPTED);
 
     let mut saw_scanning = false;
+    let mut saw_progress_sample = false;
     for _ in 0..40 {
         let progress = app(state.clone())
             .oneshot(local(
@@ -124,9 +127,17 @@ async fn get_scan_reports_progress_while_async_scan_runs() {
                 .expect("progress json");
         if body["state"] == "scanning" {
             saw_scanning = true;
-            assert!(body["filesTotal"].as_u64().unwrap_or(0) >= 1);
+            let seen = body["filesSeen"].as_u64().unwrap_or(0);
+            let total = body["filesTotal"].as_u64().unwrap_or(0);
+            if seen > 0 && total > 0 && seen <= total {
+                saw_progress_sample = true;
+            }
         }
         if body["state"] == "idle" && saw_scanning {
+            assert!(
+                saw_progress_sample,
+                "expected at least one progress sample with 0 < filesSeen <= filesTotal"
+            );
             assert!(body["lastSummary"]["filesSeen"].as_u64().unwrap_or(0) >= 1);
             return;
         }
@@ -225,4 +236,122 @@ async fn list_libraries_includes_persisted_last_scan_after_restart() {
     assert_eq!(lib["id"], library_id);
     assert!(lib["lastScan"].is_object());
     assert!(lib["lastScan"]["filesSeen"].as_u64().unwrap_or(0) >= 1);
+}
+
+#[tokio::test]
+async fn scan_releases_registry_after_missing_library_path_returns_500() {
+    let _lock = SCAN_PROGRESS_TEST_LOCK
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let state = test_state_with_probe(Arc::new(FakeProbe::new(ProbeResult {
+        container: String::new(),
+        duration_ms: None,
+        video: vec![],
+        audio: vec![],
+        subtitles: vec![],
+    })))
+    .await;
+    let library_id = "lib-movies-missing-path".to_string();
+    insert_library(
+        &state.pool,
+        &LibraryRecord {
+            id: library_id.clone(),
+            name: "Missing".to_string(),
+            kind: LibraryKind::Movies,
+            path: "Z:\\definitely\\not\\a\\real\\library\\path".to_string(),
+        },
+    )
+    .await
+    .expect("insert library");
+
+    let first = app(state.clone())
+        .oneshot(local(
+            Request::builder()
+                .method("POST")
+                .uri(format!("/api/libraries/{library_id}/scan"))
+                .body(Body::empty())
+                .unwrap(),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(first.status(), StatusCode::INTERNAL_SERVER_ERROR);
+
+    let second = app(state)
+        .oneshot(local(
+            Request::builder()
+                .method("POST")
+                .uri(format!("/api/libraries/{library_id}/scan"))
+                .body(Body::empty())
+                .unwrap(),
+        ))
+        .await
+        .unwrap();
+    assert_ne!(
+        second.status(),
+        StatusCode::CONFLICT,
+        "registry must release after failed scan"
+    );
+}
+
+#[tokio::test]
+async fn async_scan_failure_exposes_last_error_on_get() {
+    let _lock = SCAN_PROGRESS_TEST_LOCK
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let state = test_state_with_probe(Arc::new(FakeProbe::new(ProbeResult {
+        container: String::new(),
+        duration_ms: None,
+        video: vec![],
+        audio: vec![],
+        subtitles: vec![],
+    })))
+    .await;
+    let library_id = "lib-movies-async-error".to_string();
+    insert_library(
+        &state.pool,
+        &LibraryRecord {
+            id: library_id.clone(),
+            name: "Missing async".to_string(),
+            kind: LibraryKind::Movies,
+            path: "Z:\\definitely\\not\\a\\real\\library\\path".to_string(),
+        },
+    )
+    .await
+    .expect("insert library");
+
+    let start = app(state.clone())
+        .oneshot(local(
+            Request::builder()
+                .method("POST")
+                .uri(format!("/api/libraries/{library_id}/scan?async=true"))
+                .body(Body::empty())
+                .unwrap(),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(start.status(), StatusCode::ACCEPTED);
+
+    for _ in 0..40 {
+        let progress = app(state.clone())
+            .oneshot(local(
+                Request::builder()
+                    .method("GET")
+                    .uri(format!("/api/libraries/{library_id}/scan"))
+                    .body(Body::empty())
+                    .unwrap(),
+            ))
+            .await
+            .unwrap();
+        assert_eq!(progress.status(), StatusCode::OK);
+        let body: serde_json::Value =
+            serde_json::from_slice(&progress.into_body().collect().await.unwrap().to_bytes())
+                .expect("progress json");
+        if body["state"] == "idle" {
+            assert!(body["lastError"].is_string());
+            assert!(body["lastErrorAt"].is_string());
+            return;
+        }
+        sleep(Duration::from_millis(25)).await;
+    }
+    panic!("expected idle scan status with lastError after async failure");
 }

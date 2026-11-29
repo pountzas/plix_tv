@@ -1046,6 +1046,11 @@ components:
           format: date-time
         lastSummary:
           $ref: '#/components/schemas/ScanSummaryDto'
+        lastError:
+          type: string
+        lastErrorAt:
+          type: string
+          format: date-time
 
     CreateLibraryRequest:
       type: object
