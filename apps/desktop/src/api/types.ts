@@ -86,6 +86,18 @@ export type ScanSummaryDto = {
   episodesUpserted: number
 }
 
+export type ContinueWatchingItemDto = {
+  mediaId: string
+  mediaKind: MediaKindDto
+  title: string
+  showTitle?: string
+  seasonNumber?: number
+  episodeNumber?: number
+  positionMs: number
+  durationMs?: number | null
+  posterUrl: string | null
+}
+
 export type PairingStartResponse = {
   pin: string
   expiresAt: string
@@ -109,6 +121,7 @@ export type PlixClient = {
     input: PlaybackSessionRequest,
   ) => Promise<PlaybackSessionResponse>
   scanLibrary: (libraryId: string) => Promise<ScanSummaryDto>
+  getContinueWatching: () => Promise<ContinueWatchingItemDto[]>
   startPairing: () => Promise<PairingStartResponse>
   checkHealth: () => Promise<boolean>
 }
