@@ -1,0 +1,49 @@
+import { expect, test, vi } from 'vitest'
+import { checkServerConnection } from './settingsConnection'
+
+test('checkServerConnection reports ok when health and server info succeed', async () => {
+  const client = {
+    probeServerHealth: vi.fn(async () => ({ online: true, latencyMs: 12 })),
+    getServerInfo: vi.fn(async () => ({
+      name: 'NIKOS-PC',
+      version: '0.1.0',
+      apiVersion: '0.3.0-slice3',
+    })),
+  }
+  const result = await checkServerConnection(client)
+  expect(result.ok).toBe(true)
+  if (result.ok) {
+    expect(result.serverName).toBe('NIKOS-PC')
+    expect(result.healthLine).toContain('/health')
+    expect(result.healthLine).toContain('ok')
+  }
+  expect(client.probeServerHealth).toHaveBeenCalled()
+  expect(client.getServerInfo).toHaveBeenCalled()
+})
+
+test('checkServerConnection reports error when health is offline', async () => {
+  const client = {
+    probeServerHealth: vi.fn(async () => ({ online: false, latencyMs: null })),
+    getServerInfo: vi.fn(async () => ({
+      name: 'NIKOS-PC',
+      version: '0.1.0',
+      apiVersion: '0.3.0-slice3',
+    })),
+  }
+  const result = await checkServerConnection(client)
+  expect(result.ok).toBe(false)
+  if (!result.ok) {
+    expect(result.message).toMatch(/health|offline|connection/i)
+  }
+})
+
+test('checkServerConnection reports error when getServerInfo throws', async () => {
+  const client = {
+    probeServerHealth: vi.fn(async () => ({ online: true, latencyMs: 5 })),
+    getServerInfo: vi.fn(async () => {
+      throw new Error('getServerInfo failed: 503')
+    }),
+  }
+  const result = await checkServerConnection(client)
+  expect(result.ok).toBe(false)
+})
