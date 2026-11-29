@@ -116,22 +116,36 @@ fn file_stem(file_name: &str) -> &str {
 
 fn parse_paren_year_movie(stem: &str) -> Option<ParsedMovie> {
     let stem = stem.trim();
-    let open = stem.find(" (")?;
-    let after_open = &stem[open + 2..];
-    let close = after_open.find(')')?;
-    let year_str = after_open[..close].trim();
-    let year = year_str
-        .parse::<u16>()
-        .ok()
-        .filter(|y| (1900..=2100).contains(y))?;
-    let title = stem[..open].trim();
-    if title.is_empty() {
-        return None;
+    let mut search_end = stem.len();
+    while let Some(open) = stem[..search_end].rfind(" (") {
+        let after_open = &stem[open + 2..search_end];
+        let Some(close) = after_open.find(')') else {
+            search_end = open;
+            if search_end == 0 {
+                break;
+            }
+            continue;
+        };
+        let year_str = after_open[..close].trim();
+        let year = year_str
+            .parse::<u16>()
+            .ok()
+            .filter(|y| (1900..=2100).contains(y));
+        if let Some(year) = year {
+            let title = stem[..open].trim();
+            if !title.is_empty() {
+                return Some(ParsedMovie {
+                    title: title.to_string(),
+                    year: Some(year),
+                });
+            }
+        }
+        search_end = open;
+        if search_end == 0 {
+            break;
+        }
     }
-    Some(ParsedMovie {
-        title: title.to_string(),
-        year: Some(year),
-    })
+    None
 }
 
 fn parse_dot_style_movie(stem: &str) -> Option<ParsedMovie> {
@@ -145,10 +159,11 @@ fn parse_dot_style_movie(stem: &str) -> Option<ParsedMovie> {
     }
     let year_idx = parts
         .iter()
-        .position(|part| parse_year_token(part).is_some())?;
-    if year_idx == 0 {
-        return None;
-    }
+        .enumerate()
+        .skip(1)
+        .filter(|(_, part)| parse_year_token(part).is_some())
+        .map(|(idx, _)| idx)
+        .next_back()?;
     let year = parse_year_token(parts[year_idx])?;
     let title = parts[..year_idx]
         .iter()
@@ -166,20 +181,13 @@ fn parse_dot_style_movie(stem: &str) -> Option<ParsedMovie> {
 
 fn strip_bracket_tags(stem: &str) -> String {
     let mut out = String::with_capacity(stem.len());
-    let bytes = stem.as_bytes();
-    let mut idx = 0;
-    while idx < bytes.len() {
-        if bytes[idx] == b'[' {
-            idx += 1;
-            while idx < bytes.len() && bytes[idx] != b']' {
-                idx += 1;
-            }
-            if idx < bytes.len() {
-                idx += 1;
-            }
-        } else {
-            out.push(bytes[idx] as char);
-            idx += 1;
+    let mut in_brackets = false;
+    for ch in stem.chars() {
+        match ch {
+            '[' => in_brackets = true,
+            ']' if in_brackets => in_brackets = false,
+            _ if !in_brackets => out.push(ch),
+            _ => {}
         }
     }
     out.trim().to_string()

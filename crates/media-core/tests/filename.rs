@@ -124,11 +124,7 @@ fn picks_last_year_token_when_earlier_segment_looks_like_a_year() {
             "2001 A Space Odyssey",
             1968_u16,
         ),
-        (
-            "1917.2019.1080p.BluRay.x264-[YTS.MX].mp4",
-            "1917",
-            2019,
-        ),
+        ("1917.2019.1080p.BluRay.x264-[YTS.MX].mp4", "1917", 2019),
         (
             "Blade.Runner.2049.2017.1080p.mkv",
             "Blade Runner 2049",
