@@ -8,28 +8,28 @@ import {
   type PairingState,
 } from '../pairing/pairingStore'
 
-export function useSettingsUnpair(input: {
-  pairing: Exclude<PairingState, null> | null
-  client: PlixClient | null
-  kvStore: KeyValueStore
-  onNeedPair: () => void
-}) {
+export function useSettingsUnpair(
+  pairing: Exclude<PairingState, null> | null,
+  client: PlixClient | null,
+  kvStore: KeyValueStore,
+  onNeedPair: () => void,
+) {
   const [unpairBusy, setUnpairBusy] = useState(false)
   const [unpairServerError, setUnpairServerError] = useState(false)
 
   const onUnpair = useCallback(async () => {
-    if (input.pairing === null || input.client === null) {
+    if (pairing === null || client === null) {
       return
     }
     setUnpairBusy(true)
     setUnpairServerError(false)
     try {
       await unpairFromServer({
-        deviceId: input.pairing.deviceId,
-        deleteDevice: (deviceId) => input.client!.deleteDevice(deviceId),
-        store: input.kvStore,
+        deviceId: pairing.deviceId,
+        deleteDevice: (deviceId) => client.deleteDevice(deviceId),
+        store: kvStore,
       })
-      input.onNeedPair()
+      onNeedPair()
     } catch (error) {
       if (error instanceof UnpairServerError) {
         setUnpairServerError(true)
@@ -37,18 +37,18 @@ export function useSettingsUnpair(input: {
     } finally {
       setUnpairBusy(false)
     }
-  }, [input.client, input.kvStore, input.onNeedPair, input.pairing])
+  }, [client, kvStore, onNeedPair, pairing])
 
   const onForgetLocally = useCallback(async () => {
     setUnpairBusy(true)
     try {
-      await forgetLocalPairing(input.kvStore)
-      input.onNeedPair()
+      await forgetLocalPairing(kvStore)
+      onNeedPair()
     } finally {
       setUnpairBusy(false)
       setUnpairServerError(false)
     }
-  }, [input.kvStore, input.onNeedPair])
+  }, [kvStore, onNeedPair])
 
   return { unpairBusy, unpairServerError, onUnpair, onForgetLocally }
 }

@@ -54,7 +54,7 @@ export function useSettingsPairingBootstrap(input: {
     return () => {
       cancelled = true
     }
-  }, [input.onNeedPair, kvStore])
+  }, [input, kvStore])
 
   const cycleSubtitleMode = useCallback(async () => {
     if (prefs === null) {

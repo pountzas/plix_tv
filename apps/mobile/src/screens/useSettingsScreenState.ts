@@ -25,12 +25,12 @@ export function useSettingsScreenState(input: {
   }, [bootstrap.pairing])
 
   const server = useSettingsServerStatus(client)
-  const unpair = useSettingsUnpair({
-    pairing: bootstrap.pairing,
+  const unpair = useSettingsUnpair(
+    bootstrap.pairing,
     client,
-    kvStore: bootstrap.kvStore,
-    onNeedPair: input.onNeedPair,
-  })
+    bootstrap.kvStore,
+    input.onNeedPair,
+  )
   return {
     ready: bootstrap.ready,
     pairing: bootstrap.pairing,

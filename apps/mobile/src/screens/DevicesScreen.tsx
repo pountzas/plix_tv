@@ -15,7 +15,7 @@ import { createSecureStoreAdapter } from '../pairing/secureStoreAdapter'
 import { colors, fonts, radius, spacing, typography } from '../theme/tokens'
 import { serverConnectionStyles as shared } from './serverConnectionStyles'
 import { pairAnotherDeviceInstructions } from './devicesScreenCopy'
-import { healthBadgeStyle, healthCheckLineForUi } from './devicesScreenHealth'
+import { healthCheckLineForUi } from './devicesScreenHealth'
 import { ServerHealthBadge } from './ServerHealthBadge'
 import { pairedDeviceRows } from './devicesView'
 
@@ -83,7 +83,6 @@ export function DevicesScreen({ onNeedPair, store }: DevicesScreenProps) {
   }
 
   const serverName = serverInfoQuery.data?.name ?? 'Plix server'
-  const healthStyle = healthBadgeStyle(healthQuery.data)
   const healthLine = healthCheckLineForUi(healthQuery.data)
   const deviceRows = devicesQuery.data
     ? pairedDeviceRows(devicesQuery.data, pairing.deviceId)
