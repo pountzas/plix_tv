@@ -1,45 +1,41 @@
 import { useQuery } from '@tanstack/react-query'
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import {
   ActivityIndicator,
   Button,
-  FlatList,
-  Image,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   View,
 } from 'react-native'
 import { createClient } from '../api/client'
-import type {
-  DeviceDto,
-  EpisodeDto,
-  MediaKindDto,
-  MovieDto,
-  ShowDto,
-  TrackDto,
-} from '../api/types'
-import { moviePosterSource, musicSection, showsSection } from './libraryRows'
-import { ShowsSection } from './ShowsSection'
-import { pickTv } from '../cast/pickTv'
+import type { MediaKindDto, MovieDto, ShowDto, TrackDto } from '../api/types'
+import { ContinueWatchingRow } from './ContinueWatchingRow'
+import { MoviesGrid } from './MoviesGrid'
+import { ShowsGrid } from './ShowsGrid'
+import {
+  type LibraryTab,
+  moviesGridHeading,
+  musicSection,
+  showsGridHeading,
+  sortMoviesAz,
+  sortShowsAz,
+} from './libraryRows'
 import {
   loadPairing,
-  loadSelectedTv,
   type KeyValueStore,
   type PairingState,
 } from '../pairing/pairingStore'
 import { createSecureStoreAdapter } from '../pairing/secureStoreAdapter'
-import { colors } from '../theme/tokens'
-
-type SelectedMedia = {
-  mediaId: string
-  mediaKind: MediaKindDto
-}
+import { colors, fonts, radius, spacing, typography } from '../theme/tokens'
 
 type LibraryScreenProps = {
   onNeedPair: () => void
   onPlay: (mediaId: string, mediaKind: MediaKindDto, title: string) => void
   onPlayOnTv: (mediaId: string, mediaKind: MediaKindDto) => void
+  onOpenMovie?: (movieId: string, title: string) => void
+  onOpenShow?: (showId: string) => void
   initialOpenShowId?: string
   store?: KeyValueStore
 }
@@ -47,16 +43,13 @@ type LibraryScreenProps = {
 export function LibraryScreen({
   onNeedPair,
   onPlay,
-  onPlayOnTv,
-  initialOpenShowId,
+  onPlayOnTv: _onPlayOnTv,
+  onOpenMovie,
+  onOpenShow,
   store,
 }: LibraryScreenProps) {
   const [pairing, setPairing] = useState<PairingState | undefined>(undefined)
-  const [selected, setSelected] = useState<SelectedMedia | null>(null)
-  const [openShowId, setOpenShowId] = useState<string | null>(
-    () => initialOpenShowId ?? null,
-  )
-  const [selectedTvId, setSelectedTvId] = useState<string | null>(null)
+  const [tab, setTab] = useState<LibraryTab>('movies')
 
   useEffect(() => {
     let cancelled = false
@@ -70,11 +63,6 @@ export function LibraryScreen({
         onNeedPair()
         return
       }
-      const storedTvId = await loadSelectedTv(kv)
-      if (cancelled) {
-        return
-      }
-      setSelectedTvId(storedTvId)
       setPairing(loaded)
     })()
     return () => {
@@ -82,247 +70,187 @@ export function LibraryScreen({
     }
   }, [onNeedPair, store])
 
+  const clientOpts = useMemo(() => {
+    if (pairing === undefined || pairing === null) {
+      return null
+    }
+    return {
+      baseUrl: pairing.baseUrl,
+      token: pairing.token,
+      certSha256: pairing.certSha256,
+    }
+  }, [pairing])
+
   const moviesQuery = useQuery({
-    queryKey: ['movies', pairing?.baseUrl, pairing?.token],
-    enabled: pairing !== undefined && pairing !== null,
+    queryKey: ['movies', clientOpts?.baseUrl, clientOpts?.token],
+    enabled: clientOpts !== null,
     queryFn: async (): Promise<MovieDto[]> => {
-      if (pairing === undefined || pairing === null) {
+      if (clientOpts === null) {
         return []
       }
-      const client = createClient({
-        baseUrl: pairing.baseUrl,
-        token: pairing.token,
-        certSha256: pairing.certSha256,
-      })
-      return client.listMovies()
+      return createClient(clientOpts).listMovies()
     },
   })
 
   const showsQuery = useQuery({
-    queryKey: ['shows', pairing?.baseUrl, pairing?.token],
-    enabled: pairing !== undefined && pairing !== null,
+    queryKey: ['shows', clientOpts?.baseUrl, clientOpts?.token],
+    enabled: clientOpts !== null,
     queryFn: async (): Promise<ShowDto[]> => {
-      if (pairing === undefined || pairing === null) {
+      if (clientOpts === null) {
         return []
       }
-      const client = createClient({
-        baseUrl: pairing.baseUrl,
-        token: pairing.token,
-        certSha256: pairing.certSha256,
-      })
-      return client.listShows()
-    },
-  })
-
-  const episodesQuery = useQuery({
-    queryKey: ['show-episodes', pairing?.baseUrl, pairing?.token, openShowId],
-    enabled: pairing !== undefined && pairing !== null && openShowId !== null,
-    queryFn: async (): Promise<EpisodeDto[]> => {
-      if (pairing === undefined || pairing === null || openShowId === null) {
-        return []
-      }
-      const client = createClient({
-        baseUrl: pairing.baseUrl,
-        token: pairing.token,
-        certSha256: pairing.certSha256,
-      })
-      return client.listShowEpisodes(openShowId)
+      return createClient(clientOpts).listShows()
     },
   })
 
   const tracksQuery = useQuery({
-    queryKey: ['tracks', pairing?.baseUrl, pairing?.token],
-    enabled: pairing !== undefined && pairing !== null,
+    queryKey: ['tracks', clientOpts?.baseUrl, clientOpts?.token],
+    enabled: clientOpts !== null,
     queryFn: async (): Promise<TrackDto[]> => {
-      if (pairing === undefined || pairing === null) {
+      if (clientOpts === null) {
         return []
       }
-      const client = createClient({
-        baseUrl: pairing.baseUrl,
-        token: pairing.token,
-        certSha256: pairing.certSha256,
-      })
-      return client.listTracks()
+      return createClient(clientOpts).listTracks()
     },
   })
 
-  const music = musicSection(tracksQuery.data ?? [])
-  const shows = showsSection(showsQuery.data ?? [])
-
-  const devicesQuery = useQuery({
-    queryKey: ['devices', pairing?.baseUrl, pairing?.token],
-    enabled: pairing !== undefined && pairing !== null,
+  const continueQuery = useQuery({
+    queryKey: ['continue-watching', clientOpts?.baseUrl, clientOpts?.token],
+    enabled: clientOpts !== null,
     queryFn: async () => {
-      if (pairing === undefined || pairing === null) {
+      if (clientOpts === null) {
         return []
       }
-      const client = createClient({
-        baseUrl: pairing.baseUrl,
-        token: pairing.token,
-        certSha256: pairing.certSha256,
-      })
-      return client.listDevices()
+      return createClient(clientOpts).getContinueWatching()
     },
   })
 
-  const devices = devicesQuery.data ?? []
-  const tv = pickTv(devices, selectedTvId ?? undefined)
-  const castTitle = castButtonTitle(tv, devices)
-  const castEnabled = tv !== undefined || devices.some((device) => device.kind === 'tv')
+  const serverQuery = useQuery({
+    queryKey: ['server-info', clientOpts?.baseUrl, clientOpts?.token],
+    enabled: clientOpts !== null,
+    queryFn: async () => {
+      if (clientOpts === null) {
+        throw new Error('missing pairing')
+      }
+      return createClient(clientOpts).getServerInfo()
+    },
+  })
+
+  const sortedMovies = useMemo(
+    () => sortMoviesAz(moviesQuery.data ?? []),
+    [moviesQuery.data],
+  )
+  const sortedShows = useMemo(
+    () => sortShowsAz(showsQuery.data ?? []),
+    [showsQuery.data],
+  )
+  const music = musicSection(tracksQuery.data ?? [])
+  const continueItems = continueQuery.data ?? []
+  const loadingLibrary =
+    moviesQuery.isPending || showsQuery.isPending || serverQuery.isPending
+  const loadError =
+    moviesQuery.isError || showsQuery.isError
+      ? moviesQuery.error instanceof Error
+        ? moviesQuery.error.message
+        : showsQuery.error instanceof Error
+          ? showsQuery.error.message
+          : 'Failed to load library'
+      : null
 
   if (pairing === undefined || pairing === null) {
     return (
       <View style={styles.centered}>
-        <ActivityIndicator />
+        <ActivityIndicator color={colors.accent} />
       </View>
     )
   }
 
+  const serverName = serverQuery.data?.name ?? 'Library server'
+
   return (
-    <View style={styles.container}>
-      <Text style={styles.title}>Library</Text>
-      <Button
-        title={castTitle}
-        disabled={!castEnabled || selected === null}
-        onPress={() => {
-          if (selected !== null) {
-            onPlayOnTv(selected.mediaId, selected.mediaKind)
-          }
-        }}
-      />
-      {selected === null ? (
-        <Text style={styles.hint}>
-          Select a movie or episode, then Play on TV. Tap Play for this phone.
-        </Text>
-      ) : null}
-      {moviesQuery.isPending ? <ActivityIndicator /> : null}
-      {moviesQuery.isError ? (
-        <Text style={styles.error}>
-          {moviesQuery.error instanceof Error
-            ? moviesQuery.error.message
-            : 'Failed to load movies'}
-        </Text>
-      ) : null}
-      <FlatList
-        style={styles.list}
-        data={moviesQuery.data ?? []}
-        keyExtractor={(item) => item.id}
-        renderItem={({ item }) => (
-          <MovieRow
-            movie={item}
-            pairing={pairing}
-            selected={selected?.mediaId === item.id && selected.mediaKind === 'movie'}
-            onSelect={() => setSelected({ mediaId: item.id, mediaKind: 'movie' })}
-            onPlay={() => onPlay(item.id, 'movie', item.title)}
-          />
-        )}
-        ListEmptyComponent={
-          moviesQuery.isPending ? null : (
-            <Text style={styles.empty}>No movies yet</Text>
-          )
-        }
-        ListFooterComponent={
-          <View>
-            {showsQuery.isPending ? <ActivityIndicator /> : null}
-            {showsQuery.isError ? (
-              <Text style={styles.error}>
-                {showsQuery.error instanceof Error
-                  ? showsQuery.error.message
-                  : 'Failed to load shows'}
-              </Text>
-            ) : null}
-            {shows === null ? null : (
-              <ShowsSection
-                heading={shows.heading}
-                shows={shows.shows}
-                pairing={pairing}
-                openShowId={openShowId}
-                episodes={episodesQuery.data ?? []}
-                episodesPending={episodesQuery.isLoading}
-                episodesError={
-                  episodesQuery.isError
-                    ? episodesQuery.error instanceof Error
-                      ? episodesQuery.error.message
-                      : 'Failed to load episodes'
-                    : null
-                }
-                selectedEpisodeId={selected?.mediaKind === 'episode' ? selected.mediaId : null}
-                onOpenShow={(showId) => {
-                  setOpenShowId((current) => (current === showId ? null : showId))
-                  setSelected((current) => (current?.mediaKind === 'episode' ? null : current))
-                }}
-                onSelectEpisode={(episodeId) =>
-                  setSelected({ mediaId: episodeId, mediaKind: 'episode' })
-                }
-                onPlayEpisode={(episodeId, episodeTitle) =>
-                  onPlay(episodeId, 'episode', episodeTitle)
+    <ScrollView style={styles.container} contentContainerStyle={styles.content}>
+      <Text style={styles.screenTitle}>Library</Text>
+      <Text style={styles.serverName}>{serverName}</Text>
+
+      <View style={styles.tabRow}>
+        <LibraryTabButton
+          label="Movies"
+          active={tab === 'movies'}
+          onPress={() => setTab('movies')}
+        />
+        <LibraryTabButton
+          label="TV Shows"
+          active={tab === 'shows'}
+          onPress={() => setTab('shows')}
+        />
+      </View>
+
+      {continueQuery.isPending ? null : (
+        <ContinueWatchingRow
+          items={continueItems}
+          pairing={pairing}
+          onResume={onPlay}
+        />
+      )}
+
+      {loadingLibrary ? <ActivityIndicator color={colors.accent} /> : null}
+      {loadError !== null ? <Text style={styles.error}>{loadError}</Text> : null}
+
+      {tab === 'movies' ? (
+        <MoviesGrid
+          heading={moviesGridHeading(sortedMovies.length)}
+          movies={sortedMovies}
+          pairing={pairing}
+          onOpenMovie={onOpenMovie}
+        />
+      ) : (
+        <ShowsGrid
+          heading={showsGridHeading(sortedShows.length)}
+          shows={sortedShows}
+          pairing={pairing}
+          onOpenShow={onOpenShow}
+        />
+      )}
+
+      {music === null ? null : (
+        <View style={styles.musicBlock}>
+          <Text style={styles.musicHeading}>{music.heading}</Text>
+          {music.titles.map((title, index) => (
+            <View key={music.playIds[index]} style={styles.musicRow}>
+              <Text style={styles.musicTitle}>{title}</Text>
+              <Button
+                title="Play"
+                onPress={() =>
+                  onPlay(music.playIds[index] ?? '', 'movie', title)
                 }
               />
-            )}
-            {music === null ? null : (
-              <View>
-                <Text style={styles.title}>{music.heading}</Text>
-                {music.titles.map((title, index) => (
-                  <View key={music.playIds[index]} style={styles.row}>
-                    <Text style={styles.rowTitle}>{title}</Text>
-                    <Button
-                      title="Play"
-                      onPress={() =>
-                        onPlay(music.playIds[index] ?? '', 'movie', title)
-                      }
-                    />
-                  </View>
-                ))}
-              </View>
-            )}
-          </View>
-        }
-      />
-    </View>
+            </View>
+          ))}
+        </View>
+      )}
+    </ScrollView>
   )
 }
 
-function castButtonTitle(
-  tv: DeviceDto | undefined,
-  devices: DeviceDto[],
-): string {
-  if (tv !== undefined) {
-    return `Play on TV (${tv.name})`
-  }
-  if (devices.some((device) => device.kind === 'tv')) {
-    return 'Choose a TV'
-  }
-  return 'Play on TV'
-}
-
-function MovieRow({
-  movie,
-  pairing,
-  selected,
-  onSelect,
-  onPlay,
+function LibraryTabButton({
+  label,
+  active,
+  onPress,
 }: {
-  movie: MovieDto
-  pairing: { baseUrl: string; token: string }
-  selected: boolean
-  onSelect: () => void
-  onPlay: () => void
+  label: string
+  active: boolean
+  onPress: () => void
 }) {
-  const poster = moviePosterSource(movie, pairing)
   return (
     <Pressable
-      style={[styles.row, selected ? styles.rowSelected : null]}
-      onPress={onSelect}
+      style={[styles.tab, active ? styles.tabActive : null]}
+      onPress={onPress}
       accessibilityRole="button"
+      accessibilityState={{ selected: active }}
     >
-      {poster === null ? null : (
-        <Image source={poster} style={styles.poster} accessibilityLabel={movie.title} />
-      )}
-      <Text style={styles.rowTitle}>
-        {movie.title}
-        {movie.year !== null ? ` (${movie.year})` : ''}
+      <Text style={[styles.tabText, active ? styles.tabTextActive : null]}>
+        {label}
       </Text>
-      <Button title="Play" onPress={onPlay} />
     </Pressable>
   )
 }
@@ -330,11 +258,11 @@ function MovieRow({
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    padding: 16,
     backgroundColor: colors.bg,
   },
-  list: {
-    flex: 1,
+  content: {
+    padding: spacing.lg,
+    paddingBottom: spacing.xxl,
   },
   centered: {
     flex: 1,
@@ -342,40 +270,79 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     backgroundColor: colors.bg,
   },
-  title: {
-    fontSize: 22,
+  screenTitle: {
+    fontFamily: fonts.sans,
+    fontSize: typography.size.display,
+    fontWeight: '700',
+    color: colors.text,
+    marginBottom: spacing.xs,
+  },
+  serverName: {
+    fontFamily: fonts.mono,
+    fontSize: typography.size.caption,
+    color: colors.textMuted,
+    marginBottom: spacing.lg,
+    textTransform: 'uppercase',
+  },
+  tabRow: {
+    flexDirection: 'row',
+    gap: spacing.sm,
+    marginBottom: spacing.lg,
+  },
+  tab: {
+    flex: 1,
+    borderRadius: radius.md,
+    paddingVertical: spacing.sm,
+    paddingHorizontal: spacing.md,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.border,
+    backgroundColor: colors.surface,
+    alignItems: 'center',
+  },
+  tabActive: {
+    backgroundColor: colors.accentBg,
+    borderColor: colors.accent,
+  },
+  tabText: {
+    fontFamily: fonts.sans,
+    fontSize: typography.size.body,
+    color: colors.textMuted,
+    fontWeight: '500',
+  },
+  tabTextActive: {
+    color: colors.text,
     fontWeight: '600',
-    marginBottom: 12,
-    color: colors.text,
-  },
-  row: {
-    paddingVertical: 14,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: colors.border,
-  },
-  rowSelected: {
-    backgroundColor: colors.surfaceRaised,
-  },
-  rowTitle: {
-    fontSize: 16,
-    marginBottom: 8,
-    color: colors.text,
-  },
-  poster: {
-    width: 72,
-    height: 108,
-    marginBottom: 8,
-  },
-  hint: {
-    color: colors.textMuted,
-    marginBottom: 8,
-  },
-  empty: {
-    marginTop: 24,
-    color: colors.textMuted,
   },
   error: {
     color: colors.danger,
-    marginBottom: 8,
+    marginBottom: spacing.sm,
+  },
+  musicBlock: {
+    marginTop: spacing.xl,
+    paddingTop: spacing.lg,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: colors.border,
+  },
+  musicHeading: {
+    fontFamily: fonts.sans,
+    fontSize: typography.size.title,
+    fontWeight: '600',
+    color: colors.text,
+    marginBottom: spacing.md,
+  },
+  musicRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingVertical: spacing.sm,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: colors.border,
+  },
+  musicTitle: {
+    flex: 1,
+    fontFamily: fonts.sans,
+    fontSize: typography.size.body,
+    color: colors.text,
+    marginRight: spacing.sm,
   },
 })

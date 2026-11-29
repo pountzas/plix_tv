@@ -1,6 +1,14 @@
-import type { EpisodeDto, MovieDto, ShowDto, TrackDto } from '../api/types'
+import type {
+  ContinueWatchingItemDto,
+  EpisodeDto,
+  MovieDto,
+  ShowDto,
+  TrackDto,
+} from '../api/types'
 
-export type EpisodePlayRow = {
+export type LibraryTab = 'movies' | 'shows'
+
+type EpisodePlayRow = {
   seasonNumber: number
   mediaId: string
   mediaKind: 'episode'
@@ -37,7 +45,7 @@ export function moviePosterSource(
   return { uri: `${base}${path}`, headers: { Authorization: `Bearer ${pairing.token}` } }
 }
 
-export type SeasonSection = {
+type SeasonSection = {
   seasonNumber: number
   heading: string
   episodes: EpisodePlayRow[]
@@ -80,4 +88,71 @@ export function musicSection(
     titles: tracks.map((track) => track.title),
     playIds: tracks.map((track) => track.id),
   }
+}
+
+function compareTitleAz(a: string, b: string): number {
+  return a.localeCompare(b, undefined, { sensitivity: 'base' })
+}
+
+export function sortMoviesAz(movies: MovieDto[]): MovieDto[] {
+  return [...movies].sort((a, b) => compareTitleAz(a.title, b.title))
+}
+
+export function sortShowsAz(shows: ShowDto[]): ShowDto[] {
+  return [...shows].sort((a, b) => compareTitleAz(a.title, b.title))
+}
+
+export function moviesGridHeading(count: number): string {
+  return `All movies · ${count} · A–Z`
+}
+
+export function showsGridHeading(count: number): string {
+  return `All shows · ${count} · A–Z`
+}
+
+export function showSeasonCountLabel(seasonCount: number | undefined): string {
+  if (seasonCount === undefined) {
+    return ''
+  }
+  if (seasonCount === 1) {
+    return '1 season'
+  }
+  return `${seasonCount} seasons`
+}
+
+export function progressFraction(
+  positionMs: number,
+  durationMs: number | null | undefined,
+): number | null {
+  if (durationMs === null || durationMs === undefined || durationMs <= 0) {
+    return null
+  }
+  const raw = positionMs / durationMs
+  if (raw < 0) {
+    return 0
+  }
+  if (raw > 1) {
+    return 1
+  }
+  return raw
+}
+
+export function posterInitials(title: string): string {
+  const words = title.trim().split(/\s+/).filter((part) => part.length > 0)
+  if (words.length >= 2) {
+    return (words[0]!.charAt(0) + words[1]!.charAt(0)).toUpperCase()
+  }
+  const word = words[0] ?? title
+  return word.slice(0, 2).toUpperCase()
+}
+
+export function continueWatchingCardTitle(item: ContinueWatchingItemDto): string {
+  if (item.mediaKind === 'episode' && item.showTitle !== undefined) {
+    const code =
+      item.seasonNumber !== undefined && item.episodeNumber !== undefined
+        ? `S${item.seasonNumber} E${item.episodeNumber}`
+        : item.title
+    return `${item.showTitle} · ${code}`
+  }
+  return item.title
 }

@@ -43,6 +43,18 @@ export type TrackDto = {
 
 export type MediaKindDto = 'movie' | 'episode'
 
+export type ContinueWatchingItemDto = {
+  mediaId: string
+  mediaKind: MediaKindDto
+  title: string
+  showTitle?: string
+  seasonNumber?: number
+  episodeNumber?: number
+  positionMs: number
+  durationMs?: number | null
+  posterUrl: string | null
+}
+
 export type ClientCapabilities = {
   video: string[]
   audio: string[]
@@ -112,6 +124,7 @@ export type PlixClient = {
   listShows: () => Promise<ShowDto[]>
   listShowEpisodes: (showId: string) => Promise<EpisodeDto[]>
   listTracks: () => Promise<TrackDto[]>
+  getContinueWatching: () => Promise<ContinueWatchingItemDto[]>
   createPlaybackSession: (
     input: PlaybackSessionRequest,
   ) => Promise<PlaybackSessionResponse>

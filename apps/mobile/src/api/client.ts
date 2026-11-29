@@ -1,4 +1,5 @@
 import type {
+  ContinueWatchingItemDto,
   DeviceDto,
   EpisodeDto,
   MovieDto,
@@ -120,6 +121,16 @@ export function createClient(opts: {
         throw new Error(`listTracks failed: ${response.status}`)
       }
       return (await response.json()) as TrackDto[]
+    },
+    getContinueWatching: async (): Promise<ContinueWatchingItemDto[]> => {
+      const response = await fetchFn(
+        joinUrl(opts.baseUrl, '/api/continue-watching'),
+        { headers: authHeaders() },
+      )
+      if (!response.ok) {
+        throw new Error(`getContinueWatching failed: ${response.status}`)
+      }
+      return (await response.json()) as ContinueWatchingItemDto[]
     },
     createPlaybackSession: async (
       input: PlaybackSessionRequest,
