@@ -18,7 +18,6 @@ import androidx.tv.material3.Button
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import tv.plix.playback.PlaybackFailureDescription
-import tv.plix.playback.StateScreenAction
 import tv.plix.ui.theme.PlixDesignTokens
 import tv.plix.ui.theme.TvScreen
 import tv.plix.ui.theme.plixButtonBorder
@@ -30,6 +29,7 @@ import tv.plix.ui.theme.plixButtonShape
 fun StateScreen(
     description: PlaybackFailureDescription,
     onPrimaryAction: () -> Unit,
+    onBack: () -> Unit,
     onSecondaryAction: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
@@ -37,8 +37,8 @@ fun StateScreen(
     LaunchedEffect(description) {
         primaryFocus.requestFocus()
     }
-    BackHandler(enabled = description.primaryAction == StateScreenAction.Back) {
-        onPrimaryAction()
+    BackHandler(enabled = true) {
+        onBack()
     }
     TvScreen(modifier = modifier) {
         Column(

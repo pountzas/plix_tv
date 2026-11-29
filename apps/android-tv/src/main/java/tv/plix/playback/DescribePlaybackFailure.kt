@@ -78,6 +78,29 @@ fun describePlaybackFailure(
     )
 }
 
+fun describeLoadFailure(
+    exception: Throwable,
+    @Suppress("UNUSED_PARAMETER") serverDisplayName: String,
+): PlaybackFailureDescription {
+    val network = isNetworkFailure(exception)
+    val message = exception.message?.trim().orEmpty()
+    val body =
+        when {
+            network ->
+                "Check the PC is on, Plix is running in the tray, and this TV is on the same Wi‑Fi."
+            message.isNotEmpty() -> message
+            else -> "Something went wrong."
+        }
+    return PlaybackFailureDescription(
+        icon = "!",
+        title = "Couldn't load your library",
+        body = body,
+        primaryAction = StateScreenAction.Retry,
+        primaryActionLabel = "Retry",
+        showRePairSecondary = true,
+    )
+}
+
 private fun isNetworkFailure(exception: Throwable): Boolean {
     var current: Throwable? = exception
     while (current != null) {
