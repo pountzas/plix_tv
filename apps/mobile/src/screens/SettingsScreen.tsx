@@ -3,6 +3,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import type { KeyValueStore } from '../pairing/pairingStore'
 import { colors, fonts, radius, spacing, typography } from '../theme/tokens'
 import { ServerHealthBadge } from './ServerHealthBadge'
+import { SettingsUnpairSection } from './SettingsUnpairSection'
 import { OPEN_SOURCE_LICENSES } from './openSourceLicenses'
 import { getMobileAppVersion } from './settingsAppVersion'
 import {
@@ -57,7 +58,7 @@ export function SettingsScreen({ onNeedPair, store }: SettingsScreenProps) {
         <Text style={shared.address}>{state.pairing.baseUrl}</Text>
 
         <Pressable
-          style={[styles.secondaryButton, state.checkBusy && styles.buttonDisabled]}
+          style={[styles.secondaryButton, state.checkBusy ? styles.buttonDisabled : undefined]}
           onPress={() => void state.runConnectionCheck()}
           disabled={state.checkBusy}
         >
@@ -110,35 +111,13 @@ export function SettingsScreen({ onNeedPair, store }: SettingsScreenProps) {
         </Pressable>
       </View>
 
-      <View style={styles.dangerCard}>
-        <Text style={styles.dangerCopy}>
-          Unpair this phone: Removes this phone from {serverName} and deletes its saved
-          token.
-        </Text>
-        <Pressable
-          style={[styles.dangerButton, state.unpairBusy && styles.buttonDisabled]}
-          onPress={() => void state.onUnpair()}
-          disabled={state.unpairBusy}
-        >
-          <Text style={styles.dangerButtonText}>
-            {state.unpairBusy ? 'Unpairing…' : 'Unpair this phone'}
-          </Text>
-        </Pressable>
-        {state.unpairUi.kind !== 'idle' ? (
-          <>
-            <Text style={styles.errorText}>{state.unpairUi.message}</Text>
-            {state.unpairUi.kind === 'server' ? (
-              <Pressable
-                style={[styles.secondaryButton, state.unpairBusy && styles.buttonDisabled]}
-                onPress={() => void state.onForgetLocally()}
-                disabled={state.unpairBusy}
-              >
-                <Text style={styles.secondaryButtonText}>Forget locally</Text>
-              </Pressable>
-            ) : null}
-          </>
-        ) : null}
-      </View>
+      <SettingsUnpairSection
+        serverName={serverName}
+        unpairBusy={state.unpairBusy}
+        unpairUi={state.unpairUi}
+        onUnpair={state.onUnpair}
+        onForgetLocally={state.onForgetLocally}
+      />
 
       <Modal
         visible={state.licensesOpen}
@@ -234,34 +213,6 @@ const styles = StyleSheet.create({
     fontSize: typography.size.body,
     fontWeight: '600',
     color: colors.accent,
-  },
-  dangerCard: {
-    marginTop: spacing.lg,
-    gap: spacing.sm,
-    padding: spacing.lg,
-    borderRadius: radius.md,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: 'rgba(248, 113, 113, 0.35)',
-    backgroundColor: 'rgba(248, 113, 113, 0.08)',
-  },
-  dangerCopy: {
-    fontFamily: fonts.sans,
-    fontSize: typography.size.body,
-    color: colors.danger,
-    lineHeight: 22,
-  },
-  dangerButton: {
-    alignSelf: 'flex-start',
-    borderRadius: radius.sm,
-    backgroundColor: colors.danger,
-    paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.md,
-  },
-  dangerButtonText: {
-    fontFamily: fonts.sans,
-    fontSize: typography.size.body,
-    fontWeight: '700',
-    color: colors.bg,
   },
   buttonDisabled: {
     opacity: 0.6,
