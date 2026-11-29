@@ -5,7 +5,6 @@ import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.unit.dp
@@ -13,22 +12,17 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.tv.material3.Button
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
-import tv.plix.ui.theme.PlixDesignTokens
 import tv.plix.ui.theme.PlixTvTheme
 import tv.plix.ui.theme.TvScreen
-import tv.plix.ui.theme.plixButtonBorder
-import tv.plix.ui.theme.plixButtonGlow
-import tv.plix.ui.theme.plixButtonScale
-import tv.plix.ui.theme.plixButtonShape
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -52,6 +46,9 @@ import tv.plix.pairing.TokenStore
 import tv.plix.pairing.logCapabilityReportFailure
 import tv.plix.pairing.resolveServerUrl
 import tv.plix.playback.PlaybackDecision
+import tv.plix.playback.PlaybackFailureDescription
+import tv.plix.playback.StateScreenAction
+import tv.plix.playback.describePlaybackFailure
 import tv.plix.playback.mapSession
 import tv.plix.player.Media3Player
 import tv.plix.player.MediaPlayer
@@ -66,6 +63,7 @@ import tv.plix.ui.PlayerScreen
 import tv.plix.ui.SettingsCategory
 import tv.plix.ui.SettingsContent
 import tv.plix.ui.SettingsScreen
+import tv.plix.ui.StateScreen
 import tv.plix.ui.CAST_PLAYER_TITLE
 import tv.plix.ui.buildPlayerHeader
 import tv.plix.ui.playbackModeJsonFromStreamUrl
@@ -141,7 +139,9 @@ fun PlixTvApp(
     var shows by remember { mutableStateOf<List<ShowDto>>(emptyList()) }
     var episodeList by remember { mutableStateOf<List<EpisodeDto>>(emptyList()) }
     var episodesLoading by remember { mutableStateOf(false) }
-    var homeError by remember { mutableStateOf<String?>(null) }
+    var homeLoadKey by remember { mutableIntStateOf(0) }
+    var episodesLoadKey by remember { mutableIntStateOf(0) }
+    var failureScreen by remember { mutableStateOf<FailureScreenState?>(null) }
     var homeTab by remember { mutableStateOf(HomeTab.Library) }
     var settingsCategory by remember { mutableStateOf(SettingsCategory.Server) }
     var settingsContent by remember { mutableStateOf<SettingsContent?>(null) }
@@ -161,6 +161,7 @@ fun PlixTvApp(
         clients.applyServerUrl(serverUrl)
     }
     val api = clients.api
+    val serverDisplayName = serverCardLabel(clients.baseUrl, selection.discoveredName)
     val eventClient = clients.events
     val pairingRepository = clients.pairing
     DisposableEffect(route) {
@@ -301,14 +302,27 @@ fun PlixTvApp(
         }
 
         AppRoute.Home -> {
-            LaunchedEffect(clients.baseUrl) {
-                val failures = mutableListOf<String>()
+            val homeFailure = failureScreen?.takeIf { it.returnTo == AppRoute.Home }
+            if (homeFailure != null) {
+                FailureStateScreen(
+                    state = homeFailure,
+                    onDismiss = { failureScreen = null },
+                    onRePair = {
+                        tokenStore.clear()
+                        failureScreen = null
+                        selection.reset()
+                        route = AppRoute.Pairing
+                    },
+                )
+            } else {
+            LaunchedEffect(clients.baseUrl, homeLoadKey) {
+                val failures = mutableListOf<Throwable>()
                 try {
                     movies = api.listMovies()
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (e: Exception) {
-                    failures += e.message ?: "Failed to load movies"
+                    failures += e
                     movies = emptyList()
                 }
                 try {
@@ -316,10 +330,22 @@ fun PlixTvApp(
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (e: Exception) {
-                    failures += e.message ?: "Failed to load shows"
+                    failures += e
                     shows = emptyList()
                 }
-                homeError = failures.firstOrNull()
+                val first = failures.firstOrNull()
+                failureScreen =
+                    if (first != null) {
+                        FailureScreenState(
+                            description = describePlaybackFailure(first, serverDisplayName),
+                            returnTo = AppRoute.Home,
+                            onRetry = { homeLoadKey++ },
+                        )
+                    } else if (failureScreen?.returnTo == AppRoute.Home) {
+                        null
+                    } else {
+                        failureScreen
+                    }
             }
             LaunchedEffect(clients.baseUrl, homeTab) {
                 if (homeTab != HomeTab.Settings) {
@@ -371,27 +397,6 @@ fun PlixTvApp(
                             }
                         },
                     )
-                    if (homeTab == HomeTab.Library && homeError != null) {
-                        Column(
-                            verticalArrangement = Arrangement.spacedBy(PlixDesignTokens.SpaceMd.dp),
-                        ) {
-                            Text(text = homeError!!, style = MaterialTheme.typography.bodyLarge)
-                            Button(
-                                onClick = {
-                                    tokenStore.clear()
-                                    homeError = null
-                                    selection.reset()
-                                    route = AppRoute.Pairing
-                                },
-                                scale = plixButtonScale(),
-                                shape = plixButtonShape(),
-                                border = plixButtonBorder(),
-                                glow = plixButtonGlow(),
-                            ) {
-                                Text("Re-pair")
-                            }
-                        }
-                    }
                     when (homeTab) {
                         HomeTab.Library ->
                             HomeScreen(
@@ -409,7 +414,7 @@ fun PlixTvApp(
                                         mediaKind = "movie",
                                         title = movie.title,
                                         onPlayer = { url, sessionId, playbackMode, title ->
-                                            homeError = null
+                                            failureScreen = null
                                             route =
                                                 AppRoute.Player(
                                                     url = url,
@@ -418,13 +423,16 @@ fun PlixTvApp(
                                                     playbackMode = playbackMode,
                                                 )
                                         },
-                                        onError = { homeError = it },
+                                        onFailure = { failure -> failureScreen = failure },
+                                        returnTo = AppRoute.Home,
+                                        serverDisplayName = serverDisplayName,
                                     )
                                 },
                                 onOpenShow = { show ->
                                     episodeList = emptyList()
                                     episodesLoading = true
-                                    homeError = null
+                                    failureScreen = null
+                                    episodesLoadKey = 0
                                     route = AppRoute.Episodes(show)
                                 },
                             )
@@ -472,20 +480,42 @@ fun PlixTvApp(
                     }
                 }
             }
+            }
         }
 
         is AppRoute.Episodes -> {
             val show = current.show
-            LaunchedEffect(show.id) {
+            val episodesReturn = AppRoute.Episodes(show)
+            val episodesFailure = failureScreen?.takeIf { it.returnTo == episodesReturn }
+            if (episodesFailure != null) {
+                FailureStateScreen(
+                    state = episodesFailure,
+                    onDismiss = { failureScreen = null },
+                    onRePair = {
+                        tokenStore.clear()
+                        failureScreen = null
+                        selection.reset()
+                        route = AppRoute.Pairing
+                    },
+                )
+            } else {
+            LaunchedEffect(show.id, episodesLoadKey) {
                 episodesLoading = true
                 try {
                     episodeList = api.listShowEpisodes(show.id)
-                    homeError = null
+                    if (failureScreen?.returnTo == episodesReturn) {
+                        failureScreen = null
+                    }
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (e: Exception) {
                     episodeList = emptyList()
-                    homeError = e.message ?: "Failed to load episodes"
+                    failureScreen =
+                        FailureScreenState(
+                            description = describePlaybackFailure(e, serverDisplayName),
+                            returnTo = episodesReturn,
+                            onRetry = { episodesLoadKey++ },
+                        )
                 } finally {
                     episodesLoading = false
                 }
@@ -495,7 +525,7 @@ fun PlixTvApp(
                 showTitle = show.title,
                 episodes = episodeList,
                 loading = episodesLoading,
-                error = homeError,
+                error = null,
                 onPlay = { episode: EpisodePlayRow ->
                     playMedia(
                         scope = scope,
@@ -505,21 +535,24 @@ fun PlixTvApp(
                         mediaKind = episode.mediaKind,
                         title = "${show.title} · ${episode.label}",
                         onPlayer = { url, sessionId, playbackMode, title ->
-                            homeError = null
+                            failureScreen = null
                             route =
                                 AppRoute.Player(
                                     url = url,
                                     sessionId = sessionId,
-                                    returnTo = AppRoute.Episodes(show),
+                                    returnTo = episodesReturn,
                                     title = title,
                                     playbackMode = playbackMode,
                                 )
                         },
-                        onError = { homeError = it },
+                        onFailure = { failure -> failureScreen = failure },
+                        returnTo = episodesReturn,
+                        serverDisplayName = serverDisplayName,
                     )
                 },
                 modifier = Modifier.fillMaxSize(),
             )
+            }
         }
 
         is AppRoute.Player -> {
@@ -581,6 +614,37 @@ fun PlixTvApp(
     }
 }
 
+private data class FailureScreenState(
+    val description: PlaybackFailureDescription,
+    val returnTo: AppRoute,
+    val onRetry: (() -> Unit)?,
+)
+
+@Composable
+private fun FailureStateScreen(
+    state: FailureScreenState,
+    onDismiss: () -> Unit,
+    onRePair: () -> Unit,
+) {
+    StateScreen(
+        description = state.description,
+        onPrimaryAction = {
+            when (state.description.primaryAction) {
+                StateScreenAction.Back,
+                StateScreenAction.Ok,
+                -> onDismiss()
+                StateScreenAction.Retry -> state.onRetry?.invoke() ?: onDismiss()
+            }
+        },
+        onSecondaryAction =
+            if (state.description.showRePairSecondary) {
+                onRePair
+            } else {
+                null
+            },
+    )
+}
+
 private fun playMedia(
     scope: CoroutineScope,
     api: PlixApi,
@@ -588,11 +652,13 @@ private fun playMedia(
     mediaId: String,
     mediaKind: String,
     title: String,
+    returnTo: AppRoute,
+    serverDisplayName: String,
     onPlayer: (url: String, sessionId: String?, playbackMode: String, title: String) -> Unit,
-    onError: (String) -> Unit,
+    onFailure: (FailureScreenState) -> Unit,
 ) {
     scope.launch {
-        try {
+        suspend fun attemptOnce() {
             val session = api.createPlaybackSession(mediaId = mediaId, mediaKind = mediaKind)
             val streamUrl =
                 when (
@@ -607,21 +673,42 @@ private fun playMedia(
                     is PlaybackDecision.DirectPlay -> decision.url
                     is PlaybackDecision.Transcode -> decision.url
                     is PlaybackDecision.Unavailable -> {
-                        onError(decision.reason)
+                        onFailure(
+                            FailureScreenState(
+                                description = describePlaybackFailure(decision.reason),
+                                returnTo = returnTo,
+                                onRetry = null,
+                            ),
+                        )
                         null
                     }
                     is PlaybackDecision.Unsupported -> {
-                        onError(decision.reason)
+                        onFailure(
+                            FailureScreenState(
+                                description = describePlaybackFailure(decision.reason),
+                                returnTo = returnTo,
+                                onRetry = null,
+                            ),
+                        )
                         null
                     }
                 }
             if (streamUrl != null) {
                 onPlayer(streamUrl, session.sessionId, session.mode, title)
             }
+        }
+        try {
+            attemptOnce()
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
-            onError(error.message ?: "Playback session failed")
+            onFailure(
+                FailureScreenState(
+                    description = describePlaybackFailure(error, serverDisplayName),
+                    returnTo = returnTo,
+                    onRetry = { scope.launch { attemptOnce() } },
+                ),
+            )
         }
     }
 }
