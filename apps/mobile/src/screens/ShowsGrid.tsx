@@ -9,7 +9,7 @@ type ShowsGridProps = {
   heading: string
   shows: ShowDto[]
   pairing: Exclude<PairingState, null>
-  onOpenShow?: (showId: string) => void
+  onOpenShow: (showId: string) => void
 }
 
 export function ShowsGrid({
@@ -35,7 +35,7 @@ export function ShowsGrid({
         return (
           <Pressable
             style={styles.cell}
-            onPress={() => onOpenShow?.(item.id)}
+            onPress={() => onOpenShow(item.id)}
             accessibilityRole="button"
           >
             <PosterTile

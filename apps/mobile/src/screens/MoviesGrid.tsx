@@ -1,5 +1,5 @@
 import { FlatList, Image, Pressable, StyleSheet, Text, View } from 'react-native'
-import type { MovieDto } from '../api/types'
+import type { MediaKindDto, MovieDto } from '../api/types'
 import type { PairingState } from '../pairing/pairingStore'
 import { colors, fonts, radius, spacing, typography } from '../theme/tokens'
 import { moviePosterSource, posterInitials } from './libraryRows'
@@ -8,7 +8,8 @@ type MoviesGridProps = {
   heading: string
   movies: MovieDto[]
   pairing: Exclude<PairingState, null>
-  onOpenMovie?: (movieId: string, title: string) => void
+  onOpenMovie: (movieId: string, title: string) => void
+  onPlayOnTv: (mediaId: string, mediaKind: MediaKindDto) => void
 }
 
 export function MoviesGrid({
@@ -16,6 +17,7 @@ export function MoviesGrid({
   movies,
   pairing,
   onOpenMovie,
+  onPlayOnTv,
 }: MoviesGridProps) {
   return (
     <FlatList
@@ -32,13 +34,15 @@ export function MoviesGrid({
     renderItem={({ item }) => (
       <Pressable
         style={styles.cell}
-        onPress={() => onOpenMovie?.(item.id, item.title)}
+        onPress={() => onOpenMovie(item.id, item.title)}
+        onLongPress={() => onPlayOnTv(item.id, 'movie')}
         accessibilityRole="button"
       >
         <PosterTile
           title={item.title}
           posterUrl={item.posterUrl}
           pairing={pairing}
+          onLongPress={() => onPlayOnTv(item.id, 'movie')}
         />
         <Text style={styles.title} numberOfLines={2}>
           {item.title}
@@ -57,25 +61,35 @@ export function PosterTile({
   title,
   posterUrl,
   pairing,
+  onLongPress,
 }: {
   title: string
   posterUrl?: string | null
   pairing: Exclude<PairingState, null>
+  onLongPress?: () => void
 }) {
   const source = moviePosterSource({ posterUrl }, pairing)
   if (source === null) {
     return (
-      <View style={styles.posterPlaceholder} accessibilityLabel={title}>
-        <Text style={styles.initials}>{posterInitials(title)}</Text>
-      </View>
+      <Pressable
+        onLongPress={onLongPress}
+        accessibilityRole="image"
+        accessibilityLabel={title}
+      >
+        <View style={styles.posterPlaceholder}>
+          <Text style={styles.initials}>{posterInitials(title)}</Text>
+        </View>
+      </Pressable>
     )
   }
   return (
-    <Image
-      source={source}
-      style={styles.poster}
+    <Pressable
+      onLongPress={onLongPress}
+      accessibilityRole="image"
       accessibilityLabel={title}
-    />
+    >
+      <Image source={source} style={styles.poster} />
+    </Pressable>
   )
 }
 

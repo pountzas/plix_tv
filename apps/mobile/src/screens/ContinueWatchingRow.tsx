@@ -9,12 +9,14 @@ type ContinueWatchingRowProps = {
   items: ContinueWatchingItemDto[]
   pairing: Exclude<PairingState, null>
   onResume: (mediaId: string, mediaKind: MediaKindDto, title: string) => void
+  onPlayOnTv: (mediaId: string, mediaKind: MediaKindDto) => void
 }
 
 export function ContinueWatchingRow({
   items,
   pairing,
   onResume,
+  onPlayOnTv,
 }: ContinueWatchingRowProps) {
   if (items.length === 0) {
     return null
@@ -38,6 +40,7 @@ export function ContinueWatchingRow({
             onPress={() =>
               onResume(item.mediaId, item.mediaKind, continueWatchingCardTitle(item))
             }
+            onPlayOnTv={() => onPlayOnTv(item.mediaId, item.mediaKind)}
           />
         )}
       />
@@ -49,17 +52,29 @@ function ContinueWatchingCard({
   item,
   pairing,
   onPress,
+  onPlayOnTv,
 }: {
   item: ContinueWatchingItemDto
   pairing: Exclude<PairingState, null>
   onPress: () => void
+  onPlayOnTv: () => void
 }) {
   const label = continueWatchingCardTitle(item)
   const fraction = progressFraction(item.positionMs, item.durationMs)
 
   return (
-    <Pressable style={styles.card} onPress={onPress} accessibilityRole="button">
-      <PosterTile title={label} posterUrl={item.posterUrl} pairing={pairing} />
+    <Pressable
+      style={styles.card}
+      onPress={onPress}
+      onLongPress={onPlayOnTv}
+      accessibilityRole="button"
+    >
+      <PosterTile
+        title={label}
+        posterUrl={item.posterUrl}
+        pairing={pairing}
+        onLongPress={onPlayOnTv}
+      />
       <Text style={styles.cardTitle} numberOfLines={2}>
         {label}
       </Text>

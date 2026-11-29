@@ -8,7 +8,7 @@ import type {
 
 export type LibraryTab = 'movies' | 'shows'
 
-type EpisodePlayRow = {
+export type EpisodePlayRow = {
   seasonNumber: number
   mediaId: string
   mediaKind: 'episode'
@@ -45,7 +45,7 @@ export function moviePosterSource(
   return { uri: `${base}${path}`, headers: { Authorization: `Bearer ${pairing.token}` } }
 }
 
-type SeasonSection = {
+export type SeasonSection = {
   seasonNumber: number
   heading: string
   episodes: EpisodePlayRow[]
@@ -138,12 +138,27 @@ export function progressFraction(
 }
 
 export function posterInitials(title: string): string {
-  const words = title.trim().split(/\s+/).filter((part) => part.length > 0)
+  const trimmed = title.trim()
+  if (trimmed === '') {
+    return ''
+  }
+  const words = trimmed.split(/\s+/).filter((part) => part.length > 0)
   if (words.length >= 2) {
     return (words[0]!.charAt(0) + words[1]!.charAt(0)).toUpperCase()
   }
-  const word = words[0] ?? title
-  return word.slice(0, 2).toUpperCase()
+  return words[0]!.slice(0, 2).toUpperCase()
+}
+
+export function libraryScreenInitialTab(
+  initialOpenShowId: string | undefined,
+): LibraryTab {
+  return initialOpenShowId !== undefined ? 'shows' : 'movies'
+}
+
+export function libraryScreenInitialOpenShowId(
+  initialOpenShowId: string | undefined,
+): string | null {
+  return initialOpenShowId ?? null
 }
 
 export function continueWatchingCardTitle(item: ContinueWatchingItemDto): string {

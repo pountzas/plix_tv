@@ -1,5 +1,6 @@
 import { expect, test } from 'vitest'
 import type { ContinueWatchingItemDto, MovieDto, ShowDto } from '../api/types'
+import type { EpisodePlayRow, SeasonSection } from './libraryRows'
 import {
   continueWatchingCardTitle,
   episodePlayRows,
@@ -60,16 +61,15 @@ test('showsSection is null when there are no shows', () => {
 })
 
 test('episodePlayRows starts The Bear S2 E4 as an episode', () => {
-  expect(
-    episodePlayRows([
+  const rows: EpisodePlayRow[] = episodePlayRows([
       {
         id: 'ep-bear-s2e4',
         seasonNumber: 2,
         episodeNumber: 4,
         title: null,
       },
-    ]),
-  ).toEqual([
+    ])
+  expect(rows).toEqual([
     {
       seasonNumber: 2,
       mediaId: 'ep-bear-s2e4',
@@ -100,8 +100,7 @@ test('episodePlayRows includes the episode title in the label', () => {
 })
 
 test('seasonSections groups episodes under season headings', () => {
-  expect(
-    seasonSections([
+  const sections: SeasonSection[] = seasonSections([
       {
         id: 'ep-pilot',
         seasonNumber: 1,
@@ -114,8 +113,8 @@ test('seasonSections groups episodes under season headings', () => {
         episodeNumber: 4,
         title: null,
       },
-    ]),
-  ).toEqual([
+    ])
+  expect(sections).toEqual([
     {
       seasonNumber: 1,
       heading: 'Season 1',

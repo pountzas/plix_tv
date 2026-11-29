@@ -10,15 +10,19 @@ import {
   View,
 } from 'react-native'
 import { createClient } from '../api/client'
-import type { MediaKindDto, MovieDto, ShowDto, TrackDto } from '../api/types'
+import type { EpisodeDto, MediaKindDto, MovieDto, ShowDto, TrackDto } from '../api/types'
 import { ContinueWatchingRow } from './ContinueWatchingRow'
 import { MoviesGrid } from './MoviesGrid'
 import { ShowsGrid } from './ShowsGrid'
+import { ShowsSection } from './ShowsSection'
 import {
   type LibraryTab,
+  libraryScreenInitialOpenShowId,
+  libraryScreenInitialTab,
   moviesGridHeading,
   musicSection,
   showsGridHeading,
+  showsSection,
   sortMoviesAz,
   sortShowsAz,
 } from './libraryRows'
@@ -34,8 +38,8 @@ type LibraryScreenProps = {
   onNeedPair: () => void
   onPlay: (mediaId: string, mediaKind: MediaKindDto, title: string) => void
   onPlayOnTv: (mediaId: string, mediaKind: MediaKindDto) => void
-  onOpenMovie?: (movieId: string, title: string) => void
-  onOpenShow?: (showId: string) => void
+  onOpenMovie: (movieId: string, title: string) => void
+  onOpenShow: (showId: string) => void
   initialOpenShowId?: string
   store?: KeyValueStore
 }
@@ -43,13 +47,20 @@ type LibraryScreenProps = {
 export function LibraryScreen({
   onNeedPair,
   onPlay,
-  onPlayOnTv: _onPlayOnTv,
+  onPlayOnTv,
   onOpenMovie,
   onOpenShow,
+  initialOpenShowId,
   store,
 }: LibraryScreenProps) {
   const [pairing, setPairing] = useState<PairingState | undefined>(undefined)
-  const [tab, setTab] = useState<LibraryTab>('movies')
+  const [tab, setTab] = useState<LibraryTab>(() =>
+    libraryScreenInitialTab(initialOpenShowId),
+  )
+  const [openShowId, setOpenShowId] = useState<string | null>(() =>
+    libraryScreenInitialOpenShowId(initialOpenShowId),
+  )
+  const [selectedEpisodeId, setSelectedEpisodeId] = useState<string | null>(null)
 
   useEffect(() => {
     let cancelled = false
@@ -103,6 +114,17 @@ export function LibraryScreen({
     },
   })
 
+  const episodesQuery = useQuery({
+    queryKey: ['show-episodes', clientOpts?.baseUrl, clientOpts?.token, openShowId],
+    enabled: clientOpts !== null && openShowId !== null,
+    queryFn: async (): Promise<EpisodeDto[]> => {
+      if (clientOpts === null || openShowId === null) {
+        return []
+      }
+      return createClient(clientOpts).listShowEpisodes(openShowId)
+    },
+  })
+
   const tracksQuery = useQuery({
     queryKey: ['tracks', clientOpts?.baseUrl, clientOpts?.token],
     enabled: clientOpts !== null,
@@ -144,6 +166,7 @@ export function LibraryScreen({
     () => sortShowsAz(showsQuery.data ?? []),
     [showsQuery.data],
   )
+  const shows = showsSection(showsQuery.data ?? [])
   const music = musicSection(tracksQuery.data ?? [])
   const continueItems = continueQuery.data ?? []
   const loadingLibrary =
@@ -166,6 +189,11 @@ export function LibraryScreen({
   }
 
   const serverName = serverQuery.data?.name ?? 'Library server'
+
+  const handleOpenShowFromGrid = (showId: string) => {
+    setOpenShowId(showId)
+    onOpenShow(showId)
+  }
 
   return (
     <ScrollView style={styles.container} contentContainerStyle={styles.content}>
@@ -190,6 +218,7 @@ export function LibraryScreen({
           items={continueItems}
           pairing={pairing}
           onResume={onPlay}
+          onPlayOnTv={onPlayOnTv}
         />
       )}
 
@@ -202,14 +231,43 @@ export function LibraryScreen({
           movies={sortedMovies}
           pairing={pairing}
           onOpenMovie={onOpenMovie}
+          onPlayOnTv={onPlayOnTv}
         />
       ) : (
-        <ShowsGrid
-          heading={showsGridHeading(sortedShows.length)}
-          shows={sortedShows}
-          pairing={pairing}
-          onOpenShow={onOpenShow}
-        />
+        <>
+          <ShowsGrid
+            heading={showsGridHeading(sortedShows.length)}
+            shows={sortedShows}
+            pairing={pairing}
+            onOpenShow={handleOpenShowFromGrid}
+          />
+          {shows === null ? null : (
+            <ShowsSection
+              heading={shows.heading}
+              shows={shows.shows}
+              pairing={pairing}
+              openShowId={openShowId}
+              episodes={episodesQuery.data ?? []}
+              episodesPending={episodesQuery.isLoading}
+              episodesError={
+                episodesQuery.isError
+                  ? episodesQuery.error instanceof Error
+                    ? episodesQuery.error.message
+                    : 'Failed to load episodes'
+                  : null
+              }
+              selectedEpisodeId={selectedEpisodeId}
+              onOpenShow={(showId) => {
+                setOpenShowId((current) => (current === showId ? null : showId))
+                setSelectedEpisodeId(null)
+              }}
+              onSelectEpisode={(episodeId) => setSelectedEpisodeId(episodeId)}
+              onPlayEpisode={(episodeId, episodeTitle) =>
+                onPlay(episodeId, 'episode', episodeTitle)
+              }
+            />
+          )}
+        </>
       )}
 
       {music === null ? null : (
