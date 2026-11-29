@@ -48,6 +48,8 @@ const REQUIRED_SCHEMAS = new Set([
   'LibraryDto',
   'CreateLibraryRequest',
   'ScanSummaryDto',
+  'LastScanDto',
+  'LibraryScanStatusDto',
   'MovieDto',
   'MovieDetailDto',
   'EpisodeDetailDto',

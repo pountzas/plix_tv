@@ -10,6 +10,7 @@ use crate::artwork::ArtworkSource;
 use crate::hub::DeviceHub;
 use crate::pairing_guard::{new_shared_pairing_guard, SharedPairingGuard};
 use crate::poster_cache::PosterCache;
+use crate::scan_registry::LibraryScanRegistry;
 use crate::tmdb::TmdbClient;
 use crate::transcode::{CommandFfmpeg, Ffmpeg, FfmpegSession};
 use crate::ServerConfig;
@@ -61,6 +62,7 @@ pub struct AppState {
     pub updates_dir: PathBuf,
     /// Last successful `last_seen_at` DB write per device, for throttling bearer traffic.
     pub device_last_seen_throttle: Arc<Mutex<HashMap<String, u64>>>,
+    pub library_scans: LibraryScanRegistry,
 }
 
 impl AppState {
@@ -83,6 +85,7 @@ impl AppState {
             session_idle_timeout: SESSION_IDLE_TIMEOUT,
             updates_dir: PathBuf::from("updates"),
             device_last_seen_throttle: Arc::new(Mutex::new(HashMap::new())),
+            library_scans: LibraryScanRegistry::default(),
         }
     }
 
@@ -121,6 +124,7 @@ impl AppState {
                     .unwrap_or_else(|| PathBuf::from("updates"))
             }),
             device_last_seen_throttle: Arc::new(Mutex::new(HashMap::new())),
+            library_scans: LibraryScanRegistry::default(),
         }
     }
 
