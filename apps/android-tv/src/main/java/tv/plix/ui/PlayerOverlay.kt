@@ -30,6 +30,9 @@ fun PlayerOverlay(
     positionMs: Long,
     durationMs: Long,
     isPlaying: Boolean,
+    audioLabel: String? = null,
+    subtitleLabel: String? = null,
+    nextEpisodeLabel: String? = null,
     modifier: Modifier = Modifier,
 ) {
     AnimatedVisibility(
@@ -98,6 +101,25 @@ fun PlayerOverlay(
                             style = MaterialTheme.typography.labelLarge,
                             color = Color(PlixDesignTokens.TextPrimary),
                         )
+                    }
+                    val trackLines =
+                        listOfNotNull(
+                            audioLabel?.takeIf { it.isNotBlank() },
+                            subtitleLabel?.takeIf { it.isNotBlank() },
+                            nextEpisodeLabel?.takeIf { it.isNotBlank() },
+                        )
+                    if (trackLines.isNotEmpty()) {
+                        Column(
+                            verticalArrangement = Arrangement.spacedBy(PlixDesignTokens.SpaceSm.dp),
+                        ) {
+                            trackLines.forEach { line ->
+                                Text(
+                                    text = line,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = Color(PlixDesignTokens.TextSecondary),
+                                )
+                            }
+                        }
                     }
                 }
             }

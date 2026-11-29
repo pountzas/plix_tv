@@ -2,6 +2,10 @@ package tv.plix.ui
 
 import android.view.KeyEvent
 import tv.plix.player.MediaPlayer
+import tv.plix.player.PlayerAudioTrack
+import tv.plix.player.PlayerSubtitleTrack
+import tv.plix.player.cycleAudioTrack
+import tv.plix.player.cycleSubtitleTrack
 
 enum class PlayerKeyAction {
     ShowOverlay,
@@ -10,6 +14,9 @@ enum class PlayerKeyAction {
     TogglePlayPause,
     Play,
     Pause,
+    CycleAudio,
+    CycleSubtitles,
+    PlayNextEpisode,
 }
 
 fun playerKeyAction(keyCode: Int): PlayerKeyAction? =
@@ -28,6 +35,9 @@ fun playerKeyAction(keyCode: Int): PlayerKeyAction? =
         -> PlayerKeyAction.TogglePlayPause
         KeyEvent.KEYCODE_MEDIA_PLAY -> PlayerKeyAction.Play
         KeyEvent.KEYCODE_MEDIA_PAUSE -> PlayerKeyAction.Pause
+        KeyEvent.KEYCODE_MEDIA_AUDIO_TRACK -> PlayerKeyAction.CycleAudio
+        KeyEvent.KEYCODE_CAPTIONS -> PlayerKeyAction.CycleSubtitles
+        KeyEvent.KEYCODE_MEDIA_NEXT -> PlayerKeyAction.PlayNextEpisode
         else -> null
     }
 
@@ -100,6 +110,35 @@ fun buildPlayerHeader(title: String?, playbackMode: String?): String {
         playbackMode?.trim()?.takeIf { it.isNotEmpty() }?.let { add(it) }
     }
     return parts.joinToString(separator = " · ")
+}
+
+enum class PlayerSideSheet {
+    None,
+    Audio,
+    Subtitles,
+}
+
+class PlayerTrackControls(private val player: MediaPlayer) {
+    fun cycleAudio(): PlayerAudioTrack? {
+        val tracks = player.availableAudioTracks()
+        if (tracks.isEmpty()) {
+            return null
+        }
+        val next = cycleAudioTrack(tracks, player.selectedAudioTrack()) ?: return null
+        player.setAudioTrack(next)
+        return next
+    }
+
+    fun cycleSubtitles(): PlayerSubtitleTrack? {
+        val tracks = player.availableSubtitleTracks()
+        if (tracks.isEmpty()) {
+            player.setSubtitleTrack(null)
+            return null
+        }
+        val next = cycleSubtitleTrack(tracks, player.selectedSubtitleTrack())
+        player.setSubtitleTrack(next)
+        return next
+    }
 }
 
 class PlayerOverlayControls(private val player: MediaPlayer) {

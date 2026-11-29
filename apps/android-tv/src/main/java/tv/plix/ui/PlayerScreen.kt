@@ -12,6 +12,7 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -20,7 +21,15 @@ import androidx.media3.common.Player
 import androidx.media3.ui.compose.PlayerSurface
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
+import tv.plix.api.EpisodeDto
 import tv.plix.player.MediaPlayer
+import tv.plix.player.PlayerAudioTrack
+import tv.plix.player.PlayerSubtitleTrack
+import tv.plix.player.directPlayTracksEnabled
+import tv.plix.player.formatAudioPickerLabel
+import tv.plix.player.formatAudioTrackButton
+import tv.plix.player.formatSubtitlePickerLabel
+import tv.plix.player.formatSubtitleTrackButton
 
 /**
  * Compose for TV playback via Media3 [PlayerSurface] with an auto-hiding overlay.
@@ -36,15 +45,26 @@ fun PlayerScreen(
     readPositionMs: () -> Long,
     readDurationMs: () -> Long,
     header: String,
+    streamUrl: String,
+    nextEpisode: EpisodeDto? = null,
+    onPlayNextEpisode: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val overlayControls = remember(mediaPlayer) { PlayerOverlayControls(mediaPlayer) }
+    val trackControls = remember(mediaPlayer) { PlayerTrackControls(mediaPlayer) }
     val focusRequester = remember { FocusRequester() }
+    val trackPickerEnabled = remember(streamUrl) { directPlayTracksEnabled(streamUrl) }
     var overlayState by remember { mutableStateOf(OverlayVisibilityState(visible = false)) }
     var hideGeneration by remember { mutableIntStateOf(0) }
     var positionMs by remember { mutableLongStateOf(0L) }
     var durationMs by remember { mutableLongStateOf(0L) }
     var isPlaying by remember { mutableStateOf(player.isPlaying) }
+    var selectedAudio by remember { mutableStateOf<PlayerAudioTrack?>(null) }
+    var selectedSubtitle by remember { mutableStateOf<PlayerSubtitleTrack?>(null) }
+    var audioTracks by remember { mutableStateOf<List<PlayerAudioTrack>>(emptyList()) }
+    var subtitleTracks by remember { mutableStateOf<List<PlayerSubtitleTrack>>(emptyList()) }
+    var sideSheet by remember { mutableStateOf(PlayerSideSheet.None) }
+    var sheetFocusIndex by remember { mutableIntStateOf(0) }
 
     fun showOverlay() {
         overlayState = reduceOverlayVisibility(overlayState, OverlayVisibilityEvent.Show)
@@ -55,28 +75,87 @@ fun PlayerScreen(
         showOverlay()
     }
 
+    fun closeSideSheet() {
+        sideSheet = PlayerSideSheet.None
+    }
+
+    fun openSideSheet(sheet: PlayerSideSheet) {
+        sideSheet = sheet
+        sheetFocusIndex =
+            when (sheet) {
+                PlayerSideSheet.Audio ->
+                    audioTracks.indexOfFirst { it.id == selectedAudio?.id }.coerceAtLeast(0)
+                PlayerSideSheet.Subtitles -> {
+                    val activeSubtitle = selectedSubtitle
+                    if (activeSubtitle == null) {
+                        0
+                    } else {
+                        subtitleTracks.indexOfFirst { it.id == activeSubtitle.id } + 1
+                    }
+                }
+                PlayerSideSheet.None -> 0
+            }
+        showOverlay()
+    }
+
+    fun applySideSheetSelection() {
+        when (sideSheet) {
+            PlayerSideSheet.Audio -> {
+                audioTracks.getOrNull(sheetFocusIndex)?.let { mediaPlayer.setAudioTrack(it) }
+            }
+            PlayerSideSheet.Subtitles -> {
+                if (sheetFocusIndex == 0) {
+                    mediaPlayer.setSubtitleTrack(null)
+                } else {
+                    subtitleTracks.getOrNull(sheetFocusIndex - 1)?.let { mediaPlayer.setSubtitleTrack(it) }
+                }
+            }
+            PlayerSideSheet.None -> Unit
+        }
+        closeSideSheet()
+    }
+
     LaunchedEffect(Unit) {
         focusRequester.requestFocus()
     }
 
     LaunchedEffect(hideGeneration, overlayState.visible) {
         if (!overlayState.visible) {
+            closeSideSheet()
             return@LaunchedEffect
         }
         delay(PLAYER_OVERLAY_AUTO_HIDE_MS)
         overlayState = reduceOverlayVisibility(overlayState, OverlayVisibilityEvent.Hide)
     }
 
-    LaunchedEffect(player) {
+    LaunchedEffect(player, trackPickerEnabled) {
         while (isActive) {
             positionMs = readPositionMs()
             durationMs = readDurationMs()
             isPlaying = player.isPlaying
+            if (trackPickerEnabled) {
+                audioTracks = mediaPlayer.availableAudioTracks()
+                subtitleTracks = mediaPlayer.availableSubtitleTracks()
+                selectedAudio = mediaPlayer.selectedAudioTrack()
+                selectedSubtitle = mediaPlayer.selectedSubtitleTrack()
+            } else {
+                audioTracks = emptyList()
+                subtitleTracks = emptyList()
+                selectedAudio = null
+                selectedSubtitle = null
+            }
             delay(500)
         }
     }
 
-    Box(
+    val nextEpisodeLabel =
+        if (shouldShowNextEpisodeButton(nextEpisode) && nextEpisode != null) {
+            formatNextEpisodeButtonLabel(nextEpisode)
+        } else {
+            null
+        }
+
+  Box(
         modifier =
             modifier
                 .fillMaxSize()
@@ -85,6 +164,37 @@ fun PlayerScreen(
                 .onPreviewKeyEvent { event ->
                     if (event.nativeKeyEvent.action != KeyEvent.ACTION_DOWN) {
                         return@onPreviewKeyEvent false
+                    }
+                    if (sideSheet != PlayerSideSheet.None) {
+                        when (event.nativeKeyEvent.keyCode) {
+                            KeyEvent.KEYCODE_BACK,
+                            KeyEvent.KEYCODE_ESCAPE,
+                            -> {
+                                closeSideSheet()
+                                true
+                            }
+                            KeyEvent.KEYCODE_DPAD_UP -> {
+                                sheetFocusIndex = (sheetFocusIndex - 1).coerceAtLeast(0)
+                                true
+                            }
+                            KeyEvent.KEYCODE_DPAD_DOWN -> {
+                                val maxIndex =
+                                    when (sideSheet) {
+                                        PlayerSideSheet.Audio -> audioTracks.lastIndex
+                                        PlayerSideSheet.Subtitles -> subtitleTracks.size
+                                        PlayerSideSheet.None -> 0
+                                    }
+                                sheetFocusIndex = (sheetFocusIndex + 1).coerceAtMost(maxIndex)
+                                true
+                            }
+                            KeyEvent.KEYCODE_DPAD_CENTER,
+                            KeyEvent.KEYCODE_ENTER,
+                            -> {
+                                applySideSheetSelection()
+                                true
+                            }
+                            else -> false
+                        }
                     }
                     when (playerKeyAction(event.nativeKeyEvent.keyCode)) {
                         PlayerKeyAction.ShowOverlay -> {
@@ -118,6 +228,38 @@ fun PlayerScreen(
                             mediaPlayer.pause()
                             true
                         }
+                        PlayerKeyAction.CycleAudio -> {
+                            if (!overlayState.visible || !trackPickerEnabled || audioTracks.isEmpty()) {
+                                return@onPreviewKeyEvent false
+                            }
+                            if (audioTracks.size > 1) {
+                                openSideSheet(PlayerSideSheet.Audio)
+                            } else {
+                                onTransportUsed()
+                                trackControls.cycleAudio()
+                            }
+                            true
+                        }
+                        PlayerKeyAction.CycleSubtitles -> {
+                            if (!overlayState.visible || !trackPickerEnabled) {
+                                return@onPreviewKeyEvent false
+                            }
+                            if (subtitleTracks.size > 1) {
+                                openSideSheet(PlayerSideSheet.Subtitles)
+                            } else {
+                                onTransportUsed()
+                                trackControls.cycleSubtitles()
+                            }
+                            true
+                        }
+                        PlayerKeyAction.PlayNextEpisode -> {
+                            if (!overlayState.visible || nextEpisode == null || onPlayNextEpisode == null) {
+                                return@onPreviewKeyEvent false
+                            }
+                            onTransportUsed()
+                            onPlayNextEpisode()
+                            true
+                        }
                         null -> false
                     }
                 },
@@ -132,6 +274,50 @@ fun PlayerScreen(
             positionMs = positionMs,
             durationMs = durationMs,
             isPlaying = isPlaying,
+            audioLabel =
+                if (trackPickerEnabled && audioTracks.isNotEmpty()) {
+                    formatAudioTrackButton(selectedAudio)
+                } else {
+                    null
+                },
+            subtitleLabel =
+                if (trackPickerEnabled && subtitleTracks.isNotEmpty()) {
+                    formatSubtitleTrackButton(selectedSubtitle)
+                } else {
+                    null
+                },
+            nextEpisodeLabel = nextEpisodeLabel,
         )
+        Box(
+            modifier = Modifier.fillMaxSize(),
+            contentAlignment = Alignment.CenterEnd,
+        ) {
+            when (sideSheet) {
+                PlayerSideSheet.Audio ->
+                    PlayerTrackSideSheet(
+                        visible = overlayState.visible,
+                        title = "Audio",
+                        labels =
+                            audioTracks.map { track ->
+                                formatAudioPickerLabel(track, selectedAudio)
+                            },
+                        focusedIndex = sheetFocusIndex,
+                    )
+                PlayerSideSheet.Subtitles ->
+                    PlayerTrackSideSheet(
+                        visible = overlayState.visible,
+                        title = "Subtitles",
+                        labels =
+                            buildList {
+                                add(formatSubtitleTrackButton(null))
+                                subtitleTracks.forEach { track ->
+                                    add(formatSubtitlePickerLabel(track, selectedSubtitle))
+                                }
+                            },
+                        focusedIndex = sheetFocusIndex,
+                    )
+                PlayerSideSheet.None -> Unit
+            }
+        }
     }
 }

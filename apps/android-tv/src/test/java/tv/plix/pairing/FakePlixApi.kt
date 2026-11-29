@@ -105,7 +105,8 @@ class FakePlixApi(
         }
     }
 
-    override suspend fun getNextEpisode(episodeId: String): EpisodeDto? {
-        throw UnsupportedOperationException("getNextEpisode not implemented")
-    }
+    var nextEpisodeById: Map<String, EpisodeDto?> = emptyMap()
+
+    override suspend fun getNextEpisode(episodeId: String): EpisodeDto? =
+        nextEpisodeById[episodeId]
 }
