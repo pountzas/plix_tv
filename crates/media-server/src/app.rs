@@ -50,7 +50,10 @@ pub fn app(state: AppState) -> Router {
         .route("/api/music/albums", get(music::list_albums_handler))
         .route("/api/music/tracks", get(music::list_tracks_handler))
         .route("/images/{id}", get(images::get_image))
-        .route("/api/libraries/{id}/scan", post(scan::scan_library_handler))
+        .route(
+            "/api/libraries/{id}/scan",
+            get(scan::get_library_scan_handler).post(scan::scan_library_handler),
+        )
         .route(
             "/api/playback/session",
             post(playback::create_playback_session),

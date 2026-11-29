@@ -1,6 +1,6 @@
 use std::path::Path;
 use std::path::PathBuf;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use axum::body::Body;
@@ -15,6 +15,8 @@ use tower::ServiceExt;
 
 mod common;
 use common::local;
+
+static SCAN_PROGRESS_TEST_LOCK: Mutex<()> = Mutex::new(());
 
 struct SlowProbe {
     inner: FakeProbe,
@@ -55,12 +57,11 @@ async fn test_state_with_probe(probe: Arc<dyn Probe + Send + Sync>) -> AppState 
 }
 
 fn movies_fixture_path() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../media-core/tests/fixtures/lib/Movies")
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../media-core/tests/fixtures/lib/Movies")
 }
 
-async fn seed_movies_library(state: &AppState) -> String {
-    let library_id = "lib-movies".to_string();
+async fn seed_movies_library(state: &AppState, library_id: &str) -> String {
+    let library_id = library_id.to_string();
     insert_library(
         &state.pool,
         &LibraryRecord {
@@ -77,6 +78,9 @@ async fn seed_movies_library(state: &AppState) -> String {
 
 #[tokio::test]
 async fn get_scan_reports_progress_while_async_scan_runs() {
+    let _lock = SCAN_PROGRESS_TEST_LOCK
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     let probe = Arc::new(SlowProbe::new(
         FakeProbe::new(ProbeResult {
             container: String::new(),
@@ -88,18 +92,16 @@ async fn get_scan_reports_progress_while_async_scan_runs() {
         Duration::from_millis(80),
     ));
     let state = test_state_with_probe(probe).await;
-    let library_id = seed_movies_library(&state).await;
+    let library_id = seed_movies_library(&state, "lib-movies-progress").await;
 
     let start = app(state.clone())
-        .oneshot(
-            local(Request::builder()
+        .oneshot(local(
+            Request::builder()
                 .method("POST")
-                .uri(format!(
-                    "/api/libraries/{library_id}/scan?async=true"
-                ))
+                .uri(format!("/api/libraries/{library_id}/scan?async=true"))
                 .body(Body::empty())
-                .unwrap()),
-        )
+                .unwrap(),
+        ))
         .await
         .unwrap();
     assert_eq!(start.status(), StatusCode::ACCEPTED);
@@ -107,20 +109,19 @@ async fn get_scan_reports_progress_while_async_scan_runs() {
     let mut saw_scanning = false;
     for _ in 0..40 {
         let progress = app(state.clone())
-            .oneshot(
-                local(Request::builder()
+            .oneshot(local(
+                Request::builder()
                     .method("GET")
                     .uri(format!("/api/libraries/{library_id}/scan"))
                     .body(Body::empty())
-                    .unwrap()),
-            )
+                    .unwrap(),
+            ))
             .await
             .unwrap();
         assert_eq!(progress.status(), StatusCode::OK);
-        let body: serde_json::Value = serde_json::from_slice(
-            &progress.into_body().collect().await.unwrap().to_bytes(),
-        )
-        .expect("progress json");
+        let body: serde_json::Value =
+            serde_json::from_slice(&progress.into_body().collect().await.unwrap().to_bytes())
+                .expect("progress json");
         if body["state"] == "scanning" {
             saw_scanning = true;
             assert!(body["filesTotal"].as_u64().unwrap_or(0) >= 1);
@@ -136,6 +137,9 @@ async fn get_scan_reports_progress_while_async_scan_runs() {
 
 #[tokio::test]
 async fn concurrent_scan_of_same_library_returns_409() {
+    let _lock = SCAN_PROGRESS_TEST_LOCK
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     let probe = Arc::new(SlowProbe::new(
         FakeProbe::new(ProbeResult {
             container: String::new(),
@@ -147,30 +151,28 @@ async fn concurrent_scan_of_same_library_returns_409() {
         Duration::from_millis(200),
     ));
     let state = test_state_with_probe(probe).await;
-    let library_id = seed_movies_library(&state).await;
+    let library_id = seed_movies_library(&state, "lib-movies-concurrent").await;
 
     let first = app(state.clone())
-        .oneshot(
-            local(Request::builder()
+        .oneshot(local(
+            Request::builder()
                 .method("POST")
-                .uri(format!(
-                    "/api/libraries/{library_id}/scan?async=true"
-                ))
+                .uri(format!("/api/libraries/{library_id}/scan?async=true"))
                 .body(Body::empty())
-                .unwrap()),
-        )
+                .unwrap(),
+        ))
         .await
         .unwrap();
     assert_eq!(first.status(), StatusCode::ACCEPTED);
 
     let second = app(state.clone())
-        .oneshot(
-            local(Request::builder()
+        .oneshot(local(
+            Request::builder()
                 .method("POST")
                 .uri(format!("/api/libraries/{library_id}/scan?async=true"))
                 .body(Body::empty())
-                .unwrap()),
-        )
+                .unwrap(),
+        ))
         .await
         .unwrap();
     assert_eq!(second.status(), StatusCode::CONFLICT);
@@ -178,6 +180,9 @@ async fn concurrent_scan_of_same_library_returns_409() {
 
 #[tokio::test]
 async fn list_libraries_includes_persisted_last_scan_after_restart() {
+    let _lock = SCAN_PROGRESS_TEST_LOCK
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     let probe = Arc::new(FakeProbe::new(ProbeResult {
         container: String::new(),
         duration_ms: None,
@@ -186,30 +191,30 @@ async fn list_libraries_includes_persisted_last_scan_after_restart() {
         subtitles: vec![],
     }));
     let state = test_state_with_probe(probe).await;
-    let library_id = seed_movies_library(&state).await;
+    let library_id = seed_movies_library(&state, "lib-movies-last-scan").await;
     let pool = state.pool.clone();
 
     let scan = app(state.clone())
-        .oneshot(
-            local(Request::builder()
+        .oneshot(local(
+            Request::builder()
                 .method("POST")
                 .uri(format!("/api/libraries/{library_id}/scan"))
                 .body(Body::empty())
-                .unwrap()),
-        )
+                .unwrap(),
+        ))
         .await
         .unwrap();
     assert_eq!(scan.status(), StatusCode::OK);
 
     let relaunched = AppState::new(pool);
     let list = app(relaunched)
-        .oneshot(
-            local(Request::builder()
+        .oneshot(local(
+            Request::builder()
                 .method("GET")
                 .uri("/api/libraries")
                 .body(Body::empty())
-                .unwrap()),
-        )
+                .unwrap(),
+        ))
         .await
         .unwrap();
     assert_eq!(list.status(), StatusCode::OK);

@@ -8,6 +8,7 @@ mod mdns;
 mod pairing_guard;
 mod poster_cache;
 mod routes;
+mod scan_registry;
 mod server;
 mod server_identity;
 mod state;
@@ -25,6 +26,7 @@ pub use hub::{DeviceHub, HubError};
 pub use mdns::{advertise_lan, Bonjour, FakeBonjour, MdnsAdvertiser, MdnsError, ServiceInfo};
 pub use poster_cache::PosterCache;
 pub use routes::server::API_VERSION;
+pub use scan_registry::LibraryScanRegistry;
 pub use server::{
     connect_pool, loopback_addr, parse_lan_enabled, prepare_bind, serve, serve_with, LOOPBACK_BIND,
 };

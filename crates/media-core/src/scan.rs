@@ -122,6 +122,15 @@ pub async fn scan_library<P: Probe, C: Catalog>(
     library: &ScanLibrary,
     probe: &P,
 ) -> Result<ScanSummary, ScanError> {
+    scan_library_with_progress(catalog, library, probe, None).await
+}
+
+pub async fn scan_library_with_progress<P: Probe, C: Catalog>(
+    catalog: &C,
+    library: &ScanLibrary,
+    probe: &P,
+    on_progress: Option<&(dyn Fn(u32, u32) + Send + Sync)>,
+) -> Result<ScanSummary, ScanError> {
     if library.kind == LibraryKind::Music {
         return Ok(ScanSummary {
             files_seen: 0,
@@ -132,14 +141,22 @@ pub async fn scan_library<P: Probe, C: Catalog>(
 
     let root = PathBuf::from(&library.path);
     let files = collect_video_files(&root)?;
+    let files_total = u32::try_from(files.len()).unwrap_or(u32::MAX);
     let mut summary = ScanSummary {
         files_seen: 0,
         movies_upserted: 0,
         episodes_upserted: 0,
     };
 
+    if let Some(progress) = on_progress {
+        progress(0, files_total);
+    }
+
     for path in files {
         summary.files_seen += 1;
+        if let Some(progress) = on_progress {
+            progress(summary.files_seen, files_total);
+        }
         let path_str = path.display().to_string();
         let probe_result = probe.probe(&path).ok();
 
@@ -240,6 +257,11 @@ fn empty_probe_result() -> ProbeResult {
         audio: vec![],
         subtitles: vec![],
     }
+}
+
+pub fn count_video_files(root: &Path) -> Result<u32, ScanError> {
+    let files = collect_video_files(root)?;
+    Ok(u32::try_from(files.len()).unwrap_or(u32::MAX))
 }
 
 fn collect_video_files(root: &Path) -> Result<Vec<PathBuf>, ScanError> {

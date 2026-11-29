@@ -105,6 +105,30 @@ paths:
           $ref: '#/components/responses/InternalError'
 
   /api/libraries/{id}/scan:
+    get:
+      operationId: getLibraryScanStatus
+      summary: Poll library scan progress or last completed summary
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Scan progress or idle state with last summary
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LibraryScanStatusDto'
+        '401':
+          description: Missing or invalid bearer (LAN on)
+        '404':
+          description: Unknown library id
+        '500':
+          $ref: '#/components/responses/InternalError'
     post:
       operationId: scanLibrary
       summary: Scan a library folder and upsert catalog + media_files
@@ -116,19 +140,33 @@ paths:
           required: true
           schema:
             type: string
+        - name: async
+          in: query
+          required: false
+          schema:
+            type: boolean
+          description: When true, start scan in the background and return 202.
       responses:
         '200':
-          description: Scan summary
+          description: Scan summary (default synchronous wait)
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ScanSummaryDto'
+        '202':
+          description: Scan accepted (async=true)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LibraryScanStatusDto'
         '401':
           description: Missing or invalid bearer (LAN on)
         '403':
           description: Device bearer; scanning libraries requires trusted-local (desktop)
         '404':
           description: Unknown library id
+        '409':
+          description: A scan is already running for this library
         '500':
           $ref: '#/components/responses/InternalError'
 
@@ -969,6 +1007,45 @@ components:
           $ref: '#/components/schemas/LibraryKind'
         path:
           type: string
+        lastScan:
+          $ref: '#/components/schemas/LastScanDto'
+
+    LastScanDto:
+      type: object
+      required:
+        [filesSeen, moviesUpserted, episodesUpserted, tracksUpserted, finishedAt]
+      properties:
+        filesSeen:
+          type: integer
+        moviesUpserted:
+          type: integer
+        episodesUpserted:
+          type: integer
+        tracksUpserted:
+          type: integer
+        finishedAt:
+          type: string
+          format: date-time
+
+    LibraryScanStatusDto:
+      type: object
+      required: [state, filesSeen, filesTotal]
+      properties:
+        state:
+          type: string
+          enum: [idle, scanning]
+        filesSeen:
+          type: integer
+        filesTotal:
+          type: integer
+        startedAt:
+          type: string
+          format: date-time
+        finishedAt:
+          type: string
+          format: date-time
+        lastSummary:
+          $ref: '#/components/schemas/ScanSummaryDto'
 
     CreateLibraryRequest:
       type: object
@@ -983,13 +1060,15 @@ components:
 
     ScanSummaryDto:
       type: object
-      required: [filesSeen, moviesUpserted, episodesUpserted]
+      required: [filesSeen, moviesUpserted, episodesUpserted, tracksUpserted]
       properties:
         filesSeen:
           type: integer
         moviesUpserted:
           type: integer
         episodesUpserted:
+          type: integer
+        tracksUpserted:
           type: integer
 
     ArtistDto:

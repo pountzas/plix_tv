@@ -4,6 +4,7 @@ pub mod catalog;
 pub mod devices;
 pub mod error;
 pub mod libraries;
+pub mod library_scans;
 pub mod media_info;
 pub mod music;
 pub mod progress;
@@ -20,6 +21,9 @@ pub use devices::{
 };
 pub use error::DbError;
 pub use libraries::{get_library, insert_library, list_libraries, LibraryRecord};
+pub use library_scans::{
+    get_library_scan, list_library_scans, upsert_library_scan, LibraryScanRecord,
+};
 pub use media_info::{
     get_media_info, replace_streams_for_file, AudioStreamRecord, MediaInfo, SubtitleStreamRecord,
     VideoStreamRecord,
