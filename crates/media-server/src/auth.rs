@@ -143,9 +143,7 @@ pub async fn require_bearer(
     let should_write = match state.device_last_seen_throttle.lock() {
         Ok(mut cache) => {
             let due = match cache.get(&device_id) {
-                Some(&last_write) => {
-                    now_secs.saturating_sub(last_write) >= LAST_SEEN_THROTTLE_SECS
-                }
+                Some(&last_write) => now_secs.saturating_sub(last_write) >= LAST_SEEN_THROTTLE_SECS,
                 None => true,
             };
             if due {

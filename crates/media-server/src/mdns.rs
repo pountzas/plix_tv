@@ -71,8 +71,7 @@ pub struct MdnsAdvertiser {
 
 impl MdnsAdvertiser {
     pub fn start() -> Result<Self, MdnsError> {
-        let daemon = mdns_sd::ServiceDaemon::new()
-            .map_err(|err| MdnsError(err.to_string()))?;
+        let daemon = mdns_sd::ServiceDaemon::new().map_err(|err| MdnsError(err.to_string()))?;
         Ok(Self { daemon })
     }
 }
@@ -100,15 +99,9 @@ impl Bonjour for MdnsAdvertiser {
             format!("{}.local.", info.service_type)
         };
         let host_name = mdns_host_name(&info.name);
-        let service = mdns_sd::ServiceInfo::new(
-            &ty,
-            &info.name,
-            &host_name,
-            &info.host,
-            info.port,
-            None,
-        )
-        .map_err(|err| MdnsError(err.to_string()))?;
+        let service =
+            mdns_sd::ServiceInfo::new(&ty, &info.name, &host_name, &info.host, info.port, None)
+                .map_err(|err| MdnsError(err.to_string()))?;
         self.daemon
             .register(service)
             .map_err(|err| MdnsError(err.to_string()))?;
@@ -134,9 +127,6 @@ mod tests {
 
     #[test]
     fn mdns_host_name_sanitizes_display_name() {
-        assert_eq!(
-            mdns_host_name("NIKOS_PC.lan"),
-            "plix-nikos-pc-lan.local."
-        );
+        assert_eq!(mdns_host_name("NIKOS_PC.lan"), "plix-nikos-pc-lan.local.");
     }
 }
