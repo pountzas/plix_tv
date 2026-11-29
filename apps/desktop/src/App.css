@@ -46,9 +46,9 @@
 
 .settings-pin button,
 .library-form button,
-.movie-grid button,
 .library-list button,
-.track-list button {
+.track-list button,
+.library-toolbar__scan {
   padding: var(--space-2) var(--space-4);
   border: 1px solid var(--color-accent-border);
   background: var(--color-accent-bg);
@@ -57,7 +57,8 @@
   cursor: pointer;
 }
 
-.settings-pin button:disabled {
+.settings-pin button:disabled,
+.library-toolbar__scan:disabled {
   opacity: 0.5;
   cursor: not-allowed;
 }
@@ -69,7 +70,9 @@
 }
 
 .library-form input,
-.library-form select {
+.library-form select,
+.shows-search input,
+.shows-search select {
   padding: var(--space-2) var(--space-3);
   border: 1px solid var(--color-border);
   background: var(--color-surface);
@@ -82,7 +85,6 @@
 }
 
 .library-list,
-.movie-grid,
 .track-list {
   list-style: none;
   padding: 0;
@@ -92,7 +94,6 @@
 }
 
 .library-list li,
-.movie-grid li,
 .track-list li {
   display: flex;
   align-items: center;
@@ -103,9 +104,53 @@
   background: var(--color-surface);
 }
 
-.movie-grid button,
+.library-list button,
 .track-list button {
   margin-left: auto;
+}
+
+.library-toolbar {
+  align-items: flex-start;
+}
+
+.library-toolbar__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-3);
+}
+
+.library-search {
+  min-width: min(100%, 16rem);
+}
+
+.library-continue {
+  margin-bottom: var(--space-5);
+}
+
+.library-continue h2 {
+  margin-bottom: var(--space-3);
+}
+
+.library-continue__list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+
+.library-continue__card {
+  width: 10.5rem;
+}
+
+.library-continue__label {
+  font-size: 0.875rem;
+}
+
+.library-sort {
+  min-width: min(100%, 12rem);
 }
 
 .shows-toolbar {
@@ -132,14 +177,6 @@
   gap: var(--space-1);
   color: var(--color-text-muted);
   min-width: min(100%, 16rem);
-}
-
-.shows-search input {
-  padding: var(--space-2) var(--space-3);
-  border: 1px solid var(--color-border);
-  background: var(--color-surface);
-  color: var(--color-text);
-  border-radius: var(--radius-sm);
 }
 
 .shows-back {

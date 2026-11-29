@@ -1,6 +1,7 @@
 import type {
   AlbumDto,
   ArtistDto,
+  ContinueWatchingItemDto,
   EpisodeDto,
   LibraryDto,
   LibraryKindDto,
@@ -124,6 +125,13 @@ export function createClient(baseUrl: string): PlixClient {
         throw new Error(`scanLibrary failed: ${response.status}`)
       }
       return (await response.json()) as ScanSummaryDto
+    },
+    getContinueWatching: async (): Promise<ContinueWatchingItemDto[]> => {
+      const response = await fetch(joinUrl(baseUrl, '/api/continue-watching'))
+      if (!response.ok) {
+        throw new Error(`getContinueWatching failed: ${response.status}`)
+      }
+      return (await response.json()) as ContinueWatchingItemDto[]
     },
     startPairing: async (): Promise<PairingStartResponse> => {
       const response = await fetch(joinUrl(baseUrl, '/api/pairing/start'), {

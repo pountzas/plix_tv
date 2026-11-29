@@ -12,6 +12,7 @@ import type {
   PlaybackSessionResponse,
   PlixClient,
 } from './types'
+import { PlixHttpError } from './types'
 import { pinnedFetch } from 'plix-pinned-http'
 import { createPinnedNativeFetch } from './pinnedTransport'
 import { probeHealth } from './serverHealth'
@@ -156,6 +157,15 @@ export function createClient(opts: {
         throw new Error(`listDevices failed: ${response.status}`)
       }
       return (await response.json()) as DeviceDto[]
+    },
+    deleteDevice: async (deviceId: string): Promise<void> => {
+      const response = await fetchFn(
+        joinUrl(opts.baseUrl, `/api/devices/${encodeURIComponent(deviceId)}`),
+        { method: 'DELETE', headers: authHeaders() },
+      )
+      if (!response.ok) {
+        throw new PlixHttpError(response.status)
+      }
     },
     getServerInfo: async (): Promise<ServerInfoDto> => {
       const response = await fetchFn(joinUrl(opts.baseUrl, '/api/server'), {

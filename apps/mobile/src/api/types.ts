@@ -114,6 +114,16 @@ export type HealthProbeResult = {
   latencyMs: number | null
 }
 
+export class PlixHttpError extends Error {
+  readonly status: number
+
+  constructor(status: number) {
+    super(`HTTP ${status}`)
+    this.name = 'PlixHttpError'
+    this.status = status
+  }
+}
+
 export type PlixClient = {
   completePairing: (input: {
     pin: string
@@ -129,6 +139,7 @@ export type PlixClient = {
     input: PlaybackSessionRequest,
   ) => Promise<PlaybackSessionResponse>
   listDevices: () => Promise<DeviceDto[]>
+  deleteDevice: (deviceId: string) => Promise<void>
   getServerInfo: () => Promise<ServerInfoDto>
   probeServerHealth: () => Promise<HealthProbeResult>
   sendPlaybackCommand: (

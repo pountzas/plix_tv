@@ -20,7 +20,7 @@ import { PairScreen } from './src/screens/PairScreen'
 import { PlayerScreen } from './src/screens/PlayerScreen'
 import { DevicesScreen } from './src/screens/DevicesScreen'
 import { SearchScreen } from './src/screens/SearchScreen'
-import { SettingsPlaceholder } from './src/screens/tabs/SettingsPlaceholder'
+import { SettingsScreen } from './src/screens/SettingsScreen'
 import { colors } from './src/theme/tokens'
 import { usePlixFonts } from './src/theme/usePlixFonts'
 
@@ -132,7 +132,7 @@ export default function App() {
             ) : screen.tab === 'devices' ? (
               <DevicesScreen onNeedPair={goPair} />
             ) : (
-              <SettingsPlaceholder />
+              <SettingsScreen onNeedPair={goPair} />
             )}
           </View>
           <TabBar activeTab={screen.tab} onSelectTab={selectTab} />

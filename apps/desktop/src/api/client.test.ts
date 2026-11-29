@@ -243,6 +243,47 @@ describe('PlixClient', () => {
     expect(fetchMock).toHaveBeenCalledWith('http://127.0.0.1:32400/health')
   })
 
+  it('getContinueWatching throws when the response is not ok', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({
+        ok: false,
+        status: 503,
+      }),
+    )
+
+    const client = createClient('http://127.0.0.1:32400')
+    await expect(client.getContinueWatching()).rejects.toThrow(
+      'getContinueWatching failed: 503',
+    )
+  })
+
+  it('getContinueWatching', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => [
+        {
+          mediaId: 'movie-heat',
+          mediaKind: 'movie',
+          title: 'Heat',
+          positionMs: 6_312_000,
+          durationMs: 10_800_000,
+          posterUrl: '/images/heat',
+        },
+      ],
+    })
+    vi.stubGlobal('fetch', fetchMock)
+
+    const client = createClient('http://127.0.0.1:32400')
+    const items = await client.getContinueWatching()
+
+    expect(items[0].title).toBe('Heat')
+    expect(items[0].positionMs).toBe(6_312_000)
+    expect(fetchMock).toHaveBeenCalledWith(
+      'http://127.0.0.1:32400/api/continue-watching',
+    )
+  })
+
   it('listTracks', async () => {
     const fetchMock = vi.fn().mockResolvedValue({
       ok: true,
