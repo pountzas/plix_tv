@@ -46,7 +46,8 @@
 
 .settings-pin button,
 .library-form button,
-.library-list button {
+.library-list button,
+.library-toolbar__scan {
   padding: var(--space-2) var(--space-4);
   border: 1px solid var(--color-accent-border);
   background: var(--color-accent-bg);
@@ -55,7 +56,8 @@
   cursor: pointer;
 }
 
-.settings-pin button:disabled {
+.settings-pin button:disabled,
+.library-toolbar__scan:disabled {
   opacity: 0.5;
   cursor: not-allowed;
 }
@@ -68,6 +70,7 @@
 
 .library-form input,
 .library-form select,
+.shows-search input,
 .shows-search select {
   padding: var(--space-2) var(--space-3);
   border: 1px solid var(--color-border);
@@ -103,22 +106,7 @@
 }
 
 .library-toolbar {
-  display: flex;
-  flex-wrap: wrap;
   align-items: flex-start;
-  justify-content: space-between;
-  gap: var(--space-3);
-  margin-bottom: var(--space-4);
-}
-
-.library-toolbar__heading h1 {
-  margin-bottom: 0;
-}
-
-.library-toolbar__matching {
-  margin: var(--space-1) 0 0;
-  color: var(--color-text-muted);
-  font-size: 0.875rem;
 }
 
 .library-toolbar__actions {
@@ -130,20 +118,6 @@
 
 .library-search {
   min-width: min(100%, 16rem);
-}
-
-.library-toolbar__scan {
-  padding: var(--space-2) var(--space-4);
-  border: 1px solid var(--color-accent-border);
-  background: var(--color-accent-bg);
-  color: var(--color-text);
-  border-radius: var(--radius-sm);
-  cursor: pointer;
-}
-
-.library-toolbar__scan:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
 }
 
 .library-continue {
@@ -167,29 +141,8 @@
   width: 10.5rem;
 }
 
-.library-continue__poster {
-  width: 100%;
-  aspect-ratio: 2 / 3;
-  object-fit: cover;
-  border-radius: var(--radius-sm);
-  background: var(--color-bg);
-}
-
 .library-continue__label {
   font-size: 0.875rem;
-}
-
-.library-grid__heading {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-3);
-  margin-bottom: var(--space-4);
-}
-
-.library-grid__heading h2 {
-  margin-bottom: 0;
 }
 
 .library-sort {
@@ -220,14 +173,6 @@
   gap: var(--space-1);
   color: var(--color-text-muted);
   min-width: min(100%, 16rem);
-}
-
-.shows-search input {
-  padding: var(--space-2) var(--space-3);
-  border: 1px solid var(--color-border);
-  background: var(--color-surface);
-  color: var(--color-text);
-  border-radius: var(--radius-sm);
 }
 
 .shows-back {

@@ -59,7 +59,7 @@ export function ContinuePoster({
   if (item.posterUrl != null && !posterFailed) {
     return (
       <img
-        className="library-continue__poster"
+        className="shows-grid__poster"
         src={joinStreamUrl(baseUrl, item.posterUrl)}
         alt={label}
         onError={() => setPosterFailed(true)}
@@ -70,7 +70,7 @@ export function ContinuePoster({
   return (
     <PosterInitials
       title={label}
-      className="library-continue__poster shows-grid__poster--initials"
+      className="shows-grid__poster shows-grid__poster--initials"
     />
   )
 }
