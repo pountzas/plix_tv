@@ -60,9 +60,17 @@ export async function loadSelectedTv(store: KeyValueStore): Promise<string | nul
 }
 
 export class UnpairServerError extends Error {
+  readonly httpStatus: number | null
+
   constructor(cause: unknown) {
-    const message = cause instanceof Error ? cause.message : 'Unpair failed'
-    super(message)
+    if (cause instanceof PlixHttpError) {
+      super(`HTTP ${cause.status}`)
+      this.httpStatus = cause.status
+    } else {
+      const message = cause instanceof Error ? cause.message : 'Unpair failed'
+      super(message)
+      this.httpStatus = null
+    }
     this.name = 'UnpairServerError'
   }
 }

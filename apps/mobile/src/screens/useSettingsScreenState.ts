@@ -41,7 +41,7 @@ export function useSettingsScreenState(input: {
     checkBusy: server.checkBusy,
     checkError: server.checkError,
     unpairBusy: unpair.unpairBusy,
-    unpairServerError: unpair.unpairServerError,
+    unpairUi: unpair.unpairUi,
     licensesOpen,
     setLicensesOpen,
     healthSnapshot: server.healthSnapshot,

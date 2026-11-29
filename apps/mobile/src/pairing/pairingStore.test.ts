@@ -119,6 +119,11 @@ test('unpairFromServer clears store when delete returns 404', async () => {
   expect(await loadPairing(store)).toBeNull()
 })
 
+test('UnpairServerError preserves HTTP status from PlixHttpError', () => {
+  const err = new UnpairServerError(new PlixHttpError(403))
+  expect(err.httpStatus).toBe(403)
+})
+
 test('unpairFromServer throws UnpairServerError on 500 and keeps pairing', async () => {
   const store = createMemoryStore()
   const state = {

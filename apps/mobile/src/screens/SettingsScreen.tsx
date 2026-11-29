@@ -124,16 +124,18 @@ export function SettingsScreen({ onNeedPair, store }: SettingsScreenProps) {
             {state.unpairBusy ? 'Unpairing…' : 'Unpair this phone'}
           </Text>
         </Pressable>
-        {state.unpairServerError ? (
+        {state.unpairUi.kind !== 'idle' ? (
           <>
-            <Text style={styles.errorText}>Could not reach the server.</Text>
-            <Pressable
-              style={[styles.secondaryButton, state.unpairBusy && styles.buttonDisabled]}
-              onPress={() => void state.onForgetLocally()}
-              disabled={state.unpairBusy}
-            >
-              <Text style={styles.secondaryButtonText}>Forget locally</Text>
-            </Pressable>
+            <Text style={styles.errorText}>{state.unpairUi.message}</Text>
+            {state.unpairUi.kind === 'server' ? (
+              <Pressable
+                style={[styles.secondaryButton, state.unpairBusy && styles.buttonDisabled]}
+                onPress={() => void state.onForgetLocally()}
+                disabled={state.unpairBusy}
+              >
+                <Text style={styles.secondaryButtonText}>Forget locally</Text>
+              </Pressable>
+            ) : null}
           </>
         ) : null}
       </View>

@@ -7,6 +7,15 @@ import {
   type KeyValueStore,
   type PairingState,
 } from '../pairing/pairingStore'
+import {
+  UNPAIR_GENERIC_FAILURE,
+  unpairServerFailureMessage,
+} from './settingsUnpairCopy'
+
+export type UnpairUiState =
+  | { kind: 'idle' }
+  | { kind: 'server'; message: string }
+  | { kind: 'unknown'; message: string }
 
 export function useSettingsUnpair(
   pairing: Exclude<PairingState, null> | null,
@@ -15,14 +24,14 @@ export function useSettingsUnpair(
   onNeedPair: () => void,
 ) {
   const [unpairBusy, setUnpairBusy] = useState(false)
-  const [unpairServerError, setUnpairServerError] = useState(false)
+  const [unpairUi, setUnpairUi] = useState<UnpairUiState>({ kind: 'idle' })
 
   const onUnpair = useCallback(async () => {
     if (pairing === null || client === null) {
       return
     }
     setUnpairBusy(true)
-    setUnpairServerError(false)
+    setUnpairUi({ kind: 'idle' })
     try {
       await unpairFromServer({
         deviceId: pairing.deviceId,
@@ -32,7 +41,12 @@ export function useSettingsUnpair(
       onNeedPair()
     } catch (error) {
       if (error instanceof UnpairServerError) {
-        setUnpairServerError(true)
+        setUnpairUi({
+          kind: 'server',
+          message: unpairServerFailureMessage(error),
+        })
+      } else {
+        setUnpairUi({ kind: 'unknown', message: UNPAIR_GENERIC_FAILURE })
       }
     } finally {
       setUnpairBusy(false)
@@ -46,9 +60,9 @@ export function useSettingsUnpair(
       onNeedPair()
     } finally {
       setUnpairBusy(false)
-      setUnpairServerError(false)
+      setUnpairUi({ kind: 'idle' })
     }
   }, [kvStore, onNeedPair])
 
-  return { unpairBusy, unpairServerError, onUnpair, onForgetLocally }
+  return { unpairBusy, unpairUi, onUnpair, onForgetLocally }
 }

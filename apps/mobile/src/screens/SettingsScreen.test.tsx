@@ -99,3 +99,25 @@ test('SettingsScreen shows Quality Original read-only', async () => {
   const json = JSON.stringify(tree.toJSON())
   expect(json).toContain('Original')
 })
+
+test('SettingsScreen loads pairing once across three parent rerenders', async () => {
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  })
+  const onNeedPair = vi.fn()
+  const element = (
+    <QueryClientProvider client={client}>
+      <SettingsScreen onNeedPair={onNeedPair} store={stableAdapter} />
+    </QueryClientProvider>
+  )
+  const tree = TestRenderer.create(element)
+  tree.update(element)
+  tree.update(element)
+  for (let attempt = 0; attempt < 20; attempt += 1) {
+    await new Promise((resolve) => {
+      setTimeout(resolve, 0)
+    })
+  }
+  const pairingReads = getItemMock.mock.calls.filter(([key]) => key === PAIRING_KEY)
+  expect(pairingReads.length).toBe(1)
+})

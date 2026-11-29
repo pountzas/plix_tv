@@ -26,10 +26,8 @@ export function useSettingsPairingBootstrap(input: {
   onNeedPair: () => void
   store?: KeyValueStore
 }) {
-  const kvStore = useMemo(
-    () => input.store ?? createSecureStoreAdapter(),
-    [input.store],
-  )
+  const { onNeedPair, store } = input
+  const kvStore = useMemo(() => store ?? createSecureStoreAdapter(), [store])
   const [pairing, setPairing] = useState<PairingState | undefined>(undefined)
   const [prefs, setPrefs] = useState<PlaybackPreferences | null>(null)
 
@@ -41,7 +39,7 @@ export function useSettingsPairingBootstrap(input: {
         return
       }
       if (loaded === null) {
-        input.onNeedPair()
+        onNeedPair()
         return
       }
       const loadedPrefs = await loadPlaybackPreferences(kvStore)
@@ -54,7 +52,7 @@ export function useSettingsPairingBootstrap(input: {
     return () => {
       cancelled = true
     }
-  }, [input, kvStore])
+  }, [onNeedPair, kvStore])
 
   const cycleSubtitleMode = useCallback(async () => {
     if (prefs === null) {

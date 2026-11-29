@@ -51,6 +51,7 @@ export function useSettingsServerStatus(client: PlixClient | null) {
     setConnectionLine(null)
     try {
       const result = await checkServerConnection(client)
+      setHealthSnapshot(result.health)
       if (result.healthLine) {
         setConnectionLine(result.healthLine)
       }
@@ -62,6 +63,10 @@ export function useSettingsServerStatus(client: PlixClient | null) {
         setServerConnected(false)
         setCheckError(result.message)
       }
+    } catch {
+      setHealthSnapshot({ online: false, latencyMs: null })
+      setServerConnected(false)
+      setCheckError('Could not reach the server (health check failed).')
     } finally {
       setCheckBusy(false)
     }

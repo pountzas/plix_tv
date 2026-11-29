@@ -421,6 +421,26 @@ test('deleteDevice sends DELETE with bearer', async () => {
   expect(authHeader).toBe('Bearer tok_abc')
 })
 
+test('deleteDevice throws PlixHttpError on 401', async () => {
+  const fetchImpl: typeof fetch = async () => new Response(null, { status: 401 })
+  const client = createClient({
+    baseUrl: 'http://192.168.1.5:32400',
+    fetchImpl,
+    token: 'tok_abc',
+  })
+  await expect(client.deleteDevice('phone-self')).rejects.toMatchObject({ status: 401 })
+})
+
+test('deleteDevice throws PlixHttpError on 404', async () => {
+  const fetchImpl: typeof fetch = async () => new Response(null, { status: 404 })
+  const client = createClient({
+    baseUrl: 'http://192.168.1.5:32400',
+    fetchImpl,
+    token: 'tok_abc',
+  })
+  await expect(client.deleteDevice('phone-self')).rejects.toMatchObject({ status: 404 })
+})
+
 test('deleteDevice throws PlixHttpError on 500', async () => {
   const fetchImpl: typeof fetch = async () => new Response(null, { status: 500 })
   const client = createClient({

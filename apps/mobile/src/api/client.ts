@@ -152,9 +152,6 @@ export function createClient(opts: {
         joinUrl(opts.baseUrl, `/api/devices/${encodeURIComponent(deviceId)}`),
         { method: 'DELETE', headers: authHeaders() },
       )
-      if (response.status === 401 || response.status === 404) {
-        return
-      }
       if (!response.ok) {
         throw new PlixHttpError(response.status)
       }
