@@ -198,6 +198,51 @@ async fn scan_movies_library_upserts_heat() {
 }
 
 #[tokio::test]
+async fn scan_movies_library_upserts_yify_style_scene_release() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let movies_path = dir.path().to_path_buf();
+    std::fs::write(
+        movies_path.join("Movie.Name.2019.1080p.BluRay.x264-[YTS.MX].mp4"),
+        b"placeholder",
+    )
+    .expect("write yify file");
+
+    let pool = temp_pool().await;
+    let library = LibraryRecord {
+        id: "lib-movies-yify".to_string(),
+        name: "Movies".to_string(),
+        kind: LibraryKind::Movies,
+        path: movies_path.to_string_lossy().into_owned(),
+    };
+    insert_library(&pool, &library)
+        .await
+        .expect("insert library");
+
+    let catalog = DbCatalog { pool: &pool };
+    let scan_lib = ScanLibrary {
+        id: library.id.clone(),
+        kind: library.kind,
+        path: library.path.clone(),
+    };
+    let summary = scan_library(&catalog, &scan_lib, &heat_probe())
+        .await
+        .expect("scan");
+
+    assert_eq!(summary.movies_upserted, 1);
+    let movie_id = stable_movie_id(&library.id, "Movie Name", Some(2019));
+    let got = get_movie(&pool, &movie_id).await.expect("get movie");
+    assert_eq!(
+        got,
+        Some(MovieRecord {
+            id: movie_id,
+            library_id: library.id,
+            title: "Movie Name".to_string(),
+            year: Some(2019),
+        })
+    );
+}
+
+#[tokio::test]
 async fn scan_still_lists_movie_when_probe_fails() {
     let pool = temp_pool().await;
     let movies_path = fixtures_lib().join("Movies");

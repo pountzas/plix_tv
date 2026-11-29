@@ -18,6 +18,7 @@ function baseClient(overrides: Partial<PlixClient> = {}): PlixClient {
     listTracks: vi.fn(),
     createPlaybackSession: vi.fn(),
     scanLibrary: vi.fn(),
+    getContinueWatching: vi.fn().mockResolvedValue([]),
     startPairing: vi.fn(),
     checkHealth: vi.fn(),
     ...overrides,

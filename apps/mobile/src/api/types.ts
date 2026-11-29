@@ -43,6 +43,18 @@ export type TrackDto = {
 
 export type MediaKindDto = 'movie' | 'episode'
 
+export type ContinueWatchingItemDto = {
+  mediaId: string
+  mediaKind: MediaKindDto
+  title: string
+  showTitle?: string
+  seasonNumber?: number
+  episodeNumber?: number
+  positionMs: number
+  durationMs?: number | null
+  posterUrl: string | null
+}
+
 export type ClientCapabilities = {
   video: string[]
   audio: string[]
@@ -102,6 +114,16 @@ export type HealthProbeResult = {
   latencyMs: number | null
 }
 
+export class PlixHttpError extends Error {
+  readonly status: number
+
+  constructor(status: number) {
+    super(`HTTP ${status}`)
+    this.name = 'PlixHttpError'
+    this.status = status
+  }
+}
+
 export type PlixClient = {
   completePairing: (input: {
     pin: string
@@ -112,10 +134,12 @@ export type PlixClient = {
   listShows: () => Promise<ShowDto[]>
   listShowEpisodes: (showId: string) => Promise<EpisodeDto[]>
   listTracks: () => Promise<TrackDto[]>
+  getContinueWatching: () => Promise<ContinueWatchingItemDto[]>
   createPlaybackSession: (
     input: PlaybackSessionRequest,
   ) => Promise<PlaybackSessionResponse>
   listDevices: () => Promise<DeviceDto[]>
+  deleteDevice: (deviceId: string) => Promise<void>
   getServerInfo: () => Promise<ServerInfoDto>
   probeServerHealth: () => Promise<HealthProbeResult>
   sendPlaybackCommand: (
