@@ -1,14 +1,19 @@
-//! Native child window used as the mpv `--wid` target on Windows.
+//! Native mpv `--wid` surface on Windows.
+//!
+//! WebView2 does not punch a hole for a child HWND under the compositor
+//! (audio-only). The spike fallback is a borderless owned popup that tracks
+//! the player rectangle in screen coordinates.
 
 #[cfg(windows)]
 mod win32 {
     use std::sync::atomic::{AtomicBool, Ordering};
-    use windows_sys::Win32::Foundation::HWND;
+    use windows_sys::Win32::Foundation::{HWND, POINT};
+    use windows_sys::Win32::Graphics::Gdi::ClientToScreen;
     use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
     use windows_sys::Win32::UI::WindowsAndMessaging::{
         CreateWindowExW, DestroyWindow, RegisterClassW, SetWindowPos, ShowWindow, CS_HREDRAW,
-        CS_VREDRAW, HWND_BOTTOM, SWP_NOACTIVATE, SWP_SHOWWINDOW, SW_HIDE, SW_SHOW, WS_CHILD,
-        WS_CLIPSIBLINGS, WS_VISIBLE, WNDCLASSW,
+        CS_VREDRAW, HWND_TOPMOST, SWP_NOACTIVATE, SWP_SHOWWINDOW, SW_HIDE, SW_SHOW, WS_POPUP,
+        WS_VISIBLE, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WNDCLASSW,
     };
 
     static CLASS_REGISTERED: AtomicBool = AtomicBool::new(false);
@@ -66,6 +71,7 @@ mod win32 {
 
     pub struct VideoEmbedSurface {
         hwnd: isize,
+        host_hwnd: isize,
     }
 
     impl VideoEmbedSurface {
@@ -75,10 +81,10 @@ mod win32 {
             let module = unsafe { GetModuleHandleW(std::ptr::null()) };
             let hwnd = unsafe {
                 CreateWindowExW(
-                    0,
+                    WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW,
                     name.as_ptr(),
                     std::ptr::null(),
-                    WS_CHILD | WS_VISIBLE | WS_CLIPSIBLINGS,
+                    WS_POPUP | WS_VISIBLE,
                     0,
                     0,
                     1,
@@ -90,10 +96,11 @@ mod win32 {
                 )
             };
             if hwnd.is_null() {
-                return Err("failed to create mpv video child window".into());
+                return Err("failed to create mpv video surface window".into());
             }
             Ok(Self {
                 hwnd: hwnd_to_isize(hwnd),
+                host_hwnd,
             })
         }
 
@@ -102,12 +109,17 @@ mod win32 {
         }
 
         pub fn set_bounds(&self, x: i32, y: i32, width: i32, height: i32) -> Result<(), String> {
+            let mut origin = POINT { x, y };
+            let ok = unsafe { ClientToScreen(hwnd_from_isize(self.host_hwnd), &mut origin) };
+            if ok == 0 {
+                return Err("ClientToScreen failed for mpv video surface".into());
+            }
             let ok = unsafe {
                 SetWindowPos(
                     hwnd_from_isize(self.hwnd),
-                    HWND_BOTTOM,
-                    x,
-                    y,
+                    HWND_TOPMOST,
+                    origin.x,
+                    origin.y,
                     width.max(1),
                     height.max(1),
                     SWP_NOACTIVATE | SWP_SHOWWINDOW,
