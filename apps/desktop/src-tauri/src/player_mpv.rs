@@ -24,6 +24,21 @@ const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
 const IPC_CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
 
+/// mpv command-line flags used when spawning the sidecar (unit-tested separately from process IO).
+pub(crate) fn mpv_process_args(ipc_path: &str, embed_wid: Option<isize>) -> Vec<String> {
+    let mut args = vec![
+        "--no-config".into(),
+        "--idle=yes".into(),
+        "--keep-open=yes".into(),
+        "--no-terminal".into(),
+        format!("--input-ipc-server={ipc_path}"),
+    ];
+    if let Some(wid) = embed_wid {
+        args.push(format!("--wid={wid}"));
+    }
+    args
+}
+
 /// How to start the mpv process. Tests inject a stand-in executable.
 #[derive(Debug, Clone)]
 pub(crate) struct MpvLaunch {
@@ -77,6 +92,7 @@ impl Drop for IpcClient {
 pub(crate) struct MpvPlayer {
     launch: MpvLaunch,
     ipc_path: String,
+    embed_wid: Option<isize>,
     child: Option<RunningProcess>,
     ipc: Option<IpcClient>,
 }
@@ -90,9 +106,14 @@ impl MpvPlayer {
         Self {
             launch,
             ipc_path: ipc_path.into(),
+            embed_wid: None,
             child: None,
             ipc: None,
         }
+    }
+
+    pub(crate) fn set_embed_wid(&mut self, wid: Option<isize>) {
+        self.embed_wid = wid;
     }
 
     #[cfg(test)]
@@ -143,13 +164,11 @@ impl MpvPlayer {
     fn spawn_and_connect(&mut self) -> Result<(), PlayerError> {
         self.shutdown();
         let mut command = Command::new(&self.launch.program);
+        command.args(&self.launch.leading_args);
+        for arg in mpv_process_args(&self.ipc_path, self.embed_wid) {
+            command.arg(arg);
+        }
         command
-            .args(&self.launch.leading_args)
-            .arg("--no-config")
-            .arg("--idle=yes")
-            .arg("--keep-open=yes")
-            .arg("--no-terminal")
-            .arg(format!("--input-ipc-server={}", self.ipc_path))
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::null());
@@ -248,6 +267,20 @@ impl MediaPlayer for MpvPlayer {
         self.require_running()?;
         let seconds = position_ms as f64 / 1000.0;
         self.send(serde_json::json!(["seek", seconds, "absolute"]))
+    }
+}
+
+impl MpvPlayer {
+    pub(crate) fn stop_playback(&mut self) -> Result<(), PlayerError> {
+        if !self.is_running()? {
+            self.embed_wid = None;
+            self.shutdown();
+            return Ok(());
+        }
+        let result = self.send(serde_json::json!(["stop"]));
+        self.shutdown();
+        self.embed_wid = None;
+        result
     }
 }
 
@@ -497,6 +530,71 @@ mod tests {
     }
 
     #[test]
+    fn mpv_process_args_include_wid_when_embed_handle_is_set() {
+        let wid = 3_735_928_559isize;
+        let args = mpv_process_args(r"\\.\pipe\plix-mpv-test", Some(wid));
+        assert!(args.contains(&format!("--wid={wid}")));
+        assert!(args.contains(&"--idle=yes".to_string()));
+    }
+
+    #[test]
+    fn mpv_process_args_omit_wid_when_no_embed_handle() {
+        let args = mpv_process_args(r"\\.\pipe\plix-mpv-test", None);
+        assert!(!args.iter().any(|arg| arg.starts_with("--wid=")));
+    }
+
+    #[test]
+    fn stop_after_embed_clears_wid_before_next_spawn_omits_wid_flag() {
+        let ipc_path = test_ipc_path("embed-stop-clear");
+        let server = FakeIpc::listen(&ipc_path).expect("ipc server");
+        let stub = MpvStub::stay();
+        let mut player = MpvPlayer::with_ipc_path(stub.launch.clone(), &ipc_path);
+        let embed_wid = 0x0001_2345usize as isize;
+
+        player.set_embed_wid(Some(embed_wid));
+        player
+            .load("http://127.0.0.1:32400/stream/embedded")
+            .expect("embedded load");
+
+        player.stop_playback().expect("stop after embed");
+
+        std::fs::remove_file(&stub.args_file).ok();
+        player
+            .load("http://127.0.0.1:32400/stream/external")
+            .expect("load after stop");
+        drop(server);
+
+        let args = wait_for_args(&stub.args_file, Duration::from_secs(3));
+        assert!(
+            !args
+                .lines()
+                .any(|line| line.trim_start().starts_with("--wid=")),
+            "mpv relaunch after stop must not embed: {args}"
+        );
+    }
+
+    #[test]
+    fn stop_playback_sends_stop_over_ipc_and_shuts_down_mpv() {
+        let ipc_path = test_ipc_path("stop");
+        let server = FakeIpc::listen(&ipc_path).expect("ipc server");
+        let stub = MpvStub::stay();
+        let mut player = MpvPlayer::with_ipc_path(stub.launch.clone(), &ipc_path);
+        player
+            .load("http://127.0.0.1:32400/stream/abc")
+            .expect("load");
+        player.stop_playback().expect("stop");
+        assert!(!player.is_running().expect("status"));
+        let lines = server.wait_lines(2, Duration::from_secs(3));
+        let commands: Vec<Value> = lines.iter().map(|line| ipc_command(line)).collect();
+        assert!(
+            commands
+                .iter()
+                .any(|command| command == &json!(["stop"])),
+            "{commands:?}"
+        );
+    }
+
+    #[test]
     fn load_sets_start_before_loadfile() {
         let ipc_path = test_ipc_path("start");
         let server = FakeIpc::listen(&ipc_path).expect("ipc server");
@@ -706,8 +804,14 @@ mod tests {
         let deadline = Instant::now() + timeout;
         loop {
             if let Ok(text) = std::fs::read_to_string(path) {
-                if !text.trim().is_empty() {
-                    return text;
+                let normalized = text
+                    .lines()
+                    .map(str::trim)
+                    .filter(|line| !line.is_empty())
+                    .collect::<Vec<_>>()
+                    .join("\n");
+                if !normalized.is_empty() {
+                    return normalized;
                 }
             }
             if Instant::now() >= deadline {

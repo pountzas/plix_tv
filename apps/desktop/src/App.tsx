@@ -36,7 +36,7 @@ export function App({
       <Sidebar client={plixClient} baseUrl={baseUrl} />
       <main className="app-main">
         {view === 'movies' ? (
-          <LibraryView client={plixClient} baseUrl={baseUrl} onPlay={onPlay} />
+          <LibraryView client={plixClient} baseUrl={baseUrl} />
         ) : null}
         {view === 'tv-shows' ? (
           <ShowsView

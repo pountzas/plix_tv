@@ -54,7 +54,7 @@ async function openSidebarView(name: RegExp | string) {
 describe('browse and play UI', () => {
   afterEach(() => {
     useAppViewStore.setState({ view: 'movies' })
-    usePlayerChromeStore.setState({ streamUrl: null })
+    usePlayerChromeStore.setState({ streamUrl: null, playbackStartMs: null })
     vi.restoreAllMocks()
   })
 
@@ -176,7 +176,6 @@ describe('browse and play UI', () => {
   })
 
   it('lists track titles and plays a track through the stream url', async () => {
-    const onPlay = vi.fn()
     const createPlaybackSession = vi.fn().mockResolvedValue({
       mode: 'direct_play',
       url: '/stream/track-1',
@@ -197,7 +196,7 @@ describe('browse and play UI', () => {
       createPlaybackSession,
     })
 
-    renderApp(client, onPlay)
+    renderApp(client)
 
     fireEvent.click(await screen.findByRole('button', { name: 'Play So What' }))
 
@@ -206,15 +205,14 @@ describe('browse and play UI', () => {
         mediaId: 'track-1',
         mediaKind: 'movie',
       })
-      expect(onPlay).toHaveBeenCalledWith(
+      expect(usePlayerChromeStore.getState().streamUrl).toBe(
         'http://127.0.0.1:32400/stream/track-1',
       )
-      expect(screen.getByText(/Playing:/)).toBeTruthy()
+      expect(screen.getByTestId('embedded-video-surface')).toBeTruthy()
     })
   })
 
   it('resumes continue watching from the movies view', async () => {
-    const onPlay = vi.fn()
     const createPlaybackSession = vi.fn().mockResolvedValue({
       mode: 'transcode',
       url: '/transcode/sess/master.m3u8',
@@ -242,15 +240,15 @@ describe('browse and play UI', () => {
       createPlaybackSession,
     })
 
-    renderApp(client, onPlay)
+    renderApp(client)
 
     fireEvent.click(await screen.findByRole('button', { name: 'Resume Heat' }))
 
     await waitFor(() => {
-      expect(onPlay).toHaveBeenCalledWith(
+      expect(usePlayerChromeStore.getState().streamUrl).toBe(
         'http://127.0.0.1:32400/transcode/sess/master.m3u8',
-        { positionMs: 120_000 },
       )
+      expect(usePlayerChromeStore.getState().playbackStartMs).toBe(120_000)
     })
   })
 

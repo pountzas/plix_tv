@@ -1,4 +1,5 @@
 mod player;
+mod player_embed;
 mod player_mpv;
 mod sidecar;
 mod tv_update;
@@ -7,6 +8,7 @@ use std::path::PathBuf;
 use std::sync::Mutex;
 
 use player::{MediaPlayer, PlayerError};
+use player_embed::VideoEmbedSurface;
 use player_mpv::{MpvLaunch, MpvPlayer};
 use sidecar::{CloseAction, Killable, SidecarChild, SidecarManager};
 use tauri::menu::{MenuBuilder, MenuItemBuilder};
@@ -16,11 +18,96 @@ use tauri::{Manager, WindowEvent};
 
 struct AppPlayer(Mutex<MpvPlayer>);
 
+struct AppVideoSurface(Mutex<Option<VideoEmbedSurface>>);
+
+#[derive(serde::Deserialize)]
+struct PlayerBounds {
+    x: i32,
+    y: i32,
+    width: i32,
+    height: i32,
+}
+
 fn desktop_player(exe_dir: Option<&std::path::Path>) -> MpvPlayer {
     MpvPlayer::new(MpvLaunch::binary(sidecar::resolve_mpv_binary(exe_dir)))
 }
 
 struct AppSidecar(Mutex<SidecarManager<SidecarChild>>);
+
+#[cfg(windows)]
+fn main_window_hwnd(app: &tauri::AppHandle) -> Result<isize, String> {
+    let window = app
+        .get_webview_window("main")
+        .ok_or_else(|| "main window is missing".to_string())?;
+    window
+        .hwnd()
+        .map(|hwnd| hwnd.0 as isize)
+        .map_err(|err| format!("main window hwnd: {err}"))
+}
+
+#[cfg(not(windows))]
+fn main_window_hwnd(_app: &tauri::AppHandle) -> Result<isize, String> {
+    Err("embedded mpv video is not supported on this platform yet".into())
+}
+
+async fn on_main_thread<T, F>(app: &tauri::AppHandle, f: F) -> Result<T, String>
+where
+    T: Send + 'static,
+    F: FnOnce() -> Result<T, String> + Send + 'static,
+{
+    let (tx, rx) = std::sync::mpsc::sync_channel(1);
+    app.run_on_main_thread(move || {
+        let _ = tx.send(f());
+    })
+    .map_err(|err| err.to_string())?;
+    tauri::async_runtime::spawn_blocking(move || rx.recv())
+        .await
+        .map_err(|err| format!("main thread task failed: {err}"))?
+        .map_err(|_| "main thread handler dropped".to_string())?
+}
+
+fn video_surface_set_bounds(
+    app: &tauri::AppHandle,
+    bounds: PlayerBounds,
+) -> Result<isize, String> {
+    let video_state = app.state::<AppVideoSurface>();
+    let mut surface = video_state
+        .0
+        .lock()
+        .map_err(|_| "video surface lock poisoned".to_string())?;
+    let wid = ensure_video_surface(app, &mut surface)?;
+    if let Some(video) = surface.as_ref() {
+        video.set_bounds(bounds.x, bounds.y, bounds.width, bounds.height)?;
+        video.show();
+    }
+    Ok(wid)
+}
+
+fn video_surface_hide(app: &tauri::AppHandle) -> Result<(), String> {
+    let video_state = app.state::<AppVideoSurface>();
+    let surface = video_state
+        .0
+        .lock()
+        .map_err(|_| "video surface lock poisoned".to_string())?;
+    if let Some(video) = surface.as_ref() {
+        video.hide();
+    }
+    Ok(())
+}
+
+fn ensure_video_surface(
+    app: &tauri::AppHandle,
+    surface: &mut Option<VideoEmbedSurface>,
+) -> Result<isize, String> {
+    if let Some(existing) = surface.as_ref() {
+        return Ok(existing.wid());
+    }
+    let host = main_window_hwnd(app)?;
+    let embed = VideoEmbedSurface::attach(host)?;
+    let wid = embed.wid();
+    *surface = Some(embed);
+    Ok(wid)
+}
 
 fn with_player(
     state: tauri::State<'_, AppPlayer>,
@@ -64,6 +151,37 @@ async fn player_resume(app: tauri::AppHandle) -> Result<(), String> {
     })
     .await
     .map_err(|err| format!("player task failed: {err}"))?
+}
+
+#[tauri::command]
+async fn player_set_bounds(app: tauri::AppHandle, bounds: PlayerBounds) -> Result<(), String> {
+    let app_for_main = app.clone();
+    let wid = on_main_thread(&app, move || video_surface_set_bounds(&app_for_main, bounds)).await?;
+
+    let app_for_player = app.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        with_player(app_for_player.state::<AppPlayer>(), |player| {
+            player.set_embed_wid(Some(wid));
+            Ok(())
+        })
+    })
+    .await
+    .map_err(|err| format!("player task failed: {err}"))?
+}
+
+#[tauri::command]
+async fn player_stop(app: tauri::AppHandle) -> Result<(), String> {
+    let app_for_main = app.clone();
+    let hide = on_main_thread(&app, move || video_surface_hide(&app_for_main)).await;
+
+    let app_for_player = app.clone();
+    let stop = tauri::async_runtime::spawn_blocking(move || {
+        with_player(app_for_player.state::<AppPlayer>(), |player| player.stop_playback())
+    })
+    .await
+    .map_err(|err| format!("player task failed: {err}"))?;
+
+    hide.and(stop)
 }
 
 #[tauri::command]
@@ -134,12 +252,15 @@ pub fn run() {
         .manage(AppPlayer(Mutex::new(desktop_player(
             sidecar::bundled_dir().as_deref(),
         ))))
+        .manage(AppVideoSurface(Mutex::new(None)))
         .manage(AppSidecar(Mutex::new(SidecarManager::empty(true))))
         .invoke_handler(tauri::generate_handler![
             player_load,
             player_pause,
             player_resume,
             player_seek,
+            player_set_bounds,
+            player_stop,
             get_lan_enabled,
             set_lan_enabled
         ])
@@ -245,6 +366,9 @@ pub fn run() {
                 if let Ok(mut player) = app.state::<AppPlayer>().0.lock() {
                     player.shutdown();
                 }
+                let _ = app.state::<AppVideoSurface>().0.lock().map(|mut surface| {
+                    *surface = None;
+                });
             }
         });
 }

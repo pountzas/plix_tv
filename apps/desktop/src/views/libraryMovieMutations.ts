@@ -1,11 +1,13 @@
 import { useMutation, type QueryClient } from '@tanstack/react-query'
 import type { ContinueWatchingItemDto, PlixClient } from '../api/types'
-import type { PlayOptions } from '../lib/playback'
 import { resolvePlayableUrl } from '../lib/playback'
 import { continueWatchingResumeTitle } from './libraryResumeCopy'
 
 type LibraryResumeMutationOptions = {
-  setStreamUrl: (streamUrl: string | null) => void
+  setStreamUrl: (
+    streamUrl: string | null,
+    playbackStartMs?: number | null,
+  ) => void
   onResumeAlert: (title: string | null) => void
 }
 
@@ -27,9 +29,6 @@ export function useLibraryMovieScanMutation(
 export function useLibraryResumeMutation(
   client: PlixClient,
   baseUrl: string,
-  onPlay:
-    | ((streamUrl: string, options?: PlayOptions) => void | Promise<void>)
-    | undefined,
   { setStreamUrl, onResumeAlert }: LibraryResumeMutationOptions,
 ) {
   return useMutation({
@@ -55,10 +54,8 @@ export function useLibraryResumeMutation(
         return
       }
       onResumeAlert(null)
-      setStreamUrl(absoluteUrl)
-      const options: PlayOptions | undefined =
-        item.positionMs > 0 ? { positionMs: item.positionMs } : undefined
-      await onPlay?.(absoluteUrl, options)
+      const startMs = item.positionMs > 0 ? item.positionMs : null
+      setStreamUrl(absoluteUrl, startMs)
     },
   })
 }

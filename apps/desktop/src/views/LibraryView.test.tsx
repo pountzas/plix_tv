@@ -32,20 +32,13 @@ function baseClient(overrides: Partial<PlixClient> = {}): PlixClient {
   }
 }
 
-function renderLibraryView(
-  client: PlixClient,
-  onPlay = vi.fn(),
-) {
+function renderLibraryView(client: PlixClient) {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   })
   return render(
     <QueryClientProvider client={queryClient}>
-      <LibraryView
-        client={client}
-        baseUrl="http://127.0.0.1:32400"
-        onPlay={onPlay}
-      />
+      <LibraryView client={client} baseUrl="http://127.0.0.1:32400" />
     </QueryClientProvider>,
   )
 }
@@ -98,7 +91,7 @@ const continueWatching: ContinueWatchingItemDto[] = [
 
 describe('LibraryView', () => {
   afterEach(() => {
-    usePlayerChromeStore.setState({ streamUrl: null })
+    usePlayerChromeStore.setState({ streamUrl: null, playbackStartMs: null })
     vi.restoreAllMocks()
   })
 
@@ -144,13 +137,11 @@ describe('LibraryView', () => {
 
   it('does not start playback when a poster card is clicked', async () => {
     const createPlaybackSession = vi.fn()
-    const onPlay = vi.fn()
     renderLibraryView(
       baseClient({
         listMovies: vi.fn().mockResolvedValue(sampleMovies),
         createPlaybackSession,
       }),
-      onPlay,
     )
 
     fireEvent.click(
@@ -161,7 +152,6 @@ describe('LibraryView', () => {
       await screen.findByRole('heading', { name: 'Heat' }),
     ).toBeTruthy()
     expect(createPlaybackSession).not.toHaveBeenCalled()
-    expect(onPlay).not.toHaveBeenCalled()
   })
 
   it('resumes continue-watching items with saved position', async () => {
@@ -170,14 +160,12 @@ describe('LibraryView', () => {
       url: '/stream/heat',
       reason: null,
     })
-    const onPlay = vi.fn()
     renderLibraryView(
       baseClient({
         listMovies: vi.fn().mockResolvedValue(sampleMovies),
         getContinueWatching: vi.fn().mockResolvedValue(continueWatching),
         createPlaybackSession,
       }),
-      onPlay,
     )
 
     fireEvent.click(
@@ -191,14 +179,14 @@ describe('LibraryView', () => {
         mediaId: 'movie-heat',
         mediaKind: 'movie',
       })
-      expect(onPlay).toHaveBeenCalledWith('http://127.0.0.1:32400/stream/heat', {
-        positionMs: 6_312_000,
-      })
+      expect(usePlayerChromeStore.getState().streamUrl).toBe(
+        'http://127.0.0.1:32400/stream/heat',
+      )
+      expect(usePlayerChromeStore.getState().playbackStartMs).toBe(6_312_000)
     })
   })
 
   it('shows music tracks and updates the player section when a track plays', async () => {
-    const onPlay = vi.fn()
     const createPlaybackSession = vi.fn().mockResolvedValue({
       mode: 'direct_play',
       url: '/stream/track-1',
@@ -220,7 +208,6 @@ describe('LibraryView', () => {
         ]),
         createPlaybackSession,
       }),
-      onPlay,
     )
 
     expect(await screen.findByRole('heading', { name: 'Music' })).toBeTruthy()
@@ -229,10 +216,10 @@ describe('LibraryView', () => {
     )
 
     await waitFor(() => {
-      expect(onPlay).toHaveBeenCalledWith(
+      expect(usePlayerChromeStore.getState().streamUrl).toBe(
         'http://127.0.0.1:32400/stream/track-1',
       )
-      expect(screen.getByText(/Playing:/)).toBeTruthy()
+      expect(screen.getByTestId('embedded-video-surface')).toBeTruthy()
     })
   })
 

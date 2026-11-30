@@ -1,21 +1,20 @@
 import { useMutation, useQuery } from '@tanstack/react-query'
 import type { PlixClient } from '../api/types'
-import type { PlayOptions } from '../lib/playback'
 import { resolvePlayableUrl } from '../lib/playback'
+import { EmbeddedVideoSurface } from '../player/EmbeddedVideoSurface'
 import { usePlayerChromeStore } from '../stores/playerChromeStore'
 
 type LibraryMusicPlayerProps = {
   client: PlixClient
   baseUrl: string
-  onPlay?: (streamUrl: string, options?: PlayOptions) => void | Promise<void>
 }
 
 export function LibraryMusicPlayer({
   client,
   baseUrl,
-  onPlay,
 }: LibraryMusicPlayerProps) {
   const streamUrl = usePlayerChromeStore((state) => state.streamUrl)
+  const playbackStartMs = usePlayerChromeStore((state) => state.playbackStartMs)
   const setStreamUrl = usePlayerChromeStore((state) => state.setStreamUrl)
 
   const tracksQuery = useQuery({
@@ -31,14 +30,13 @@ export function LibraryMusicPlayer({
       })
       return session
     },
-    onSuccess: async (session) => {
+    onSuccess: (session) => {
       const absoluteUrl = resolvePlayableUrl(baseUrl, session)
       if (absoluteUrl == null) {
         setStreamUrl(null)
         return
       }
       setStreamUrl(absoluteUrl)
-      await onPlay?.(absoluteUrl)
     },
   })
 
@@ -67,7 +65,13 @@ export function LibraryMusicPlayer({
         {streamUrl == null ? (
           <p>No stream selected</p>
         ) : (
-          <p>Playing: {streamUrl}</p>
+          <>
+            <EmbeddedVideoSurface
+              streamUrl={streamUrl}
+              startMs={playbackStartMs}
+            />
+            <p className="player-stream-label">Playing: {streamUrl}</p>
+          </>
         )}
       </section>
     </>

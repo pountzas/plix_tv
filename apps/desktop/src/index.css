@@ -92,3 +92,9 @@ select,
 textarea {
   font-family: inherit;
 }
+
+html.player-active,
+html.player-active body,
+html.player-active #root {
+  background: transparent;
+}

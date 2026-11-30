@@ -1,7 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import type { ContinueWatchingItemDto, MovieDto, PlixClient } from '../api/types'
-import type { PlayOptions } from '../lib/playback'
 import { usePlayerChromeStore } from '../stores/playerChromeStore'
 import { libraryMoviesHeading } from './libraryCopy'
 import {
@@ -42,13 +41,11 @@ export type LibraryMoviesViewModel = {
 type UseLibraryMoviesViewInput = {
   client: PlixClient
   baseUrl: string
-  onPlay?: (streamUrl: string, options?: PlayOptions) => void | Promise<void>
 }
 
 export function useLibraryMoviesView({
   client,
   baseUrl,
-  onPlay,
 }: UseLibraryMoviesViewInput): LibraryMoviesViewModel {
   const queryClient = useQueryClient()
   const [search, setSearch] = useState('')
@@ -59,7 +56,7 @@ export function useLibraryMoviesView({
 
   const queries = useLibraryMoviesQueries(client, search, sort)
   const scanLibraryMutation = useLibraryMovieScanMutation(client, queryClient)
-  const resumeMutation = useLibraryResumeMutation(client, baseUrl, onPlay, {
+  const resumeMutation = useLibraryResumeMutation(client, baseUrl, {
     setStreamUrl,
     onResumeAlert: setResumeAlertTitle,
   })
