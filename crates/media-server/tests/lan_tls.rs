@@ -64,7 +64,9 @@ async fn lan_listener_serves_tls_and_rejects_unpinned_cert() {
 
     let pinned = rustls_client_config_pinned(&tls.cert_sha256_hex).expect("pinned client");
     let connector = tokio_rustls::TlsConnector::from(Arc::new(pinned));
-    let stream = tokio::net::TcpStream::connect(&lan_addr).await.expect("tcp");
+    let stream = tokio::net::TcpStream::connect(&lan_addr)
+        .await
+        .expect("tcp");
     let server_name = ServerName::try_from("plix.local").expect("sni");
     connector
         .connect(server_name.to_owned(), stream)
@@ -73,7 +75,9 @@ async fn lan_listener_serves_tls_and_rejects_unpinned_cert() {
 
     let wrong = rustls_client_config_pinned(&"00".repeat(32)).expect("wrong client");
     let wrong_connector = tokio_rustls::TlsConnector::from(Arc::new(wrong));
-    let stream = tokio::net::TcpStream::connect(&lan_addr).await.expect("tcp");
+    let stream = tokio::net::TcpStream::connect(&lan_addr)
+        .await
+        .expect("tcp");
     let err = wrong_connector
         .connect(server_name, stream)
         .await
@@ -91,9 +95,9 @@ async fn lan_listener_serves_tls_and_rejects_unpinned_cert() {
 #[cfg_attr(target_os = "macos", ignore = "127.0.0.2 is not on lo0 by default")]
 #[tokio::test]
 async fn pinned_client_rejects_same_cert_with_wrong_signing_key() {
+    use rustls::server::ClientHello;
     use rustls::server::ResolvesServerCert;
     use rustls::sign::CertifiedKey;
-    use rustls::server::ClientHello;
 
     let dir = tempfile::tempdir().expect("tempdir");
     let _legit = load_or_generate_lan_tls(dir.path()).expect("tls");
@@ -102,9 +106,9 @@ async fn pinned_client_rejects_same_cert_with_wrong_signing_key() {
     let cert_der = parse_first_cert_der_for_test(&cert_pem);
 
     let wrong_key = KeyPair::generate().expect("wrong key");
-    let wrong_signer = rustls::crypto::ring::sign::any_supported_type(
-        &PrivateKeyDer::Pkcs8(wrong_key.serialize_der().into()),
-    )
+    let wrong_signer = rustls::crypto::ring::sign::any_supported_type(&PrivateKeyDer::Pkcs8(
+        wrong_key.serialize_der().into(),
+    ))
     .expect("wrong signing key");
     let certified = CertifiedKey::new(vec![CertificateDer::from(cert_der.clone())], wrong_signer);
     #[derive(Debug)]
@@ -170,12 +174,11 @@ async fn lan_https_health_returns_json() {
 
     let pinned = rustls_client_config_pinned(&tls.cert_sha256_hex).expect("pinned client");
     let connector = tokio_rustls::TlsConnector::from(Arc::new(pinned));
-    let stream = tokio::net::TcpStream::connect(&lan_addr).await.expect("tcp");
-    let server_name = ServerName::try_from("plix.local").expect("sni");
-    let mut tls_stream = connector
-        .connect(server_name, stream)
+    let stream = tokio::net::TcpStream::connect(&lan_addr)
         .await
-        .expect("tls");
+        .expect("tcp");
+    let server_name = ServerName::try_from("plix.local").expect("sni");
+    let mut tls_stream = connector.connect(server_name, stream).await.expect("tls");
     tls_stream
         .write_all(
             format!(

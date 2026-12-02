@@ -1,6 +1,8 @@
 import { useQuery } from '@tanstack/react-query'
 import { useMemo, useState } from 'react'
 import type { PlixClient, ShowDto } from '../api/types'
+import type { PlayOptions } from '../lib/playback'
+import { ShowDetailView } from './ShowDetailView'
 import { joinStreamUrl } from '../lib/urls'
 import {
   browseShows,
@@ -11,6 +13,7 @@ import {
 export type ShowsViewProps = {
   client: PlixClient
   baseUrl: string
+  onPlay?: (streamUrl: string, options?: PlayOptions) => void
 }
 
 function ShowPosterInitials({ title }: { title: string }) {
@@ -47,7 +50,7 @@ function ShowPoster({
   return <ShowPosterInitials title={show.title} />
 }
 
-export function ShowsView({ client, baseUrl }: ShowsViewProps) {
+export function ShowsView({ client, baseUrl, onPlay }: ShowsViewProps) {
   const [search, setSearch] = useState('')
   const [selectedShow, setSelectedShow] = useState<ShowDto | null>(null)
 
@@ -66,19 +69,13 @@ export function ShowsView({ client, baseUrl }: ShowsViewProps) {
 
   if (selectedShow != null) {
     return (
-      <section className="app-view" aria-label={selectedShow.title}>
-        <button
-          type="button"
-          className="shows-back"
-          onClick={() => setSelectedShow(null)}
-        >
-          Back to all shows
-        </button>
-        <h1>{selectedShow.title}</h1>
-        <p className="placeholder-copy">
-          Show detail with seasons and episodes is coming in a future update.
-        </p>
-      </section>
+      <ShowDetailView
+        showId={selectedShow.id}
+        client={client}
+        baseUrl={baseUrl}
+        onBack={() => setSelectedShow(null)}
+        onPlay={onPlay}
+      />
     )
   }
 

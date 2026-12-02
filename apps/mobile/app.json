@@ -11,9 +11,7 @@
       "bundleIdentifier": "com.plixtv.mobile",
       "infoPlist": {
         "NSLocalNetworkUsageDescription": "Plix finds your media server on the local network.",
-        "NSBonjourServices": [
-          "_plix._tcp"
-        ]
+        "NSBonjourServices": ["_plix._tcp"]
       }
     },
     "android": {
@@ -37,10 +35,7 @@
       "checkAutomatically": "ON_LOAD",
       "fallbackToCacheTimeout": 0
     },
-    "plugins": [
-      "expo-secure-store",
-      "expo-video"
-    ],
+    "plugins": ["expo-secure-store", "expo-video"],
     "extra": {
       "eas": {
         "projectId": "1b84a6ef-4888-459e-929d-e006d8386002"

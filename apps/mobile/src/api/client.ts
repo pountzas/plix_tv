@@ -1,8 +1,10 @@
 import type {
+  ContinueWatchingItemDto,
   DeviceDto,
   EpisodeDto,
   MovieDto,
   PairingCompleteResponse,
+  ServerInfoDto,
   ShowDto,
   TrackDto,
   PlaybackCommand,
@@ -10,8 +12,10 @@ import type {
   PlaybackSessionResponse,
   PlixClient,
 } from './types'
+import { PlixHttpError } from './types'
 import { pinnedFetch } from 'plix-pinned-http'
 import { createPinnedNativeFetch } from './pinnedTransport'
+import { probeHealth } from './serverHealth'
 
 function joinUrl(baseUrl: string, path: string): string {
   return `${baseUrl.replace(/\/$/, '')}${path}`
@@ -119,6 +123,16 @@ export function createClient(opts: {
       }
       return (await response.json()) as TrackDto[]
     },
+    getContinueWatching: async (): Promise<ContinueWatchingItemDto[]> => {
+      const response = await fetchFn(
+        joinUrl(opts.baseUrl, '/api/continue-watching'),
+        { headers: authHeaders() },
+      )
+      if (!response.ok) {
+        throw new Error(`getContinueWatching failed: ${response.status}`)
+      }
+      return (await response.json()) as ContinueWatchingItemDto[]
+    },
     createPlaybackSession: async (
       input: PlaybackSessionRequest,
     ): Promise<PlaybackSessionResponse> => {
@@ -144,6 +158,25 @@ export function createClient(opts: {
       }
       return (await response.json()) as DeviceDto[]
     },
+    deleteDevice: async (deviceId: string): Promise<void> => {
+      const response = await fetchFn(
+        joinUrl(opts.baseUrl, `/api/devices/${encodeURIComponent(deviceId)}`),
+        { method: 'DELETE', headers: authHeaders() },
+      )
+      if (!response.ok) {
+        throw new PlixHttpError(response.status)
+      }
+    },
+    getServerInfo: async (): Promise<ServerInfoDto> => {
+      const response = await fetchFn(joinUrl(opts.baseUrl, '/api/server'), {
+        headers: authHeaders(),
+      })
+      if (!response.ok) {
+        throw new Error(`getServerInfo failed: ${response.status}`)
+      }
+      return (await response.json()) as ServerInfoDto
+    },
+    probeServerHealth: async () => probeHealth(fetchFn, opts.baseUrl),
     sendPlaybackCommand: async (sessionId, command: PlaybackCommand) => {
       const response = await fetchFn(
         joinUrl(

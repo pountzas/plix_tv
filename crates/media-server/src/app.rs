@@ -6,8 +6,8 @@ use tower_http::cors::{Any, CorsLayer};
 
 use crate::auth;
 use crate::routes::{
-    catalog, events, health, images, libraries, music, pairing, playback, progress, scan, server,
-    episodes, shows, stream, transcode, updates,
+    catalog, episodes, events, health, images, libraries, music, pairing, playback, progress, scan,
+    server, shows, stream, transcode, updates,
 };
 use crate::AppState;
 
@@ -39,6 +39,7 @@ pub fn app(state: AppState) -> Router {
             get(libraries::list_libraries_handler).post(libraries::create_library),
         )
         .route("/api/movies", get(catalog::list_movies_handler))
+        .route("/api/movies/{id}", get(catalog::get_movie_detail_handler))
         .route("/api/shows", get(shows::list_shows_handler))
         .route("/api/shows/{id}", get(shows::get_show_handler))
         .route(
@@ -49,7 +50,10 @@ pub fn app(state: AppState) -> Router {
         .route("/api/music/albums", get(music::list_albums_handler))
         .route("/api/music/tracks", get(music::list_tracks_handler))
         .route("/images/{id}", get(images::get_image))
-        .route("/api/libraries/{id}/scan", post(scan::scan_library_handler))
+        .route(
+            "/api/libraries/{id}/scan",
+            get(scan::get_library_scan_handler).post(scan::scan_library_handler),
+        )
         .route(
             "/api/playback/session",
             post(playback::create_playback_session),
@@ -74,6 +78,7 @@ pub fn app(state: AppState) -> Router {
             "/api/continue-watching",
             get(progress::list_continue_watching_handler),
         )
+        .route("/api/episodes/{id}", get(shows::get_episode_detail_handler))
         .route(
             "/api/episodes/{id}/next",
             get(episodes::get_next_episode_handler),

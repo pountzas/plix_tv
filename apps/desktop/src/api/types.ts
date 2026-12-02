@@ -24,6 +24,26 @@ export type ShowDto = {
   episodeCount: number
 }
 
+export type SeasonSummaryDto = {
+  seasonNumber: number
+  episodeCount: number
+}
+
+export type ShowDetailDto = ShowDto & {
+  seasons: SeasonSummaryDto[]
+  resumeEpisodeId: string | null
+}
+
+export type EpisodeDto = {
+  id: string
+  seasonNumber: number
+  episodeNumber: number
+  title: string | null
+  progressMs: number
+  watched: boolean
+  durationMs: number | null
+}
+
 export type ArtistDto = {
   id: string
   name: string
@@ -66,6 +86,18 @@ export type ScanSummaryDto = {
   episodesUpserted: number
 }
 
+export type ContinueWatchingItemDto = {
+  mediaId: string
+  mediaKind: MediaKindDto
+  title: string
+  showTitle?: string
+  seasonNumber?: number
+  episodeNumber?: number
+  positionMs: number
+  durationMs?: number | null
+  posterUrl: string | null
+}
+
 export type PairingStartResponse = {
   pin: string
   expiresAt: string
@@ -80,6 +112,8 @@ export type PlixClient = {
   }) => Promise<LibraryDto>
   listMovies: () => Promise<MovieDto[]>
   listShows: () => Promise<ShowDto[]>
+  getShow: (showId: string) => Promise<ShowDetailDto>
+  listShowEpisodes: (showId: string) => Promise<EpisodeDto[]>
   listArtists: () => Promise<ArtistDto[]>
   listAlbums: () => Promise<AlbumDto[]>
   listTracks: () => Promise<TrackDto[]>
@@ -87,6 +121,7 @@ export type PlixClient = {
     input: PlaybackSessionRequest,
   ) => Promise<PlaybackSessionResponse>
   scanLibrary: (libraryId: string) => Promise<ScanSummaryDto>
+  getContinueWatching: () => Promise<ContinueWatchingItemDto[]>
   startPairing: () => Promise<PairingStartResponse>
   checkHealth: () => Promise<boolean>
 }

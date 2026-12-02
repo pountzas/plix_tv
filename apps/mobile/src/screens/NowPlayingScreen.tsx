@@ -20,6 +20,7 @@ import {
 type NowPlayingScreenProps = {
   mediaId: string
   mediaKind: MediaKindDto
+  initialCastSession?: { sessionId: string; tvName: string }
   onBack: () => void
   onNeedPair: () => void
   store?: KeyValueStore
@@ -28,14 +29,19 @@ type NowPlayingScreenProps = {
 export function NowPlayingScreen({
   mediaId,
   mediaKind,
+  initialCastSession,
   onBack,
   onNeedPair,
   store,
 }: NowPlayingScreenProps) {
   const [pairing, setPairing] = useState<PairingState | undefined>(undefined)
   const [error, setError] = useState<string | null>(null)
-  const [tvName, setTvName] = useState<string | null>(null)
-  const [sessionId, setSessionId] = useState<string | null>(null)
+  const [tvName, setTvName] = useState<string | null>(
+    () => initialCastSession?.tvName ?? null,
+  )
+  const [sessionId, setSessionId] = useState<string | null>(
+    () => initialCastSession?.sessionId ?? null,
+  )
   const [busy, setBusy] = useState(false)
   const [choices, setChoices] = useState<DeviceDto[] | null>(null)
   const [pairedTvs, setPairedTvs] = useState<DeviceDto[]>([])
@@ -94,6 +100,22 @@ export function NowPlayingScreen({
   }
 
   useEffect(() => {
+    if (initialCastSession !== undefined) {
+      sessionRef.current = initialCastSession.sessionId
+      return () => {
+        if (pairing === undefined || pairing === null) {
+          return
+        }
+        const client = createClient({
+          baseUrl: pairing.baseUrl,
+          token: pairing.token,
+          certSha256: pairing.certSha256,
+        })
+        void client
+          .deletePlaybackSession(initialCastSession.sessionId)
+          .catch(() => undefined)
+      }
+    }
     if (pairing === undefined || pairing === null) {
       return
     }
@@ -143,7 +165,7 @@ export function NowPlayingScreen({
         void client.deletePlaybackSession(id).catch(() => undefined)
       }
     }
-  }, [mediaId, mediaKind, pairing, store])
+  }, [initialCastSession, mediaId, mediaKind, pairing, store])
 
   async function chooseTv(tvId: string) {
     if (pairing === undefined || pairing === null) {

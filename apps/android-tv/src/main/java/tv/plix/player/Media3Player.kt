@@ -1,6 +1,7 @@
 package tv.plix.player
 
 import android.content.Context
+import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.Player
@@ -60,12 +61,41 @@ class Media3Player(
 
     fun currentPositionMs(): Long = exoPlayer.currentPosition.coerceAtLeast(0L)
 
+    fun durationMs(): Long = coerceMediaDurationMs(exoPlayer.duration)
+
     override fun stop(sessionId: String?) {
         exoPlayer.stop()
         exoPlayer.clearMediaItems()
+    }
+
+    override fun availableAudioTracks(): List<PlayerAudioTrack> =
+        readAudioTracksFromMedia3(exoPlayer.currentTracks)
+
+    override fun availableSubtitleTracks(): List<PlayerSubtitleTrack> =
+        readSubtitleTracksFromMedia3(exoPlayer.currentTracks)
+
+    override fun selectedAudioTrack(): PlayerAudioTrack? =
+        findSelectedAudioTrack(exoPlayer.currentTracks)
+
+    override fun selectedSubtitleTrack(): PlayerSubtitleTrack? =
+        findSelectedSubtitleTrack(exoPlayer.currentTracks)
+
+    override fun setAudioTrack(track: PlayerAudioTrack) {
+        applyAudioTrackSelection(exoPlayer, track)
+    }
+
+    override fun setSubtitleTrack(track: PlayerSubtitleTrack?) {
+        applySubtitleTrackSelection(exoPlayer, track)
     }
 
     fun release() {
         exoPlayer.release()
     }
 }
+
+fun coerceMediaDurationMs(rawDuration: Long): Long =
+    if (rawDuration == C.TIME_UNSET || rawDuration < 0L) {
+        0L
+    } else {
+        rawDuration
+    }

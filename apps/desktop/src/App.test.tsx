@@ -33,11 +33,14 @@ function createFakeClient(overrides: Partial<PlixClient> = {}): PlixClient {
     createLibrary: vi.fn(),
     listMovies: vi.fn().mockResolvedValue([]),
     listShows: vi.fn().mockResolvedValue([]),
+    getShow: vi.fn(),
+    listShowEpisodes: vi.fn(),
     listArtists: vi.fn().mockResolvedValue([]),
     listAlbums: vi.fn().mockResolvedValue([]),
     listTracks: vi.fn().mockResolvedValue([]),
     createPlaybackSession: vi.fn(),
     scanLibrary: vi.fn(),
+    getContinueWatching: vi.fn().mockResolvedValue([]),
     startPairing: vi.fn(),
     checkHealth: vi.fn().mockResolvedValue(true),
     ...overrides,
@@ -51,7 +54,7 @@ async function openSidebarView(name: RegExp | string) {
 describe('browse and play UI', () => {
   afterEach(() => {
     useAppViewStore.setState({ view: 'movies' })
-    usePlayerChromeStore.setState({ streamUrl: null })
+    usePlayerChromeStore.setState({ streamUrl: null, playbackStartMs: null })
     vi.restoreAllMocks()
   })
 
@@ -173,7 +176,6 @@ describe('browse and play UI', () => {
   })
 
   it('lists track titles and plays a track through the stream url', async () => {
-    const onPlay = vi.fn()
     const createPlaybackSession = vi.fn().mockResolvedValue({
       mode: 'direct_play',
       url: '/stream/track-1',
@@ -194,7 +196,7 @@ describe('browse and play UI', () => {
       createPlaybackSession,
     })
 
-    renderApp(client, onPlay)
+    renderApp(client)
 
     fireEvent.click(await screen.findByRole('button', { name: 'Play So What' }))
 
@@ -203,14 +205,19 @@ describe('browse and play UI', () => {
         mediaId: 'track-1',
         mediaKind: 'movie',
       })
-      expect(onPlay).toHaveBeenCalledWith(
+      expect(usePlayerChromeStore.getState().streamUrl).toBe(
         'http://127.0.0.1:32400/stream/track-1',
       )
+      expect(screen.getByTestId('embedded-video-surface')).toBeTruthy()
     })
   })
 
-  it('plays a transcode session url', async () => {
-    const onPlay = vi.fn()
+  it('resumes continue watching from the movies view', async () => {
+    const createPlaybackSession = vi.fn().mockResolvedValue({
+      mode: 'transcode',
+      url: '/transcode/sess/master.m3u8',
+      reason: null,
+    })
     const client = createFakeClient({
       listMovies: vi.fn().mockResolvedValue([
         {
@@ -220,21 +227,28 @@ describe('browse and play UI', () => {
           libraryId: 'lib-1',
         },
       ]),
-      createPlaybackSession: vi.fn().mockResolvedValue({
-        mode: 'transcode',
-        url: '/transcode/sess/master.m3u8',
-        reason: null,
-      }),
+      getContinueWatching: vi.fn().mockResolvedValue([
+        {
+          mediaId: 'movie-heat',
+          mediaKind: 'movie',
+          title: 'Heat',
+          positionMs: 120_000,
+          durationMs: 10_000_000,
+          posterUrl: null,
+        },
+      ]),
+      createPlaybackSession,
     })
 
-    renderApp(client, onPlay)
+    renderApp(client)
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Play Heat' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Resume Heat' }))
 
     await waitFor(() => {
-      expect(onPlay).toHaveBeenCalledWith(
+      expect(usePlayerChromeStore.getState().streamUrl).toBe(
         'http://127.0.0.1:32400/transcode/sess/master.m3u8',
       )
+      expect(usePlayerChromeStore.getState().playbackStartMs).toBe(120_000)
     })
   })
 
@@ -269,8 +283,9 @@ describe('browse and play UI', () => {
     })
   })
 
-  it('play invokes a callback with stream URL', async () => {
+  it('opens movie stub instead of playing directly from the grid', async () => {
     const onPlay = vi.fn()
+    const createPlaybackSession = vi.fn()
     const client = createFakeClient({
       listMovies: vi.fn().mockResolvedValue([
         {
@@ -280,22 +295,22 @@ describe('browse and play UI', () => {
           libraryId: 'lib-1',
         },
       ]),
-      createPlaybackSession: vi.fn().mockResolvedValue({
-        mode: 'direct_play',
-        url: '/stream/abc',
-        reason: null,
-      }),
+      createPlaybackSession,
     })
 
     renderApp(client, onPlay)
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Play Heat' }))
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Open movie Heat' }),
+    )
 
-    await waitFor(() => {
-      expect(onPlay).toHaveBeenCalledWith(
-        'http://127.0.0.1:32400/stream/abc',
-      )
-    })
+    expect(
+      await screen.findByText(
+        'Movie details are coming in a future update.',
+      ),
+    ).toBeTruthy()
+    expect(createPlaybackSession).not.toHaveBeenCalled()
+    expect(onPlay).not.toHaveBeenCalled()
   })
 
   it('settings_shows_pairing_pin_after_show_pin', async () => {

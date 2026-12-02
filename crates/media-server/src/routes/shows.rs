@@ -1,17 +1,20 @@
 use std::collections::HashMap;
 
-use axum::extract::{Path, State};
+use axum::extract::{Extension, Path, State};
 use axum::http::StatusCode;
 use axum::Json;
 use media_core::encode_path_segment;
 use media_db::{
-    effective_duration_ms, get_progress_for_media, get_show, is_watched,
+    effective_duration_ms, get_episode, get_progress_for_media, get_season, get_show, is_watched,
     list_all_show_aggregate_counts, list_episodes_for_show, list_season_episode_counts_for_show,
     list_shows, resume_episode_id_for_show, SeasonEpisodeCount, ShowEpisodeRecord, ShowRecord,
 };
 use serde::Serialize;
 
+use crate::auth::TrustedLocal;
 use crate::AppState;
+
+use super::media_detail::{media_playback_detail, MediaPlaybackDetailFields};
 
 #[derive(Debug, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
@@ -53,6 +56,7 @@ pub struct EpisodeDto {
     pub title: Option<String>,
     pub progress_ms: u64,
     pub watched: bool,
+    pub duration_ms: Option<u64>,
 }
 
 fn poster_url_for(state: &AppState, show_id: &str) -> Option<String> {
@@ -149,7 +153,7 @@ async fn to_episode_dto(
     state: &AppState,
     rec: ShowEpisodeRecord,
 ) -> Result<EpisodeDto, StatusCode> {
-    let (progress_ms, watched) = episode_progress_fields(&state.pool, &rec.id).await?;
+    let (progress_ms, watched, duration_ms) = episode_progress_fields(&state.pool, &rec.id).await?;
     Ok(EpisodeDto {
         id: rec.id,
         season_number: rec.season_number,
@@ -157,24 +161,79 @@ async fn to_episode_dto(
         title: rec.title,
         progress_ms,
         watched,
+        duration_ms,
     })
 }
 
 pub(crate) async fn episode_progress_fields(
     pool: &sqlx::SqlitePool,
     episode_id: &str,
-) -> Result<(u64, bool), StatusCode> {
+) -> Result<(u64, bool, Option<u64>), StatusCode> {
     let Some((position_ms, progress_duration)) = get_progress_for_media(pool, episode_id)
         .await
         .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
     else {
-        return Ok((0, false));
+        let duration_ms = effective_duration_ms(pool, episode_id, None)
+            .await
+            .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+        return Ok((0, false, duration_ms));
     };
     let duration_ms = effective_duration_ms(pool, episode_id, progress_duration)
         .await
         .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
     let watched = is_watched(position_ms, duration_ms);
-    Ok((position_ms, watched))
+    Ok((position_ms, watched, duration_ms))
+}
+
+#[derive(Debug, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct EpisodeDetailDto {
+    pub id: String,
+    pub season_number: i32,
+    pub episode_number: i32,
+    pub title: Option<String>,
+    pub show_id: String,
+    pub show_title: String,
+    pub file_name: String,
+    #[serde(flatten)]
+    pub playback: MediaPlaybackDetailFields,
+}
+
+pub async fn get_episode_detail_handler(
+    State(state): State<AppState>,
+    trusted: Option<Extension<TrustedLocal>>,
+    Path(episode_id): Path<String>,
+) -> Result<Json<EpisodeDetailDto>, StatusCode> {
+    let Some(episode) = get_episode(&state.pool, &episode_id)
+        .await
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
+    else {
+        return Err(StatusCode::NOT_FOUND);
+    };
+    let Some(season) = get_season(&state.pool, &episode.season_id)
+        .await
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
+    else {
+        return Err(StatusCode::NOT_FOUND);
+    };
+    let Some(show) = get_show(&state.pool, &season.show_id)
+        .await
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
+    else {
+        return Err(StatusCode::NOT_FOUND);
+    };
+    let playback = media_playback_detail(&state.pool, &episode_id, trusted.is_some()).await?;
+    let file_name = playback.file_name.clone();
+    Ok(Json(EpisodeDetailDto {
+        id: episode.id,
+        season_number: season.season_number,
+        episode_number: episode.episode_number,
+        title: episode.title,
+        show_id: show.id,
+        show_title: show.title,
+        file_name,
+        playback: MediaPlaybackDetailFields::from(playback),
+    }))
 }
 
 pub async fn list_show_episodes_handler(

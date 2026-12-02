@@ -49,8 +49,7 @@ async fn test_state_with_probe(probe: Arc<dyn media_core::Probe + Send + Sync>) 
 }
 
 fn movies_fixture_path() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../media-core/tests/fixtures/lib/Movies")
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../media-core/tests/fixtures/lib/Movies")
 }
 
 #[tokio::test]
@@ -70,45 +69,51 @@ async fn post_scan_upserts_movies_and_media_files_for_playback() {
     .expect("insert library");
 
     let scan_response = app(state.clone())
-        .oneshot(
-            local(Request::builder()
+        .oneshot(local(
+            Request::builder()
                 .method("POST")
                 .uri(format!("/api/libraries/{library_id}/scan"))
                 .body(Body::empty())
-                .unwrap()),
-        )
+                .unwrap(),
+        ))
         .await
         .unwrap();
     assert_eq!(scan_response.status(), StatusCode::OK);
 
     let movie_id = stable_movie_id(&library_id, "Heat", Some(1995));
     let movies_response = app(state.clone())
-        .oneshot(
-            local(Request::builder()
+        .oneshot(local(
+            Request::builder()
                 .uri("/api/movies")
                 .body(Body::empty())
-                .unwrap()),
-        )
+                .unwrap(),
+        ))
         .await
         .unwrap();
     assert_eq!(movies_response.status(), StatusCode::OK);
-    let movies: serde_json::Value =
-        serde_json::from_slice(&movies_response.into_body().collect().await.unwrap().to_bytes())
-            .expect("movies json");
+    let movies: serde_json::Value = serde_json::from_slice(
+        &movies_response
+            .into_body()
+            .collect()
+            .await
+            .unwrap()
+            .to_bytes(),
+    )
+    .expect("movies json");
     assert_eq!(movies[0]["id"], movie_id);
     assert!(movies[0]["posterUrl"].is_null());
 
     let session_response = app(state)
-        .oneshot(
-            local(Request::builder()
+        .oneshot(local(
+            Request::builder()
                 .method("POST")
                 .uri("/api/playback/session")
                 .header("content-type", "application/json")
                 .body(Body::from(format!(
                     r#"{{"mediaId":"{movie_id}","mediaKind":"movie"}}"#
                 )))
-                .unwrap()),
-        )
+                .unwrap(),
+        ))
         .await
         .unwrap();
     assert_eq!(session_response.status(), StatusCode::OK);
@@ -166,13 +171,13 @@ async fn post_scan_persists_duration_and_stream_rows() {
     .expect("insert library");
 
     let scan_response = app(state.clone())
-        .oneshot(
-            local(Request::builder()
+        .oneshot(local(
+            Request::builder()
                 .method("POST")
                 .uri(format!("/api/libraries/{library_id}/scan"))
                 .body(Body::empty())
-                .unwrap()),
-        )
+                .unwrap(),
+        ))
         .await
         .unwrap();
     assert_eq!(scan_response.status(), StatusCode::OK);
@@ -211,19 +216,18 @@ async fn post_scan_music_library_returns_track_count() {
     .expect("insert library");
 
     let response = app(state)
-        .oneshot(
-            local(Request::builder()
+        .oneshot(local(
+            Request::builder()
                 .method("POST")
                 .uri(format!("/api/libraries/{library_id}/scan"))
                 .body(Body::empty())
-                .unwrap()),
-        )
+                .unwrap(),
+        ))
         .await
         .unwrap();
     assert_eq!(response.status(), StatusCode::OK);
-    let summary: serde_json::Value = serde_json::from_slice(
-        &response.into_body().collect().await.unwrap().to_bytes(),
-    )
-    .expect("scan json");
+    let summary: serde_json::Value =
+        serde_json::from_slice(&response.into_body().collect().await.unwrap().to_bytes())
+            .expect("scan json");
     assert_eq!(summary["tracksUpserted"], 1);
 }

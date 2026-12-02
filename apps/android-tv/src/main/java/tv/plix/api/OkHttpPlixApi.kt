@@ -1,17 +1,22 @@
 package tv.plix.api
 
-import java.net.URLEncoder
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import tv.plix.capabilities.ReportedCapabilities
 import tv.plix.pairing.TokenStore
+
+class PlixHttpException(
+    val code: Int,
+    message: String,
+) : IllegalStateException(message)
 
 class OkHttpPlixApi(
     private val baseUrl: String,
@@ -69,10 +74,9 @@ class OkHttpPlixApi(
 
     override suspend fun listShowEpisodes(showId: String): List<EpisodeDto> =
         withContext(Dispatchers.IO) {
-            val encodedId = URLEncoder.encode(showId, Charsets.UTF_8.name())
             val request =
                 Request.Builder()
-                    .url(joinUrl("/api/shows/$encodedId/episodes"))
+                    .url(apiUrl("api", "shows", showId, "episodes"))
                     .get()
                     .applyAuth()
                     .build()
@@ -109,7 +113,7 @@ class OkHttpPlixApi(
             val body = json.encodeToString(capabilities)
             val request =
                 Request.Builder()
-                    .url(joinUrl("/api/devices/$deviceId/capabilities"))
+                    .url(apiUrl("api", "devices", deviceId, "capabilities"))
                     .put(body.toRequestBody(JSON))
                     .applyAuth()
                     .build()
@@ -142,6 +146,64 @@ class OkHttpPlixApi(
         }
     }
 
+    override suspend fun serverInfo(): ServerInfoDto =
+        withContext(Dispatchers.IO) {
+            val request =
+                Request.Builder()
+                    .url(joinUrl("/api/server"))
+                    .get()
+                    .applyAuth()
+                    .build()
+            execute(request) { text -> json.decodeFromString(text) }
+        }
+
+    override suspend fun listDevices(): List<DeviceDto> =
+        withContext(Dispatchers.IO) {
+            val request =
+                Request.Builder()
+                    .url(joinUrl("/api/devices"))
+                    .get()
+                    .applyAuth()
+                    .build()
+            execute(request) { text -> json.decodeFromString(text) }
+        }
+
+    override suspend fun deleteDevice(deviceId: String) {
+        withContext(Dispatchers.IO) {
+            val request =
+                Request.Builder()
+                    .url(apiUrl("api", "devices", deviceId))
+                    .delete()
+                    .applyAuth()
+                    .build()
+            execute(request) { }
+        }
+    }
+
+    override suspend fun getNextEpisode(episodeId: String): EpisodeDto? =
+        withContext(Dispatchers.IO) {
+            val request =
+                Request.Builder()
+                    .url(apiUrl("api", "episodes", episodeId, "next"))
+                    .get()
+                    .applyAuth()
+                    .build()
+            client.newCall(request).execute().use { response ->
+                when (response.code) {
+                    204 -> null
+                    in 200..299 -> {
+                        val text = response.body?.string().orEmpty()
+                        json.decodeFromString<EpisodeDto>(text)
+                    }
+                    else ->
+                        throw PlixHttpException(
+                            response.code,
+                            "${request.method} ${request.url.encodedPath} failed: ${response.code}",
+                        )
+                }
+            }
+        }
+
     private fun Request.Builder.applyAuth(): Request.Builder {
         val token = tokenStore.read()?.token
         if (!token.isNullOrBlank()) {
@@ -155,6 +217,15 @@ class OkHttpPlixApi(
         return if (path.startsWith("/")) "$base$path" else "$base/$path"
     }
 
+    private fun apiUrl(vararg pathSegments: String): String {
+        val root =
+            baseUrl.trimEnd('/').toHttpUrlOrNull()
+                ?: throw IllegalArgumentException("Invalid Plix base URL: $baseUrl")
+        val builder = root.newBuilder()
+        pathSegments.forEach { builder.addPathSegment(it) }
+        return builder.build().toString()
+    }
+
     private inline fun <T> execute(
         request: Request,
         parse: (String) -> T,
@@ -162,7 +233,10 @@ class OkHttpPlixApi(
         client.newCall(request).execute().use { response ->
             val text = response.body?.string().orEmpty()
             if (!response.isSuccessful) {
-                error("${request.method} ${request.url.encodedPath} failed: ${response.code}")
+                throw PlixHttpException(
+                    response.code,
+                    "${request.method} ${request.url.encodedPath} failed: ${response.code}",
+                )
             }
             return parse(text)
         }

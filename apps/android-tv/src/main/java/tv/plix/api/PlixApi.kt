@@ -24,4 +24,13 @@ interface PlixApi {
     suspend fun deletePlaybackSession(sessionId: String)
 
     suspend fun putSessionPosition(sessionId: String, positionMs: Long)
+
+    suspend fun serverInfo(): ServerInfoDto
+
+    suspend fun listDevices(): List<DeviceDto>
+
+    suspend fun deleteDevice(deviceId: String)
+
+    /** Returns the successor episode, or null when the current one is the finale (HTTP 204). */
+    suspend fun getNextEpisode(episodeId: String): EpisodeDto?
 }

@@ -43,8 +43,7 @@ where
         .await
         .unwrap();
     assert_eq!(response.status(), StatusCode::OK);
-    serde_json::from_slice(&response.into_body().collect().await.unwrap().to_bytes())
-        .expect("json")
+    serde_json::from_slice(&response.into_body().collect().await.unwrap().to_bytes()).expect("json")
 }
 
 #[tokio::test]

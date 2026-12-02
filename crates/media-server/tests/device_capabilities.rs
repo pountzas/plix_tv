@@ -186,14 +186,14 @@ async fn known_device_stores_a_report_and_an_unknown_device_is_not_found() {
     let stored = ServiceExt::<Request<Body>>::ready(&mut service)
         .await
         .expect("put ready")
-        .call(
-            local(Request::builder()
+        .call(local(
+            Request::builder()
                 .method("PUT")
                 .uri("/api/devices/tv-1/capabilities")
                 .header("content-type", "application/json")
                 .body(Body::from(TV_PROFILE))
-                .unwrap()),
-        )
+                .unwrap(),
+        ))
         .await
         .expect("put response");
     assert_eq!(stored.status(), StatusCode::NO_CONTENT);
@@ -201,14 +201,14 @@ async fn known_device_stores_a_report_and_an_unknown_device_is_not_found() {
     let missing = ServiceExt::<Request<Body>>::ready(&mut service)
         .await
         .expect("missing ready")
-        .call(
-            local(Request::builder()
+        .call(local(
+            Request::builder()
                 .method("PUT")
                 .uri("/api/devices/missing/capabilities")
                 .header("content-type", "application/json")
                 .body(Body::from(TV_PROFILE))
-                .unwrap()),
-        )
+                .unwrap(),
+        ))
         .await
         .expect("missing response");
     assert_eq!(missing.status(), StatusCode::NOT_FOUND);
@@ -236,14 +236,14 @@ async fn incomplete_capability_report_is_rejected_and_not_stored() {
         let rejected = ServiceExt::<Request<Body>>::ready(&mut service)
             .await
             .expect("put ready")
-            .call(
-                local(Request::builder()
+            .call(local(
+                Request::builder()
                     .method("PUT")
                     .uri("/api/devices/tv-1/capabilities")
                     .header("content-type", "application/json")
                     .body(Body::from(body))
-                    .unwrap()),
-            )
+                    .unwrap(),
+            ))
             .await
             .expect("put response");
         assert_eq!(rejected.status(), StatusCode::UNPROCESSABLE_ENTITY);
@@ -252,12 +252,12 @@ async fn incomplete_capability_report_is_rejected_and_not_stored() {
     let listed = ServiceExt::<Request<Body>>::ready(&mut service)
         .await
         .expect("list ready")
-        .call(
-            local(Request::builder()
+        .call(local(
+            Request::builder()
                 .uri("/api/devices")
                 .body(Body::empty())
-                .unwrap()),
-        )
+                .unwrap(),
+        ))
         .await
         .expect("list response");
     assert_eq!(listed.status(), StatusCode::OK);
@@ -275,14 +275,14 @@ async fn incomplete_capability_report_is_rejected_and_not_stored() {
 async fn malformed_capability_report_is_rejected() {
     let state = test_state().await;
     let response = app(state)
-        .oneshot(
-            local(Request::builder()
+        .oneshot(local(
+            Request::builder()
                 .method("PUT")
                 .uri("/api/devices/missing/capabilities")
                 .header("content-type", "application/json")
                 .body(Body::from(r#"{"video":"h264"}"#))
-                .unwrap()),
-        )
+                .unwrap(),
+        ))
         .await
         .unwrap();
     assert_eq!(response.status(), StatusCode::UNPROCESSABLE_ENTITY);

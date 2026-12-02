@@ -1,5 +1,6 @@
 import { ActivityIndicator, Button, Image, Pressable, StyleSheet, Text, View } from 'react-native'
 import type { EpisodeDto, ShowDto } from '../api/types'
+import { colors, fonts, radius, spacing, typography } from '../theme/tokens'
 import { moviePosterSource, seasonSections } from './libraryRows'
 
 type ShowsSectionProps = {
@@ -13,7 +14,7 @@ type ShowsSectionProps = {
   selectedEpisodeId: string | null
   onOpenShow: (showId: string) => void
   onSelectEpisode: (episodeId: string) => void
-  onPlayEpisode: (episodeId: string) => void
+  onPlayEpisode: (episodeId: string, title: string) => void
 }
 
 export function ShowsSection({
@@ -78,10 +79,10 @@ function EpisodeList({
   error: string | null
   selectedEpisodeId: string | null
   onSelectEpisode: (episodeId: string) => void
-  onPlayEpisode: (episodeId: string) => void
+  onPlayEpisode: (episodeId: string, title: string) => void
 }) {
   if (pending) {
-    return <ActivityIndicator />
+    return <ActivityIndicator color={colors.accent} />
   }
   if (error !== null) {
     return <Text style={styles.error}>{error}</Text>
@@ -98,12 +99,18 @@ function EpisodeList({
           {season.episodes.map((episode) => (
             <Pressable
               key={episode.mediaId}
-              style={[styles.row, episode.mediaId === selectedEpisodeId ? styles.rowSelected : null]}
+              style={[
+                styles.row,
+                episode.mediaId === selectedEpisodeId ? styles.rowSelected : null,
+              ]}
               onPress={() => onSelectEpisode(episode.mediaId)}
               accessibilityRole="button"
             >
               <Text style={styles.rowTitle}>{episode.label}</Text>
-              <Button title="Play" onPress={() => onPlayEpisode(episode.mediaId)} />
+              <Button
+                title="Play"
+                onPress={() => onPlayEpisode(episode.mediaId, episode.label)}
+              />
             </Pressable>
           ))}
         </View>
@@ -114,43 +121,52 @@ function EpisodeList({
 
 const styles = StyleSheet.create({
   title: {
-    fontSize: 22,
+    fontFamily: fonts.sans,
+    fontSize: typography.size.title,
     fontWeight: '600',
-    marginBottom: 12,
-    marginTop: 16,
+    marginBottom: spacing.md,
+    marginTop: spacing.lg,
+    color: colors.text,
   },
   season: {
-    fontSize: 18,
+    fontFamily: fonts.sans,
+    fontSize: typography.size.body,
     fontWeight: '600',
-    marginTop: 8,
-    marginBottom: 4,
+    marginTop: spacing.sm,
+    marginBottom: spacing.xs,
+    color: colors.text,
   },
   row: {
-    paddingVertical: 14,
+    paddingVertical: spacing.md,
     borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: '#ddd',
+    borderBottomColor: colors.border,
   },
   rowSelected: {
-    backgroundColor: '#f3f3f3',
+    backgroundColor: colors.surfaceRaised,
   },
   rowTitle: {
-    fontSize: 16,
-    marginBottom: 8,
+    fontFamily: fonts.sans,
+    fontSize: typography.size.body,
+    marginBottom: spacing.sm,
+    color: colors.text,
   },
   poster: {
     width: 72,
     height: 108,
-    marginBottom: 8,
+    marginBottom: spacing.sm,
+    borderRadius: radius.sm,
   },
   hint: {
-    color: '#666',
+    fontFamily: fonts.sans,
+    fontSize: typography.size.caption,
+    color: colors.textMuted,
   },
   empty: {
-    marginTop: 8,
-    color: '#666',
+    marginTop: spacing.sm,
+    color: colors.textMuted,
   },
   error: {
-    color: '#b00020',
-    marginBottom: 8,
+    color: colors.danger,
+    marginBottom: spacing.sm,
   },
 })

@@ -2,10 +2,20 @@ import { create } from 'zustand'
 
 export type PlayerChromeState = {
   streamUrl: string | null
-  setStreamUrl: (streamUrl: string | null) => void
+  playbackStartMs: number | null
+  setStreamUrl: (
+    streamUrl: string | null,
+    playbackStartMs?: number | null,
+  ) => void
 }
 
 export const usePlayerChromeStore = create<PlayerChromeState>()((set) => ({
   streamUrl: null,
-  setStreamUrl: (streamUrl) => set({ streamUrl }),
+  playbackStartMs: null,
+  setStreamUrl: (streamUrl, playbackStartMs = null) =>
+    set({
+      streamUrl,
+      playbackStartMs:
+        streamUrl == null ? null : (playbackStartMs ?? null),
+    }),
 }))

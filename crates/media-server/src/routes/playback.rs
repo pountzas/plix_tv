@@ -49,6 +49,8 @@ pub struct PlaybackSessionResponse {
     pub session_id: Option<String>,
     #[serde(rename = "videoEncoder", skip_serializing_if = "Option::is_none")]
     pub video_encoder: Option<String>,
+    #[serde(rename = "videoHeight", skip_serializing_if = "Option::is_none")]
+    pub video_height: Option<u32>,
 }
 
 #[derive(Debug, Serialize, PartialEq, Eq)]
@@ -74,6 +76,7 @@ impl From<PlaybackPlan> for PlaybackSessionResponse {
             reason: plan.reason,
             session_id: None,
             video_encoder: plan.video_encoder,
+            video_height: plan.video_height,
         }
     }
 }

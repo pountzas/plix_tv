@@ -88,7 +88,7 @@ test('windows bundle lists media-server, ffmpeg, ffprobe, and mpv', () => {
     'binaries/ffprobe',
     'binaries/mpv',
   ])
-  expect(baseConf.bundle.resources).toEqual(['licenses/'])
+  expect(baseConf.bundle.resources).toEqual(['licenses/', 'bundled-updates/'])
   expect(existsSync(join(tauriDir, 'licenses/LGPL-2.1.txt'))).toBe(true)
   expect(existsSync(join(tauriDir, 'licenses/GPL-2.0.txt'))).toBe(true)
   expect(existsSync(join(tauriDir, 'licenses/SOURCES.md'))).toBe(true)

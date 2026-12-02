@@ -66,6 +66,23 @@ class RemotePlayerController(
         onStop()
     }
 
+    override fun availableAudioTracks(): List<PlayerAudioTrack> = active?.availableAudioTracks().orEmpty()
+
+    override fun availableSubtitleTracks(): List<PlayerSubtitleTrack> =
+        active?.availableSubtitleTracks().orEmpty()
+
+    override fun selectedAudioTrack(): PlayerAudioTrack? = active?.selectedAudioTrack()
+
+    override fun selectedSubtitleTrack(): PlayerSubtitleTrack? = active?.selectedSubtitleTrack()
+
+    override fun setAudioTrack(track: PlayerAudioTrack) {
+        active?.setAudioTrack(track)
+    }
+
+    override fun setSubtitleTrack(track: PlayerSubtitleTrack?) {
+        active?.setSubtitleTrack(track)
+    }
+
     private fun clearPending() {
         pendingSeekMs = null
         pendingPaused = null

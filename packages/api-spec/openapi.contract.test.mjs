@@ -13,6 +13,7 @@ const REQUIRED_PATHS = new Set([
   '/api/libraries',
   '/api/libraries/{id}/scan',
   '/api/movies',
+  '/api/movies/{id}',
   '/api/shows',
   '/api/shows/{id}',
   '/api/shows/{id}/episodes',
@@ -25,6 +26,7 @@ const REQUIRED_PATHS = new Set([
   '/api/playback/{sessionId}/position',
   '/api/progress/{mediaId}',
   '/api/continue-watching',
+  '/api/episodes/{id}',
   '/api/episodes/{id}/next',
   '/stream/{id}',
   '/transcode/{sessionId}/master.m3u8',
@@ -46,7 +48,14 @@ const REQUIRED_SCHEMAS = new Set([
   'LibraryDto',
   'CreateLibraryRequest',
   'ScanSummaryDto',
+  'LastScanDto',
+  'LibraryScanStatusDto',
   'MovieDto',
+  'MovieDetailDto',
+  'EpisodeDetailDto',
+  'VideoSummaryDto',
+  'AudioTrackDto',
+  'SubtitleTrackDto',
   'ShowDto',
   'EpisodeDto',
   'PlaybackSessionRequest',
@@ -125,6 +134,7 @@ test('openapi documents Slice 1–3 routes with shared DTO schemas', () => {
     'seasonNumber',
   ])
   assert.deepEqual(Object.keys(schemas.EpisodeDto?.properties ?? {}).sort(), [
+    'durationMs',
     'episodeNumber',
     'id',
     'progressMs',
@@ -133,6 +143,7 @@ test('openapi documents Slice 1–3 routes with shared DTO schemas', () => {
     'watched',
   ])
   assert.deepEqual(schemas.EpisodeDto.required?.sort(), [
+    'durationMs',
     'episodeNumber',
     'id',
     'progressMs',

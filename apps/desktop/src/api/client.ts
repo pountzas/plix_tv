@@ -1,9 +1,12 @@
 import type {
   AlbumDto,
   ArtistDto,
+  ContinueWatchingItemDto,
+  EpisodeDto,
   LibraryDto,
   LibraryKindDto,
   MovieDto,
+  ShowDetailDto,
   ShowDto,
   PairingStartResponse,
   PlaybackSessionRequest,
@@ -55,6 +58,27 @@ export function createClient(baseUrl: string): PlixClient {
       }
       return (await response.json()) as ShowDto[]
     },
+    getShow: async (showId: string): Promise<ShowDetailDto> => {
+      const response = await fetch(
+        joinUrl(baseUrl, `/api/shows/${encodeURIComponent(showId)}`),
+      )
+      if (!response.ok) {
+        throw new Error(`getShow failed: ${response.status}`)
+      }
+      return (await response.json()) as ShowDetailDto
+    },
+    listShowEpisodes: async (showId: string): Promise<EpisodeDto[]> => {
+      const response = await fetch(
+        joinUrl(
+          baseUrl,
+          `/api/shows/${encodeURIComponent(showId)}/episodes`,
+        ),
+      )
+      if (!response.ok) {
+        throw new Error(`listShowEpisodes failed: ${response.status}`)
+      }
+      return (await response.json()) as EpisodeDto[]
+    },
     listArtists: async (): Promise<ArtistDto[]> => {
       const response = await fetch(joinUrl(baseUrl, '/api/music/artists'))
       if (!response.ok) {
@@ -101,6 +125,13 @@ export function createClient(baseUrl: string): PlixClient {
         throw new Error(`scanLibrary failed: ${response.status}`)
       }
       return (await response.json()) as ScanSummaryDto
+    },
+    getContinueWatching: async (): Promise<ContinueWatchingItemDto[]> => {
+      const response = await fetch(joinUrl(baseUrl, '/api/continue-watching'))
+      if (!response.ok) {
+        throw new Error(`getContinueWatching failed: ${response.status}`)
+      }
+      return (await response.json()) as ContinueWatchingItemDto[]
     },
     startPairing: async (): Promise<PairingStartResponse> => {
       const response = await fetch(joinUrl(baseUrl, '/api/pairing/start'), {

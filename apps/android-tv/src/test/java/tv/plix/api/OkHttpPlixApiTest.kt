@@ -4,6 +4,7 @@ import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -109,6 +110,25 @@ class OkHttpPlixApiTest {
     }
 
     @Test
+    fun listShowEpisodes_percentEncodesSpacesAsPercent20NotPlus() = runTest {
+        tokenStore.save(
+            StoredDevice(
+                baseUrl = "http://localhost",
+                token = "secret-token",
+                deviceId = "dev1",
+                certSha256 = "a".repeat(64),
+            ),
+        )
+        server.enqueue(MockResponse().setResponseCode(200).setBody("[]"))
+
+        api.listShowEpisodes("show:lib1:The Bear")
+
+        val path = requireNotNull(server.takeRequest().path)
+        assertEquals("/api/shows/show:lib1:The%20Bear/episodes", path)
+        assertFalse(path.contains("+"), "path must not use form-encoding plus for spaces: $path")
+    }
+
+    @Test
     fun listShowEpisodes_sendsBearerAndDecodesEpisodes() = runTest {
         tokenStore.save(StoredDevice(
             baseUrl = "http://localhost",
@@ -163,6 +183,25 @@ class OkHttpPlixApiTest {
     }
 
     @Test
+    fun deleteDevice_percentEncodesSpacesInDeviceId() = runTest {
+        tokenStore.save(
+            StoredDevice(
+                baseUrl = "http://localhost",
+                token = "tok",
+                deviceId = "dev1",
+                certSha256 = "a".repeat(64),
+            ),
+        )
+        server.enqueue(MockResponse().setResponseCode(204))
+
+        api.deleteDevice("Living room TV")
+
+        val path = requireNotNull(server.takeRequest().path)
+        assertEquals("/api/devices/Living%20room%20TV", path)
+        assertFalse(path.contains("+"), "path must not use form-encoding plus for spaces: $path")
+    }
+
+    @Test
     fun putDeviceCapabilities_putsTheReportedProfileWithBearer() = runTest {
         tokenStore.save(StoredDevice(
             baseUrl = "http://localhost",
@@ -186,6 +225,32 @@ class OkHttpPlixApiTest {
         assertEquals("Bearer tok", recorded.getHeader("Authorization"))
         assertEquals("application/json; charset=utf-8", recorded.getHeader("Content-Type"))
         assertEquals(Json.encodeToString(reported), recorded.body.readUtf8())
+    }
+
+    @Test
+    fun putDeviceCapabilities_percentEncodesSpacesInDeviceId() = runTest {
+        tokenStore.save(
+            StoredDevice(
+                baseUrl = "http://localhost",
+                token = "tok",
+                deviceId = "dev1",
+                certSha256 = "a".repeat(64),
+            ),
+        )
+        server.enqueue(MockResponse().setResponseCode(204))
+        val reported =
+            ReportedCapabilities(
+                video = listOf("h264"),
+                audio = listOf("aac"),
+                containers = listOf("mp4"),
+            )
+
+        api.putDeviceCapabilities(deviceId = "Living room TV", capabilities = reported)
+
+        val recorded = server.takeRequest()
+        val path = requireNotNull(recorded.path)
+        assertEquals("/api/devices/Living%20room%20TV/capabilities", path)
+        assertFalse(path.contains("+"), "path must not use form-encoding plus for spaces: $path")
     }
 
     @Test

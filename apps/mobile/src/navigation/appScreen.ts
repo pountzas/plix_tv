@@ -5,9 +5,14 @@ export type MainTab = 'library' | 'search' | 'devices' | 'settings'
 export type AppScreen =
   | { name: 'boot' }
   | { name: 'pair' }
-  | { name: 'main'; tab: MainTab }
-  | { name: 'player'; mediaId: string; mediaKind: MediaKindDto }
-  | { name: 'remote'; mediaId: string; mediaKind: MediaKindDto }
+  | { name: 'main'; tab: MainTab; libraryOpenShowId?: string }
+  | { name: 'player'; mediaId: string; mediaKind: MediaKindDto; title: string }
+  | {
+      name: 'remote'
+      mediaId: string
+      mediaKind: MediaKindDto
+      castSession?: { sessionId: string; tvName: string }
+    }
 
 export const INITIAL_APP_SCREEN: AppScreen = { name: 'boot' }
 
@@ -16,8 +21,16 @@ export type AppScreenAction =
   | { type: 'selectTab'; tab: MainTab }
   | { type: 'goPair' }
   | { type: 'goLibrary' }
-  | { type: 'playMedia'; mediaId: string; mediaKind: MediaKindDto }
+  | { type: 'playMedia'; mediaId: string; mediaKind: MediaKindDto; title: string }
   | { type: 'playOnTv'; mediaId: string; mediaKind: MediaKindDto }
+  | {
+      type: 'playOnTvHandoff'
+      mediaId: string
+      mediaKind: MediaKindDto
+      sessionId: string
+      tvName: string
+    }
+  | { type: 'openShow'; showId: string }
 
 export function reduceAppScreen(
   screen: AppScreen,
@@ -31,6 +44,12 @@ export function reduceAppScreen(
         return { name: 'main', tab: action.tab }
       }
       return screen
+    case 'openShow':
+      return {
+        name: 'main',
+        tab: 'library',
+        libraryOpenShowId: action.showId,
+      }
     case 'goPair':
       return { name: 'pair' }
     case 'goLibrary':
@@ -40,12 +59,23 @@ export function reduceAppScreen(
         name: 'player',
         mediaId: action.mediaId,
         mediaKind: action.mediaKind,
+        title: action.title,
       }
     case 'playOnTv':
       return {
         name: 'remote',
         mediaId: action.mediaId,
         mediaKind: action.mediaKind,
+      }
+    case 'playOnTvHandoff':
+      return {
+        name: 'remote',
+        mediaId: action.mediaId,
+        mediaKind: action.mediaKind,
+        castSession: {
+          sessionId: action.sessionId,
+          tvName: action.tvName,
+        },
       }
     default: {
       const _exhaustive: never = action

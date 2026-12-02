@@ -11,11 +11,14 @@ function baseClient(overrides: Partial<PlixClient> = {}): PlixClient {
     createLibrary: vi.fn(),
     listMovies: vi.fn(),
     listShows: vi.fn().mockResolvedValue([]),
+    getShow: vi.fn(),
+    listShowEpisodes: vi.fn(),
     listArtists: vi.fn(),
     listAlbums: vi.fn(),
     listTracks: vi.fn(),
     createPlaybackSession: vi.fn(),
     scanLibrary: vi.fn(),
+    getContinueWatching: vi.fn().mockResolvedValue([]),
     startPairing: vi.fn(),
     checkHealth: vi.fn(),
     ...overrides,
@@ -158,9 +161,22 @@ describe('ShowsView', () => {
     expect(screen.getByText('1 matching')).toBeTruthy()
   })
 
-  it('opens a placeholder when a show is selected', async () => {
+  it('opens show detail when a show is selected', async () => {
     renderShowsView(
-      baseClient({ listShows: vi.fn().mockResolvedValue(sampleShows) }),
+      baseClient({
+        listShows: vi.fn().mockResolvedValue(sampleShows),
+        getShow: vi.fn().mockResolvedValue({
+          id: 'show-sev',
+          title: 'Severance',
+          libraryId: 'lib-tv',
+          posterUrl: null,
+          seasonCount: 2,
+          episodeCount: 18,
+          seasons: [{ seasonNumber: 1, episodeCount: 9 }],
+          resumeEpisodeId: null,
+        }),
+        listShowEpisodes: vi.fn().mockResolvedValue([]),
+      }),
     )
 
     fireEvent.click(
@@ -168,9 +184,7 @@ describe('ShowsView', () => {
     )
 
     expect(
-      await screen.findByText(
-        'Show detail with seasons and episodes is coming in a future update.',
-      ),
+      await screen.findByRole('heading', { name: 'Severance' }),
     ).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Back to all shows' }))
     expect(

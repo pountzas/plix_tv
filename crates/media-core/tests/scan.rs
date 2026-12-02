@@ -1,17 +1,17 @@
 use std::path::PathBuf;
 
 use media_core::{
-    scan_library, stable_episode_id, stable_movie_id, stable_season_id, stable_show_id, Catalog,
-    CatalogEpisode, CatalogError, CatalogMediaFile, CatalogMovie, CatalogSeason, CatalogShow,
-    FakeProbe, LibraryKind, ProbeError, Probe, ProbeResult, ScanLibrary, SubtitleStream,
-    VideoStream, AudioStream,
+    scan_library, stable_episode_id, stable_movie_id, stable_season_id, stable_show_id,
+    AudioStream, Catalog, CatalogEpisode, CatalogError, CatalogMediaFile, CatalogMovie,
+    CatalogSeason, CatalogShow, FakeProbe, LibraryKind, Probe, ProbeError, ProbeResult,
+    ScanLibrary, SubtitleStream, VideoStream,
 };
 use media_db::{
     get_episode, get_media_info, get_movie, get_season, get_show, insert_library, EpisodeRecord,
     LibraryRecord, MovieRecord, SeasonRecord, ShowRecord,
 };
-use std::path::Path;
 use sqlx::sqlite::{SqliteConnectOptions, SqlitePool};
+use std::path::Path;
 
 async fn temp_pool() -> SqlitePool {
     let dir = tempfile::tempdir().expect("tempdir");
@@ -151,7 +151,9 @@ async fn scan_movies_library_upserts_heat() {
         kind: LibraryKind::Movies,
         path: movies_path.to_string_lossy().into_owned(),
     };
-    insert_library(&pool, &library).await.expect("insert library");
+    insert_library(&pool, &library)
+        .await
+        .expect("insert library");
 
     let catalog = DbCatalog { pool: &pool };
     let scan_lib = ScanLibrary {
@@ -196,6 +198,51 @@ async fn scan_movies_library_upserts_heat() {
 }
 
 #[tokio::test]
+async fn scan_movies_library_upserts_yify_style_scene_release() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let movies_path = dir.path().to_path_buf();
+    std::fs::write(
+        movies_path.join("Movie.Name.2019.1080p.BluRay.x264-[YTS.MX].mp4"),
+        b"placeholder",
+    )
+    .expect("write yify file");
+
+    let pool = temp_pool().await;
+    let library = LibraryRecord {
+        id: "lib-movies-yify".to_string(),
+        name: "Movies".to_string(),
+        kind: LibraryKind::Movies,
+        path: movies_path.to_string_lossy().into_owned(),
+    };
+    insert_library(&pool, &library)
+        .await
+        .expect("insert library");
+
+    let catalog = DbCatalog { pool: &pool };
+    let scan_lib = ScanLibrary {
+        id: library.id.clone(),
+        kind: library.kind,
+        path: library.path.clone(),
+    };
+    let summary = scan_library(&catalog, &scan_lib, &heat_probe())
+        .await
+        .expect("scan");
+
+    assert_eq!(summary.movies_upserted, 1);
+    let movie_id = stable_movie_id(&library.id, "Movie Name", Some(2019));
+    let got = get_movie(&pool, &movie_id).await.expect("get movie");
+    assert_eq!(
+        got,
+        Some(MovieRecord {
+            id: movie_id,
+            library_id: library.id,
+            title: "Movie Name".to_string(),
+            year: Some(2019),
+        })
+    );
+}
+
+#[tokio::test]
 async fn scan_still_lists_movie_when_probe_fails() {
     let pool = temp_pool().await;
     let movies_path = fixtures_lib().join("Movies");
@@ -205,7 +252,9 @@ async fn scan_still_lists_movie_when_probe_fails() {
         kind: LibraryKind::Movies,
         path: movies_path.to_string_lossy().into_owned(),
     };
-    insert_library(&pool, &library).await.expect("insert library");
+    insert_library(&pool, &library)
+        .await
+        .expect("insert library");
 
     let catalog = DbCatalog { pool: &pool };
     let scan_lib = ScanLibrary {
@@ -236,7 +285,9 @@ async fn scan_tv_library_upserts_the_bear_s02e04() {
         kind: LibraryKind::Tv,
         path: shows_path.to_string_lossy().into_owned(),
     };
-    insert_library(&pool, &library).await.expect("insert library");
+    insert_library(&pool, &library)
+        .await
+        .expect("insert library");
 
     let catalog = DbCatalog { pool: &pool };
     let scan_lib = ScanLibrary {
@@ -270,9 +321,7 @@ async fn scan_tv_library_upserts_the_bear_s02e04() {
         })
     );
     assert_eq!(
-        get_episode(&pool, &episode_id)
-            .await
-            .expect("get episode"),
+        get_episode(&pool, &episode_id).await.expect("get episode"),
         Some(EpisodeRecord {
             id: episode_id,
             season_id,

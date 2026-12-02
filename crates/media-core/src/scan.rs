@@ -122,6 +122,15 @@ pub async fn scan_library<P: Probe, C: Catalog>(
     library: &ScanLibrary,
     probe: &P,
 ) -> Result<ScanSummary, ScanError> {
+    scan_library_with_progress(catalog, library, probe, None).await
+}
+
+pub async fn scan_library_with_progress<P: Probe, C: Catalog>(
+    catalog: &C,
+    library: &ScanLibrary,
+    probe: &P,
+    on_progress: Option<&(dyn Fn(u32, u32) + Send + Sync)>,
+) -> Result<ScanSummary, ScanError> {
     if library.kind == LibraryKind::Music {
         return Ok(ScanSummary {
             files_seen: 0,
@@ -132,14 +141,22 @@ pub async fn scan_library<P: Probe, C: Catalog>(
 
     let root = PathBuf::from(&library.path);
     let files = collect_video_files(&root)?;
+    let files_total = u32::try_from(files.len()).unwrap_or(u32::MAX);
     let mut summary = ScanSummary {
         files_seen: 0,
         movies_upserted: 0,
         episodes_upserted: 0,
     };
 
+    if let Some(progress) = on_progress {
+        progress(0, files_total);
+    }
+
     for path in files {
         summary.files_seen += 1;
+        if let Some(progress) = on_progress {
+            progress(summary.files_seen, files_total);
+        }
         let path_str = path.display().to_string();
         let probe_result = probe.probe(&path).ok();
 
@@ -224,10 +241,7 @@ pub async fn scan_library<P: Probe, C: Catalog>(
                 summary.episodes_upserted += 1;
             }
             (LibraryKind::Music, _) => {}
-            (
-                LibraryKind::Movies,
-                ParsedMediaName::Episode(_) | ParsedMediaName::Unrecognized,
-            ) => {}
+            (LibraryKind::Movies, ParsedMediaName::Episode(_) | ParsedMediaName::Unrecognized) => {}
             (LibraryKind::Tv, ParsedMediaName::Movie(_) | ParsedMediaName::Unrecognized) => {}
         }
     }
@@ -279,12 +293,7 @@ fn collect_video_files_rec(dir: &Path, out: &mut Vec<PathBuf>) -> Result<(), Sca
 fn is_video_extension(path: &Path) -> bool {
     path.extension()
         .and_then(|e| e.to_str())
-        .is_some_and(|ext| {
-            matches!(
-                ext.to_ascii_lowercase().as_str(),
-                "mkv" | "mp4" | "avi"
-            )
-        })
+        .is_some_and(|ext| matches!(ext.to_ascii_lowercase().as_str(), "mkv" | "mp4" | "avi"))
 }
 
 pub fn stable_movie_id(library_id: &str, title: &str, year: Option<i32>) -> String {

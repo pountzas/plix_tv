@@ -3,7 +3,8 @@ use axum::http::StatusCode;
 use axum::Json;
 use media_core::encode_path_segment;
 use media_db::{
-    get_progress, list_continue_watching, put_progress, ContinueWatchingKind, ContinueWatchingRecord,
+    get_progress, list_continue_watching, put_progress, ContinueWatchingKind,
+    ContinueWatchingRecord,
 };
 use serde::{Deserialize, Serialize};
 
@@ -55,18 +56,22 @@ fn to_continue_watching_dto(
     state: &AppState,
     row: ContinueWatchingRecord,
 ) -> ContinueWatchingItemDto {
-    let poster_url = row.show_id.as_ref().or_else(|| {
-        if row.media_kind == ContinueWatchingKind::Movie {
-            Some(&row.media_id)
-        } else {
-            None
-        }
-    }).and_then(|id| {
-        state
-            .posters
-            .contains(id)
-            .then(|| format!("/images/{}", encode_path_segment(id)))
-    });
+    let poster_url = row
+        .show_id
+        .as_ref()
+        .or_else(|| {
+            if row.media_kind == ContinueWatchingKind::Movie {
+                Some(&row.media_id)
+            } else {
+                None
+            }
+        })
+        .and_then(|id| {
+            state
+                .posters
+                .contains(id)
+                .then(|| format!("/images/{}", encode_path_segment(id)))
+        });
     ContinueWatchingItemDto {
         media_id: row.media_id,
         media_kind: row.media_kind.as_str().to_string(),
@@ -85,14 +90,9 @@ pub async fn put_progress_handler(
     Path(media_id): Path<String>,
     Json(body): Json<ProgressWriteDto>,
 ) -> Result<StatusCode, StatusCode> {
-    put_progress(
-        &state.pool,
-        &media_id,
-        body.position_ms,
-        body.duration_ms,
-    )
-    .await
-    .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    put_progress(&state.pool, &media_id, body.position_ms, body.duration_ms)
+        .await
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
     Ok(StatusCode::NO_CONTENT)
 }
 
