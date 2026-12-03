@@ -16,6 +16,7 @@ const appJson = JSON.parse(readFileSync(join(mobileRoot, 'app.json'), 'utf8')) a
       fallbackToCacheTimeout?: number
     }
     extra?: { eas?: { projectId?: string } }
+    plugins?: string[]
   }
 }
 
@@ -36,6 +37,12 @@ test('app.json uses fingerprint runtime policy and ON_LOAD update checks', () =>
   expect(appJson.expo.runtimeVersion).toEqual({ policy: 'fingerprint' })
   expect(appJson.expo.updates?.checkAutomatically).toBe('ON_LOAD')
   expect(appJson.expo.updates?.fallbackToCacheTimeout).toBe(0)
+})
+
+test('app.json keeps the pinned-http config plugin from origin/dev', () => {
+  expect(appJson.expo.plugins).toContain(
+    './modules/plix-pinned-http/app.plugin.js',
+  )
 })
 
 test('app.json points OTA traffic at the linked EAS project', () => {
