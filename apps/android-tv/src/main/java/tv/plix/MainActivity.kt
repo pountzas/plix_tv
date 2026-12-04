@@ -661,7 +661,9 @@ fun PlixTvApp(
                                             episodeId = mediaId,
                                         )
                                 },
-                                onError = { playerError = it },
+                                onFailure = { failure -> playerError = failure.description },
+                                returnTo = returnTo,
+                                serverDisplayName = serverDisplayName,
                             )
                         }
                     },
