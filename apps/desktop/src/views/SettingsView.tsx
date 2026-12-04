@@ -38,7 +38,7 @@ export function SettingsView({
       <div className="settings-pin">
         <button
           type="button"
-          onClick={() => showPinMutation.mutate()}
+          onClick={() => { showPinMutation.mutate(); }}
           disabled={!lanEnabled || showPinMutation.isPending}
         >
           Show PIN

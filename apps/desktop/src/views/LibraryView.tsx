@@ -16,7 +16,7 @@ export function LibraryView({ client, baseUrl }: LibraryViewProps) {
     return (
       <LibraryMovieStub
         movie={model.selectedMovie}
-        onBack={() => model.setSelectedMovie(null)}
+        onBack={() => { model.setSelectedMovie(null); }}
       />
     )
   }

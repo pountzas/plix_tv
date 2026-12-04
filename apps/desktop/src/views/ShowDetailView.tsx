@@ -48,7 +48,7 @@ function ShowDetailPoster({
         className="show-detail__poster"
         src={joinStreamUrl(baseUrl, posterUrl)}
         alt={title}
-        onError={() => setPosterFailed(true)}
+        onError={() => { setPosterFailed(true); }}
       />
     )
   }
@@ -94,7 +94,7 @@ function EpisodeRow({
         type="button"
         className="show-detail__play-episode"
         disabled={playDisabled}
-        onClick={() => onPlay(episode)}
+        onClick={() => { onPlay(episode); }}
       >
         Play {title}
       </button>
@@ -127,8 +127,8 @@ export function ShowDetailView({
   }, [showQuery.data?.seasons])
 
   const [selectedSeason, setSelectedSeason] = useState<number | null>(null)
-  const activeSeason =
-    selectedSeason ?? seasonNumbers[0] ?? episodesQuery.data?.[0]?.seasonNumber ?? 1
+  const defaultSeason = seasonNumbers.at(0) ?? 1
+  const activeSeason = selectedSeason ?? defaultSeason
 
   const visibleEpisodes = useMemo(
     () => episodesForSeason(episodesQuery.data ?? [], activeSeason),
@@ -186,7 +186,7 @@ export function ShowDetailView({
     )
   }
 
-  if (showQuery.isError || episodesQuery.isError || showQuery.data == null) {
+  if (showQuery.isError || episodesQuery.isError) {
     return (
       <section className="app-view show-detail">
         <button type="button" className="shows-back" onClick={onBack}>
@@ -198,7 +198,7 @@ export function ShowDetailView({
   }
 
   const show = showQuery.data
-  const startEpisode = firstEpisode(episodesQuery.data ?? [])
+  const startEpisode = firstEpisode(episodesQuery.data)
 
   return (
     <section className="app-view show-detail" aria-label={show.title}>
@@ -229,7 +229,7 @@ export function ShowDetailView({
                 type="button"
                 className="show-detail__primary"
                 disabled={playPending}
-                onClick={() => playEpisode(resumeEpisode, false)}
+                onClick={() => { playEpisode(resumeEpisode, false); }}
               >
                 {resumeButtonLabel(resumeEpisode)}
               </button>
@@ -239,7 +239,7 @@ export function ShowDetailView({
                 type="button"
                 className="show-detail__secondary"
                 disabled={playPending}
-                onClick={() => playEpisode(startEpisode, true)}
+                onClick={() => { playEpisode(startEpisode, true); }}
               >
                 Play from start
               </button>
@@ -265,7 +265,7 @@ export function ShowDetailView({
                   ? 'show-detail__season-tab show-detail__season-tab--active'
                   : 'show-detail__season-tab'
               }
-              onClick={() => setSelectedSeason(seasonNumber)}
+              onClick={() => { setSelectedSeason(seasonNumber); }}
             >
               Season {seasonNumber}
             </button>
@@ -279,7 +279,7 @@ export function ShowDetailView({
             key={episode.id}
             episode={episode}
             playDisabled={playPending}
-            onPlay={(row) => playEpisode(row, true)}
+            onPlay={(row) => { playEpisode(row, true); }}
           />
         ))}
       </ul>

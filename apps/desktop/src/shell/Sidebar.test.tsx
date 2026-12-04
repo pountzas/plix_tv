@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { PlixClient } from '../api/types'
 import { useAppViewStore } from '../stores/appViewStore'
@@ -44,7 +44,6 @@ function createFakeClient(overrides: Partial<PlixClient> = {}): PlixClient {
 
 describe('Sidebar', () => {
   afterEach(() => {
-    cleanup()
     useAppViewStore.setState({ view: 'movies' })
     vi.restoreAllMocks()
   })

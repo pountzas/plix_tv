@@ -69,7 +69,7 @@ export function LibraryMovieGrid({
               type="button"
               className="shows-grid__card"
               aria-label={`Open movie ${movie.title}`}
-              onClick={() => onSelectMovie(movie)}
+              onClick={() => { onSelectMovie(movie); }}
             >
               <MoviePoster movie={movie} baseUrl={baseUrl} />
               <span className="shows-grid__title">{movie.title}</span>

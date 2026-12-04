@@ -32,7 +32,7 @@ export function MoviePoster({
         className="shows-grid__poster"
         src={joinStreamUrl(baseUrl, movie.posterUrl)}
         alt={movie.title}
-        onError={() => setPosterFailed(true)}
+        onError={() => { setPosterFailed(true); }}
       />
     )
   }
@@ -62,7 +62,7 @@ export function ContinuePoster({
         className="shows-grid__poster"
         src={joinStreamUrl(baseUrl, item.posterUrl)}
         alt={label}
-        onError={() => setPosterFailed(true)}
+        onError={() => { setPosterFailed(true); }}
       />
     )
   }

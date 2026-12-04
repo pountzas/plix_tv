@@ -97,6 +97,6 @@ export function useLibraryMoviesView({
         scanLibraryMutation.mutate(libraryId)
       }
     },
-    resumeItem: (item) => resumeMutation.mutate(item),
+    resumeItem: (item) => { resumeMutation.mutate(item); },
   }
 }

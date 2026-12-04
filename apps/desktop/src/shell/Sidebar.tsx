@@ -92,7 +92,7 @@ export function Sidebar({ client, baseUrl }: SidebarProps) {
                     : 'app-sidebar__item'
                 }
                 aria-current={view === item.id ? 'page' : undefined}
-                onClick={() => setView(item.id)}
+                onClick={() => { setView(item.id); }}
               >
                 {navButtonLabel(item)}
               </button>
@@ -112,7 +112,7 @@ export function Sidebar({ client, baseUrl }: SidebarProps) {
                     : 'app-sidebar__item'
                 }
                 aria-current={view === item.id ? 'page' : undefined}
-                onClick={() => setView(item.id)}
+                onClick={() => { setView(item.id); }}
               >
                 {navButtonLabel(item)}
               </button>

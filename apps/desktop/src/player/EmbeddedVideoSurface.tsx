@@ -26,6 +26,8 @@ export function EmbeddedVideoSurface({
     const rect = host.getBoundingClientRect()
     const appWindow = getCurrentWindow()
     const scaleFactor = await appWindow.scaleFactor()
+    // Mounted flag can clear while awaiting scaleFactor().
+    // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- ref flips across await
     if (!mountedRef.current) {
       return
     }
@@ -59,14 +61,16 @@ export function EmbeddedVideoSurface({
 
     void (async () => {
       await syncBounds()
-      if (!cancelled) {
-        const start =
-          startMs != null && startMs > 0 ? startMs : null
-        await invoke('player_load', {
-          url: streamUrl,
-          startMs: start,
-        })
+      // Cleanup can set cancelled while syncBounds awaits.
+      // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- cancelled flips in effect cleanup
+      if (cancelled) {
+        return
       }
+      const start = startMs != null && startMs > 0 ? startMs : null
+      await invoke('player_load', {
+        url: streamUrl,
+        startMs: start,
+      })
     })()
 
     return () => {

@@ -1,3 +1,4 @@
+import '@testing-library/jest-dom/vitest'
 import { vi } from 'vitest'
 
 vi.mock('@tauri-apps/api/core', () => ({
@@ -18,11 +19,11 @@ vi.mock('@tauri-apps/api/window', () => ({
   getCurrentWindow: () => getCurrentWindowMock(),
 }))
 
-export const resizeObserverCallbacks: Array<() => void> = []
+export const resizeObserverCallbacks: (() => void)[] = []
 
 class ResizeObserverStub implements ResizeObserver {
   constructor(callback: ResizeObserverCallback) {
-    resizeObserverCallbacks.push(() => callback([], this))
+    resizeObserverCallbacks.push(() => { callback([], this); })
   }
 
   observe(): void {}

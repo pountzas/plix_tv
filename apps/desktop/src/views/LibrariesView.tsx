@@ -61,7 +61,7 @@ export function LibrariesView({ client }: LibrariesViewProps) {
           Name
           <input
             value={name}
-            onChange={(event) => setName(event.target.value)}
+            onChange={(event) => { setName(event.target.value); }}
             required
           />
         </label>
@@ -69,7 +69,7 @@ export function LibrariesView({ client }: LibrariesViewProps) {
           Path
           <input
             value={path}
-            onChange={(event) => setPath(event.target.value)}
+            onChange={(event) => { setPath(event.target.value); }}
             required
           />
         </label>
@@ -98,7 +98,7 @@ export function LibrariesView({ client }: LibrariesViewProps) {
             <span>{library.path}</span>
             <button
               type="button"
-              onClick={() => scanLibraryMutation.mutate(library.id)}
+              onClick={() => { scanLibraryMutation.mutate(library.id); }}
             >
               Scan {library.name}
             </button>

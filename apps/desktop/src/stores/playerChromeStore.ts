@@ -12,10 +12,9 @@ export type PlayerChromeState = {
 export const usePlayerChromeStore = create<PlayerChromeState>()((set) => ({
   streamUrl: null,
   playbackStartMs: null,
-  setStreamUrl: (streamUrl, playbackStartMs = null) =>
-    set({
+  setStreamUrl: (streamUrl, playbackStartMs = null) => { set({
       streamUrl,
       playbackStartMs:
         streamUrl == null ? null : (playbackStartMs ?? null),
-    }),
+    }); },
 }))

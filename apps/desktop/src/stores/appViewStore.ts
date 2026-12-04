@@ -14,5 +14,5 @@ export type AppViewState = {
 
 export const useAppViewStore = create<AppViewState>()((set) => ({
   view: 'movies',
-  setView: (view) => set({ view }),
+  setView: (view) => { set({ view }); },
 }))
