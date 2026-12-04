@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/unbound-method -- vitest mocks on port methods */
 import { expect, test, vi } from 'vitest'
 import { createUpdatesClient, type UpdatesPort } from './updatesClient'
 

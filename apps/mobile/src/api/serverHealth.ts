@@ -16,7 +16,7 @@ export async function probeHealth(
   let timer: ReturnType<typeof setTimeout> | undefined
   try {
     const timeout = new Promise<never>((_, reject) => {
-      timer = setTimeout(() => reject(new Error('health probe timeout')), timeoutMs)
+      timer = setTimeout(() => { reject(new Error('health probe timeout')); }, timeoutMs)
     })
     const response = await Promise.race([
       fetchImpl(joinUrl(baseUrl, '/health')),

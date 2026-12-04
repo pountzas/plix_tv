@@ -1,5 +1,6 @@
+/* eslint-disable @typescript-eslint/no-deprecated -- react-test-renderer smoke tests */
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import * as React from 'react'
+import type * as React from 'react'
 import TestRenderer from 'react-test-renderer'
 import { beforeEach, expect, test, vi } from 'vitest'
 import { PAIRING_KEY } from '../pairing/pairingStore'

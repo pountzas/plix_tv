@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   ActivityIndicator,
   Button,
@@ -28,7 +28,7 @@ import {
 import {
   loadPairing,
   type KeyValueStore,
-  type PairingState,
+  type StoredPairing,
 } from '../pairing/pairingStore'
 import { createSecureStoreAdapter } from '../pairing/secureStoreAdapter'
 import { colors, fonts, radius, spacing, typography } from '../theme/tokens'
@@ -50,7 +50,7 @@ export function LibraryScreen({
   initialOpenShowId,
   store,
 }: LibraryScreenProps) {
-  const [pairing, setPairing] = useState<PairingState | undefined>(undefined)
+  const [pairing, setPairing] = useState<StoredPairing | undefined>(undefined)
   const [tab, setTab] = useState<LibraryTab>(() =>
     libraryScreenInitialTab(initialOpenShowId),
   )
@@ -59,12 +59,13 @@ export function LibraryScreen({
   )
   const [selectedEpisodeId, setSelectedEpisodeId] = useState<string | null>(null)
 
+  const pairingLoadAliveRef = useRef(true)
   useEffect(() => {
-    let cancelled = false
+    pairingLoadAliveRef.current = true
     void (async () => {
       const kv = store ?? createSecureStoreAdapter()
       const loaded = await loadPairing(kv)
-      if (cancelled) {
+      if (!pairingLoadAliveRef.current) {
         return
       }
       if (loaded === null) {
@@ -74,12 +75,12 @@ export function LibraryScreen({
       setPairing(loaded)
     })()
     return () => {
-      cancelled = true
+      pairingLoadAliveRef.current = false
     }
   }, [onNeedPair, store])
 
   const clientOpts = useMemo(() => {
-    if (pairing === undefined || pairing === null) {
+    if (pairing === undefined) {
       return null
     }
     return {
@@ -176,7 +177,7 @@ export function LibraryScreen({
           : 'Failed to load library'
       : null
 
-  if (pairing === undefined || pairing === null) {
+  if (pairing === undefined) {
     return (
       <View style={styles.centered}>
         <ActivityIndicator color={colors.accent} />
@@ -200,12 +201,12 @@ export function LibraryScreen({
         <LibraryTabButton
           label="Movies"
           active={tab === 'movies'}
-          onPress={() => setTab('movies')}
+          onPress={() => { setTab('movies'); }}
         />
         <LibraryTabButton
           label="TV Shows"
           active={tab === 'shows'}
-          onPress={() => setTab('shows')}
+          onPress={() => { setTab('shows'); }}
         />
       </View>
 
@@ -257,9 +258,8 @@ export function LibraryScreen({
                 setOpenShowId((current) => (current === showId ? null : showId))
                 setSelectedEpisodeId(null)
               }}
-              onSelectEpisode={(episodeId) => setSelectedEpisodeId(episodeId)}
-              onPlayEpisode={(episodeId, episodeTitle) =>
-                onPlay(episodeId, 'episode', episodeTitle)
+              onSelectEpisode={(episodeId) => { setSelectedEpisodeId(episodeId); }}
+              onPlayEpisode={(episodeId, episodeTitle) => { onPlay(episodeId, 'episode', episodeTitle); }
               }
             />
           )}
@@ -274,8 +274,7 @@ export function LibraryScreen({
               <Text style={styles.musicTitle}>{title}</Text>
               <Button
                 title="Play"
-                onPress={() =>
-                  onPlay(music.playIds[index] ?? '', 'movie', title)
+                onPress={() => { onPlay(music.playIds[index] ?? '', 'movie', title); }
                 }
               />
             </View>

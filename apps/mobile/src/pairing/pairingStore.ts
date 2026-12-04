@@ -7,6 +7,8 @@ export type PairingState = {
   certSha256: string
 } | null
 
+export type StoredPairing = Exclude<PairingState, null>
+
 export type KeyValueStore = {
   getItem: (key: string) => Promise<string | null>
   setItem: (key: string, value: string) => Promise<void>

@@ -14,9 +14,10 @@ import {
   loadPairing,
   loadSelectedTv,
   type KeyValueStore,
-  type PairingState,
+  type StoredPairing,
 } from '../pairing/pairingStore'
 import { createSecureStoreAdapter } from '../pairing/secureStoreAdapter'
+import { createEffectAliveToken } from '../lib/effectAlive'
 import {
   PlaybackUnavailableError,
   startLocalPlayback,
@@ -74,7 +75,7 @@ export function PlayerScreen({
   onPlayOnTvHandoff,
   store,
 }: PlayerScreenProps) {
-  const [pairing, setPairing] = useState<PairingState | undefined>(undefined)
+  const [pairing, setPairing] = useState<StoredPairing | undefined>(undefined)
   const [error, setError] = useState<string | null>(null)
   const [sessionPreparing, setSessionPreparing] = useState(false)
   const [playerStatus, setPlayerStatus] = useState<ExpoVideoLoadStatus>('idle')
@@ -116,10 +117,10 @@ export function PlayerScreen({
   )
 
   useEffect(() => {
-    let cancelled = false
+    const alive = createEffectAliveToken()
     void (async () => {
       const loaded = await loadPairing(store ?? createSecureStoreAdapter())
-      if (cancelled) {
+      if (!alive.isAlive()) {
         return
       }
       if (loaded === null) {
@@ -128,12 +129,12 @@ export function PlayerScreen({
       }
       setPairing(loaded)
       const prefs = await loadPlaybackPreferences(store ?? createSecureStoreAdapter())
-      if (!cancelled) {
+      if (alive.isAlive()) {
         setPlaybackPreferences(prefs)
       }
     })()
     return () => {
-      cancelled = true
+      alive.dispose()
     }
   }, [onNeedPair, store])
 
@@ -163,12 +164,12 @@ export function PlayerScreen({
   }, [mediaPlayer, refreshTracksFromPlayer, playbackAttempt])
 
   useEffect(() => {
-    if (pairing === undefined || pairing === null) {
+    if (pairing === undefined) {
       return
     }
 
     localSessionRef.current = null
-    let cancelled = false
+    const alive = createEffectAliveToken()
     const client = createClient({
       baseUrl: pairing.baseUrl,
       token: pairing.token,
@@ -184,7 +185,7 @@ export function PlayerScreen({
       'playingChange',
       ({ isPlaying, oldIsPlaying }) => {
         setPlaying(isPlaying)
-        if (oldIsPlaying === true && isPlaying === false) {
+        if (oldIsPlaying === true && !isPlaying) {
           void onPause()
         }
       },
@@ -208,7 +209,7 @@ export function PlayerScreen({
 
     void (async () => {
       setSessionPreparing(true)
-      setPlayerStatus(videoPlayer.status as ExpoVideoLoadStatus)
+      setPlayerStatus(videoPlayer.status)
       setError(null)
       try {
         const resumePositionMs = await resolveResumePositionMs(
@@ -216,7 +217,7 @@ export function PlayerScreen({
           startPositionMs,
           (id) => client.getProgress(id),
         )
-        if (cancelled) {
+        if (!alive.isAlive()) {
           return
         }
         const playback = await startLocalPlayback(
@@ -227,7 +228,7 @@ export function PlayerScreen({
           pairing.baseUrl,
           { resumePositionMs },
         )
-        if (cancelled) {
+        if (!alive.isAlive()) {
           if (playback.sessionId !== null && playback.sessionId !== '') {
             void client
               .deletePlaybackSession(playback.sessionId)
@@ -240,12 +241,12 @@ export function PlayerScreen({
         setElapsedMs(mediaPlayer.getPositionMs())
         setDurationMs(mediaPlayer.getDurationMs())
         setPlaying(mediaPlayer.isPlaying())
-        if ((videoPlayer.status as ExpoVideoLoadStatus) === 'readyToPlay') {
+        if ((videoPlayer.status) === 'readyToPlay') {
           setPlayerStatus('readyToPlay')
           loadStartedAtRef.current = null
         }
       } catch (err) {
-        if (cancelled) {
+        if (!alive.isAlive()) {
           return
         }
         if (err instanceof PlaybackUnavailableError) {
@@ -255,14 +256,14 @@ export function PlayerScreen({
         }
         setPlayerStatus('error')
       } finally {
-        if (!cancelled) {
+        if (alive.isAlive()) {
           setSessionPreparing(false)
         }
       }
     })()
 
     return () => {
-      cancelled = true
+      alive.dispose()
       playingSubscription.remove()
       timeSubscription.remove()
       statusSubscription.remove()
@@ -283,7 +284,7 @@ export function PlayerScreen({
   ])
 
   useEffect(() => {
-    if (pairing === undefined || pairing === null) {
+    if (pairing === undefined) {
       return
     }
     const id = setInterval(() => {
@@ -357,7 +358,7 @@ export function PlayerScreen({
   )
 
   const playOnTv = useCallback(() => {
-    if (pairing === undefined || pairing === null) {
+    if (pairing === undefined) {
       return
     }
     setCastBusy(true)
@@ -453,22 +454,22 @@ export function PlayerScreen({
         onPlayOnTv={playOnTv}
         audioTrackLabel={trackButtonLabels.audio}
         subtitleTrackLabel={trackButtonLabels.subtitle}
-        onOpenAudioTracks={() => setOpenTrackPicker('audio')}
-        onOpenSubtitleTracks={() => setOpenTrackPicker('subtitle')}
+        onOpenAudioTracks={() => { setOpenTrackPicker('audio'); }}
+        onOpenSubtitleTracks={() => { setOpenTrackPicker('subtitle'); }}
       />
       <TrackPickerSheet
         visible={openTrackPicker === 'audio'}
         title="Audio track"
         options={audioTrackPickerOptions(audioTracks, selectedAudioTrack)}
         onSelect={onSelectAudioTrack}
-        onDismiss={() => setOpenTrackPicker(null)}
+        onDismiss={() => { setOpenTrackPicker(null); }}
       />
       <TrackPickerSheet
         visible={openTrackPicker === 'subtitle'}
         title="Subtitles"
         options={subtitleTrackPickerOptions(subtitleTracks, selectedSubtitleTrack)}
         onSelect={onSelectSubtitleTrack}
-        onDismiss={() => setOpenTrackPicker(null)}
+        onDismiss={() => { setOpenTrackPicker(null); }}
       />
     </View>
   )

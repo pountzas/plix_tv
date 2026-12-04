@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import {
   ActivityIndicator,
   ScrollView,
@@ -9,7 +9,7 @@ import {
 } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { createClient } from '../api/client'
-import type { PairingState, KeyValueStore } from '../pairing/pairingStore'
+import type { KeyValueStore, StoredPairing } from '../pairing/pairingStore'
 import { loadPairing } from '../pairing/pairingStore'
 import { createSecureStoreAdapter } from '../pairing/secureStoreAdapter'
 import { colors, fonts, radius, spacing, typography } from '../theme/tokens'
@@ -26,13 +26,14 @@ type DevicesScreenProps = {
 
 export function DevicesScreen({ onNeedPair, store }: DevicesScreenProps) {
   const insets = useSafeAreaInsets()
-  const [pairing, setPairing] = useState<PairingState | undefined>(undefined)
+  const [pairing, setPairing] = useState<StoredPairing | undefined>(undefined)
 
+  const pairingLoadAliveRef = useRef(true)
   useEffect(() => {
-    let cancelled = false
+    pairingLoadAliveRef.current = true
     void (async () => {
       const loaded = await loadPairing(store ?? createSecureStoreAdapter())
-      if (cancelled) {
+      if (!pairingLoadAliveRef.current) {
         return
       }
       if (loaded === null) {
@@ -42,12 +43,12 @@ export function DevicesScreen({ onNeedPair, store }: DevicesScreenProps) {
       setPairing(loaded)
     })()
     return () => {
-      cancelled = true
+      pairingLoadAliveRef.current = false
     }
   }, [onNeedPair, store])
 
   const client =
-    pairing === undefined || pairing === null
+    pairing === undefined
       ? null
       : createClient({
           baseUrl: pairing.baseUrl,
@@ -58,23 +59,38 @@ export function DevicesScreen({ onNeedPair, store }: DevicesScreenProps) {
   const serverInfoQuery = useQuery({
     queryKey: ['serverInfo', pairing?.baseUrl],
     enabled: client !== null,
-    queryFn: () => client!.getServerInfo(),
+    queryFn: () => {
+      if (client == null) {
+        throw new Error('client not ready')
+      }
+      return client.getServerInfo()
+    },
   })
 
   const healthQuery = useQuery({
     queryKey: ['health', pairing?.baseUrl],
     enabled: client !== null,
-    queryFn: () => client!.probeServerHealth(),
+    queryFn: () => {
+      if (client == null) {
+        throw new Error('client not ready')
+      }
+      return client.probeServerHealth()
+    },
     refetchInterval: 30_000,
   })
 
   const devicesQuery = useQuery({
     queryKey: ['devices', pairing?.baseUrl],
     enabled: client !== null,
-    queryFn: () => client!.listDevices(),
+    queryFn: () => {
+      if (client == null) {
+        throw new Error('client not ready')
+      }
+      return client.listDevices()
+    },
   })
 
-  if (pairing === undefined || pairing === null) {
+  if (pairing === undefined) {
     return (
       <View style={shared.centered}>
         <ActivityIndicator color={colors.accent} />

@@ -24,8 +24,7 @@ export function showPlayerLoadOverlay(
       return false
     default: {
       const _exhaustive: never = playerStatus
-      void _exhaustive
-      return true
+      throw new Error(`Unhandled player status: ${String(_exhaustive)}`)
     }
   }
 }

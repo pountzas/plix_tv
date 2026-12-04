@@ -4,9 +4,9 @@ import { FakePlayer } from './FakePlayer'
 import { wireProgressOnPause } from './progressOnPause'
 
 function fakeClient(): PlixClient & {
-  putProgressCalls: Array<[string, number]>
+  putProgressCalls: [string, number][]
 } {
-  const putProgressCalls: Array<[string, number]> = []
+  const putProgressCalls: [string, number][] = []
   return {
     putProgressCalls,
     completePairing: async () => {

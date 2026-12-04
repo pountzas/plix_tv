@@ -31,12 +31,13 @@ export function createPinnedNativeFetch(
           : input.url
     const method = init?.method ?? 'GET'
     const headers = headersFromInit(init)
+    const requestBody = init?.body
     const body =
-      typeof init?.body === 'string'
-        ? init.body
-        : init?.body === undefined || init?.body === null
+      typeof requestBody === 'string'
+        ? requestBody
+        : requestBody == null
           ? null
-          : JSON.stringify(init.body)
+          : JSON.stringify(requestBody)
 
   const options: PinnedFetchOptions = {
       method,

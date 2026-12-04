@@ -1,9 +1,16 @@
 import { expect, test, vi } from 'vitest'
 
-const expoUpdates = vi.hoisted(() => ({
+const expoUpdates = vi.hoisted((): {
+  isEnabled: boolean
+  channel: string | null
+  runtimeVersion: string | null
+  checkForUpdateAsync: ReturnType<typeof vi.fn>
+  fetchUpdateAsync: ReturnType<typeof vi.fn>
+  reloadAsync: ReturnType<typeof vi.fn>
+} => ({
   isEnabled: true,
-  channel: 'production' as string | null,
-  runtimeVersion: null as string | null,
+  channel: 'production',
+  runtimeVersion: null,
   checkForUpdateAsync: vi.fn(async () => ({ isAvailable: true })),
   fetchUpdateAsync: vi.fn(async () => ({ isNew: true })),
   reloadAsync: vi.fn(async () => {}),

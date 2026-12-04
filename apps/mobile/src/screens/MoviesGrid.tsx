@@ -34,8 +34,8 @@ export function MoviesGrid({
     renderItem={({ item }) => (
       <Pressable
         style={styles.cell}
-        onPress={() => onOpenMovie(item.id, item.title)}
-        onLongPress={() => onPlayOnTv(item.id, 'movie')}
+        onPress={() => { onOpenMovie(item.id, item.title); }}
+        onLongPress={() => { onPlayOnTv(item.id, 'movie'); }}
         accessibilityRole="button"
       >
         <PosterTile

@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-deprecated -- react-test-renderer smoke tests */
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import * as React from 'react'
 import TestRenderer from 'react-test-renderer'

@@ -105,7 +105,7 @@ export function SettingsScreen({ onNeedPair, store }: SettingsScreenProps) {
         </View>
         <Pressable
           style={styles.linkButton}
-          onPress={() => state.setLicensesOpen(true)}
+          onPress={() => { state.setLicensesOpen(true); }}
         >
           <Text style={styles.linkButtonText}>Open-source licenses</Text>
         </Pressable>
@@ -122,7 +122,7 @@ export function SettingsScreen({ onNeedPair, store }: SettingsScreenProps) {
       <Modal
         visible={state.licensesOpen}
         animationType="slide"
-        onRequestClose={() => state.setLicensesOpen(false)}
+        onRequestClose={() => { state.setLicensesOpen(false); }}
       >
         <View style={[styles.modalRoot, { paddingTop: Math.max(insets.top, spacing.lg) }]}>
           <Text style={shared.screenTitle}>Open-source licenses</Text>
@@ -138,7 +138,7 @@ export function SettingsScreen({ onNeedPair, store }: SettingsScreenProps) {
           </ScrollView>
           <Pressable
             style={styles.secondaryButton}
-            onPress={() => state.setLicensesOpen(false)}
+            onPress={() => { state.setLicensesOpen(false); }}
           >
             <Text style={styles.secondaryButtonText}>Close</Text>
           </Pressable>

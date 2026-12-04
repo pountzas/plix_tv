@@ -7,9 +7,10 @@ import {
   loadPairing,
   loadSelectedTv,
   type KeyValueStore,
-  type PairingState,
+  type StoredPairing,
 } from '../pairing/pairingStore'
 import { createSecureStoreAdapter } from '../pairing/secureStoreAdapter'
+import { createEffectAliveToken } from '../lib/effectAlive'
 import { colors } from '../theme/tokens'
 import {
   performNowPlayingAction,
@@ -34,7 +35,7 @@ export function NowPlayingScreen({
   onNeedPair,
   store,
 }: NowPlayingScreenProps) {
-  const [pairing, setPairing] = useState<PairingState | undefined>(undefined)
+  const [pairing, setPairing] = useState<StoredPairing | undefined>(undefined)
   const [error, setError] = useState<string | null>(null)
   const [tvName, setTvName] = useState<string | null>(
     () => initialCastSession?.tvName ?? null,
@@ -50,11 +51,12 @@ export function NowPlayingScreen({
   const currentTvRef = useRef<string | null>(null)
   const castGeneration = useRef(0)
 
+  const pairingLoadAliveRef = useRef(true)
   useEffect(() => {
-    let cancelled = false
+    pairingLoadAliveRef.current = true
     void (async () => {
       const loaded = await loadPairing(store ?? createSecureStoreAdapter())
-      if (cancelled) {
+      if (!pairingLoadAliveRef.current) {
         return
       }
       if (loaded === null) {
@@ -64,7 +66,7 @@ export function NowPlayingScreen({
       setPairing(loaded)
     })()
     return () => {
-      cancelled = true
+      pairingLoadAliveRef.current = false
     }
   }, [onNeedPair, store])
 
@@ -103,7 +105,7 @@ export function NowPlayingScreen({
     if (initialCastSession !== undefined) {
       sessionRef.current = initialCastSession.sessionId
       return () => {
-        if (pairing === undefined || pairing === null) {
+        if (pairing === undefined) {
           return
         }
         const client = createClient({
@@ -116,11 +118,11 @@ export function NowPlayingScreen({
           .catch(() => undefined)
       }
     }
-    if (pairing === undefined || pairing === null) {
+    if (pairing === undefined) {
       return
     }
     const generation = ++castGeneration.current
-    let cancelled = false
+    const alive = createEffectAliveToken()
     const client = createClient({
       baseUrl: pairing.baseUrl,
       token: pairing.token,
@@ -134,7 +136,7 @@ export function NowPlayingScreen({
       setSessionId(null)
       try {
         const selectedId = await loadSelectedTv(kv)
-        if (cancelled) {
+        if (!alive.isAlive()) {
           return
         }
         const prepared = await prepareCast({
@@ -143,20 +145,20 @@ export function NowPlayingScreen({
           mediaKind,
           selectedId,
         })
-        if (cancelled || generation !== castGeneration.current) {
+        if (!alive.isAlive() || generation !== castGeneration.current) {
           releasePreparedSession(client, prepared)
           return
         }
         applyPrepared(prepared)
       } catch (err) {
-        if (cancelled || generation !== castGeneration.current) {
+        if (!alive.isAlive() || generation !== castGeneration.current) {
           return
         }
         setError(err instanceof Error ? err.message : 'Cast failed')
       }
     })()
     return () => {
-      cancelled = true
+      alive.dispose()
       castGeneration.current += 1
       const id = sessionRef.current
       sessionRef.current = null
@@ -168,7 +170,7 @@ export function NowPlayingScreen({
   }, [initialCastSession, mediaId, mediaKind, pairing, store])
 
   async function chooseTv(tvId: string) {
-    if (pairing === undefined || pairing === null) {
+    if (pairing === undefined) {
       return
     }
     const generation = castGeneration.current
@@ -222,7 +224,7 @@ export function NowPlayingScreen({
   }
 
   async function run(action: NowPlayingAction) {
-    if (pairing === undefined || pairing === null || sessionId === null) {
+    if (pairing === undefined || sessionId === null) {
       return
     }
     setBusy(true)
@@ -282,7 +284,7 @@ export function NowPlayingScreen({
           onSelect={(tvId) => {
             void chooseTv(tvId)
           }}
-          onKeep={sessionId !== null ? () => setChoices(null) : undefined}
+          onKeep={sessionId !== null ? () => { setChoices(null); } : undefined}
         />
       ) : (
         <View style={styles.controls}>
