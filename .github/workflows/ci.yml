@@ -92,12 +92,14 @@ jobs:
         run: |
           npm ci
           npm run typecheck
+          npm run lint
           npm test
 
       - name: npm test desktop
         working-directory: apps/desktop
         run: |
           npm ci
+          npm run lint
           npm test
 
       - name: npm test api-spec
@@ -127,4 +129,5 @@ jobs:
         working-directory: apps/desktop
         run: |
           npm ci
+          npm run lint
           npm test
