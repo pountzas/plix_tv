@@ -11,7 +11,10 @@ class ApkDownloader(
     private val api: PlixApi,
     private val updatesDir: File,
 ) {
-    suspend fun downloadVerified(manifest: UpdateManifestDto): File? {
+    suspend fun downloadVerified(
+        manifest: UpdateManifestDto,
+        onProgress: ((downloadedBytes: Long, totalBytes: Long) -> Unit)? = null,
+    ): File? {
         if (!isSafeAndroidTvApkFileName(manifest.fileName)) {
             return null
         }
@@ -23,9 +26,36 @@ class ApkDownloader(
         if (destination.exists()) {
             destination.delete()
         }
+        val totalBytes = manifest.size.coerceAtLeast(0L)
+        onProgress?.invoke(0L, totalBytes)
         destination.outputStream().use { output ->
-            api.downloadAndroidTvApk(manifest.fileName, output)
+            val counting =
+                object : java.io.OutputStream() {
+                    var downloaded = 0L
+
+                    override fun write(b: Int) {
+                        output.write(b)
+                        downloaded += 1
+                        onProgress?.invoke(downloaded, totalBytes)
+                    }
+
+                    override fun write(b: ByteArray, off: Int, len: Int) {
+                        output.write(b, off, len)
+                        downloaded += len
+                        onProgress?.invoke(downloaded, totalBytes)
+                    }
+
+                    override fun flush() {
+                        output.flush()
+                    }
+
+                    override fun close() {
+                        output.close()
+                    }
+                }
+            api.downloadAndroidTvApk(manifest.fileName, counting)
         }
+        onProgress?.invoke(totalBytes, totalBytes)
         if (!apkMatchesManifest(destination, manifest.sha256, manifest.size)) {
             destination.delete()
             return null
