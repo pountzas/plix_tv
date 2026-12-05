@@ -103,24 +103,52 @@ test('goLibrary from player returns to library tab', () => {
   expect(shouldShowTabBar(reduceAppScreen(player, { type: 'goLibrary' }))).toBe(true)
 })
 
-test('openShow switches to library tab and passes show id', () => {
+test('openShow opens show detail and remembers the return tab', () => {
   const search: AppScreen = { name: 'main', tab: 'search' }
   expect(reduceAppScreen(search, { type: 'openShow', showId: 'show-bear' })).toEqual({
-    name: 'main',
-    tab: 'library',
-    libraryOpenShowId: 'show-bear',
+    name: 'showDetail',
+    showId: 'show-bear',
+    returnTab: 'search',
+  })
+  const library: AppScreen = { name: 'main', tab: 'library' }
+  expect(reduceAppScreen(library, { type: 'openShow', showId: 'show-bear' })).toEqual({
+    name: 'showDetail',
+    showId: 'show-bear',
+    returnTab: 'library',
   })
 })
 
-test('selectTab clears libraryOpenShowId', () => {
-  const library: AppScreen = {
-    name: 'main',
-    tab: 'library',
-    libraryOpenShowId: 'show-bear',
+test('closeShowDetail returns to the tab that opened the show', () => {
+  const detail: AppScreen = {
+    name: 'showDetail',
+    showId: 'show-bear',
+    returnTab: 'search',
   }
-  expect(reduceAppScreen(library, { type: 'selectTab', tab: 'search' })).toEqual({
+  expect(reduceAppScreen(detail, { type: 'closeShowDetail' })).toEqual({
     name: 'main',
     tab: 'search',
+  })
+})
+
+test('playMedia passes resume position to the player screen', () => {
+  const detail: AppScreen = {
+    name: 'showDetail',
+    showId: 'show-bear',
+    returnTab: 'library',
+  }
+  const next = reduceAppScreen(detail, {
+    type: 'playMedia',
+    mediaId: 'ep-s2e4',
+    mediaKind: 'episode',
+    title: 'S2 E4 Honeydew',
+    startPositionMs: 120_000,
+  })
+  expect(next).toEqual({
+    name: 'player',
+    mediaId: 'ep-s2e4',
+    mediaKind: 'episode',
+    title: 'S2 E4 Honeydew',
+    startPositionMs: 120_000,
   })
 })
 

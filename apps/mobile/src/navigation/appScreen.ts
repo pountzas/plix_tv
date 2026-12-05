@@ -5,8 +5,15 @@ export type MainTab = 'library' | 'search' | 'devices' | 'settings'
 export type AppScreen =
   | { name: 'boot' }
   | { name: 'pair' }
-  | { name: 'main'; tab: MainTab; libraryOpenShowId?: string }
-  | { name: 'player'; mediaId: string; mediaKind: MediaKindDto; title: string }
+  | { name: 'main'; tab: MainTab }
+  | { name: 'showDetail'; showId: string; returnTab: MainTab }
+  | {
+      name: 'player'
+      mediaId: string
+      mediaKind: MediaKindDto
+      title: string
+      startPositionMs?: number
+    }
   | {
       name: 'remote'
       mediaId: string
@@ -21,7 +28,13 @@ type AppScreenAction =
   | { type: 'selectTab'; tab: MainTab }
   | { type: 'goPair' }
   | { type: 'goLibrary' }
-  | { type: 'playMedia'; mediaId: string; mediaKind: MediaKindDto; title: string }
+  | {
+      type: 'playMedia'
+      mediaId: string
+      mediaKind: MediaKindDto
+      title: string
+      startPositionMs?: number
+    }
   | { type: 'playOnTv'; mediaId: string; mediaKind: MediaKindDto }
   | {
       type: 'playOnTvHandoff'
@@ -31,6 +44,7 @@ type AppScreenAction =
       tvName: string
     }
   | { type: 'openShow'; showId: string }
+  | { type: 'closeShowDetail' }
 
 export function reduceAppScreen(
   screen: AppScreen,
@@ -45,11 +59,23 @@ export function reduceAppScreen(
       }
       return screen
     case 'openShow':
-      return {
-        name: 'main',
-        tab: 'library',
-        libraryOpenShowId: action.showId,
+      if (screen.name === 'main') {
+        return {
+          name: 'showDetail',
+          showId: action.showId,
+          returnTab: screen.tab,
+        }
       }
+      return {
+        name: 'showDetail',
+        showId: action.showId,
+        returnTab: 'search',
+      }
+    case 'closeShowDetail':
+      if (screen.name === 'showDetail') {
+        return { name: 'main', tab: screen.returnTab }
+      }
+      return screen
     case 'goPair':
       return { name: 'pair' }
     case 'goLibrary':
@@ -60,6 +86,9 @@ export function reduceAppScreen(
         mediaId: action.mediaId,
         mediaKind: action.mediaKind,
         title: action.title,
+        ...(action.startPositionMs !== undefined
+          ? { startPositionMs: action.startPositionMs }
+          : {}),
       }
     case 'playOnTv':
       return {

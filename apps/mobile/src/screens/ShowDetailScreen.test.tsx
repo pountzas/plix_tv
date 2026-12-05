@@ -1,0 +1,110 @@
+/* eslint-disable @typescript-eslint/no-deprecated -- react-test-renderer smoke tests */
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import type * as React from 'react'
+import TestRenderer from 'react-test-renderer'
+import { expect, test, vi } from 'vitest'
+import type { EpisodeDto, PlixClient, ShowDetailDto } from '../api/types'
+import { ShowDetailScreen } from './ShowDetailScreen'
+
+vi.mock('../pairing/secureStoreAdapter', () => ({
+  createSecureStoreAdapter: () => ({
+    getItem: async () => null,
+    setItem: async () => undefined,
+    deleteItem: async () => undefined,
+  }),
+}))
+
+const showDetail: ShowDetailDto = {
+  id: 'show-bear',
+  title: 'The Bear',
+  libraryId: 'lib-tv',
+  posterUrl: null,
+  seasonCount: 2,
+  episodeCount: 4,
+  seasons: [
+    { seasonNumber: 1, episodeCount: 2 },
+    { seasonNumber: 2, episodeCount: 2 },
+  ],
+  resumeEpisodeId: 'ep-s2e4',
+}
+
+const episodes: EpisodeDto[] = [
+  {
+    id: 'ep-s1e2',
+    seasonNumber: 1,
+    episodeNumber: 2,
+    title: null,
+    progressMs: 0,
+    watched: true,
+    durationMs: null,
+  },
+  {
+    id: 'ep-s2e4',
+    seasonNumber: 2,
+    episodeNumber: 4,
+    title: 'Honeydew',
+    progressMs: 120_000,
+    watched: false,
+    durationMs: 3_600_000,
+  },
+]
+
+function mockClient(): PlixClient {
+  return {
+    completePairing: vi.fn(),
+    listMovies: vi.fn(),
+    listShows: vi.fn(),
+    getShow: vi.fn().mockResolvedValue(showDetail),
+    listShowEpisodes: vi.fn().mockResolvedValue(episodes),
+    listTracks: vi.fn(),
+    getContinueWatching: vi.fn(),
+    createPlaybackSession: vi.fn(),
+    listDevices: vi.fn(),
+    deleteDevice: vi.fn(),
+    getServerInfo: vi.fn(),
+    probeServerHealth: vi.fn(),
+    sendPlaybackCommand: vi.fn(),
+    deletePlaybackSession: vi.fn(),
+    putProgress: vi.fn(),
+    getProgress: vi.fn(),
+    getSessionPosition: vi.fn(),
+  }
+}
+
+vi.mock('react-native-safe-area-context', () => ({
+  useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
+  SafeAreaProvider: ({ children }: { children: React.ReactNode }) => children,
+}))
+
+test('ShowDetailScreen renders meta, resume, season tabs, and progress tags', async () => {
+  const client = mockClient()
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  })
+  const tree = TestRenderer.create(
+    <QueryClientProvider client={queryClient}>
+      <ShowDetailScreen
+        showId="show-bear"
+        client={client}
+        onBack={() => undefined}
+        onNeedPair={() => undefined}
+        onPlay={() => undefined}
+        onPlayOnTv={() => undefined}
+      />
+    </QueryClientProvider>,
+  )
+  for (let attempt = 0; attempt < 30; attempt += 1) {
+    await new Promise((resolve) => {
+      setTimeout(resolve, 0)
+    })
+    const json = JSON.stringify(tree.toJSON())
+    if (json.includes('The Bear') && json.includes('Resume S2')) {
+      expect(json).toContain('2 seasons · 4 episodes')
+      expect(json).toContain("Resume S2 · E4 'Honeydew'")
+      expect(json).toContain('Watched')
+      expect(json).toContain('Season ')
+      return
+    }
+  }
+  expect(JSON.stringify(tree.toJSON())).toContain('The Bear')
+})

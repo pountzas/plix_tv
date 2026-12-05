@@ -1,1 +1,1 @@
-// Reserved for shared test setup (e.g. matchers) when needed.
+;(globalThis as { __DEV__?: boolean }).__DEV__ = false

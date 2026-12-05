@@ -18,6 +18,9 @@ function fakeClient(session: PlaybackSessionResponse): {
     listShows: async () => {
       throw new Error('not implemented')
     },
+    getShow: async () => {
+      throw new Error('not implemented')
+    },
     listShowEpisodes: async () => {
       throw new Error('not implemented')
     },

@@ -12,6 +12,9 @@ function fakeClient(session: PlaybackSessionResponse): PlixClient {
     },
     listMovies: async () => [],
     listShows: async () => [],
+    getShow: async () => {
+      throw new Error('not implemented')
+    },
     listShowEpisodes: async () => [],
     listTracks: async () => [],
     createPlaybackSession: async (body) => {

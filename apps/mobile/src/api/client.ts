@@ -5,6 +5,7 @@ import type {
   MovieDto,
   PairingCompleteResponse,
   ServerInfoDto,
+  ShowDetailDto,
   ShowDto,
   TrackDto,
   PlaybackCommand,
@@ -103,6 +104,16 @@ export function createClient(opts: {
         throw new Error(`listShows failed: ${response.status}`)
       }
       return (await response.json()) as ShowDto[]
+    },
+    getShow: async (showId): Promise<ShowDetailDto> => {
+      const response = await fetchFn(
+        joinUrl(opts.baseUrl, `/api/shows/${encodeURIComponent(showId)}`),
+        { headers: authHeaders() },
+      )
+      if (!response.ok) {
+        throw new Error(`getShow failed: ${response.status}`)
+      }
+      return (await response.json()) as ShowDetailDto
     },
     listShowEpisodes: async (showId): Promise<EpisodeDto[]> => {
       const response = await fetchFn(

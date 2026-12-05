@@ -292,6 +292,41 @@ test('listShows GETs /api/shows and returns the show array', async () => {
   ])
 })
 
+test('getShow GETs show detail with seasons and resume episode', async () => {
+  let url = ''
+  let authHeader: string | null = null
+  const fetchImpl: typeof fetch = async (input, init) => {
+    url = fetchRequestUrl(input)
+    authHeader = new Headers(init?.headers).get('Authorization')
+    return new Response(
+      JSON.stringify({
+        id: 'show-bear',
+        title: 'The Bear',
+        libraryId: 'lib-tv',
+        posterUrl: '/images/show-bear',
+        seasonCount: 2,
+        episodeCount: 4,
+        seasons: [
+          { seasonNumber: 1, episodeCount: 2 },
+          { seasonNumber: 2, episodeCount: 2 },
+        ],
+        resumeEpisodeId: 'ep-s2e4',
+      }),
+      { status: 200 },
+    )
+  }
+  const client = createClient({
+    baseUrl: 'http://192.168.1.5:32400',
+    fetchImpl,
+    token: 'tok_abc',
+  })
+  const show = await client.getShow('show/bear')
+  expect(url).toBe('http://192.168.1.5:32400/api/shows/show%2Fbear')
+  expect(authHeader).toBe('Bearer tok_abc')
+  expect(show.resumeEpisodeId).toBe('ep-s2e4')
+  expect(show.seasons).toHaveLength(2)
+})
+
 test('listShowEpisodes GETs episodes for a show', async () => {
   let url = ''
   let authHeader: string | null = null
@@ -305,6 +340,9 @@ test('listShowEpisodes GETs episodes for a show', async () => {
           seasonNumber: 2,
           episodeNumber: 4,
           title: null,
+          progressMs: 90_000,
+          watched: false,
+          durationMs: 3_600_000,
         },
       ]),
       { status: 200 },
@@ -324,6 +362,9 @@ test('listShowEpisodes GETs episodes for a show', async () => {
       seasonNumber: 2,
       episodeNumber: 4,
       title: null,
+      progressMs: 90_000,
+      watched: false,
+      durationMs: 3_600_000,
     },
   ])
 })

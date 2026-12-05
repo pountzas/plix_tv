@@ -149,18 +149,6 @@ export function posterInitials(title: string): string {
   return words[0].slice(0, 2).toUpperCase()
 }
 
-export function libraryScreenInitialTab(
-  initialOpenShowId: string | undefined,
-): LibraryTab {
-  return initialOpenShowId !== undefined ? 'shows' : 'movies'
-}
-
-export function libraryScreenInitialOpenShowId(
-  initialOpenShowId: string | undefined,
-): string | null {
-  return initialOpenShowId ?? null
-}
-
 export function continueWatchingCardTitle(item: ContinueWatchingItemDto): string {
   if (item.mediaKind === 'episode' && item.showTitle !== undefined) {
     const code =
