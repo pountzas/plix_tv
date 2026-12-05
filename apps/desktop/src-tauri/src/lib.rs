@@ -449,10 +449,12 @@ mod tests {
 
     #[test]
     fn detect_lan_ipv4_returns_none_for_loopback_only() {
-        assert!(super::detect_lan_ipv4().is_none() || {
-            let ip = super::detect_lan_ipv4().expect("lan ip");
-            !ip.starts_with("127.")
-        });
+        assert!(
+            super::detect_lan_ipv4().is_none() || {
+                let ip = super::detect_lan_ipv4().expect("lan ip");
+                !ip.starts_with("127.")
+            }
+        );
     }
 
     #[test]
