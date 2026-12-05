@@ -1,6 +1,7 @@
-use std::net::TcpStream;
+use std::io::{Read, Write};
+use std::net::{Ipv4Addr, Shutdown, SocketAddr, TcpStream};
 use std::path::{Path, PathBuf};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use tauri::AppHandle;
 use tauri_plugin_shell::process::CommandChild;
@@ -10,6 +11,8 @@ use thiserror::Error;
 pub const SIDECAR_NAME: &str = "media-server";
 pub const HEALTH_HOST: &str = "127.0.0.1";
 pub const HEALTH_PORT: u16 = 32400;
+pub const HEALTH_PATH: &str = "/health";
+const PLIX_HEALTH_BODY: &str = r#""status":"ok""#;
 
 #[derive(Debug, Error)]
 pub enum SidecarError {
@@ -33,10 +36,62 @@ pub trait Killable {
     fn kill(&mut self);
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SidecarStartupPhase {
+    Starting,
+    ReadyManaged,
+    ReadyExternal,
+    Failed,
+}
+
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct SidecarStartupStatus {
+    pub phase: SidecarStartupPhase,
+    pub detail: Option<String>,
+}
+
+impl SidecarStartupStatus {
+    pub fn starting() -> Self {
+        Self {
+            phase: SidecarStartupPhase::Starting,
+            detail: None,
+        }
+    }
+
+    pub fn ready_managed() -> Self {
+        Self {
+            phase: SidecarStartupPhase::ReadyManaged,
+            detail: None,
+        }
+    }
+
+    pub fn ready_external() -> Self {
+        Self {
+            phase: SidecarStartupPhase::ReadyExternal,
+            detail: None,
+        }
+    }
+
+    pub fn failed(message: impl Into<String>) -> Self {
+        Self {
+            phase: SidecarStartupPhase::Failed,
+            detail: Some(message.into()),
+        }
+    }
+}
+
+pub enum SidecarAttach {
+    Managed(SidecarChild),
+    External,
+}
+
 /// Tracks the media-server sidecar and whether tray keep-alive is active.
 pub struct SidecarManager<C: Killable> {
     pub child: Option<C>,
     pub keep_alive: bool,
+    pub external_server: bool,
+    pub startup: SidecarStartupStatus,
 }
 
 impl<C: Killable> SidecarManager<C> {
@@ -45,6 +100,8 @@ impl<C: Killable> SidecarManager<C> {
         Self {
             child: Some(child),
             keep_alive,
+            external_server: false,
+            startup: SidecarStartupStatus::ready_managed(),
         }
     }
 
@@ -52,6 +109,8 @@ impl<C: Killable> SidecarManager<C> {
         Self {
             child: None,
             keep_alive,
+            external_server: false,
+            startup: SidecarStartupStatus::starting(),
         }
     }
 
@@ -91,17 +150,73 @@ impl Killable for SidecarChild {
     }
 }
 
-pub fn wait_for_health(timeout: Duration) -> Result<(), SidecarError> {
-    let deadline = std::time::Instant::now() + timeout;
-    while std::time::Instant::now() < deadline {
-        if TcpStream::connect((HEALTH_HOST, HEALTH_PORT)).is_ok() {
-            return Ok(());
-        }
-        std::thread::sleep(Duration::from_millis(100));
+pub fn plix_health_response_once() -> Result<String, SidecarError> {
+    let addr = SocketAddr::from((Ipv4Addr::LOCALHOST, HEALTH_PORT));
+    let mut stream = TcpStream::connect_timeout(&addr, Duration::from_secs(2))
+        .map_err(|err| SidecarError::NotReady(format!("connect {addr}: {err}")))?;
+    stream
+        .set_read_timeout(Some(Duration::from_secs(2)))
+        .map_err(|err| SidecarError::NotReady(err.to_string()))?;
+    let request = format!(
+        "GET {HEALTH_PATH} HTTP/1.1\r\nHost: {HEALTH_HOST}:{HEALTH_PORT}\r\nConnection: close\r\n\r\n"
+    );
+    stream
+        .write_all(request.as_bytes())
+        .map_err(|err| SidecarError::NotReady(err.to_string()))?;
+    let _ = stream.shutdown(Shutdown::Write);
+    let mut buf = Vec::with_capacity(1024);
+    stream
+        .read_to_end(&mut buf)
+        .map_err(|err| SidecarError::NotReady(err.to_string()))?;
+    String::from_utf8(buf).map_err(|err| SidecarError::NotReady(err.to_string()))
+}
+
+pub fn plix_health_response_is_ok(response: &str) -> bool {
+    let (status_line, _headers, body) = split_http_response(response);
+    let Some(status_line) = status_line else {
+        return false;
+    };
+    if !status_line.starts_with("HTTP/1.1 200") && !status_line.starts_with("HTTP/1.0 200") {
+        return false;
     }
-    Err(SidecarError::NotReady(format!(
-        "no listener on {HEALTH_HOST}:{HEALTH_PORT}"
-    )))
+    body.contains(PLIX_HEALTH_BODY)
+}
+
+fn split_http_response(response: &str) -> (Option<&str>, &str, &str) {
+    let mut sections = response.splitn(2, "\r\n\r\n");
+    let head = sections.next().unwrap_or("");
+    let body = sections.next().unwrap_or("");
+    let mut lines = head.lines();
+    let status_line = lines.next();
+    (status_line, head, body)
+}
+
+pub fn plix_health_ok_once() -> Result<(), SidecarError> {
+    let response = plix_health_response_once()?;
+    if plix_health_response_is_ok(&response) {
+        Ok(())
+    } else {
+        Err(SidecarError::NotReady(
+            "GET /health did not return Plix JSON".into(),
+        ))
+    }
+}
+
+pub fn wait_for_plix_health(timeout: Duration) -> Result<(), SidecarError> {
+    let deadline = Instant::now() + timeout;
+    let mut last_err = SidecarError::NotReady(format!(
+        "no Plix health response on {HEALTH_HOST}:{HEALTH_PORT}"
+    ));
+    while Instant::now() < deadline {
+        match plix_health_ok_once() {
+            Ok(()) => return Ok(()),
+            Err(err) => {
+                last_err = err;
+                std::thread::sleep(Duration::from_millis(100));
+            }
+        }
+    }
+    Err(last_err)
 }
 
 pub fn lan_pref_path(app_data_dir: &Path) -> std::path::PathBuf {
@@ -188,7 +303,7 @@ fn mpv_target_filename() -> String {
     }
 }
 
-pub fn spawn_media_server(
+pub fn spawn_media_server_child(
     app: &AppHandle,
     db_path: &Path,
     lan_enabled: bool,
@@ -219,8 +334,43 @@ pub fn spawn_media_server(
         .spawn()
         .map_err(|e| SidecarError::Spawn(e.to_string()))?;
 
-    wait_for_health(Duration::from_secs(15))?;
+    wait_for_plix_health(Duration::from_secs(15))?;
+    if plix_health_ok_once().is_err() {
+        let _ = child.kill();
+        return Err(SidecarError::Spawn(
+            "media-server exited before health checks passed".into(),
+        ));
+    }
     Ok(SidecarChild::from_command_child(child))
+}
+
+pub fn ensure_media_server(
+    app: &AppHandle,
+    db_path: &Path,
+    lan_enabled: bool,
+) -> Result<SidecarAttach, SidecarError> {
+    if plix_health_ok_once().is_ok() {
+        return Ok(SidecarAttach::External);
+    }
+
+    Ok(SidecarAttach::Managed(spawn_media_server_child(
+        app,
+        db_path,
+        lan_enabled,
+    )?))
+}
+
+pub fn respawn_media_server(
+    app: &AppHandle,
+    db_path: &Path,
+    lan_enabled: bool,
+) -> Result<SidecarChild, SidecarError> {
+    if plix_health_ok_once().is_ok() {
+        return Err(SidecarError::Spawn(format!(
+            "{HEALTH_HOST}:{HEALTH_PORT} already serves Plix /health; stop the other media-server and retry"
+        )));
+    }
+    spawn_media_server_child(app, db_path, lan_enabled)
 }
 
 #[cfg(test)]
@@ -360,5 +510,30 @@ mod tests {
         let action = manager.handle_close_requested();
         assert_eq!(action, CloseAction::Exit);
         assert!(manager.child.is_none());
+    }
+
+    #[test]
+    fn plix_health_response_is_ok_accepts_json_body() {
+        let response =
+            "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\n\r\n{\"status\":\"ok\"}";
+        assert!(plix_health_response_is_ok(response));
+    }
+
+    #[test]
+    fn plix_health_response_is_ok_rejects_wrong_status() {
+        let response = "HTTP/1.1 503 Service Unavailable\r\n\r\n{\"status\":\"ok\"}";
+        assert!(!plix_health_response_is_ok(response));
+    }
+
+    #[test]
+    fn plix_health_response_is_ok_rejects_foreign_body() {
+        let response = "HTTP/1.1 200 OK\r\n\r\nnot-plix";
+        assert!(!plix_health_response_is_ok(response));
+    }
+
+    #[test]
+    fn wait_for_plix_health_times_out_when_port_is_closed() {
+        let err = wait_for_plix_health(Duration::from_millis(250)).unwrap_err();
+        assert!(matches!(err, SidecarError::NotReady(_)));
     }
 }

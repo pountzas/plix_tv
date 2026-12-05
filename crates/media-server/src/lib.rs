@@ -1,6 +1,6 @@
 mod app;
 mod artwork;
-mod auth;
+pub mod auth;
 mod config;
 mod db_catalog;
 mod hub;
