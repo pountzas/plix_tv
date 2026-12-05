@@ -130,6 +130,35 @@ test('closeShowDetail returns to the tab that opened the show', () => {
   })
 })
 
+test('openMovie opens movie detail and remembers the return tab', () => {
+  const library: AppScreen = { name: 'main', tab: 'library' }
+  expect(
+    reduceAppScreen(library, {
+      type: 'openMovie',
+      movieId: 'm-heat',
+      title: 'Heat',
+    }),
+  ).toEqual({
+    name: 'movieDetail',
+    movieId: 'm-heat',
+    title: 'Heat',
+    returnTab: 'library',
+  })
+})
+
+test('closeMovieDetail returns to the tab that opened the movie', () => {
+  const detail: AppScreen = {
+    name: 'movieDetail',
+    movieId: 'm-heat',
+    title: 'Heat',
+    returnTab: 'library',
+  }
+  expect(reduceAppScreen(detail, { type: 'closeMovieDetail' })).toEqual({
+    name: 'main',
+    tab: 'library',
+  })
+})
+
 test('playMedia passes resume position to the player screen', () => {
   const detail: AppScreen = {
     name: 'showDetail',
