@@ -15,6 +15,8 @@ interface PlixApi {
 
     suspend fun listShows(): List<ShowDto>
 
+    suspend fun getShow(showId: String): ShowDetailDto
+
     suspend fun listContinueWatching(): List<ContinueWatchingItemDto>
 
     suspend fun listShowEpisodes(showId: String): List<EpisodeDto>

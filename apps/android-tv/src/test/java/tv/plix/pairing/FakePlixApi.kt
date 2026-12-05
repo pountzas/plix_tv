@@ -9,6 +9,7 @@ import tv.plix.api.PlaybackSessionDto
 import tv.plix.api.PlixApi
 import tv.plix.api.PlixHttpException
 import tv.plix.api.ServerInfoDto
+import tv.plix.api.ShowDetailDto
 import tv.plix.api.ShowDto
 import tv.plix.capabilities.ReportedCapabilities
 
@@ -18,6 +19,7 @@ class FakePlixApi(
     private val shows: List<ShowDto> = emptyList(),
     private val continueWatching: List<ContinueWatchingItemDto> = emptyList(),
     private val episodes: List<EpisodeDto> = emptyList(),
+    private val showDetails: Map<String, ShowDetailDto> = emptyMap(),
     private val session: PlaybackSessionDto =
         PlaybackSessionDto(mode = "direct_play", url = "/stream/m1", reason = null),
 ) : PlixApi {
@@ -63,6 +65,14 @@ class FakePlixApi(
     override suspend fun listMovies(): List<MovieDto> = movies
 
     override suspend fun listShows(): List<ShowDto> = shows
+
+    override suspend fun getShow(showId: String): ShowDetailDto =
+        showDetails[showId]
+            ?: ShowDetailDto(
+                id = showId,
+                title = "Show",
+                libraryId = "lib",
+            )
 
     override suspend fun listContinueWatching(): List<ContinueWatchingItemDto> = continueWatching
 
