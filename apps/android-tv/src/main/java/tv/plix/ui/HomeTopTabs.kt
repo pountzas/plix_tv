@@ -51,7 +51,9 @@ fun HomeTopTabs(
         Text(
           text =
             when (tab) {
-              HomeTab.Library -> "Library"
+              HomeTab.Home -> "Home"
+              HomeTab.Movies -> "Movies"
+              HomeTab.TvShows -> "TV Shows"
               HomeTab.Settings -> "Settings"
             },
         )

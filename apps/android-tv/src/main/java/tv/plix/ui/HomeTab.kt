@@ -1,6 +1,8 @@
 package tv.plix.ui
 
 enum class HomeTab {
-    Library,
+    Home,
+    Movies,
+    TvShows,
     Settings,
 }

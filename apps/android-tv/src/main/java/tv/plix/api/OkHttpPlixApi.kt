@@ -72,6 +72,17 @@ class OkHttpPlixApi(
             execute(request) { text -> json.decodeFromString(text) }
         }
 
+    override suspend fun listContinueWatching(): List<ContinueWatchingItemDto> =
+        withContext(Dispatchers.IO) {
+            val request =
+                Request.Builder()
+                    .url(joinUrl("/api/continue-watching"))
+                    .get()
+                    .applyAuth()
+                    .build()
+            execute(request) { text -> json.decodeFromString(text) }
+        }
+
     override suspend fun listShowEpisodes(showId: String): List<EpisodeDto> =
         withContext(Dispatchers.IO) {
             val request =
