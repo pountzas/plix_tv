@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen } from '@testing-library/react'
 import type { ComponentProps } from 'react'
 import { describe, expect, it, vi } from 'vitest'
 import type { PlixClient } from '../api/types'
@@ -78,21 +78,20 @@ describe('SettingsView', () => {
   it('marks_design_ahead_rows_disabled', async () => {
     renderView()
 
-    await screen.findByText('Default subtitles')
-    const designAhead = screen.getAllByText(/design-ahead/i)
-    expect(designAhead.length).toBeGreaterThan(0)
-    for (const row of designAhead) {
-      expect(row.closest('.settings-row--disabled')).toBeTruthy()
-    }
+    expect(
+      await screen.findByRole('group', { name: 'Default subtitles' }),
+    ).toHaveAttribute('aria-disabled', 'true')
+    expect(
+      screen.getByRole('group', { name: 'Start with Windows' }),
+    ).toHaveAttribute('aria-disabled', 'true')
   })
 
   it('open_folder_invokes_callback', async () => {
     const onOpenLogFolder = vi.fn().mockResolvedValue(undefined)
     renderView({ onOpenLogFolder })
 
-    fireEvent.click(await screen.findByRole('button', { name: /Open folder/i }))
-    await waitFor(() => {
-      expect(onOpenLogFolder).toHaveBeenCalledTimes(1)
-    })
+    await screen.findByText(paths.logDir)
+    fireEvent.click(screen.getByRole('button', { name: 'Open folder' }))
+    expect(onOpenLogFolder).toHaveBeenCalledTimes(1)
   })
 })
