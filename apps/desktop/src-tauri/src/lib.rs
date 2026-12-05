@@ -5,6 +5,7 @@ mod player_mpv_ipc;
 mod sidecar;
 mod tv_update;
 
+use std::net::Ipv4Addr;
 use std::path::PathBuf;
 use std::sync::Mutex;
 
@@ -234,6 +235,90 @@ async fn player_seek(app: tauri::AppHandle, position_ms: u64) -> Result<(), Stri
     .map_err(|err| format!("player task failed: {err}"))?
 }
 
+fn lan_url_from(ip: Ipv4Addr) -> Option<String> {
+    if ip.is_unspecified() || ip.is_loopback() {
+        return None;
+    }
+    Some(format!("http://{}:{}", ip, sidecar::HEALTH_PORT))
+}
+
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+struct AppPaths {
+    database_path: String,
+    log_dir: String,
+    media_server_port: u16,
+}
+
+fn app_paths_payload(app_data: &std::path::Path, log_dir: &std::path::Path) -> AppPaths {
+    AppPaths {
+        database_path: app_data.join("media.db").display().to_string(),
+        log_dir: log_dir.display().to_string(),
+        media_server_port: sidecar::HEALTH_PORT,
+    }
+}
+
+fn tmdb_api_key_configured_from(value: Option<&str>) -> bool {
+    value.is_some_and(|raw| !raw.trim().is_empty())
+}
+
+fn tmdb_api_key_configured() -> bool {
+    tmdb_api_key_configured_from(std::env::var("TMDB_API_KEY").ok().as_deref())
+}
+
+fn open_path_in_file_manager(path: &std::path::Path) -> Result<(), String> {
+    #[cfg(target_os = "windows")]
+    {
+        std::process::Command::new("explorer")
+            .arg(path)
+            .spawn()
+            .map_err(|err| format!("open folder failed: {err}"))?;
+        return Ok(());
+    }
+    #[cfg(target_os = "macos")]
+    {
+        std::process::Command::new("open")
+            .arg(path)
+            .spawn()
+            .map_err(|err| format!("open folder failed: {err}"))?;
+        return Ok(());
+    }
+    #[cfg(all(unix, not(target_os = "macos")))]
+    {
+        std::process::Command::new("xdg-open")
+            .arg(path)
+            .spawn()
+            .map_err(|err| format!("open folder failed: {err}"))?;
+        return Ok(());
+    }
+    #[allow(unreachable_code)]
+    Err("open folder is not supported on this platform".to_string())
+}
+
+#[tauri::command]
+fn get_app_paths(app: tauri::AppHandle) -> Result<AppPaths, String> {
+    let app_data = app.path().app_data_dir().map_err(|e| e.to_string())?;
+    let log_dir = app.path().app_log_dir().map_err(|e| e.to_string())?;
+    Ok(app_paths_payload(&app_data, &log_dir))
+}
+
+#[tauri::command]
+fn get_desktop_app_version(app: tauri::AppHandle) -> String {
+    app.package_info().version.to_string()
+}
+
+#[tauri::command]
+fn is_tmdb_api_key_configured() -> bool {
+    tmdb_api_key_configured()
+}
+
+#[tauri::command]
+fn open_log_folder(app: tauri::AppHandle) -> Result<(), String> {
+    let log_dir = app.path().app_log_dir().map_err(|e| e.to_string())?;
+    std::fs::create_dir_all(&log_dir).map_err(|e| e.to_string())?;
+    open_path_in_file_manager(&log_dir)
+}
+
 fn detect_lan_ipv4() -> Option<String> {
     use std::net::{IpAddr, UdpSocket};
     let socket = UdpSocket::bind("0.0.0.0:0").ok()?;
@@ -242,15 +327,12 @@ fn detect_lan_ipv4() -> Option<String> {
     let IpAddr::V4(ip) = addr.ip() else {
         return None;
     };
-    if ip.is_unspecified() || ip.is_loopback() {
-        return None;
-    }
-    Some(ip.to_string())
+    lan_url_from(ip)
 }
 
 #[tauri::command]
 fn get_lan_address() -> Option<String> {
-    detect_lan_ipv4().map(|ip| format!("http://{}:{}", ip, sidecar::HEALTH_PORT))
+    detect_lan_ipv4()
 }
 
 #[tauri::command]
@@ -322,8 +404,12 @@ pub fn run() {
             player_set_subtitle,
             player_set_bounds,
             player_stop,
+            get_app_paths,
+            get_desktop_app_version,
             get_lan_address,
             get_lan_enabled,
+            is_tmdb_api_key_configured,
+            open_log_folder,
             set_lan_enabled
         ])
         .on_window_event(|window, event| {
@@ -447,23 +533,41 @@ pub fn run() {
 mod tests {
     use super::*;
 
+    use std::net::Ipv4Addr;
+
     #[test]
-    fn detect_lan_ipv4_returns_none_for_loopback_only() {
-        assert!(
-            super::detect_lan_ipv4().is_none() || {
-                let ip = super::detect_lan_ipv4().expect("lan ip");
-                !ip.starts_with("127.")
-            }
+    fn lan_url_from_rejects_loopback() {
+        assert!(super::lan_url_from(Ipv4Addr::new(127, 0, 0, 1)).is_none());
+    }
+
+    #[test]
+    fn lan_url_from_rejects_unspecified() {
+        assert!(super::lan_url_from(Ipv4Addr::UNSPECIFIED).is_none());
+    }
+
+    #[test]
+    fn lan_url_from_builds_url_for_lan_ip() {
+        assert_eq!(
+            super::lan_url_from(Ipv4Addr::new(192, 168, 1, 5)),
+            Some(format!("http://192.168.1.5:{}", sidecar::HEALTH_PORT))
         );
     }
 
     #[test]
-    fn get_lan_address_includes_media_server_port() {
-        let url = super::get_lan_address();
-        if let Some(url) = url {
-            assert!(url.ends_with(&format!(":{}", sidecar::HEALTH_PORT)));
-            assert!(url.starts_with("http://"));
-        }
+    fn app_paths_payload_includes_database_and_port() {
+        let root = std::path::PathBuf::from("/data/plix");
+        let logs = std::path::PathBuf::from("/data/plix/logs");
+        let payload = super::app_paths_payload(&root, &logs);
+        assert_eq!(payload.media_server_port, sidecar::HEALTH_PORT);
+        assert!(payload.database_path.ends_with("media.db"));
+        assert_eq!(payload.log_dir, logs.display().to_string());
+    }
+
+    #[test]
+    fn tmdb_key_configured_reflects_trimmed_env_value() {
+        assert!(!super::tmdb_api_key_configured_from(None));
+        assert!(!super::tmdb_api_key_configured_from(Some("   ")));
+        assert!(super::tmdb_api_key_configured_from(Some(" secret ")));
     }
 
     #[test]

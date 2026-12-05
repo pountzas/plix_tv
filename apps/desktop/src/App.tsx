@@ -8,6 +8,7 @@ import { useAppViewStore } from './stores/appViewStore'
 import { LibrariesView } from './views/LibrariesView'
 import { LibraryView } from './views/LibraryView'
 import { ServerDevicesView } from './views/ServerDevicesView'
+import type { AppPathsDto } from './views/SettingsView'
 import { SettingsView } from './views/SettingsView'
 import { ShowsView } from './views/ShowsView'
 import './App.css'
@@ -19,6 +20,10 @@ export type AppProps = {
   initialLanEnabled?: boolean
   baseUrl?: string
   resolveLanAddress?: () => Promise<string | null>
+  resolveAppPaths?: () => Promise<AppPathsDto>
+  resolveAppVersion?: () => Promise<string>
+  resolveTmdbConfigured?: () => Promise<boolean>
+  onOpenLogFolder?: () => Promise<void>
 }
 
 export function App({
@@ -28,6 +33,10 @@ export function App({
   initialLanEnabled = false,
   baseUrl = MEDIA_SERVER_BASE_URL,
   resolveLanAddress,
+  resolveAppPaths,
+  resolveAppVersion,
+  resolveTmdbConfigured,
+  onOpenLogFolder,
 }: AppProps) {
   const plixClient = client ?? createClient(baseUrl)
   const view = useAppViewStore((state) => state.view)
@@ -91,7 +100,19 @@ export function App({
             }}
           />
         ) : null}
-        {view === 'settings' ? <SettingsView /> : null}
+        {view === 'settings' &&
+        resolveAppPaths != null &&
+        resolveAppVersion != null &&
+        resolveTmdbConfigured != null &&
+        onOpenLogFolder != null ? (
+          <SettingsView
+            client={plixClient}
+            resolveAppPaths={resolveAppPaths}
+            resolveAppVersion={resolveAppVersion}
+            resolveTmdbConfigured={resolveTmdbConfigured}
+            onOpenLogFolder={onOpenLogFolder}
+          />
+        ) : null}
       </main>
     </div>
   )

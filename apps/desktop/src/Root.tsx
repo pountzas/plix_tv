@@ -49,6 +49,12 @@ export function Root() {
       onLanEnabledChange={handleLanEnabledChange}
       initialLanEnabled={initialLanEnabled}
       resolveLanAddress={() => invoke<string | null>('get_lan_address')}
+      resolveAppPaths={() => invoke('get_app_paths')}
+      resolveAppVersion={() => invoke<string>('get_desktop_app_version')}
+      resolveTmdbConfigured={() =>
+        invoke<boolean>('is_tmdb_api_key_configured')
+      }
+      onOpenLogFolder={() => invoke('open_log_folder')}
     />
   )
 }
