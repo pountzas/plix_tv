@@ -36,7 +36,7 @@ class PairingRepositoryTest {
             resolveServerUrl(
                 intentBaseUrl = null,
                 storedBaseUrl = saved?.baseUrl,
-                defaultBaseUrl = "http://10.0.2.2:32400",
+                defaultBaseUrl = "",
             ),
         )
         assertEquals("dev1", api.reportedCapabilitiesDeviceId)
