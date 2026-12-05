@@ -3,10 +3,15 @@ import type { ContinueWatchingItemDto, PlixClient } from '../api/types'
 import { resolvePlayableUrl } from '../lib/playback'
 import { continueWatchingResumeTitle } from './libraryResumeCopy'
 
+import type { PlaybackContext } from '../stores/playerChromeStore'
+
 type LibraryResumeMutationOptions = {
   setStreamUrl: (
     streamUrl: string | null,
-    playbackStartMs?: number | null,
+    options?: {
+      playbackStartMs?: number | null
+      context?: PlaybackContext | null
+    },
   ) => void
   onResumeAlert: (title: string | null) => void
 }
@@ -55,7 +60,15 @@ export function useLibraryResumeMutation(
       }
       onResumeAlert(null)
       const startMs = item.positionMs > 0 ? item.positionMs : null
-      setStreamUrl(absoluteUrl, startMs)
+      setStreamUrl(absoluteUrl, {
+        playbackStartMs: startMs,
+        context: {
+          mediaId: item.mediaId,
+          mediaKind: item.mediaKind,
+          title: item.title,
+          playbackMode: session.mode,
+        },
+      })
     },
   })
 }

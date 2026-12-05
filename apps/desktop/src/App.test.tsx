@@ -55,7 +55,11 @@ async function openSidebarView(name: RegExp | string) {
 describe('browse and play UI', () => {
   afterEach(() => {
     useAppViewStore.setState({ view: 'movies' })
-    usePlayerChromeStore.setState({ streamUrl: null, playbackStartMs: null })
+    usePlayerChromeStore.setState({
+      streamUrl: null,
+      playbackStartMs: null,
+      playbackContext: null,
+    })
     vi.restoreAllMocks()
   })
 

@@ -1,6 +1,7 @@
 mod player;
 mod player_embed;
 mod player_mpv;
+mod player_mpv_ipc;
 mod sidecar;
 mod tv_update;
 
@@ -10,11 +11,12 @@ use std::sync::Mutex;
 use player::{MediaPlayer, PlayerError};
 use player_embed::VideoEmbedSurface;
 use player_mpv::{MpvLaunch, MpvPlayer};
+use player_mpv_ipc::parse_mpv_ipc_event_line;
 use sidecar::{CloseAction, Killable, SidecarChild, SidecarManager};
 use tauri::menu::{MenuBuilder, MenuItemBuilder};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::path::BaseDirectory;
-use tauri::{Manager, WindowEvent};
+use tauri::{Emitter, Manager, WindowEvent};
 
 struct AppPlayer(Mutex<MpvPlayer>);
 
@@ -109,6 +111,18 @@ fn ensure_video_surface(
     Ok(wid)
 }
 
+fn wire_player_mpv_events(app: &tauri::AppHandle) {
+    let handle = app.clone();
+    let Ok(mut player) = app.state::<AppPlayer>().0.lock() else {
+        return;
+    };
+    player.set_line_handler(move |line| {
+        if let Some(event) = parse_mpv_ipc_event_line(line) {
+            let _ = handle.emit("player-mpv", &event);
+        }
+    });
+}
+
 fn with_player(
     state: tauri::State<'_, AppPlayer>,
     action: impl FnOnce(&mut MpvPlayer) -> Result<(), PlayerError>,
@@ -182,6 +196,27 @@ async fn player_stop(app: tauri::AppHandle) -> Result<(), String> {
     .map_err(|err| format!("player task failed: {err}"))?;
 
     hide.and(stop)
+}
+
+#[tauri::command]
+async fn player_set_audio(app: tauri::AppHandle, track_id: i64) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        with_player(app.state::<AppPlayer>(), |player| player.set_audio_track(track_id))
+    })
+    .await
+    .map_err(|err| format!("player task failed: {err}"))?
+}
+
+#[tauri::command]
+async fn player_set_subtitle(
+    app: tauri::AppHandle,
+    track_id: Option<i64>,
+) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        with_player(app.state::<AppPlayer>(), |player| player.set_subtitle_track(track_id))
+    })
+    .await
+    .map_err(|err| format!("player task failed: {err}"))?
 }
 
 #[tauri::command]
@@ -260,6 +295,8 @@ pub fn run() {
             player_pause,
             player_resume,
             player_seek,
+            player_set_audio,
+            player_set_subtitle,
             player_set_bounds,
             player_stop,
             get_lan_enabled,
@@ -342,6 +379,8 @@ pub fn run() {
                     Err(err) => log::warn!("android-tv bundled update sync failed: {err}"),
                 }
             }
+
+            wire_player_mpv_events(app.handle());
 
             let handle = app.handle().clone();
             tauri::async_runtime::spawn(async move {
