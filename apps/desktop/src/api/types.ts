@@ -15,6 +15,36 @@ export type MovieDto = {
   posterUrl?: string | null
 }
 
+export type VideoSummaryDto = {
+  codec: string | null
+  width: number | null
+  height: number | null
+}
+
+export type AudioTrackDto = {
+  index: number
+  codec: string | null
+  language: string | null
+  channels: number | null
+}
+
+export type SubtitleTrackDto = {
+  index: number
+  codec: string | null
+  language: string | null
+}
+
+export type MovieDetailDto = MovieDto & {
+  fileName: string
+  path?: string
+  durationMs: number | null
+  video: VideoSummaryDto | null
+  audioTracks: AudioTrackDto[]
+  subtitleTracks: SubtitleTrackDto[]
+  progressMs: number | null
+  watched: boolean
+}
+
 export type ShowDto = {
   id: string
   title: string
@@ -125,6 +155,7 @@ export type PlixClient = {
     path: string
   }) => Promise<LibraryDto>
   listMovies: () => Promise<MovieDto[]>
+  getMovie: (movieId: string) => Promise<MovieDetailDto>
   listShows: () => Promise<ShowDto[]>
   getShow: (showId: string) => Promise<ShowDetailDto>
   listShowEpisodes: (showId: string) => Promise<EpisodeDto[]>
