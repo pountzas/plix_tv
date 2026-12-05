@@ -27,31 +27,25 @@ async fn state_with_lan(lan_enabled: bool) -> AppState {
 
 #[tokio::test]
 async fn health_includes_version_and_lan_mode() {
-  for lan in [false, true] {
-    let app = app(state_with_lan(lan).await);
-    let response = app
-      .oneshot(
-        Request::builder()
-          .uri("/health")
-          .body(Body::empty())
-          .unwrap(),
-      )
-      .await
-      .unwrap();
+    for lan in [false, true] {
+        let app = app(state_with_lan(lan).await);
+        let response = app
+            .oneshot(
+                Request::builder()
+                    .uri("/health")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
 
-    assert_eq!(response.status(), StatusCode::OK);
-    let body: serde_json::Value = serde_json::from_slice(
-      &response
-        .into_body()
-        .collect()
-        .await
-        .unwrap()
-        .to_bytes(),
-    )
-    .expect("health json");
+        assert_eq!(response.status(), StatusCode::OK);
+        let body: serde_json::Value =
+            serde_json::from_slice(&response.into_body().collect().await.unwrap().to_bytes())
+                .expect("health json");
 
-    assert_eq!(body["status"], "ok");
-    assert_eq!(body["version"], env!("CARGO_PKG_VERSION"));
-    assert_eq!(body["lan"], lan);
-  }
+        assert_eq!(body["status"], "ok");
+        assert_eq!(body["version"], env!("CARGO_PKG_VERSION"));
+        assert_eq!(body["lan"], lan);
+    }
 }
