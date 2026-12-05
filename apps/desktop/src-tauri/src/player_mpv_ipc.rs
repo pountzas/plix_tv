@@ -62,9 +62,7 @@ pub fn parse_mpv_ipc_event_line(line: &str) -> Option<MpvPlayerEvent> {
             let (audio, subtitles) = tracks_from_list(data);
             Some(MpvPlayerEvent::TrackList { audio, subtitles })
         }
-        "aid" => Some(MpvPlayerEvent::AudioId {
-            id: data.as_i64()?,
-        }),
+        "aid" => Some(MpvPlayerEvent::AudioId { id: data.as_i64()? }),
         "sid" => Some(MpvPlayerEvent::SubtitleId {
             id: parse_subtitle_id(data),
         }),
@@ -82,11 +80,13 @@ pub fn observe_property_commands() -> Vec<serde_json::Value> {
         (6, "sid"),
     ]
     .into_iter()
-    .map(|(id, name)| serde_json::Value::Array(vec![
-        serde_json::Value::from("observe_property"),
-        serde_json::Value::from(id),
-        serde_json::Value::from(name),
-    ]))
+    .map(|(id, name)| {
+        serde_json::Value::Array(vec![
+            serde_json::Value::from("observe_property"),
+            serde_json::Value::from(id),
+            serde_json::Value::from(name),
+        ])
+    })
     .collect()
 }
 
@@ -129,10 +129,7 @@ fn parse_track(item: &Value) -> Option<MpvTrack> {
         .and_then(Value::as_str)
         .unwrap_or("")
         .to_string();
-    let language = item
-        .get("lang")
-        .and_then(Value::as_str)
-        .map(str::to_string);
+    let language = item.get("lang").and_then(Value::as_str).map(str::to_string);
     Some(MpvTrack {
         id,
         title,
@@ -212,10 +209,8 @@ mod tests {
     fn observe_property_commands_cover_playback_fields() {
         let commands = observe_property_commands();
         assert_eq!(commands.len(), 6);
-        assert!(
-            commands
-                .iter()
-                .any(|command| command == &serde_json::json!(["observe_property", 1, "time-pos"]))
-        );
+        assert!(commands
+            .iter()
+            .any(|command| command == &serde_json::json!(["observe_property", 1, "time-pos"])));
     }
 }

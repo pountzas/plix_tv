@@ -1,6 +1,6 @@
 use std::io::{BufRead, BufReader, Read, Write};
-use std::sync::Arc;
 use std::path::PathBuf;
+use std::sync::Arc;
 
 #[cfg(test)]
 use std::path::Path;
@@ -120,10 +120,7 @@ impl MpvPlayer {
         }
     }
 
-    pub(crate) fn set_line_handler(
-        &mut self,
-        handler: impl Fn(&str) + Send + Sync + 'static,
-    ) {
+    pub(crate) fn set_line_handler(&mut self, handler: impl Fn(&str) + Send + Sync + 'static) {
         self.line_handler = Arc::new(handler);
     }
 
@@ -249,18 +246,18 @@ impl Drop for MpvPlayer {
 }
 
 impl MediaPlayer for MpvPlayer {
-    fn load_with_start(
-        &mut self,
-        url: &str,
-        start_ms: Option<u64>,
-    ) -> Result<(), PlayerError> {
+    fn load_with_start(&mut self, url: &str, start_ms: Option<u64>) -> Result<(), PlayerError> {
         if !self.is_running()? {
             self.spawn_and_connect()?;
         }
         match start_ms {
             Some(ms) if ms > 0 => {
                 let seconds = ms as f64 / 1000.0;
-                self.send(serde_json::json!(["set_property", "start", format!("{seconds}")]))?;
+                self.send(serde_json::json!([
+                    "set_property",
+                    "start",
+                    format!("{seconds}")
+                ]))?;
             }
             _ => {
                 self.send(serde_json::json!(["set_property", "start", "none"]))?;
@@ -648,16 +645,14 @@ mod tests {
         let lines = server.wait_lines(1, Duration::from_secs(3));
         let commands: Vec<Value> = lines.iter().map(|line| ipc_command(line)).collect();
         assert!(
-            commands
-                .iter()
-                .any(|command| command == &json!(["stop"])),
+            commands.iter().any(|command| command == &json!(["stop"])),
             "{commands:?}"
         );
     }
 
-  fn has_command(commands: &[Value], command: &Value) -> bool {
-      commands.iter().any(|line| line == command)
-  }
+    fn has_command(commands: &[Value], command: &Value) -> bool {
+        commands.iter().any(|line| line == command)
+    }
 
     #[test]
     fn load_sets_start_before_loadfile() {
@@ -776,7 +771,10 @@ mod tests {
 
         let lines = server.wait_lines(5, Duration::from_secs(3));
         let commands: Vec<Value> = lines.iter().map(|line| ipc_command(line)).collect();
-        assert!(has_command(&commands, &json!(["set_property", "pause", true])));
+        assert!(has_command(
+            &commands,
+            &json!(["set_property", "pause", true])
+        ));
         assert!(has_command(
             &commands,
             &json!(["set_property", "pause", false])

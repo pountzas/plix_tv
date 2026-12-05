@@ -7,11 +7,7 @@ pub enum PlayerError {
 }
 
 pub trait MediaPlayer {
-    fn load_with_start(
-        &mut self,
-        url: &str,
-        start_ms: Option<u64>,
-    ) -> Result<(), PlayerError>;
+    fn load_with_start(&mut self, url: &str, start_ms: Option<u64>) -> Result<(), PlayerError>;
     fn load(&mut self, url: &str) -> Result<(), PlayerError> {
         self.load_with_start(url, None)
     }
@@ -37,11 +33,7 @@ impl FakePlayer {
 
 #[cfg(test)]
 impl MediaPlayer for FakePlayer {
-    fn load_with_start(
-        &mut self,
-        url: &str,
-        start_ms: Option<u64>,
-    ) -> Result<(), PlayerError> {
+    fn load_with_start(&mut self, url: &str, start_ms: Option<u64>) -> Result<(), PlayerError> {
         self.loaded_url = Some(url.to_string());
         self.paused = false;
         self.seek_ms = start_ms;
