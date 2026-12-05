@@ -41,12 +41,23 @@ pub fn authorize_delete_device(
     }
 }
 
-const TRUSTED_ORIGINS: &[&str] = &[
+pub const TRUSTED_DESKTOP_ORIGINS: &[&str] = &[
     "tauri://localhost",
     "http://tauri.localhost",
     "https://tauri.localhost",
     "http://localhost:5173",
 ];
+
+fn origin_allowed_for_loopback(origin: &str) -> bool {
+    TRUSTED_DESKTOP_ORIGINS.contains(&origin)
+}
+
+pub fn trusted_desktop_origin_header_values() -> Vec<axum::http::HeaderValue> {
+    TRUSTED_DESKTOP_ORIGINS
+        .iter()
+        .filter_map(|origin| axum::http::HeaderValue::from_str(origin).ok())
+        .collect()
+}
 
 pub fn request_is_loopback(req: &Request) -> bool {
     req.extensions()
@@ -76,7 +87,7 @@ pub fn request_is_trusted_local(req: &Request) -> bool {
         .and_then(|value| value.to_str().ok())
     {
         None => true,
-        Some(origin) => TRUSTED_ORIGINS.contains(&origin),
+        Some(origin) => origin_allowed_for_loopback(origin),
     }
 }
 
