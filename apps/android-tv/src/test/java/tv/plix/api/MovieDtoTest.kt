@@ -45,4 +45,31 @@ class MovieDtoTest {
 
         assertNull(movie.posterUrl)
     }
+
+    @Test
+    fun decodeMovieDetail_mapsPlaybackMetadata() {
+        val movie =
+            decodeMovieDetail(
+                """
+                {
+                  "id": "m-heat",
+                  "title": "Heat",
+                  "year": 1995,
+                  "libraryId": "lib-movies",
+                  "fileName": "Heat (1995).mkv",
+                  "durationMs": 10200000,
+                  "video": { "codec": "h264", "width": 1920, "height": 1080 },
+                  "audioTracks": [{ "index": 1, "codec": "ac3", "language": "eng", "channels": 6 }],
+                  "subtitleTracks": [{ "index": 2, "language": "ell", "codec": "subrip" }],
+                  "progressMs": 6312000,
+                  "watched": false
+                }
+                """.trimIndent(),
+            )
+
+        assertEquals("Heat (1995).mkv", movie.fileName)
+        assertEquals(6_312_000, movie.progressMs)
+        assertEquals(1080, movie.video?.height)
+        assertEquals(1, movie.audioTracks.single().index)
+    }
 }
