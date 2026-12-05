@@ -309,4 +309,26 @@ describe('PlixClient', () => {
       'http://127.0.0.1:32400/api/music/tracks',
     )
   })
+
+  it('getLibraryScanStatus', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        state: 'scanning',
+        filesSeen: 4,
+        filesTotal: 12,
+      }),
+    })
+    vi.stubGlobal('fetch', fetchMock)
+
+    const client = createClient('http://127.0.0.1:32400')
+    const status = await client.getLibraryScanStatus('lib-films')
+
+    expect(status.state).toBe('scanning')
+    expect(status.filesSeen).toBe(4)
+    expect(status.filesTotal).toBe(12)
+    expect(fetchMock).toHaveBeenCalledWith(
+      'http://127.0.0.1:32400/api/libraries/lib-films/scan',
+    )
+  })
 })

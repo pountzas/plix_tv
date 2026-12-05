@@ -87,6 +87,19 @@ export type ScanSummaryDto = {
   tracksUpserted?: number
 }
 
+export type LibraryScanStateDto = 'idle' | 'scanning'
+
+export type LibraryScanStatusDto = {
+  state: LibraryScanStateDto
+  filesSeen: number
+  filesTotal: number
+  startedAt?: string
+  finishedAt?: string
+  lastSummary?: ScanSummaryDto
+  lastError?: string
+  lastErrorAt?: string
+}
+
 export type ContinueWatchingItemDto = {
   mediaId: string
   mediaKind: MediaKindDto
@@ -122,6 +135,7 @@ export type PlixClient = {
     input: PlaybackSessionRequest,
   ) => Promise<PlaybackSessionResponse>
   scanLibrary: (libraryId: string) => Promise<ScanSummaryDto>
+  getLibraryScanStatus: (libraryId: string) => Promise<LibraryScanStatusDto>
   getContinueWatching: () => Promise<ContinueWatchingItemDto[]>
   startPairing: () => Promise<PairingStartResponse>
   checkHealth: () => Promise<boolean>

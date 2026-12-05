@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   formatLastScanLine,
+  formatScanProgressLine,
   libraryKindLabel,
   scanToastMessage,
 } from './librariesScanCopy'
@@ -38,6 +39,10 @@ describe('librariesScanCopy', () => {
         'music',
       ),
     ).toBe('Last scan: 40 files seen · 38 tracks')
+  })
+
+  it('formatScanProgressLine shows seen and total file counts', () => {
+    expect(formatScanProgressLine(7, 20)).toBe('Scanning: 7 / 20 files')
   })
 
   it('scanToastMessage uses the films headline for movie libraries', () => {

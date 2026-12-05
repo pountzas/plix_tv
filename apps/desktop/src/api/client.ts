@@ -12,6 +12,7 @@ import type {
   PlaybackSessionRequest,
   PlaybackSessionResponse,
   PlixClient,
+  LibraryScanStatusDto,
   ScanSummaryDto,
   TrackDto,
 } from './types'
@@ -125,6 +126,17 @@ export function createClient(baseUrl: string): PlixClient {
         throw new Error(`scanLibrary failed: ${response.status}`)
       }
       return (await response.json()) as ScanSummaryDto
+    },
+    getLibraryScanStatus: async (
+      libraryId: string,
+    ): Promise<LibraryScanStatusDto> => {
+      const response = await fetch(
+        joinUrl(baseUrl, `/api/libraries/${encodeURIComponent(libraryId)}/scan`),
+      )
+      if (!response.ok) {
+        throw new Error(`getLibraryScanStatus failed: ${response.status}`)
+      }
+      return (await response.json()) as LibraryScanStatusDto
     },
     getContinueWatching: async (): Promise<ContinueWatchingItemDto[]> => {
       const response = await fetch(joinUrl(baseUrl, '/api/continue-watching'))
