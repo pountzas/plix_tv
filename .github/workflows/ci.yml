@@ -54,7 +54,6 @@ jobs:
               - gradle.properties
               - gradlew
               - gradlew.bat
-              - .github/workflows/ci.yml
 
       - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
         if: env.RUN_RUST == 'true' || steps.changes.outputs.rust == 'true'
