@@ -59,9 +59,7 @@ pub fn trusted_desktop_origins() -> Vec<&'static str> {
 }
 
 fn origin_allowed_for_loopback(origin: &str) -> bool {
-    trusted_desktop_origins()
-        .iter()
-        .any(|allowed| *allowed == origin)
+    trusted_desktop_origins().contains(&origin)
 }
 
 pub fn trusted_desktop_origin_header_values() -> Vec<axum::http::HeaderValue> {
