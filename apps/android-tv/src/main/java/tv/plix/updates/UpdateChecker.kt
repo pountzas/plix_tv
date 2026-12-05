@@ -20,5 +20,11 @@ fun evaluateAndroidTvUpdate(
     if (manifest == null) {
         return UpdateEvaluation.NoManifest
     }
-    return UpdateEvaluation.UpToDate
+    if (deviceSdk < manifest.minSdk) {
+        return UpdateEvaluation.SdkTooLow
+    }
+    if (manifest.versionCode <= installedVersionCode) {
+        return UpdateEvaluation.UpToDate
+    }
+    return UpdateEvaluation.Ready(manifest)
 }
