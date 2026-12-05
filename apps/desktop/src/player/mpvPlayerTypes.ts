@@ -58,7 +58,7 @@ export function reduceMpvPlayerEvent(
     case 'subtitle-id':
       return { ...state, subtitleId: event.id }
     default: {
-      const _exhaustive: never = event
+      event satisfies never
       return state
     }
   }

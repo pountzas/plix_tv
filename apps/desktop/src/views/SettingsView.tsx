@@ -1,53 +1,10 @@
-import { useMutation } from '@tanstack/react-query'
-import { useState } from 'react'
-import type { PlixClient } from '../api/types'
-
-export type SettingsViewProps = {
-  client: PlixClient
-  lanEnabled: boolean
-  onLanEnabledChange: (enabled: boolean) => void
-}
-
-export function SettingsView({
-  client,
-  lanEnabled,
-  onLanEnabledChange,
-}: SettingsViewProps) {
-  const [pairingPin, setPairingPin] = useState<string | null>(null)
-
-  const showPinMutation = useMutation({
-    mutationFn: () => client.startPairing(),
-    onSuccess: (result) => {
-      setPairingPin(result.pin)
-    },
-  })
-
+export function SettingsView() {
   return (
     <section className="app-view" aria-label="Settings">
       <h1>Settings</h1>
-      <label>
-        <input
-          type="checkbox"
-          checked={lanEnabled}
-          onChange={(event) => {
-            onLanEnabledChange(event.target.checked)
-          }}
-        />{' '}
-        LAN access
-      </label>
-      <div className="settings-pin">
-        <button
-          type="button"
-          onClick={() => { showPinMutation.mutate(); }}
-          disabled={!lanEnabled || showPinMutation.isPending}
-        >
-          Show PIN
-        </button>
-        {pairingPin != null ? (
-          <p aria-label="Pairing PIN">{pairingPin}</p>
-        ) : null}
-        {showPinMutation.isError ? <p>Failed to start pairing</p> : null}
-      </div>
+      <p className="placeholder-copy">
+        Server, LAN pairing, and paired devices live under Server &amp; devices.
+      </p>
     </section>
   )
 }

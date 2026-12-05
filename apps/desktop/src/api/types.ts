@@ -147,6 +147,21 @@ export type PairingStartResponse = {
   expiresAt: string
 }
 
+export type DeviceKindDto = 'phone' | 'tv' | 'desktop'
+
+export type DeviceDto = {
+  id: string
+  name: string
+  kind: DeviceKindDto
+  lastSeenAt?: number | null
+}
+
+export type ServerInfoDto = {
+  name: string
+  version: string
+  apiVersion: string
+}
+
 export type PlixClient = {
   listLibraries: () => Promise<LibraryDto[]>
   createLibrary: (input: {
@@ -170,4 +185,7 @@ export type PlixClient = {
   getContinueWatching: () => Promise<ContinueWatchingItemDto[]>
   startPairing: () => Promise<PairingStartResponse>
   checkHealth: () => Promise<boolean>
+  listDevices: () => Promise<DeviceDto[]>
+  deleteDevice: (deviceId: string) => Promise<void>
+  getServerInfo: () => Promise<ServerInfoDto>
 }

@@ -40,6 +40,9 @@ function createFakeClient(overrides: Partial<PlixClient> = {}): PlixClient {
     getContinueWatching: vi.fn().mockResolvedValue([]),
     startPairing: vi.fn(),
     checkHealth: vi.fn().mockResolvedValue(true),
+    listDevices: vi.fn().mockResolvedValue([]),
+    deleteDevice: vi.fn(),
+    getServerInfo: vi.fn(),
     ...overrides,
   }
 }
