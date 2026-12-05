@@ -25,7 +25,11 @@ import {
   pinEntryAccessibilityValue,
   resolveDeviceNameForPairing,
 } from './pairScreenSubmit'
-import { PHONE_PAIRING_DEFAULT_BASE_URL } from './phonePairingDefault'
+import { isAndroidEmulator } from '../platform/androidEmulator'
+import {
+  resolveInitialPairingBaseUrl,
+  resolvePairingServerPlaceholder,
+} from './phonePairingDefault'
 
 type PairScreenProps = {
   onPaired: () => void
@@ -36,15 +40,21 @@ type PairScreenProps = {
 
 export function PairScreen({ onPaired, store, browse, serviceRecords }: PairScreenProps) {
   const pinInputRef = useRef<TextInputType>(null)
+  const androidEmulator = isAndroidEmulator()
+  const pairingServerPlaceholder = resolvePairingServerPlaceholder(androidEmulator)
   const [baseUrl, setBaseUrl] = useState(() => {
     if (browse) {
-      return PHONE_PAIRING_DEFAULT_BASE_URL
+      return resolveInitialPairingBaseUrl({
+        isAndroidEmulator: androidEmulator,
+        browsePlixUrl: null,
+      })
     }
     const urls = browsePlix(serviceRecords ?? '')
-    if (urls.length === 0) {
-      return PHONE_PAIRING_DEFAULT_BASE_URL
-    }
-    return urls[0]
+    const browsePlixUrl = urls.length === 0 ? null : urls[0]
+    return resolveInitialPairingBaseUrl({
+      isAndroidEmulator: androidEmulator,
+      browsePlixUrl,
+    })
   })
 
   useEffect(() => {
@@ -126,7 +136,7 @@ export function PairScreen({ onPaired, store, browse, serviceRecords }: PairScre
           onChangeText={setBaseUrl}
           autoCapitalize="none"
           autoCorrect={false}
-          placeholder={PHONE_PAIRING_DEFAULT_BASE_URL}
+          placeholder={pairingServerPlaceholder}
           placeholderTextColor={colors.textSubtle}
           accessibilityLabel={PAIR_SCREEN_COPY.serverAddressLabel}
         />

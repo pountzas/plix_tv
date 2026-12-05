@@ -44,6 +44,8 @@ import tv.plix.ui.findEpisodeById
 import tv.plix.capabilities.TvCapabilities
 import tv.plix.discovery.PlixNsdBrowser
 import tv.plix.BuildConfig
+import tv.plix.device.isAndroidEmulator
+import tv.plix.pairing.fallbackBaseUrl
 import tv.plix.pairing.DeviceNamePolicy
 import tv.plix.pairing.UnpairServerException
 import tv.plix.pairing.PinEntryState
@@ -106,7 +108,10 @@ class MainActivity : ComponentActivity() {
         val baseUrl = resolveServerUrl(
             intentBaseUrl = intent?.getStringExtra(EXTRA_BASE_URL),
             storedBaseUrl = tokenStore.read()?.baseUrl,
-            defaultBaseUrl = BuildConfig.DEFAULT_BASE_URL,
+            defaultBaseUrl = fallbackBaseUrl(
+                isEmulator = isAndroidEmulator(),
+                isDebug = BuildConfig.DEBUG,
+            ),
         )
         setContent {
             PlixTvTheme {

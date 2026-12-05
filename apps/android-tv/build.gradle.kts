@@ -18,8 +18,6 @@ android {
         targetSdk = 35
         versionCode = plixVersionCode
         versionName = "0.4.0" // x-release-please-version
-
-        buildConfigField("String", "DEFAULT_BASE_URL", "\"http://10.0.2.2:32400\"")
     }
 
     signingConfigs {
