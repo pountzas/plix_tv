@@ -31,6 +31,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import tv.plix.api.ContinueWatchingItemDto
 import tv.plix.api.EpisodeDto
+import tv.plix.api.MovieDetailDto
 import tv.plix.api.MovieDto
 import tv.plix.api.PlixApi
 import tv.plix.api.PlixClients
@@ -79,7 +80,9 @@ import tv.plix.ui.buildPlayerHeader
 import tv.plix.ui.nextEpisodeMediaRequest
 import tv.plix.ui.playbackModeJsonFromStreamUrl
 import tv.plix.ui.playbackModeLabel
+import tv.plix.ui.MovieDetailScreen
 import tv.plix.ui.ShowEpisodesScreen
+import tv.plix.ui.movieStartPositionMs
 import tv.plix.ui.buildSettingsContent
 import tv.plix.updates.ApkDownloader
 import tv.plix.updates.ApkInstaller
@@ -127,6 +130,8 @@ private sealed interface AppRoute {
 
     data class Episodes(val show: ShowDto) : AppRoute
 
+    data class MovieDetail(val movie: MovieDto) : AppRoute
+
     data class Player(
         val url: String,
         val sessionId: String?,
@@ -166,9 +171,12 @@ fun PlixTvApp(
     var continueWatching by remember { mutableStateOf<List<ContinueWatchingItemDto>>(emptyList()) }
     var episodeList by remember { mutableStateOf<List<EpisodeDto>>(emptyList()) }
     var showDetail by remember { mutableStateOf<ShowDetailDto?>(null) }
+    var movieDetail by remember { mutableStateOf<MovieDetailDto?>(null) }
     var episodesLoading by remember { mutableStateOf(false) }
+    var movieDetailLoading by remember { mutableStateOf(false) }
     var homeLoadKey by remember { mutableIntStateOf(0) }
     var episodesLoadKey by remember { mutableIntStateOf(0) }
+    var movieDetailLoadKey by remember { mutableIntStateOf(0) }
     var failureScreen by remember { mutableStateOf<FailureScreenState?>(null) }
     var homeTab by remember { mutableStateOf(HomeTab.Home) }
     var settingsCategory by remember { mutableStateOf(SettingsCategory.Server) }
@@ -547,29 +555,11 @@ fun PlixTvApp(
                                     )
                                 },
                                 onPlay = { movie ->
-                                    playMedia(
-                                        scope = scope,
-                                        api = api,
-                                        baseUrl = clients.baseUrl,
-                                        mediaId = movie.id,
-                                        mediaKind = "movie",
-                                        title = movie.title,
-                                        onPlayer = { url, sessionId, playbackMode, title, startPositionMs ->
-                                            failureScreen = null
-                                            route =
-                                                AppRoute.Player(
-                                                    url = url,
-                                                    sessionId = sessionId,
-                                                    startPositionMs = startPositionMs,
-                                                    title = title,
-                                                    playbackMode = playbackMode,
-                                                    episodeId = null,
-                                                )
-                                        },
-                                        onFailure = { failure -> failureScreen = failure },
-                                        returnTo = AppRoute.Home,
-                                        serverDisplayName = serverDisplayName,
-                                    )
+                                    movieDetail = null
+                                    movieDetailLoading = true
+                                    failureScreen = null
+                                    movieDetailLoadKey = 0
+                                    route = AppRoute.MovieDetail(movie)
                                 },
                                 onOpenShow = { show ->
                                     episodeList = emptyList()
@@ -674,6 +664,120 @@ fun PlixTvApp(
                             modifier = Modifier.fillMaxSize(),
                         )
                     }
+                }
+            }
+        }
+
+        is AppRoute.MovieDetail -> {
+            val listing = current.movie
+            val movieReturn = AppRoute.MovieDetail(listing)
+            val movieFailure = failureScreen?.takeIf { it.returnTo == movieReturn }
+            val onRePairFromFailure = {
+                tokenStore.clear()
+                failureScreen = null
+                selection.reset()
+                route = AppRoute.Pairing
+            }
+            LaunchedEffect(listing.id, movieDetailLoadKey) {
+                movieDetailLoading = true
+                try {
+                    movieDetail = api.getMovie(listing.id)
+                    if (failureScreen?.returnTo == movieReturn) {
+                        failureScreen = null
+                    }
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (e: Exception) {
+                    movieDetail = null
+                    failureScreen =
+                        FailureScreenState(
+                            description = describeLoadFailure(e, serverDisplayName),
+                            returnTo = movieReturn,
+                            onRetry = {
+                                failureScreen = null
+                                movieDetailLoadKey++
+                            },
+                        )
+                } finally {
+                    movieDetailLoading = false
+                }
+            }
+            BackHandler { route = AppRoute.Home }
+            val storedDevice = tokenStore.read()
+            val detail = movieDetail
+            Box(modifier = Modifier.fillMaxSize()) {
+                if (detail != null) {
+                    MovieDetailScreen(
+                        movie = detail,
+                        baseUrl = clients.baseUrl,
+                        token = storedDevice?.token,
+                        certSha256 = storedDevice?.certSha256,
+                        loading = movieDetailLoading,
+                        error = null,
+                        onResume = {
+                            playMedia(
+                                scope = scope,
+                                api = api,
+                                baseUrl = clients.baseUrl,
+                                mediaId = detail.id,
+                                mediaKind = "movie",
+                                title = detail.title,
+                                startPositionMs = movieStartPositionMs(detail, fromStart = false),
+                                onPlayer = { url, sessionId, playbackMode, title, startPositionMs ->
+                                    failureScreen = null
+                                    route =
+                                        AppRoute.Player(
+                                            url = url,
+                                            sessionId = sessionId,
+                                            startPositionMs = startPositionMs,
+                                            returnTo = movieReturn,
+                                            title = title,
+                                            playbackMode = playbackMode,
+                                            episodeId = null,
+                                        )
+                                },
+                                onFailure = { failure -> failureScreen = failure },
+                                returnTo = movieReturn,
+                                serverDisplayName = serverDisplayName,
+                            )
+                        },
+                        onPlayFromStart = {
+                            playMedia(
+                                scope = scope,
+                                api = api,
+                                baseUrl = clients.baseUrl,
+                                mediaId = detail.id,
+                                mediaKind = "movie",
+                                title = detail.title,
+                                startPositionMs = 0L,
+                                onPlayer = { url, sessionId, playbackMode, title, startPositionMs ->
+                                    failureScreen = null
+                                    route =
+                                        AppRoute.Player(
+                                            url = url,
+                                            sessionId = sessionId,
+                                            startPositionMs = startPositionMs,
+                                            returnTo = movieReturn,
+                                            title = title,
+                                            playbackMode = playbackMode,
+                                            episodeId = null,
+                                        )
+                                },
+                                onFailure = { failure -> failureScreen = failure },
+                                returnTo = movieReturn,
+                                serverDisplayName = serverDisplayName,
+                            )
+                        },
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
+                if (movieFailure != null) {
+                    FailureStateScreen(
+                        state = movieFailure,
+                        onDismiss = { failureScreen = null },
+                        onRePair = onRePairFromFailure,
+                        modifier = Modifier.fillMaxSize(),
+                    )
                 }
             }
         }
