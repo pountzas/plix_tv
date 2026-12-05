@@ -18,9 +18,20 @@ jobs:
   assemble-release:
     runs-on: ubuntu-latest
     steps:
+      - name: Validate release tag
+        env:
+          TAG_INPUT: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
+        run: |
+          set -euo pipefail
+          if [[ ! "$TAG_INPUT" =~ ^android-tv-v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Invalid release tag: $TAG_INPUT"
+            exit 1
+          fi
+          echo "PLIX_RELEASE_TAG=$TAG_INPUT" >> "$GITHUB_ENV"
+
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
-          ref: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref }}
+          ref: ${{ env.PLIX_RELEASE_TAG }}
 
       - name: Validate release keystore secrets
         env:
@@ -51,7 +62,7 @@ jobs:
         run: |
           echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.keystore"
           export ANDROID_KEYSTORE_PATH="$RUNNER_TEMP/release.keystore"
-          TAG="${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}"
+          TAG="$PLIX_RELEASE_TAG"
           VERSION="${TAG#android-tv-v}"
           IFS=. read -r MAJOR MINOR PATCH <<< "$VERSION"
           CODE=$((MAJOR * 10000 + MINOR * 100 + PATCH))
@@ -61,7 +72,7 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          TAG="${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}"
+          TAG="$PLIX_RELEASE_TAG"
           APK=$(find apps/android-tv/build/outputs/apk/release -name '*.apk' | head -n 1)
           if [ -z "$APK" ]; then
             echo "::error::Release APK was not produced"

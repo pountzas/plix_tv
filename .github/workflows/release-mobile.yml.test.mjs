@@ -53,6 +53,10 @@ test('release-mobile.yml decides ota without bumping and builds an apk from a mo
   assert.match(decide, /apk-fingerprint\.json/)
 
   const apk = jobBlock(yaml, 'build-apk')
+  assert.match(apk, /Validate release tag/)
+  assert.match(apk, /TAG_INPUT:/)
+  assert.match(apk, /\^mobile-v\[0-9\]\+\\.\[0-9\]\+\\.\[0-9\]\+\$/)
+  assert.match(apk, /PLIX_RELEASE_TAG/)
   assert.match(apk, /fingerprint\.json/)
   assert.match(apk, /mobile-fingerprint\.mjs/)
   assert.match(apk, /eas-cli build/)
