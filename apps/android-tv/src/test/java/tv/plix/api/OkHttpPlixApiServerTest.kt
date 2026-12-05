@@ -84,6 +84,59 @@ class OkHttpPlixApiServerTest {
     }
 
     @Test
+    fun getAndroidTvUpdateManifest_returnsNullOn204() = runTest {
+        server.enqueue(MockResponse().setResponseCode(204))
+
+        val manifest = api.getAndroidTvUpdateManifest()
+
+        assertEquals(null, manifest)
+        val recorded = server.takeRequest()
+        assertEquals("/api/updates/android-tv", recorded.path)
+        assertEquals("Bearer secret-token", recorded.getHeader("Authorization"))
+    }
+
+    @Test
+    fun getAndroidTvUpdateManifest_decodesJson() = runTest {
+        server.enqueue(
+            MockResponse()
+                .setResponseCode(200)
+                .setBody(
+                    """{
+                    "versionName":"1.2.3",
+                    "versionCode":42,
+                    "sha256":"abc",
+                    "size":11,
+                    "fileName":"plix-tv.apk",
+                    "minSdk":23
+                }""".trimIndent(),
+                ),
+        )
+
+        val manifest = api.getAndroidTvUpdateManifest()
+
+        assertEquals("1.2.3", manifest?.versionName)
+        assertEquals(42, manifest?.versionCode)
+        assertEquals("plix-tv.apk", manifest?.fileName)
+    }
+
+    @Test
+    fun downloadAndroidTvApk_streamsBodyWithBearer() = runTest {
+        server.enqueue(
+            MockResponse()
+                .setResponseCode(200)
+                .setBody("apk-bytes"),
+        )
+
+        val output = java.io.ByteArrayOutputStream()
+        api.downloadAndroidTvApk("plix-tv.apk", output)
+
+        assertEquals("apk-bytes", output.toString(Charsets.UTF_8))
+        val recorded = server.takeRequest()
+        assertEquals("/updates/android-tv/plix-tv.apk", recorded.path)
+        assertEquals("Bearer secret-token", recorded.getHeader("Authorization"))
+    }
+
+    @Test
     fun listDevices_decodesDeviceList() = runTest {
         server.enqueue(
             MockResponse()

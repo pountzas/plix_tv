@@ -72,6 +72,16 @@ data class ServerInfoDto(
 )
 
 @Serializable
+data class UpdateManifestDto(
+    val versionName: String,
+    val versionCode: Int,
+    val sha256: String,
+    val size: Long,
+    val fileName: String,
+    val minSdk: Int,
+)
+
+@Serializable
 data class DeviceDto(
     val id: String,
     val name: String,
