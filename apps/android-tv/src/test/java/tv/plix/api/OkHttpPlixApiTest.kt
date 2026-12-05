@@ -138,6 +138,34 @@ class OkHttpPlixApiTest {
     }
 
     @Test
+    fun getMovie_sendsBearerAndDecodesDetail() = runTest {
+        tokenStore.save(
+            StoredDevice(
+                baseUrl = "http://localhost",
+                token = "secret-token",
+                deviceId = "dev1",
+                certSha256 = "a".repeat(64),
+            ),
+        )
+        server.enqueue(
+            MockResponse()
+                .setResponseCode(200)
+                .setBody(
+                    """{"id":"m-heat","title":"Heat","year":1995,"libraryId":"lib-movies","fileName":"Heat (1995).mkv","durationMs":10200000,"video":{"codec":"h264","width":1920,"height":1080},"audioTracks":[{"index":1,"codec":"ac3","language":"eng","channels":6}],"subtitleTracks":[],"progressMs":6312000,"watched":false}""",
+                ),
+        )
+
+        val movie = api.getMovie("m/heat")
+
+        assertEquals("Heat", movie.title)
+        assertEquals(6_312_000, movie.progressMs)
+        val recorded = server.takeRequest()
+        assertEquals("GET", recorded.method)
+        assertEquals("/api/movies/m%2Fheat", recorded.path)
+        assertEquals("Bearer secret-token", recorded.getHeader("Authorization"))
+    }
+
+    @Test
     fun getShow_sendsBearerAndDecodesDetail() = runTest {
         tokenStore.save(
             StoredDevice(

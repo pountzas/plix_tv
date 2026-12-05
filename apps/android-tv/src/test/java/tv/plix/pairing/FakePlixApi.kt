@@ -3,6 +3,7 @@ package tv.plix.pairing
 import tv.plix.api.ContinueWatchingItemDto
 import tv.plix.api.DeviceDto
 import tv.plix.api.EpisodeDto
+import tv.plix.api.MovieDetailDto
 import tv.plix.api.MovieDto
 import tv.plix.api.PairingComplete
 import tv.plix.api.PlaybackSessionDto
@@ -22,6 +23,7 @@ class FakePlixApi(
     private val continueWatching: List<ContinueWatchingItemDto> = emptyList(),
     private val episodes: List<EpisodeDto> = emptyList(),
     private val showDetails: Map<String, ShowDetailDto> = emptyMap(),
+    private val movieDetails: Map<String, MovieDetailDto> = emptyMap(),
     private val session: PlaybackSessionDto =
         PlaybackSessionDto(mode = "direct_play", url = "/stream/m1", reason = null),
 ) : PlixApi {
@@ -70,6 +72,15 @@ class FakePlixApi(
     }
 
     override suspend fun listMovies(): List<MovieDto> = movies
+
+    override suspend fun getMovie(movieId: String): MovieDetailDto =
+        movieDetails[movieId]
+            ?: MovieDetailDto(
+                id = movieId,
+                title = "Movie",
+                libraryId = "lib",
+                fileName = "movie.mkv",
+            )
 
     override suspend fun listShows(): List<ShowDto> = shows
 

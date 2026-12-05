@@ -13,6 +13,45 @@ data class MovieDto(
 )
 
 @Serializable
+data class VideoSummaryDto(
+    val codec: String? = null,
+    val width: Int? = null,
+    val height: Int? = null,
+)
+
+@Serializable
+data class AudioTrackDto(
+    val index: Int,
+    val codec: String? = null,
+    val language: String? = null,
+    val channels: Int? = null,
+)
+
+@Serializable
+data class SubtitleTrackDto(
+    val index: Int,
+    val codec: String? = null,
+    val language: String? = null,
+)
+
+@Serializable
+data class MovieDetailDto(
+    val id: String,
+    val title: String,
+    val year: Int? = null,
+    val libraryId: String,
+    val posterUrl: String? = null,
+    val fileName: String,
+    val path: String? = null,
+    val durationMs: Long? = null,
+    val video: VideoSummaryDto? = null,
+    val audioTracks: List<AudioTrackDto> = emptyList(),
+    val subtitleTracks: List<SubtitleTrackDto> = emptyList(),
+    val progressMs: Long? = null,
+    val watched: Boolean = false,
+)
+
+@Serializable
 data class ShowDto(
     val id: String,
     val title: String,
@@ -98,6 +137,8 @@ data class PlaybackSessionDto(
 )
 
 fun decodeMovieDto(json: String): MovieDto = Json.decodeFromString(json)
+
+fun decodeMovieDetail(json: String): MovieDetailDto = Json.decodeFromString(json)
 
 fun decodeMovieList(json: String): List<MovieDto> = Json.decodeFromString(json)
 
