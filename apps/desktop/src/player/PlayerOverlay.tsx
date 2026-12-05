@@ -45,19 +45,6 @@ export function PlayerOverlay({
     }
   }, [])
 
-  const selectedAudio = useMemo(
-    () =>
-      playback.audioTracks.find((track) => track.id === playback.audioId) ??
-      null,
-    [playback.audioId, playback.audioTracks],
-  )
-  const selectedSubtitle = useMemo(
-    () =>
-      playback.subtitleTracks.find((track) => track.id === playback.subtitleId) ??
-      null,
-    [playback.subtitleId, playback.subtitleTracks],
-  )
-
   const titleLine = useMemo(
     () =>
       formatPlayerTitleLine({
@@ -128,11 +115,6 @@ export function PlayerOverlay({
   }, [bumpActivity])
 
   useEffect(() => {
-    const host = shellRef.current?.closest('.player-stage')
-    if (host == null) {
-      return
-    }
-
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.target instanceof HTMLSelectElement) {
         return
@@ -161,11 +143,9 @@ export function PlayerOverlay({
       }
     }
 
-    host.addEventListener('keydown', onKeyDown)
-    host.addEventListener('mousemove', bumpActivity)
+    window.addEventListener('keydown', onKeyDown)
     return () => {
-      host.removeEventListener('keydown', onKeyDown)
-      host.removeEventListener('mousemove', bumpActivity)
+      window.removeEventListener('keydown', onKeyDown)
     }
   }, [bumpActivity, seekByDelta, toggleFullScreen, togglePlay])
 
@@ -182,15 +162,17 @@ export function PlayerOverlay({
   return (
     <div
       ref={shellRef}
+      role="toolbar"
+      aria-label="Player controls"
       className={
         visible ? 'player-overlay' : 'player-overlay player-overlay--hidden'
       }
       data-testid="player-overlay"
       onMouseMove={bumpActivity}
       onFocus={bumpActivity}
-      tabIndex={-1}
+      tabIndex={0}
     >
-      <motionGradient />
+      <div className="player-overlay__shade" aria-hidden />
       <header className="player-overlay__top">
         <button type="button" className="player-overlay__back" onClick={() => { void onBack(); }}>
           Back to {context.title}
@@ -282,8 +264,4 @@ export function PlayerOverlay({
       </footer>
     </div>
   )
-}
-
-function motionGradient() {
-  return <div className="player-overlay__shade" aria-hidden />
 }

@@ -52,19 +52,28 @@ export function usePlayerProgressSave(options: {
     options.positionMs,
   ])
 
+  const {
+    active: intervalActive,
+    baseUrl: intervalBaseUrl,
+    durationMs: intervalDurationMs,
+    mediaId: intervalMediaId,
+    paused: intervalPaused,
+    positionMs: intervalPositionMs,
+  } = options
+
   useEffect(() => {
-    if (!options.active || options.mediaId == null || options.positionMs <= 0) {
+    if (!intervalActive || intervalMediaId == null || intervalPositionMs <= 0) {
       return
     }
-    if (options.paused) {
+    if (intervalPaused) {
       return
     }
     const timer = window.setInterval(() => {
       void putPlaybackProgress(
-        options.baseUrl,
-        options.mediaId as string,
-        options.positionMs,
-        options.durationMs,
+        intervalBaseUrl,
+        intervalMediaId,
+        intervalPositionMs,
+        intervalDurationMs,
       ).catch(() => {
         // Best-effort periodic saves.
       })
@@ -73,11 +82,11 @@ export function usePlayerProgressSave(options: {
       window.clearInterval(timer)
     }
   }, [
-    options.active,
-    options.baseUrl,
-    options.durationMs,
-    options.mediaId,
-    options.paused,
-    options.positionMs,
+    intervalActive,
+    intervalBaseUrl,
+    intervalDurationMs,
+    intervalMediaId,
+    intervalPaused,
+    intervalPositionMs,
   ])
 }

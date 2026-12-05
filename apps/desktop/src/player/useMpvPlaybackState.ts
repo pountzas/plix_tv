@@ -12,7 +12,6 @@ export function useMpvPlaybackState(active: boolean): MpvPlaybackState {
 
   useEffect(() => {
     if (!active) {
-      setState(initialMpvPlaybackState())
       return
     }
 
@@ -31,6 +30,10 @@ export function useMpvPlaybackState(active: boolean): MpvPlaybackState {
       })
     }
   }, [active])
+
+  if (!active) {
+    return initialMpvPlaybackState()
+  }
 
   return state
 }

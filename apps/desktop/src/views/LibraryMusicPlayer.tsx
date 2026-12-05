@@ -90,7 +90,7 @@ export function LibraryMusicPlayer({
         {streamUrl == null || playbackContext == null ? (
           <p>No stream selected</p>
         ) : (
-          <div className="player-stage" tabIndex={0}>
+          <div className="player-stage" data-player-stage>
             <EmbeddedVideoSurface
               streamUrl={streamUrl}
               startMs={playbackStartMs}

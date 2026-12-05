@@ -27,7 +27,7 @@ describe('PlayerOverlay', () => {
   it('renders transport controls and toggles play/pause via invoke', async () => {
     const onStop = vi.fn()
     render(
-      <motionStage>
+      <MotionStage>
         <PlayerOverlay
           baseUrl="http://127.0.0.1:32400"
           context={{
@@ -41,7 +41,7 @@ describe('PlayerOverlay', () => {
           playback={{ ...initialMpvPlaybackState(), paused: false, durationMs: 120_000 }}
           onStop={onStop}
         />
-      </motionStage>,
+      </MotionStage>,
     )
 
     expect(screen.getByText(/Heat · 1995 · Direct play · 1080p/)).toBeInTheDocument()
@@ -50,6 +50,6 @@ describe('PlayerOverlay', () => {
   })
 })
 
-function motionStage({ children }: { children: React.ReactNode }) {
+function MotionStage({ children }: { children: React.ReactNode }) {
   return <div className="player-stage">{children}</div>
 }
