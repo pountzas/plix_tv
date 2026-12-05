@@ -8,6 +8,7 @@ pub enum PlayerError {
 
 pub trait MediaPlayer {
     fn load_with_start(&mut self, url: &str, start_ms: Option<u64>) -> Result<(), PlayerError>;
+    #[allow(dead_code)]
     fn load(&mut self, url: &str) -> Result<(), PlayerError> {
         self.load_with_start(url, None)
     }

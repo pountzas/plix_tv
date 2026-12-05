@@ -110,7 +110,8 @@ fn ensure_video_surface(
 
 fn wire_player_mpv_events(app: &tauri::AppHandle) {
     let handle = app.clone();
-    let Ok(mut player) = app.state::<AppPlayer>().0.lock() else {
+    let player_state = app.state::<AppPlayer>();
+    let Ok(mut player) = player_state.0.lock() else {
         return;
     };
     player.set_line_handler(move |line| {
