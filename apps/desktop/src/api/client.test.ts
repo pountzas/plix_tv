@@ -344,6 +344,62 @@ describe('PlixClient', () => {
     )
   })
 
+  it('listDevices', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => [
+        {
+          id: 'dev-1',
+          name: 'Pixel 8',
+          kind: 'phone',
+          lastSeenAt: 1_700_000_000_000,
+        },
+      ],
+    })
+    vi.stubGlobal('fetch', fetchMock)
+
+    const client = createClient('http://127.0.0.1:32400')
+    const devices = await client.listDevices()
+
+    expect(devices[0].name).toBe('Pixel 8')
+    expect(fetchMock).toHaveBeenCalledWith(
+      'http://127.0.0.1:32400/api/devices',
+    )
+  })
+
+  it('deleteDevice', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({ ok: true, status: 204 })
+    vi.stubGlobal('fetch', fetchMock)
+
+    const client = createClient('http://127.0.0.1:32400')
+    await client.deleteDevice('dev-1')
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      'http://127.0.0.1:32400/api/devices/dev-1',
+      { method: 'DELETE' },
+    )
+  })
+
+  it('getServerInfo', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        name: 'NIKOS-PC',
+        version: '0.4.0',
+        apiVersion: '0.3.0-slice3',
+      }),
+    })
+    vi.stubGlobal('fetch', fetchMock)
+
+    const client = createClient('http://127.0.0.1:32400')
+    const info = await client.getServerInfo()
+
+    expect(info.name).toBe('NIKOS-PC')
+    expect(fetchMock).toHaveBeenCalledWith(
+      'http://127.0.0.1:32400/api/server',
+    )
+  })
+
   it('getLibraryScanStatus', async () => {
     const fetchMock = vi.fn().mockResolvedValue({
       ok: true,
