@@ -38,6 +38,176 @@ html.player-active .app-view[aria-label='Player'] {
   color: var(--color-text-muted);
 }
 
+.libraries-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin-bottom: var(--space-4);
+}
+
+.libraries-header h1 {
+  margin-bottom: 0;
+}
+
+.libraries-header__add,
+.library-card__scan,
+.library-add-form button {
+  padding: var(--space-2) var(--space-4);
+  border: 1px solid var(--color-accent-border);
+  background: var(--color-accent-bg);
+  color: var(--color-text);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+
+.library-card__scan:disabled,
+.library-add-form button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.library-card-list {
+  list-style: none;
+  padding: 0;
+  margin: 0 0 var(--space-5);
+  display: grid;
+  gap: var(--space-3);
+}
+
+.library-card {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+}
+
+.library-card__name {
+  font-size: 1.125rem;
+  margin: 0 0 var(--space-2);
+}
+
+.library-card__meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: 0.875rem;
+}
+
+.library-card__path {
+  font-family: var(--font-mono);
+  word-break: break-all;
+}
+
+.library-card__last-scan,
+.library-card__scanning {
+  margin: var(--space-2) 0 0;
+  font-size: 0.875rem;
+  color: var(--color-text-muted);
+}
+
+.library-card__scanning {
+  color: var(--color-accent);
+}
+
+.library-add-panel {
+  padding: var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--color-surface) 88%, var(--color-bg));
+  max-width: 32rem;
+}
+
+.library-add-panel h2 {
+  margin-top: 0;
+}
+
+.library-add-panel__hint {
+  margin: 0 0 var(--space-4);
+  color: var(--color-text-muted);
+  font-size: 0.875rem;
+}
+
+.library-add-panel__error {
+  color: var(--color-danger);
+  margin: var(--space-3) 0 0;
+}
+
+.library-add-form {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.library-add-form label {
+  display: grid;
+  gap: var(--space-1);
+  color: var(--color-text-muted);
+}
+
+.library-add-form input,
+.library-add-form select {
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--color-border);
+  background: var(--color-surface);
+  color: var(--color-text);
+  border-radius: var(--radius-sm);
+}
+
+.library-add-form__path-row {
+  display: flex;
+  gap: var(--space-2);
+}
+
+.library-add-form__path-row input {
+  flex: 1;
+  min-width: 0;
+}
+
+.library-add-form__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.library-add-form__cancel {
+  border-color: var(--color-border) !important;
+  background: var(--color-surface) !important;
+}
+
+.libraries-toast {
+  position: fixed;
+  right: var(--space-5);
+  bottom: var(--space-5);
+  z-index: 20;
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  max-width: min(28rem, calc(100vw - 2 * var(--space-5)));
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--color-accent-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  box-shadow: 0 0.5rem 1.5rem color-mix(in srgb, var(--color-bg) 65%, transparent);
+}
+
+.libraries-toast__dismiss {
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--color-text-muted);
+  font-size: 1.25rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
 .library-form {
   display: grid;
   gap: var(--space-3);
