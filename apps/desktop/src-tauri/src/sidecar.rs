@@ -3,7 +3,9 @@ use std::net::{Ipv4Addr, Shutdown, SocketAddr, TcpStream};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
+use serde::Deserialize;
 use tauri::AppHandle;
+use tauri::Emitter;
 use tauri_plugin_shell::process::CommandChild;
 use tauri_plugin_shell::ShellExt;
 use thiserror::Error;
@@ -13,6 +15,21 @@ pub const HEALTH_HOST: &str = "127.0.0.1";
 pub const HEALTH_PORT: u16 = 32400;
 pub const HEALTH_PATH: &str = "/health";
 const PLIX_HEALTH_BODY: &str = r#""status":"ok""#;
+
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct PlixHealthInfo {
+    pub status: String,
+    pub version: String,
+    pub lan: bool,
+}
+
+pub fn bundled_media_server_version() -> &'static str {
+    env!("PLIX_MEDIA_SERVER_VERSION")
+}
+
+pub fn health_socket_addr() -> SocketAddr {
+    SocketAddr::from((Ipv4Addr::LOCALHOST, HEALTH_PORT))
+}
 
 #[derive(Debug, Error)]
 pub enum SidecarError {
@@ -151,14 +168,19 @@ impl Killable for SidecarChild {
 }
 
 pub fn plix_health_response_once() -> Result<String, SidecarError> {
-    let addr = SocketAddr::from((Ipv4Addr::LOCALHOST, HEALTH_PORT));
+    plix_health_response_once_at(health_socket_addr())
+}
+
+pub fn plix_health_response_once_at(addr: SocketAddr) -> Result<String, SidecarError> {
     let mut stream = TcpStream::connect_timeout(&addr, Duration::from_secs(2))
         .map_err(|err| SidecarError::NotReady(format!("connect {addr}: {err}")))?;
     stream
         .set_read_timeout(Some(Duration::from_secs(2)))
         .map_err(|err| SidecarError::NotReady(err.to_string()))?;
+    let host = addr.ip().to_string();
+    let port = addr.port();
     let request = format!(
-        "GET {HEALTH_PATH} HTTP/1.1\r\nHost: {HEALTH_HOST}:{HEALTH_PORT}\r\nConnection: close\r\n\r\n"
+        "GET {HEALTH_PATH} HTTP/1.1\r\nHost: {host}:{port}\r\nConnection: close\r\n\r\n"
     );
     stream
         .write_all(request.as_bytes())
@@ -191,8 +213,35 @@ fn split_http_response(response: &str) -> (Option<&str>, &str, &str) {
     (status_line, head, body)
 }
 
+pub fn parse_plix_health_info(response: &str) -> Result<PlixHealthInfo, SidecarError> {
+    let (_status_line, _headers, body) = split_http_response(response);
+    serde_json::from_str(body.trim()).map_err(|err| {
+        SidecarError::NotReady(format!("GET /health JSON parse failed: {err}"))
+    })
+}
+
+pub fn plix_health_matches_desired(info: &PlixHealthInfo, lan_enabled: bool) -> Result<(), SidecarError> {
+    if info.status != "ok" {
+        return Err(SidecarError::NotReady(
+            "GET /health status was not ok".into(),
+        ));
+    }
+    let expected_version = bundled_media_server_version();
+    if info.version != expected_version || info.lan != lan_enabled {
+        return Err(SidecarError::NotReady(format!(
+            "existing media-server version {} (lan={}) does not match bundled {expected_version} (lan={lan_enabled})",
+            info.version, info.lan
+        )));
+    }
+    Ok(())
+}
+
 pub fn plix_health_ok_once() -> Result<(), SidecarError> {
-    let response = plix_health_response_once()?;
+    plix_health_ok_once_at(health_socket_addr())
+}
+
+pub fn plix_health_ok_once_at(addr: SocketAddr) -> Result<(), SidecarError> {
+    let response = plix_health_response_once_at(addr)?;
     if plix_health_response_is_ok(&response) {
         Ok(())
     } else {
@@ -203,12 +252,22 @@ pub fn plix_health_ok_once() -> Result<(), SidecarError> {
 }
 
 pub fn wait_for_plix_health(timeout: Duration) -> Result<(), SidecarError> {
+    wait_for_plix_health_at(health_socket_addr(), timeout)
+}
+
+pub fn wait_for_plix_health_at(addr: SocketAddr, timeout: Duration) -> Result<(), SidecarError> {
+    wait_for_plix_health_at_with(addr, timeout, plix_health_ok_once_at)
+}
+
+pub fn wait_for_plix_health_at_with(
+    addr: SocketAddr,
+    timeout: Duration,
+    mut probe: impl FnMut(SocketAddr) -> Result<(), SidecarError>,
+) -> Result<(), SidecarError> {
     let deadline = Instant::now() + timeout;
-    let mut last_err = SidecarError::NotReady(format!(
-        "no Plix health response on {HEALTH_HOST}:{HEALTH_PORT}"
-    ));
+    let mut last_err = SidecarError::NotReady(format!("no Plix health response on {addr}"));
     while Instant::now() < deadline {
-        match plix_health_ok_once() {
+        match probe(addr) {
             Ok(()) => return Ok(()),
             Err(err) => {
                 last_err = err;
@@ -217,6 +276,23 @@ pub fn wait_for_plix_health(timeout: Duration) -> Result<(), SidecarError> {
         }
     }
     Err(last_err)
+}
+
+pub fn wait_for_plix_health_down(timeout: Duration) -> Result<(), SidecarError> {
+    wait_for_plix_health_down_at(health_socket_addr(), timeout)
+}
+
+pub fn wait_for_plix_health_down_at(addr: SocketAddr, timeout: Duration) -> Result<(), SidecarError> {
+    let deadline = Instant::now() + timeout;
+    while Instant::now() < deadline {
+        if plix_health_ok_once_at(addr).is_err() {
+            return Ok(());
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    Err(SidecarError::NotReady(format!(
+        "127.0.0.1 health on {addr} still responds after stop"
+    )))
 }
 
 pub fn lan_pref_path(app_data_dir: &Path) -> std::path::PathBuf {
@@ -334,8 +410,8 @@ pub fn spawn_media_server_child(
         .spawn()
         .map_err(|e| SidecarError::Spawn(e.to_string()))?;
 
-    wait_for_plix_health(Duration::from_secs(15))?;
-    if plix_health_ok_once().is_err() {
+    wait_for_plix_health_at(health_socket_addr(), Duration::from_secs(15))?;
+    if plix_health_ok_once_at(health_socket_addr()).is_err() {
         let _ = child.kill();
         return Err(SidecarError::Spawn(
             "media-server exited before health checks passed".into(),
@@ -349,8 +425,19 @@ pub fn ensure_media_server(
     db_path: &Path,
     lan_enabled: bool,
 ) -> Result<SidecarAttach, SidecarError> {
-    if plix_health_ok_once().is_ok() {
-        return Ok(SidecarAttach::External);
+    let addr = health_socket_addr();
+    match plix_health_response_once_at(addr) {
+        Err(_) => {}
+        Ok(response) if plix_health_response_is_ok(&response) => {
+            let info = parse_plix_health_info(&response)?;
+            plix_health_matches_desired(&info, lan_enabled)?;
+            return Ok(SidecarAttach::External);
+        }
+        Ok(_) => {
+            return Err(SidecarError::NotReady(format!(
+                "{addr} is in use but did not return Plix /health"
+            )));
+        }
     }
 
     Ok(SidecarAttach::Managed(spawn_media_server_child(
@@ -373,8 +460,68 @@ pub fn respawn_media_server(
     spawn_media_server_child(app, db_path, lan_enabled)
 }
 
+pub fn restart_managed_media_server_for_lan(
+    external_server: bool,
+    previous_lan: bool,
+    desired_lan: bool,
+    kill_managed_child: impl FnOnce(),
+    respawn_with_lan: impl Fn(bool) -> Result<SidecarChild, SidecarError>,
+) -> Result<SidecarChild, SidecarError> {
+    restart_managed_media_server_for_lan_with(
+        external_server,
+        previous_lan,
+        desired_lan,
+        kill_managed_child,
+        || wait_for_plix_health_down(Duration::from_secs(3)),
+        respawn_with_lan,
+    )
+}
+
+pub fn restart_managed_media_server_for_lan_with(
+    external_server: bool,
+    previous_lan: bool,
+    desired_lan: bool,
+    kill_managed_child: impl FnOnce(),
+    wait_health_down: impl FnOnce() -> Result<(), SidecarError>,
+    respawn_with_lan: impl Fn(bool) -> Result<SidecarChild, SidecarError>,
+) -> Result<SidecarChild, SidecarError> {
+    if external_server {
+        return Err(SidecarError::Spawn(
+            "cannot change LAN mode while reusing an external media-server on the health port".into(),
+        ));
+    }
+    kill_managed_child();
+    wait_health_down()?;
+    match respawn_with_lan(desired_lan) {
+        Ok(child) => Ok(child),
+        Err(err) => {
+            let _ = respawn_with_lan(previous_lan);
+            Err(err)
+        }
+    }
+}
+
+pub fn emit_sidecar_startup(app: &AppHandle, status: &SidecarStartupStatus) {
+    let _ = app.emit("sidecar-startup", status);
+}
+
+pub fn attach_media_server_in_background<F>(
+    app: AppHandle,
+    db_path: PathBuf,
+    lan_enabled: bool,
+    on_complete: F,
+) where
+    F: FnOnce(&AppHandle, Result<SidecarAttach, SidecarError>) + Send + 'static,
+{
+    tauri::async_runtime::spawn_blocking(move || {
+        let result = ensure_media_server(&app, &db_path, lan_enabled);
+        on_complete(&app, result);
+    });
+}
+
 #[cfg(test)]
 mod tests {
+    use std::net::TcpListener;
     use std::path::PathBuf;
 
     use super::*;
@@ -533,7 +680,145 @@ mod tests {
 
     #[test]
     fn wait_for_plix_health_times_out_when_port_is_closed() {
-        let err = wait_for_plix_health(Duration::from_millis(250)).unwrap_err();
+        let listener = TcpListener::bind("127.0.0.1:0").expect("bind ephemeral port");
+        let addr = listener.local_addr().expect("local addr");
+        drop(listener);
+        let err = wait_for_plix_health_at(addr, Duration::from_millis(250)).unwrap_err();
         assert!(matches!(err, SidecarError::NotReady(_)));
+    }
+
+    #[test]
+    fn wait_for_plix_health_at_retries_until_probe_succeeds() {
+        use std::sync::atomic::{AtomicU32, Ordering};
+
+        let attempts = AtomicU32::new(0);
+        let addr = SocketAddr::from((Ipv4Addr::LOCALHOST, 9));
+        wait_for_plix_health_at_with(addr, Duration::from_secs(1), |_| {
+            let count = attempts.fetch_add(1, Ordering::SeqCst);
+            if count < 2 {
+                Err(SidecarError::NotReady("not yet".into()))
+            } else {
+                Ok(())
+            }
+        })
+        .expect("retries");
+        assert!(attempts.load(Ordering::SeqCst) >= 3);
+    }
+
+    #[test]
+    fn plix_health_matches_desired_rejects_version_or_lan_mismatch() {
+        let version = bundled_media_server_version().to_string();
+        let ok = PlixHealthInfo {
+            status: "ok".into(),
+            version: version.clone(),
+            lan: true,
+        };
+        plix_health_matches_desired(&ok, true).expect("matching health");
+        let wrong_lan = PlixHealthInfo {
+            lan: false,
+            ..ok.clone()
+        };
+        assert!(plix_health_matches_desired(&wrong_lan, true).is_err());
+        let wrong_version = PlixHealthInfo {
+            version: "9.9.9".into(),
+            ..ok
+        };
+        assert!(plix_health_matches_desired(&wrong_version, true).is_err());
+    }
+
+    #[derive(Debug, Default)]
+    struct CountingFakeChild {
+        kills: u32,
+    }
+
+    impl Killable for CountingFakeChild {
+        fn kill(&mut self) {
+            self.kills += 1;
+        }
+    }
+
+      #[test]
+    fn restart_managed_lan_rejects_external_server() {
+        let mut child = CountingFakeChild::default();
+        let result = restart_managed_media_server_for_lan_with(
+            true,
+            false,
+            true,
+            || child.kill(),
+            || Ok(()),
+            |_| Err(SidecarError::Spawn("should not respawn".into())),
+        );
+        assert!(matches!(result, Err(SidecarError::Spawn(_))));
+        assert_eq!(child.kills, 0);
+    }
+
+    #[test]
+    fn restart_managed_lan_fails_when_health_stays_up_after_kill() {
+        let mut child = CountingFakeChild::default();
+        let result = restart_managed_media_server_for_lan_with(
+            false,
+            false,
+            true,
+            || child.kill(),
+            || {
+                Err(SidecarError::NotReady(
+                    "127.0.0.1 health still responds after stop".into(),
+                ))
+            },
+            |_| Err(SidecarError::Spawn("should not respawn".into())),
+        );
+        assert!(matches!(result, Err(SidecarError::NotReady(_))));
+        assert_eq!(child.kills, 1);
+    }
+
+    #[test]
+    fn restart_managed_lan_restores_previous_lan_when_respawn_fails() {
+        let mut child = CountingFakeChild::default();
+        let attempts = std::sync::Mutex::new(Vec::<bool>::new());
+        let result = restart_managed_media_server_for_lan_with(
+            false,
+            false,
+            true,
+            || child.kill(),
+            || Ok(()),
+            |lan| {
+                attempts.lock().expect("lock").push(lan);
+                Err(SidecarError::Spawn("spawn failed".into()))
+            },
+        );
+        assert!(matches!(result, Err(SidecarError::Spawn(_))));
+        assert_eq!(*attempts.lock().expect("lock"), vec![true, false]);
+        assert_eq!(child.kills, 1);
+    }
+
+    #[test]
+    fn wait_for_plix_health_down_at_succeeds_when_listener_stops() {
+        let (addr_tx, addr_rx) = std::sync::mpsc::channel();
+        let version = bundled_media_server_version();
+        std::thread::spawn(move || {
+            let listener = TcpListener::bind("127.0.0.1:0").expect("bind");
+            addr_tx
+                .send(listener.local_addr().expect("addr"))
+                .expect("addr");
+            if let Ok((mut stream, _)) = listener.accept() {
+                let body = format!(r#"{{"status":"ok","version":"{version}","lan":false}}"#);
+                let response = format!(
+                    "HTTP/1.1 200 OK\r\nContent-Length: {}\r\n\r\n{body}",
+                    body.len()
+                );
+                let _ = stream.write_all(response.as_bytes());
+                let _ = stream.shutdown(Shutdown::Write);
+            }
+            drop(listener);
+        });
+        let addr = addr_rx.recv().expect("server addr");
+        let deadline = Instant::now() + Duration::from_secs(1);
+        while Instant::now() < deadline {
+            if plix_health_ok_once_at(addr).is_ok() {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        wait_for_plix_health_down_at(addr, Duration::from_secs(1)).expect("health down");
     }
 }

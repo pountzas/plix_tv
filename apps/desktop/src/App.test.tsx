@@ -380,6 +380,40 @@ describe('browse and play UI', () => {
     expect(startPairing).toHaveBeenCalledTimes(1)
   })
 
+  it('shows_sidecar_failed_banner_with_retry', async () => {
+    const onRetrySidecarStartup = vi.fn().mockResolvedValue(undefined)
+    const client = createFakeClient()
+    const queryClient = new QueryClient({
+      defaultOptions: {
+        queries: { retry: false },
+        mutations: { retry: false },
+      },
+    })
+    render(
+      <QueryClientProvider client={queryClient}>
+        <App
+          client={client}
+          baseUrl="http://127.0.0.1:32400"
+          resolveSidecarStartup={async () => ({
+            phase: 'failed',
+            detail: 'spawn timed out',
+          })}
+          onRetrySidecarStartup={onRetrySidecarStartup}
+        />
+      </QueryClientProvider>,
+    )
+
+    expect(
+      await screen.findByRole('alert', { name: '' }),
+    ).toBeTruthy()
+    expect(screen.getByText(/Media server failed to start/)).toBeTruthy()
+    expect(screen.getByText(/spawn timed out/)).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
+    await waitFor(() => {
+      expect(onRetrySidecarStartup).toHaveBeenCalledTimes(1)
+    })
+  })
+
   it('lan_toggle_invokes_set_lan_enabled', async () => {
     const onLanEnabledChange = vi.fn().mockResolvedValue(undefined)
     const client = createFakeClient()
