@@ -52,7 +52,9 @@ const episodes: EpisodeDto[] = [
 function mockClient(): PlixClient {
   return {
     completePairing: vi.fn(),
+    listLibraries: vi.fn(),
     listMovies: vi.fn(),
+    getMovie: vi.fn(),
     listShows: vi.fn(),
     getShow: vi.fn().mockResolvedValue(showDetail),
     listShowEpisodes: vi.fn().mockResolvedValue(episodes),

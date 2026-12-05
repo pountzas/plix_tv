@@ -292,6 +292,62 @@ test('listShows GETs /api/shows and returns the show array', async () => {
   ])
 })
 
+test('getMovie GETs movie detail with playback metadata', async () => {
+  let url = ''
+  let authHeader: string | null = null
+  const fetchImpl: typeof fetch = async (input, init) => {
+    url = fetchRequestUrl(input)
+    authHeader = new Headers(init?.headers).get('Authorization')
+    return new Response(
+      JSON.stringify({
+        id: 'm-heat',
+        title: 'Heat',
+        year: 1995,
+        libraryId: 'lib-movies',
+        fileName: 'Heat (1995).mkv',
+        durationMs: 10_200_000,
+        video: { codec: 'h264', width: 1920, height: 1080 },
+        audioTracks: [{ index: 1, codec: 'ac3', language: 'eng', channels: 6 }],
+        subtitleTracks: [{ index: 2, language: 'ell', codec: 'subrip' }],
+        progressMs: 6_312_000,
+        watched: false,
+      }),
+      { status: 200 },
+    )
+  }
+  const client = createClient({
+    baseUrl: 'http://192.168.1.5:32400',
+    fetchImpl,
+    token: 'tok_abc',
+  })
+  const movie = await client.getMovie('m/heat')
+  expect(url).toBe('http://192.168.1.5:32400/api/movies/m%2Fheat')
+  expect(authHeader).toBe('Bearer tok_abc')
+  expect(movie.fileName).toBe('Heat (1995).mkv')
+  expect(movie.progressMs).toBe(6_312_000)
+})
+
+test('listLibraries sends Authorization bearer', async () => {
+  let authHeader: string | null = null
+  const fetchImpl: typeof fetch = async (_input, init) => {
+    authHeader = new Headers(init?.headers).get('Authorization')
+    return new Response(
+      JSON.stringify([
+        { id: 'lib-movies', name: 'Movies', kind: 'movies', path: 'C:/Movies' },
+      ]),
+      { status: 200 },
+    )
+  }
+  const client = createClient({
+    baseUrl: 'http://192.168.1.5:32400',
+    fetchImpl,
+    token: 'tok_abc',
+  })
+  const libraries = await client.listLibraries()
+  expect(authHeader).toBe('Bearer tok_abc')
+  expect(libraries[0]?.name).toBe('Movies')
+})
+
 test('getShow GETs show detail with seasons and resume episode', async () => {
   let url = ''
   let authHeader: string | null = null
