@@ -1,6 +1,6 @@
-use std::io::{Read, Write};
 #[cfg(unix)]
 use std::io::{BufRead, BufReader};
+use std::io::{Read, Write};
 use std::path::PathBuf;
 use std::sync::Arc;
 
