@@ -1,5 +1,6 @@
 package tv.plix.pairing
 
+import tv.plix.api.ContinueWatchingItemDto
 import tv.plix.api.DeviceDto
 import tv.plix.api.EpisodeDto
 import tv.plix.api.MovieDto
@@ -15,6 +16,7 @@ class FakePlixApi(
     private val response: PairingComplete,
     private val movies: List<MovieDto> = emptyList(),
     private val shows: List<ShowDto> = emptyList(),
+    private val continueWatching: List<ContinueWatchingItemDto> = emptyList(),
     private val episodes: List<EpisodeDto> = emptyList(),
     private val session: PlaybackSessionDto =
         PlaybackSessionDto(mode = "direct_play", url = "/stream/m1", reason = null),
@@ -61,6 +63,8 @@ class FakePlixApi(
     override suspend fun listMovies(): List<MovieDto> = movies
 
     override suspend fun listShows(): List<ShowDto> = shows
+
+    override suspend fun listContinueWatching(): List<ContinueWatchingItemDto> = continueWatching
 
     override suspend fun listShowEpisodes(showId: String): List<EpisodeDto> = episodes
 
