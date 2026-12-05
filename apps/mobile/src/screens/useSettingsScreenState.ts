@@ -2,6 +2,9 @@ import { useMemo, useState } from 'react'
 import { createClient } from '../api/client'
 import type { PlixClient } from '../api/types'
 import type { KeyValueStore } from '../pairing/pairingStore'
+import type { UpdatesClient } from '../updates/updatesClient'
+import { runtimeUpdatesClient } from '../updates/runtimeUpdatesClient'
+import { useSettingsAppUpdates } from './useSettingsAppUpdates'
 import { useSettingsPairingBootstrap } from './useSettingsPairingBootstrap'
 import { useSettingsServerStatus } from './useSettingsServerStatus'
 import { useSettingsUnpair } from './useSettingsUnpair'
@@ -9,6 +12,7 @@ import { useSettingsUnpair } from './useSettingsUnpair'
 export function useSettingsScreenState(input: {
   onNeedPair: () => void
   store?: KeyValueStore
+  updatesClient?: UpdatesClient
 }) {
   const bootstrap = useSettingsPairingBootstrap(input)
   const [licensesOpen, setLicensesOpen] = useState(false)
@@ -31,6 +35,7 @@ export function useSettingsScreenState(input: {
     bootstrap.kvStore,
     input.onNeedPair,
   )
+  const appUpdates = useSettingsAppUpdates(input.updatesClient ?? runtimeUpdatesClient)
   return {
     ready: bootstrap.ready,
     pairing: bootstrap.pairing,
@@ -49,5 +54,6 @@ export function useSettingsScreenState(input: {
     onUnpair: unpair.onUnpair,
     onForgetLocally: unpair.onForgetLocally,
     cycleSubtitleMode: bootstrap.cycleSubtitleMode,
+    ...appUpdates,
   }
 }

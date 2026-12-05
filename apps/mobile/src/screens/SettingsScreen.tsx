@@ -1,6 +1,7 @@
 import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import type { KeyValueStore } from '../pairing/pairingStore'
+import type { UpdatesClient } from '../updates/updatesClient'
 import { colors, fonts, radius, spacing, typography } from '../theme/tokens'
 import { ServerHealthBadge } from './ServerHealthBadge'
 import { SettingsUnpairSection } from './SettingsUnpairSection'
@@ -19,11 +20,12 @@ import { useSettingsScreenState } from './useSettingsScreenState'
 type SettingsScreenProps = {
   onNeedPair: () => void
   store?: KeyValueStore
+  updatesClient?: UpdatesClient
 }
 
-export function SettingsScreen({ onNeedPair, store }: SettingsScreenProps) {
+export function SettingsScreen({ onNeedPair, store, updatesClient }: SettingsScreenProps) {
   const insets = useSafeAreaInsets()
-  const state = useSettingsScreenState({ onNeedPair, store })
+  const state = useSettingsScreenState({ onNeedPair, store, updatesClient })
 
   if (!state.ready || state.prefs === null || state.pairing === null) {
     return (
@@ -103,6 +105,45 @@ export function SettingsScreen({ onNeedPair, store }: SettingsScreenProps) {
             {formatAboutVersion(getMobileAppVersion(), apiVersion)}
           </Text>
         </View>
+        <View style={styles.row}>
+          <Text style={styles.rowLabel}>Runtime</Text>
+          <Text style={styles.rowValue}>{state.aboutRows.runtimeVersion}</Text>
+        </View>
+        <View style={styles.row}>
+          <Text style={styles.rowLabel}>Channel</Text>
+          <Text style={styles.rowValue}>{state.aboutRows.channel}</Text>
+        </View>
+        <View style={styles.row}>
+          <Text style={styles.rowLabel}>Update ID</Text>
+          <Text style={styles.rowValue}>{state.aboutRows.updateId}</Text>
+        </View>
+        <View style={styles.row}>
+          <Text style={styles.rowLabel}>Bundle</Text>
+          <Text style={styles.rowValue}>{state.aboutRows.bundle}</Text>
+        </View>
+        <Pressable
+          style={[
+            styles.secondaryButton,
+            state.updateCheckDisabled ? styles.buttonDisabled : undefined,
+          ]}
+          onPress={() => void state.runUpdateCheck()}
+          disabled={state.updateCheckDisabled}
+        >
+          <Text style={styles.secondaryButtonText}>
+            {state.updateCheckBusy ? 'Checking…' : 'Check for updates'}
+          </Text>
+        </Pressable>
+        {state.statusLine ? <Text style={shared.healthMono}>{state.statusLine}</Text> : null}
+        {state.errorLine ? <Text style={styles.errorText}>{state.errorLine}</Text> : null}
+        {state.showRestart ? (
+          <Pressable
+            style={styles.secondaryButton}
+            onPress={() => void state.applyRestart()}
+            disabled={state.updateCheckBusy}
+          >
+            <Text style={styles.secondaryButtonText}>Restart to apply</Text>
+          </Pressable>
+        ) : null}
         <Pressable
           style={styles.linkButton}
           onPress={() => { state.setLicensesOpen(true); }}
