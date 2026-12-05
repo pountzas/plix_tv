@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { createClient } from './api/client'
 import type { PlixClient } from './api/types'
 import type { PlayOptions } from './lib/playback'
@@ -13,6 +13,17 @@ import { SettingsView } from './views/SettingsView'
 import { ShowsView } from './views/ShowsView'
 import './App.css'
 
+export type SidecarStartupPhase =
+  | 'starting'
+  | 'ready_managed'
+  | 'ready_external'
+  | 'failed'
+
+export type SidecarStartupStatus = {
+  phase: SidecarStartupPhase
+  detail?: string | null
+}
+
 export type AppProps = {
   client?: PlixClient
   onPlay?: (streamUrl: string, options?: PlayOptions) => void | Promise<void>
@@ -24,6 +35,11 @@ export type AppProps = {
   resolveAppVersion?: () => Promise<string>
   resolveTmdbConfigured?: () => Promise<boolean>
   onOpenLogFolder?: () => Promise<void>
+  resolveSidecarStartup?: () => Promise<SidecarStartupStatus>
+  subscribeSidecarStartup?: (
+    listener: (status: SidecarStartupStatus) => void,
+  ) => () => void
+  onRetrySidecarStartup?: () => void | Promise<void>
 }
 
 export function App({
@@ -37,11 +53,43 @@ export function App({
   resolveAppVersion,
   resolveTmdbConfigured,
   onOpenLogFolder,
+  resolveSidecarStartup,
+  subscribeSidecarStartup,
+  onRetrySidecarStartup,
 }: AppProps) {
   const plixClient = client ?? createClient(baseUrl)
   const view = useAppViewStore((state) => state.view)
   const [lanEnabled, setLanEnabled] = useState(initialLanEnabled)
   const [lanAddress, setLanAddress] = useState<string | null>(null)
+  const [sidecarStartup, setSidecarStartup] = useState<SidecarStartupStatus | null>(
+    null,
+  )
+
+  const applySidecarStartup = useCallback((status: SidecarStartupStatus) => {
+    setSidecarStartup(status)
+  }, [])
+
+  useEffect(() => {
+    if (resolveSidecarStartup == null) {
+      return
+    }
+    let active = true
+    void resolveSidecarStartup().then((status) => {
+      if (active) {
+        applySidecarStartup(status)
+      }
+    })
+    return () => {
+      active = false
+    }
+  }, [applySidecarStartup, resolveSidecarStartup])
+
+  useEffect(() => {
+    if (subscribeSidecarStartup == null) {
+      return
+    }
+    return subscribeSidecarStartup(applySidecarStartup)
+  }, [applySidecarStartup, subscribeSidecarStartup])
 
   useEffect(() => {
     if (!lanEnabled || resolveLanAddress == null) {
@@ -64,10 +112,36 @@ export function App({
     }
   }, [lanEnabled, resolveLanAddress])
 
+  const showSidecarFailed =
+    sidecarStartup?.phase === 'failed' && onRetrySidecarStartup != null
+
   return (
     <div className="app-shell">
       <Sidebar client={plixClient} baseUrl={baseUrl} />
       <main className="app-main">
+        {showSidecarFailed ? (
+          <div
+            className="sidecar-startup-banner"
+            role="alert"
+            aria-live="polite"
+          >
+            <p>
+              Media server failed to start
+              {sidecarStartup.detail != null && sidecarStartup.detail !== ''
+                ? `: ${sidecarStartup.detail}`
+                : '.'}
+            </p>
+            <button
+              type="button"
+              className="sidecar-startup-retry"
+              onClick={() => {
+                void onRetrySidecarStartup()
+              }}
+            >
+              Retry
+            </button>
+          </div>
+        ) : null}
         {view === 'movies' ? (
           <LibraryView
             client={plixClient}

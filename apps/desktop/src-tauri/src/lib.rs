@@ -351,25 +351,56 @@ fn get_lan_enabled(app: tauri::AppHandle) -> Result<bool, String> {
     Ok(sidecar::read_lan_enabled(&app_data))
 }
 
-#[tauri::command]
-fn set_lan_enabled(app: tauri::AppHandle, enabled: bool) -> Result<(), String> {
-    let app_data = app.path().app_data_dir().map_err(|e| e.to_string())?;
-    sidecar::write_lan_enabled(&app_data, enabled).map_err(|e| e.to_string())?;
+fn set_sidecar_startup_failed(app: &tauri::AppHandle, message: String) {
+    let sidecar_state = app.state::<AppSidecar>();
+    let lock = sidecar_state.0.lock();
+    let Ok(mut manager) = lock else {
+        return;
+    };
+    manager.startup = sidecar::SidecarStartupStatus::failed(message);
+    sidecar::emit_sidecar_startup(app, &manager.startup);
+}
 
+fn set_lan_enabled_blocking(app: tauri::AppHandle, enabled: bool) -> Result<(), String> {
+    let app_data = app.path().app_data_dir().map_err(|e| e.to_string())?;
+    let previous_lan = sidecar::read_lan_enabled(&app_data);
     let db_path = app_data.join("media.db");
-    {
+
+    let external_server = {
         let sidecar_state = app.state::<AppSidecar>();
-        let mut manager = sidecar_state
+        let manager = sidecar_state
             .0
             .lock()
             .map_err(|_| "sidecar lock poisoned".to_string())?;
-        if let Some(mut child) = manager.child.take() {
-            child.kill();
-        }
-    }
+        manager.external_server
+    };
 
-    let child =
-        sidecar::respawn_media_server(&app, &db_path, enabled).map_err(|e| e.to_string())?;
+    let app_for_kill = app.clone();
+    let child = match sidecar::restart_managed_media_server_for_lan(
+        external_server,
+        previous_lan,
+        enabled,
+        move || {
+            let sidecar_state = app_for_kill.state::<AppSidecar>();
+            let Ok(mut manager) = sidecar_state.0.lock() else {
+                return;
+            };
+            if let Some(mut child) = manager.child.take() {
+                child.kill();
+            }
+        },
+        |lan| sidecar::respawn_media_server(&app, &db_path, lan),
+    ) {
+        Ok(child) => child,
+        Err(err) => {
+            let message = err.to_string();
+            set_sidecar_startup_failed(&app, message.clone());
+            return Err(message);
+        }
+    };
+
+    sidecar::write_lan_enabled(&app_data, enabled).map_err(|e| e.to_string())?;
+
     let sidecar_state = app.state::<AppSidecar>();
     let mut manager = sidecar_state
         .0
@@ -379,6 +410,87 @@ fn set_lan_enabled(app: tauri::AppHandle, enabled: bool) -> Result<(), String> {
     manager.external_server = false;
     manager.startup = sidecar::SidecarStartupStatus::ready_managed();
     manager.keep_alive = true;
+    sidecar::emit_sidecar_startup(&app, &manager.startup);
+    Ok(())
+}
+
+#[tauri::command]
+async fn set_lan_enabled(app: tauri::AppHandle, enabled: bool) -> Result<(), String> {
+    let app_data = app.path().app_data_dir().map_err(|e| e.to_string())?;
+    if enabled == sidecar::read_lan_enabled(&app_data) {
+        return Ok(());
+    }
+
+    {
+        let sidecar_state = app.state::<AppSidecar>();
+        let manager = sidecar_state
+            .0
+            .lock()
+            .map_err(|_| "sidecar lock poisoned".to_string())?;
+        if manager.external_server {
+            return Err(
+                "cannot change LAN mode while reusing an external media-server on the health port"
+                    .to_string(),
+            );
+        }
+    }
+
+    let app_for_task = app.clone();
+    tauri::async_runtime::spawn_blocking(move || set_lan_enabled_blocking(app_for_task, enabled))
+        .await
+        .map_err(|err| format!("LAN toggle task failed: {err}"))?
+}
+
+fn apply_sidecar_attach(app: &tauri::AppHandle, attach: Result<sidecar::SidecarAttach, sidecar::SidecarError>) {
+    let sidecar_state = app.state::<AppSidecar>();
+    let Ok(mut manager) = sidecar_state.0.lock() else {
+        return;
+    };
+    match attach {
+        Ok(sidecar::SidecarAttach::Managed(child)) => {
+            manager.set_child(child);
+            manager.external_server = false;
+            manager.startup = sidecar::SidecarStartupStatus::ready_managed();
+            manager.keep_alive = true;
+        }
+        Ok(sidecar::SidecarAttach::External) => {
+            manager.external_server = true;
+            manager.startup = sidecar::SidecarStartupStatus::ready_external();
+            manager.keep_alive = true;
+            log::info!(
+                "reusing existing media-server on 127.0.0.1:{}",
+                sidecar::HEALTH_PORT
+            );
+        }
+        Err(err) => {
+            manager.startup = sidecar::SidecarStartupStatus::failed(err.to_string());
+            log::error!("media-server sidecar: {err}");
+        }
+    }
+    sidecar::emit_sidecar_startup(app, &manager.startup);
+}
+
+fn start_sidecar_attach(app: tauri::AppHandle, db_path: PathBuf, lan_enabled: bool) {
+    sidecar::attach_media_server_in_background(app, db_path, lan_enabled, |app, result| {
+        apply_sidecar_attach(app, result);
+    });
+}
+
+#[tauri::command]
+async fn retry_sidecar_startup(app: tauri::AppHandle) -> Result<(), String> {
+    let app_data = app.path().app_data_dir().map_err(|e| e.to_string())?;
+    let db_path = app_data.join("media.db");
+    let lan_enabled = sidecar::read_lan_enabled(&app_data);
+    {
+        let sidecar_state = app.state::<AppSidecar>();
+        let mut manager = sidecar_state
+            .0
+            .lock()
+            .map_err(|_| "sidecar lock poisoned".to_string())?;
+        manager.startup = sidecar::SidecarStartupStatus::starting();
+        sidecar::emit_sidecar_startup(&app, &manager.startup);
+    }
+    start_sidecar_attach(app, db_path, lan_enabled);
     Ok(())
 }
 
@@ -424,6 +536,7 @@ pub fn run() {
             get_sidecar_startup,
             is_tmdb_api_key_configured,
             open_log_folder,
+            retry_sidecar_startup,
             set_lan_enabled
         ])
         .on_window_event(|window, event| {
@@ -512,40 +625,15 @@ pub fn run() {
 
             wire_player_mpv_events(app.handle());
 
-            match sidecar::ensure_media_server(app.handle(), &db_path, lan_enabled) {
-                Ok(sidecar::SidecarAttach::Managed(child)) => {
-                    let sidecar_state = app.state::<AppSidecar>();
-                    let mut manager = sidecar_state
-                        .0
-                        .lock()
-                        .map_err(|_| "sidecar lock poisoned")?;
-                    manager.set_child(child);
-                    manager.external_server = false;
-                    manager.startup = sidecar::SidecarStartupStatus::ready_managed();
-                    manager.keep_alive = true;
-                }
-                Ok(sidecar::SidecarAttach::External) => {
-                    let sidecar_state = app.state::<AppSidecar>();
-                    let mut manager = sidecar_state
-                        .0
-                        .lock()
-                        .map_err(|_| "sidecar lock poisoned")?;
-                    manager.external_server = true;
-                    manager.startup = sidecar::SidecarStartupStatus::ready_external();
-                    manager.keep_alive = true;
-                    log::info!(
-                        "reusing existing media-server on 127.0.0.1:{}",
-                        sidecar::HEALTH_PORT
-                    );
-                }
-                Err(err) => {
-                    let sidecar_state = app.state::<AppSidecar>();
-                    if let Ok(mut manager) = sidecar_state.0.lock() {
-                        manager.startup = sidecar::SidecarStartupStatus::failed(err.to_string());
-                    }
-                    log::error!("media-server sidecar: {err}");
-                }
+            {
+                let sidecar_state = app.state::<AppSidecar>();
+                let mut manager = sidecar_state
+                    .0
+                    .lock()
+                    .map_err(|_| "sidecar lock poisoned")?;
+                manager.startup = sidecar::SidecarStartupStatus::starting();
             }
+            start_sidecar_attach(app.handle().clone(), db_path, lan_enabled);
 
             Ok(())
         })

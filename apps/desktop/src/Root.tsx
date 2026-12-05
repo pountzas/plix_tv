@@ -1,6 +1,7 @@
 import { invoke } from '@tauri-apps/api/core'
+import { listen } from '@tauri-apps/api/event'
 import { useEffect, useState } from 'react'
-import { App } from './App.tsx'
+import { App, type SidecarStartupStatus } from './App.tsx'
 import type { PlayOptions } from './lib/playback'
 
 async function handlePlay(streamUrl: string, options?: PlayOptions) {
@@ -55,6 +56,28 @@ export function Root() {
         invoke<boolean>('is_tmdb_api_key_configured')
       }
       onOpenLogFolder={() => invoke('open_log_folder')}
+      resolveSidecarStartup={() =>
+        invoke<SidecarStartupStatus>('get_sidecar_startup')
+      }
+      subscribeSidecarStartup={(listener) => {
+        let disposed = false
+        let unlisten: (() => void) | undefined
+        void listen<SidecarStartupStatus>('sidecar-startup', (event) => {
+          if (!disposed) {
+            listener(event.payload)
+          }
+        }).then((stop) => {
+          unlisten = stop
+          if (disposed) {
+            stop()
+          }
+        })
+        return () => {
+          disposed = true
+          unlisten?.()
+        }
+      }}
+      onRetrySidecarStartup={() => invoke('retry_sidecar_startup')}
     />
   )
 }
