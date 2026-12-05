@@ -414,8 +414,8 @@ pub fn spawn_media_server_child(
         .spawn()
         .map_err(|e| SidecarError::Spawn(e.to_string()))?;
 
-    wait_for_plix_health_at(health_socket_addr(), Duration::from_secs(15))?;
-    if plix_health_ok_once_at(health_socket_addr()).is_err() {
+    wait_for_plix_health(Duration::from_secs(15))?;
+    if plix_health_ok_once().is_err() {
         let _ = child.kill();
         return Err(SidecarError::Spawn(
             "media-server exited before health checks passed".into(),
@@ -430,7 +430,7 @@ pub fn ensure_media_server(
     lan_enabled: bool,
 ) -> Result<SidecarAttach, SidecarError> {
     let addr = health_socket_addr();
-    match plix_health_response_once_at(addr) {
+    match plix_health_response_once() {
         Err(_) => {}
         Ok(response) if plix_health_response_is_ok(&response) => {
             let info = parse_plix_health_info(&response)?;
