@@ -120,6 +120,18 @@ class OkHttpPlixApiServerTest {
     }
 
     @Test
+    fun downloadAndroidTvApk_unsafeFileName_throwsWithoutRequest() = runTest {
+        val output = java.io.ByteArrayOutputStream()
+        val error =
+            assertFailsWith<PlixHttpException> {
+                api.downloadAndroidTvApk("../../evil.apk", output)
+            }
+
+        assertEquals(400, error.code)
+        assertEquals(0, server.requestCount)
+    }
+
+    @Test
     fun downloadAndroidTvApk_streamsBodyWithBearer() = runTest {
         server.enqueue(
             MockResponse()

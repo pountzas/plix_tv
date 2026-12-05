@@ -229,6 +229,12 @@ class OkHttpPlixApi(
 
     override suspend fun downloadAndroidTvApk(fileName: String, output: OutputStream) =
         withContext(Dispatchers.IO) {
+            if (!isSafeAndroidTvApkFileName(fileName)) {
+                throw PlixHttpException(
+                    400,
+                    "GET /updates/android-tv/$fileName rejected: unsafe APK file name",
+                )
+            }
             val request =
                 Request.Builder()
                     .url(apiUrl("updates", "android-tv", fileName))

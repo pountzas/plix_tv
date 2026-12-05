@@ -38,4 +38,28 @@ class ApkDownloaderTest {
         assertTrue(updatesDir.listFiles().isNullOrEmpty())
         updatesDir.deleteRecursively()
     }
+
+    @Test
+    fun downloadVerified_writesToFixedLocalName() = runTest {
+        val bytes = "safe-payload".encodeToByteArray()
+        val api = FakePlixApi(PairingComplete("d", "t", "c"))
+        val manifest =
+            UpdateManifestDto(
+                versionName = "0.5.0",
+                versionCode = 99,
+                sha256 = sha256Hex(bytes),
+                size = bytes.size.toLong(),
+                fileName = "plix-tv.apk",
+                minSdk = 23,
+            )
+        api.apkBytes = bytes
+        val updatesDir = Files.createTempDirectory("plix-apk-download").toFile()
+        val downloader = ApkDownloader(api, updatesDir)
+
+        val result = downloader.downloadVerified(manifest)
+
+        assertEquals(File(updatesDir, LOCAL_UPDATE_APK_FILE), result)
+        assertEquals("plix-tv.apk", api.lastDownloadedApkName)
+        updatesDir.deleteRecursively()
+    }
 }
