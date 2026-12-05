@@ -266,6 +266,8 @@ mod tests {
         assert_eq!(body.as_ref(), b"tv-1");
     }
 
+    // CI runs `cargo test --workspace` in debug only (job `test` in `.github/workflows/ci.yml`).
+    // The release side of `cfg!(debug_assertions)` below is an accepted gap; no `cargo test --release` step is added.
     #[test]
     fn vite_dev_origin_only_in_debug_builds() {
         let origins = trusted_desktop_origins();
