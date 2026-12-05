@@ -10,6 +10,7 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import java.io.OutputStream
 import tv.plix.capabilities.ReportedCapabilities
 import tv.plix.pairing.TokenStore
 
@@ -201,6 +202,58 @@ class OkHttpPlixApi(
             execute(request) { }
         }
     }
+
+    override suspend fun getAndroidTvUpdateManifest(): UpdateManifestDto? =
+        withContext(Dispatchers.IO) {
+            val request =
+                Request.Builder()
+                    .url(joinUrl("/api/updates/android-tv"))
+                    .get()
+                    .applyAuth()
+                    .build()
+            client.newCall(request).execute().use { response ->
+                when (response.code) {
+                    204 -> null
+                    in 200..299 -> {
+                        val text = response.body?.string().orEmpty()
+                        json.decodeFromString<UpdateManifestDto>(text)
+                    }
+                    else ->
+                        throw PlixHttpException(
+                            response.code,
+                            "${request.method} ${request.url.encodedPath} failed: ${response.code}",
+                        )
+                }
+            }
+        }
+
+    override suspend fun downloadAndroidTvApk(fileName: String, output: OutputStream) =
+        withContext(Dispatchers.IO) {
+            if (!isSafeAndroidTvApkFileName(fileName)) {
+                throw PlixHttpException(
+                    400,
+                    "GET /updates/android-tv/$fileName rejected: unsafe APK file name",
+                )
+            }
+            val request =
+                Request.Builder()
+                    .url(apiUrl("updates", "android-tv", fileName))
+                    .get()
+                    .applyAuth()
+                    .build()
+            client.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) {
+                    throw PlixHttpException(
+                        response.code,
+                        "${request.method} ${request.url.encodedPath} failed: ${response.code}",
+                    )
+                }
+                response.body?.byteStream()?.use { input ->
+                    input.copyTo(output)
+                }
+                Unit
+            }
+        }
 
     override suspend fun getNextEpisode(episodeId: String): EpisodeDto? =
         withContext(Dispatchers.IO) {

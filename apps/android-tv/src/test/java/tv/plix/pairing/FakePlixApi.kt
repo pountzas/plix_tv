@@ -11,7 +11,9 @@ import tv.plix.api.PlixHttpException
 import tv.plix.api.ServerInfoDto
 import tv.plix.api.ShowDetailDto
 import tv.plix.api.ShowDto
+import tv.plix.api.UpdateManifestDto
 import tv.plix.capabilities.ReportedCapabilities
+import java.io.OutputStream
 
 class FakePlixApi(
     private val response: PairingComplete,
@@ -50,6 +52,10 @@ class FakePlixApi(
     private val serverInfo =
         ServerInfoDto(name = "Plix Server", version = "0.4.0", apiVersion = "0.3.0-slice3")
     private val devices: List<DeviceDto> = emptyList()
+    var androidTvUpdateManifest: UpdateManifestDto? = null
+    var apkBytes: ByteArray = byteArrayOf()
+    var lastDownloadedApkName: String? = null
+        private set
 
     override suspend fun completePairing(
         pin: String,
@@ -123,4 +129,11 @@ class FakePlixApi(
 
     override suspend fun getNextEpisode(episodeId: String): EpisodeDto? =
         nextEpisodeById[episodeId]
+
+    override suspend fun getAndroidTvUpdateManifest(): UpdateManifestDto? = androidTvUpdateManifest
+
+    override suspend fun downloadAndroidTvApk(fileName: String, output: OutputStream) {
+        lastDownloadedApkName = fileName
+        output.write(apkBytes)
+    }
 }

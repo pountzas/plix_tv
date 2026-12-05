@@ -1,5 +1,6 @@
 package tv.plix.api
 
+import java.io.OutputStream
 import tv.plix.capabilities.ReportedCapabilities
 
 data class PairingComplete(
@@ -37,4 +38,10 @@ interface PlixApi {
 
     /** Returns the successor episode, or null when the current one is the finale (HTTP 204). */
     suspend fun getNextEpisode(episodeId: String): EpisodeDto?
+
+    /** Returns the published TV OTA manifest, or null when the server has none yet (HTTP 204). */
+    suspend fun getAndroidTvUpdateManifest(): UpdateManifestDto?
+
+    /** Streams the APK named in the manifest to [output]. */
+    suspend fun downloadAndroidTvApk(fileName: String, output: OutputStream)
 }

@@ -1,5 +1,6 @@
 package tv.plix
 
+import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import androidx.activity.ComponentActivity
@@ -79,6 +80,15 @@ import tv.plix.ui.playbackModeJsonFromStreamUrl
 import tv.plix.ui.playbackModeLabel
 import tv.plix.ui.ShowEpisodesScreen
 import tv.plix.ui.buildSettingsContent
+import tv.plix.updates.ApkDownloader
+import tv.plix.updates.ApkInstaller
+import tv.plix.updates.FileUpdatesDir
+import tv.plix.updates.TvSelfUpdate
+import tv.plix.updates.TvSelfUpdateOutcome
+import tv.plix.updates.UpdateBanner
+import tv.plix.updates.UpdateCheckPrefs
+import tv.plix.updates.readInstalledVersionCode
+import tv.plix.updates.updateNoticeForOutcome
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -160,6 +170,7 @@ fun PlixTvApp(
     var settingsLoading by remember { mutableStateOf(false) }
     var unpairBusy by remember { mutableStateOf(false) }
     var unpairServerError by remember { mutableStateOf(false) }
+    var updateBanner by remember { mutableStateOf<String?>(null) }
 
     val clients =
         remember(tokenStore) {
@@ -314,6 +325,39 @@ fun PlixTvApp(
         }
 
         AppRoute.Home -> {
+            LaunchedEffect(clients.baseUrl, tokenStore.read()?.token) {
+                val token = tokenStore.read()?.token
+                if (token.isNullOrBlank()) {
+                    return@LaunchedEffect
+                }
+                val apkInstaller = ApkInstaller(context, context.packageName)
+                val runner =
+                    TvSelfUpdate(
+                        api = api,
+                        installedVersionCode = { readInstalledVersionCode(context) },
+                        deviceSdk = { Build.VERSION.SDK_INT },
+                        downloader =
+                            ApkDownloader(
+                                api = api,
+                                updatesDir = FileUpdatesDir(context.cacheDir),
+                            ),
+                        installer = apkInstaller,
+                        checkPrefs = UpdateCheckPrefs(context),
+                    )
+                when (val outcome = runner.runIfDue()) {
+                    is TvSelfUpdateOutcome.Installing ->
+                        updateBanner =
+                            context.getString(
+                                tv.plix.R.string.update_available_banner,
+                                outcome.manifestVersion,
+                            )
+                    TvSelfUpdateOutcome.NeedsUnknownSources -> {
+                        updateBanner = updateNoticeForOutcome(outcome)
+                        apkInstaller.openUnknownSourcesSettings()
+                    }
+                    else -> updateNoticeForOutcome(outcome)?.let { notice -> updateBanner = notice }
+                }
+            }
             val homeFailure = failureScreen?.takeIf { it.returnTo == AppRoute.Home }
             val onRePairFromFailure = {
                 tokenStore.clear()
@@ -405,6 +449,9 @@ fun PlixTvApp(
             TvScreen {
                 Box(modifier = Modifier.fillMaxSize()) {
                     Column(modifier = Modifier.fillMaxSize()) {
+                    updateBanner?.let { bannerMessage ->
+                        UpdateBanner(message = bannerMessage)
+                    }
                     HomeTopTabs(
                         selectedTab = homeTab,
                         onSelect = { tab ->
