@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
-import type { LibraryDto, PlixClient } from '../api/types'
+import type { LibraryDto, PlixClient, ScanSummaryDto } from '../api/types'
 import { LibrariesView } from './LibrariesView'
 
 const sampleLibraries: LibraryDto[] = [
@@ -30,6 +30,11 @@ function baseClient(overrides: Partial<PlixClient> = {}): PlixClient {
       moviesUpserted: 128,
       episodesUpserted: 0,
       tracksUpserted: 0,
+    }),
+    getLibraryScanStatus: vi.fn().mockResolvedValue({
+      state: 'idle',
+      filesSeen: 0,
+      filesTotal: 0,
     }),
     getContinueWatching: vi.fn(),
     startPairing: vi.fn(),
@@ -73,6 +78,42 @@ describe('LibrariesView', () => {
       expect(pickFolder).toHaveBeenCalled()
     })
     expect(screen.getByLabelText('Path')).toHaveValue('E:\\Picked')
+  })
+
+  it('polls scan status and shows seen/total while scan runs', async () => {
+    const summary: ScanSummaryDto = {
+      filesSeen: 132,
+      moviesUpserted: 128,
+      episodesUpserted: 0,
+      tracksUpserted: 0,
+    }
+    let resolveScan!: (value: ScanSummaryDto) => void
+    const scanLibrary = vi.fn(
+      () =>
+        new Promise<ScanSummaryDto>((resolve) => {
+          resolveScan = resolve
+        }),
+    )
+    const getLibraryScanStatus = vi.fn().mockResolvedValue({
+      state: 'scanning',
+      filesSeen: 7,
+      filesTotal: 20,
+    })
+    const client = baseClient({ scanLibrary, getLibraryScanStatus })
+    renderLibrariesView(client)
+
+    await screen.findByText('Films')
+    fireEvent.click(screen.getByRole('button', { name: 'Scan Films' }))
+
+    await waitFor(() => {
+      expect(getLibraryScanStatus).toHaveBeenCalledWith('lib-films')
+    })
+    expect(
+      await screen.findByText('Scanning: 7 / 20 files'),
+    ).toBeInTheDocument()
+
+    resolveScan(summary)
+    expect(await screen.findByRole('status')).toHaveTextContent('Films scanned')
   })
 
   it('shows a toast and last-scan summary after scan', async () => {
