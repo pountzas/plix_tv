@@ -84,6 +84,7 @@ export type ScanSummaryDto = {
   filesSeen: number
   moviesUpserted: number
   episodesUpserted: number
+  tracksUpserted?: number
 }
 
 export type ContinueWatchingItemDto = {
