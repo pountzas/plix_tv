@@ -1,4 +1,4 @@
-import { execSync } from 'node:child_process'
+import { execSync, spawnSync } from 'node:child_process'
 import { cpSync, mkdtempSync, mkdirSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -48,14 +48,15 @@ test('bootstrap-release-please-tags dry-run exits 0 when bootstrap-sha is absent
       stdio: 'pipe',
     })
     execSync('git commit -m "bootstrap test fixture"', { cwd: miniRoot, stdio: 'pipe' })
-    const output = execSync(`node "${script}" --dry-run`, {
+    const result = spawnSync(process.execPath, [script, '--dry-run'], {
       cwd: miniRoot,
       encoding: 'utf8',
       env: { ...process.env, PLIX_REPO_ROOT: miniRoot },
-      stdio: ['pipe', 'pipe', 'pipe'],
     })
-    assert.match(output, /skipping ancestry check/)
-    assert.match(output, /dry-run:/)
+    assert.equal(result.status, 0, result.stderr)
+    const combined = `${result.stdout}\n${result.stderr}`
+    assert.match(combined, /not in this clone.*skipping ancestry check/)
+    assert.match(result.stdout, /dry-run:/)
   } finally {
     rmSync(miniRoot, { recursive: true, force: true })
   }
@@ -67,13 +68,14 @@ test('bootstrap-release-please-tags dry-run exits 0 in a depth-1 clone', () => {
     execSync(`git clone --depth 1 --no-tags "${gitRepoFileUrl(repoRoot)}" "${shallowRoot}"`, {
       stdio: 'pipe',
     })
-    const output = execSync(`node "${script}" --dry-run`, {
+    const result = spawnSync(process.execPath, [script, '--dry-run'], {
       cwd: shallowRoot,
       encoding: 'utf8',
       env: { ...process.env, PLIX_REPO_ROOT: shallowRoot },
-      stdio: ['pipe', 'pipe', 'pipe'],
     })
-    assert.match(output, /skipping ancestry check|dry-run:/)
+    assert.equal(result.status, 0, result.stderr)
+    const combined = `${result.stdout}\n${result.stderr}`
+    assert.match(combined, /not in this clone.*skipping ancestry check|dry-run:/)
   } finally {
     rmSync(shallowRoot, { recursive: true, force: true })
   }
