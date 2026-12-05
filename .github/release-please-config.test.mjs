@@ -28,12 +28,22 @@ test('release-please config lists each app with a component tag', () => {
   assert.equal(config.packages['apps/mobile']['release-type'], 'node')
   assert.equal(config.packages['apps/android-tv']['release-type'], 'simple')
 
-  const desktopFiles = JSON.stringify(config.packages['apps/desktop']['extra-files'])
+  const desktopExtra = config.packages['apps/desktop']['extra-files']
+  const desktopFiles = JSON.stringify(desktopExtra)
   assert.match(desktopFiles, /tauri\.conf\.json/)
   assert.match(desktopFiles, /\$\.version/)
   assert.match(desktopFiles, /Cargo\.toml/)
   assert.match(desktopFiles, /\$\.package\.version/)
   assert.match(desktopFiles, /\$\.workspace\.package\.version/)
+  assert.ok(
+    desktopExtra.some((entry) => entry.path === '/Cargo.toml'),
+    'workspace Cargo.toml must use a repo-root absolute extra-files path',
+  )
+  for (const entry of desktopExtra) {
+    assert.doesNotMatch(entry.path, /\.\./, `${entry.path} must not traverse with ..`)
+  }
+
+  assert.equal(config['bootstrap-sha'], '8b2aaa9cdb7997f21c4acebfdc0ab15b200df9f1')
 
   const mobileFiles = JSON.stringify(config.packages['apps/mobile']['extra-files'])
   assert.match(mobileFiles, /app\.json/)
