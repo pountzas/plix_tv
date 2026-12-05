@@ -417,16 +417,13 @@ fn set_lan_enabled_blocking(app: tauri::AppHandle, enabled: bool) -> Result<(), 
         .0
         .lock()
         .map_err(|_| "sidecar lock poisoned".to_string())?;
-    sidecar::track_managed_child_then_persist_lan_pref(&mut manager, child, || {
-        sidecar::write_lan_enabled(&app_data, enabled)
-    })
-    .map_err(|e| {
-        format!(
-            "LAN mode is active on the media-server but the on-disk preference could not be saved: {e}"
-        )
-    })?;
-    sidecar::emit_sidecar_startup(&app, &manager.startup);
-    Ok(())
+    let persisted = sidecar::track_managed_child_persist_lan_pref_then_emit(
+        &mut manager,
+        child,
+        || sidecar::write_lan_enabled(&app_data, enabled),
+        |status| sidecar::emit_sidecar_startup(&app, status),
+    );
+    persisted.map_err(|e| sidecar::lan_pref_persist_user_error(enabled, &e))
 }
 
 #[tauri::command]

@@ -593,9 +593,7 @@ pub fn track_managed_child_persist_lan_pref_then_emit<C: Killable>(
     emit: impl FnOnce(&SidecarStartupStatus),
 ) -> Result<(), SidecarError> {
     let persisted = track_managed_child_then_persist_lan_pref(manager, child, write_pref);
-    if persisted.is_ok() {
-        emit(&manager.startup);
-    }
+    emit(&manager.startup);
     persisted
 }
 
