@@ -441,7 +441,10 @@ async fn set_lan_enabled(app: tauri::AppHandle, enabled: bool) -> Result<(), Str
         .map_err(|err| format!("LAN toggle task failed: {err}"))?
 }
 
-fn apply_sidecar_attach(app: &tauri::AppHandle, attach: Result<sidecar::SidecarAttach, sidecar::SidecarError>) {
+fn apply_sidecar_attach(
+    app: &tauri::AppHandle,
+    attach: Result<sidecar::SidecarAttach, sidecar::SidecarError>,
+) {
     let sidecar_state = app.state::<AppSidecar>();
     let Ok(mut manager) = sidecar_state.0.lock() else {
         return;
