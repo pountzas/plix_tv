@@ -71,6 +71,40 @@ describe('PlixClient', () => {
     expect(movies[0].title).toBe('Heat')
   })
 
+  it('getMovie', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({
+        ok: true,
+        json: async () => ({
+          id: 'movie-heat',
+          title: 'Heat',
+          year: 1995,
+          libraryId: 'lib-1',
+          fileName: 'Heat (1995).mkv',
+          path: 'C:\\Media\\Movies\\Heat (1995).mkv',
+          durationMs: 10_200_000,
+          video: { codec: 'h264', width: 1920, height: 1080 },
+          audioTracks: [
+            { index: 1, codec: 'ac3', language: 'eng', channels: 6 },
+          ],
+          subtitleTracks: [],
+          progressMs: 6_312_000,
+          watched: false,
+        }),
+      }),
+    )
+
+    const client = createClient('http://127.0.0.1:32400')
+    const movie = await client.getMovie('movie-heat')
+
+    expect(movie.title).toBe('Heat')
+    expect(movie.path).toContain('Heat (1995).mkv')
+    expect(fetch).toHaveBeenCalledWith(
+      'http://127.0.0.1:32400/api/movies/movie-heat',
+    )
+  })
+
   it('createPlaybackSession', async () => {
     vi.stubGlobal(
       'fetch',

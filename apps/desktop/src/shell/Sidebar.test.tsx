@@ -27,6 +27,7 @@ function createFakeClient(overrides: Partial<PlixClient> = {}): PlixClient {
     listLibraries: vi.fn().mockResolvedValue([]),
     createLibrary: vi.fn(),
     listMovies: vi.fn().mockResolvedValue([]),
+    getMovie: vi.fn(),
     listShows: vi.fn().mockResolvedValue([]),
     getShow: vi.fn(),
     listShowEpisodes: vi.fn(),
