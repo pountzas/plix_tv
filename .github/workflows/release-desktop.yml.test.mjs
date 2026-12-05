@@ -98,7 +98,9 @@ test('release docs note disabled updater and a public releases repo if enabled l
 test('pull request ci does not bump versions or build a signed desktop release', () => {
   const ci = readFileSync(ciPath, 'utf8')
   assert.match(ci, /pull_request/)
-  const ciWithoutContractTests = ci.replaceAll('.github/release-please-config.test.mjs', '')
+  const ciWithoutContractTests = ci
+    .replaceAll('.github/release-please-config.test.mjs', '')
+    .replaceAll('.github/scripts/bootstrap-release-please-tags.test.mjs', '')
   assert.doesNotMatch(ciWithoutContractTests, /release-please/)
   assert.doesNotMatch(ci, /TAURI_SIGNING_PRIVATE_KEY/)
   assert.doesNotMatch(ci, /tauri build/)
