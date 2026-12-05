@@ -2,8 +2,8 @@ import { invoke } from '@tauri-apps/api/core'
 import { getCurrentWindow } from '@tauri-apps/api/window'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { PlaybackContext } from '../stores/playerChromeStore'
-import { formatPlayerTitleLine } from './playbackMeta'
-import { formatPlaybackRange } from './playbackTime'
+import { formatPlayerTitleLine } from '../lib/playbackMeta'
+import { formatPlaybackRange } from '../lib/playbackTime'
 import {
   formatMpvTrackButtonLabel,
   type MpvPlaybackState,
