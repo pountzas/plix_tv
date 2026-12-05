@@ -34,9 +34,38 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 22
+          cache: npm
+          cache-dependency-path: apps/mobile/package-lock.json
+
+      - name: Install mobile dependencies
+        working-directory: apps/mobile
+        run: npm ci
+
+      - name: Load last APK fingerprint
+        id: apk_fingerprint
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          TAG="$(git tag --list 'mobile-v*' | while read -r t; do
+            echo "$(git log -1 --format=%ct "$t") $t"
+          done | sort -n | tail -1 | cut -d' ' -f2-)"
+          if [ -z "$TAG" ]; then
+            echo "path=" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if ! gh release view "$TAG" --json assets -q '.assets[] | select(.name=="fingerprint.json") | .name' | grep -q .; then
+            echo "path=" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          OUT="${RUNNER_TEMP}/apk-fingerprint.json"
+          gh release download "$TAG" -p fingerprint.json -O "$OUT"
+          echo "path=$OUT" >> "$GITHUB_OUTPUT"
 
       - name: Decide OTA or APK
         id: decide
+        env:
+          PLIX_RELEASE_FINGERPRINT_FILE: ${{ steps.apk_fingerprint.outputs.path }}
         run: node apps/mobile/scripts/decide-release.mjs --check
 
       - name: Read current mobile version
@@ -76,7 +105,9 @@ jobs:
         working-directory: apps/mobile
         env:
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
-        run: npx eas-cli update --channel production --platform android --non-interactive --message "mobile ota"
+        run: |
+          MSG="$(git log -1 --pretty=%s)"
+          npx eas-cli update --channel production --platform android --non-interactive --message "$MSG"
 
       - name: Tag the OTA
         env:
@@ -140,6 +171,10 @@ jobs:
           fi
           echo "apk_path=$OUT" >> "$GITHUB_OUTPUT"
 
+      - name: Record APK fingerprint
+        working-directory: apps/mobile
+        run: node scripts/mobile-fingerprint.mjs "${RUNNER_TEMP}/fingerprint.json"
+
       - name: Upload APK to GitHub Release
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -148,4 +183,5 @@ jobs:
           VERSION="${TAG#mobile-v}"
           APK="plix-mobile-${VERSION}.apk"
           cp "${{ steps.build.outputs.apk_path }}" "$APK"
-          gh release upload "$TAG" "$APK" --clobber
+          cp "${RUNNER_TEMP}/fingerprint.json" fingerprint.json
+          gh release upload "$TAG" "$APK" fingerprint.json --clobber
