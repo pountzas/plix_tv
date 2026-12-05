@@ -62,6 +62,7 @@ function baseClient(overrides: Partial<PlixClient> = {}): PlixClient {
     listLibraries: vi.fn(),
     createLibrary: vi.fn(),
     listMovies: vi.fn(),
+    getMovie: vi.fn(),
     listShows: vi.fn(),
     getShow: vi.fn().mockResolvedValue(showDetail),
     listShowEpisodes: vi.fn().mockResolvedValue(episodes),
