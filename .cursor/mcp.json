@@ -3,9 +3,6 @@
     "tauri-mcp": {
       "command": "C:\\Users\\nik\\.cargo\\bin\\tauri-mcp.exe",
       "args": ["--config", "tauri-mcp.toml", "serve"]
-    },
-    "supabase": {
-      "url": "https://mcp.supabase.com/mcp?project_ref=rastdqllcnatrynmyuno&features=docs,database,debugging,development"
     }
   }
 }
