@@ -21,6 +21,7 @@ import { PlayerScreen } from './src/screens/PlayerScreen'
 import { DevicesScreen } from './src/screens/DevicesScreen'
 import { SearchScreen } from './src/screens/SearchScreen'
 import { SettingsScreen } from './src/screens/SettingsScreen'
+import { MovieDetailScreen } from './src/screens/MovieDetailScreen'
 import { ShowDetailScreen } from './src/screens/ShowDetailScreen'
 import { colors } from './src/theme/tokens'
 import { usePlixFonts } from './src/theme/usePlixFonts'
@@ -78,10 +79,17 @@ export default function App() {
     () => dispatch({ type: 'closeShowDetail' }),
     [],
   )
+  const closeMovieDetail = useCallback(
+    () => dispatch({ type: 'closeMovieDetail' }),
+    [],
+  )
   const openShow = useCallback(
     (showId: string) => dispatch({ type: 'openShow', showId }),
     [],
   )
+  const openMovie = useCallback((movieId: string, title: string) => {
+    dispatch({ type: 'openMovie', movieId, title })
+  }, [])
   const playOnTv = useCallback((mediaId: string, mediaKind: MediaKindDto) => {
     dispatch({ type: 'playOnTv', mediaId, mediaKind })
   }, [])
@@ -134,13 +142,13 @@ export default function App() {
                 onNeedPair={goPair}
                 onPlay={playMedia}
                 onPlayOnTv={playOnTv}
-                onOpenMovie={(movieId, title) => playMedia(movieId, 'movie', title)}
+                onOpenMovie={openMovie}
                 onOpenShow={openShow}
               />
             ) : screen.tab === 'search' ? (
               <SearchScreen
                 onNeedPair={goPair}
-                onOpenMovie={(movieId, title) => playMedia(movieId, 'movie', title)}
+                onOpenMovie={openMovie}
                 onOpenShow={openShow}
               />
             ) : screen.tab === 'devices' ? (
@@ -158,6 +166,18 @@ export default function App() {
         <ShowDetailScreen
           showId={screen.showId}
           onBack={closeShowDetail}
+          onNeedPair={goPair}
+          onPlay={playMedia}
+          onPlayOnTv={playOnTv}
+        />
+      )
+      break
+    case 'movieDetail':
+      body = (
+        <MovieDetailScreen
+          movieId={screen.movieId}
+          title={screen.title}
+          onBack={closeMovieDetail}
           onNeedPair={goPair}
           onPlay={playMedia}
           onPlayOnTv={playOnTv}
