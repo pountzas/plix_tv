@@ -7,6 +7,7 @@ export type AppScreen =
   | { name: 'pair' }
   | { name: 'main'; tab: MainTab }
   | { name: 'showDetail'; showId: string; returnTab: MainTab }
+  | { name: 'movieDetail'; movieId: string; title: string; returnTab: MainTab }
   | {
       name: 'player'
       mediaId: string
@@ -44,7 +45,9 @@ type AppScreenAction =
       tvName: string
     }
   | { type: 'openShow'; showId: string }
+  | { type: 'openMovie'; movieId: string; title: string }
   | { type: 'closeShowDetail' }
+  | { type: 'closeMovieDetail' }
 
 export function reduceAppScreen(
   screen: AppScreen,
@@ -71,8 +74,28 @@ export function reduceAppScreen(
         showId: action.showId,
         returnTab: 'search',
       }
+    case 'openMovie':
+      if (screen.name === 'main') {
+        return {
+          name: 'movieDetail',
+          movieId: action.movieId,
+          title: action.title,
+          returnTab: screen.tab,
+        }
+      }
+      return {
+        name: 'movieDetail',
+        movieId: action.movieId,
+        title: action.title,
+        returnTab: 'search',
+      }
     case 'closeShowDetail':
       if (screen.name === 'showDetail') {
+        return { name: 'main', tab: screen.returnTab }
+      }
+      return screen
+    case 'closeMovieDetail':
+      if (screen.name === 'movieDetail') {
         return { name: 'main', tab: screen.returnTab }
       }
       return screen
