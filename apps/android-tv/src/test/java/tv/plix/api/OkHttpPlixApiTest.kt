@@ -86,6 +86,34 @@ class OkHttpPlixApiTest {
     }
 
     @Test
+    fun listContinueWatching_sendsBearerAndDecodesItems() = runTest {
+        tokenStore.save(
+            StoredDevice(
+                baseUrl = "http://localhost",
+                token = "secret-token",
+                deviceId = "dev1",
+                certSha256 = "a".repeat(64),
+            ),
+        )
+        server.enqueue(
+            MockResponse()
+                .setResponseCode(200)
+                .setBody(
+                    """[{"mediaId":"ep-bear","mediaKind":"episode","title":"Honeydew","showTitle":"The Bear","seasonNumber":2,"episodeNumber":4,"positionMs":680000,"durationMs":1360000,"posterUrl":"/images/ep-bear"}]""",
+                ),
+        )
+
+        val items = api.listContinueWatching()
+
+        assertEquals("The Bear", items.single().showTitle)
+        assertEquals(680_000, items.single().positionMs)
+        val recorded = server.takeRequest()
+        assertEquals("GET", recorded.method)
+        assertEquals("/api/continue-watching", recorded.path)
+        assertEquals("Bearer secret-token", recorded.getHeader("Authorization"))
+    }
+
+    @Test
     fun listShows_sendsBearerAndDecodesCatalog() = runTest {
         tokenStore.save(StoredDevice(
             baseUrl = "http://localhost",

@@ -6,6 +6,9 @@ import kotlin.test.assertEquals
 class HomeTabTest {
     @Test
     fun homeTabs_includeSettings() {
-        assertEquals(listOf(HomeTab.Library, HomeTab.Settings), HomeTab.entries)
+        assertEquals(
+            listOf(HomeTab.Home, HomeTab.Movies, HomeTab.TvShows, HomeTab.Settings),
+            HomeTab.entries,
+        )
     }
 }
