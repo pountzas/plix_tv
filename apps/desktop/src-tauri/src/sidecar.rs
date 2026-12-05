@@ -179,9 +179,8 @@ pub fn plix_health_response_once_at(addr: SocketAddr) -> Result<String, SidecarE
         .map_err(|err| SidecarError::NotReady(err.to_string()))?;
     let host = addr.ip().to_string();
     let port = addr.port();
-    let request = format!(
-        "GET {HEALTH_PATH} HTTP/1.1\r\nHost: {host}:{port}\r\nConnection: close\r\n\r\n"
-    );
+    let request =
+        format!("GET {HEALTH_PATH} HTTP/1.1\r\nHost: {host}:{port}\r\nConnection: close\r\n\r\n");
     stream
         .write_all(request.as_bytes())
         .map_err(|err| SidecarError::NotReady(err.to_string()))?;
@@ -215,12 +214,14 @@ fn split_http_response(response: &str) -> (Option<&str>, &str, &str) {
 
 pub fn parse_plix_health_info(response: &str) -> Result<PlixHealthInfo, SidecarError> {
     let (_status_line, _headers, body) = split_http_response(response);
-    serde_json::from_str(body.trim()).map_err(|err| {
-        SidecarError::NotReady(format!("GET /health JSON parse failed: {err}"))
-    })
+    serde_json::from_str(body.trim())
+        .map_err(|err| SidecarError::NotReady(format!("GET /health JSON parse failed: {err}")))
 }
 
-pub fn plix_health_matches_desired(info: &PlixHealthInfo, lan_enabled: bool) -> Result<(), SidecarError> {
+pub fn plix_health_matches_desired(
+    info: &PlixHealthInfo,
+    lan_enabled: bool,
+) -> Result<(), SidecarError> {
     if info.status != "ok" {
         return Err(SidecarError::NotReady(
             "GET /health status was not ok".into(),
@@ -282,7 +283,10 @@ pub fn wait_for_plix_health_down(timeout: Duration) -> Result<(), SidecarError> 
     wait_for_plix_health_down_at(health_socket_addr(), timeout)
 }
 
-pub fn wait_for_plix_health_down_at(addr: SocketAddr, timeout: Duration) -> Result<(), SidecarError> {
+pub fn wait_for_plix_health_down_at(
+    addr: SocketAddr,
+    timeout: Duration,
+) -> Result<(), SidecarError> {
     let deadline = Instant::now() + timeout;
     while Instant::now() < deadline {
         if plix_health_ok_once_at(addr).is_err() {
@@ -487,7 +491,8 @@ pub fn restart_managed_media_server_for_lan_with(
 ) -> Result<SidecarChild, SidecarError> {
     if external_server {
         return Err(SidecarError::Spawn(
-            "cannot change LAN mode while reusing an external media-server on the health port".into(),
+            "cannot change LAN mode while reusing an external media-server on the health port"
+                .into(),
         ));
     }
     kill_managed_child();
@@ -737,7 +742,7 @@ mod tests {
         }
     }
 
-      #[test]
+    #[test]
     fn restart_managed_lan_rejects_external_server() {
         let mut child = CountingFakeChild::default();
         let result = restart_managed_media_server_for_lan_with(
