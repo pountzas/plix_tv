@@ -392,9 +392,22 @@ fn set_lan_enabled_blocking(app: tauri::AppHandle, enabled: bool) -> Result<(), 
         |lan| sidecar::respawn_media_server(&app, &db_path, lan),
     ) {
         Ok(child) => child,
-        Err(err) => {
-            let message = err.to_string();
-            set_sidecar_startup_failed(&app, message.clone());
+        Err(failure) => {
+            let message = failure.to_string();
+            if let Some(restored) = failure.restored_child {
+                let sidecar_state = app.state::<AppSidecar>();
+                let Ok(mut manager) = sidecar_state.0.lock() else {
+                    set_sidecar_startup_failed(&app, message.clone());
+                    return Err(message);
+                };
+                manager.set_child(restored);
+                manager.external_server = false;
+                manager.startup = sidecar::SidecarStartupStatus::ready_managed();
+                manager.keep_alive = true;
+                sidecar::emit_sidecar_startup(&app, &manager.startup);
+            } else {
+                set_sidecar_startup_failed(&app, message.clone());
+            }
             return Err(message);
         }
     };

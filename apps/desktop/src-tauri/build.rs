@@ -1,10 +1,13 @@
 fn main() {
+    println!("cargo:rerun-if-changed=build.rs");
+
     let target = std::env::var("TARGET").expect("TARGET is set by cargo");
     println!("cargo:rustc-env=PLIX_TARGET_TRIPLE={target}");
 
     let manifest_dir =
         std::path::PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").expect("CARGO_MANIFEST_DIR"));
     let workspace_cargo = manifest_dir.join("../../../Cargo.toml");
+    println!("cargo:rerun-if-changed={}", workspace_cargo.display());
     let workspace_text = std::fs::read_to_string(&workspace_cargo).unwrap_or_else(|err| {
         panic!(
             "read workspace Cargo.toml at {}: {err}",

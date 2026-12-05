@@ -157,6 +157,23 @@ impl SidecarChild {
     pub fn from_command_child(child: CommandChild) -> Self {
         Self { inner: Some(child) }
     }
+
+    #[cfg(test)]
+    pub fn fake_for_test() -> Self {
+        Self { inner: None }
+    }
+}
+
+/// Failed LAN restart after kill; may include a rolled-back managed child.
+pub struct ManagedLanRestartError {
+    pub error: SidecarError,
+    pub restored_child: Option<SidecarChild>,
+}
+
+impl std::fmt::Display for ManagedLanRestartError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        std::fmt::Display::fmt(&self.error, f)
+    }
 }
 
 impl Killable for SidecarChild {
@@ -470,7 +487,7 @@ pub fn restart_managed_media_server_for_lan(
     desired_lan: bool,
     kill_managed_child: impl FnOnce(),
     respawn_with_lan: impl Fn(bool) -> Result<SidecarChild, SidecarError>,
-) -> Result<SidecarChild, SidecarError> {
+) -> Result<SidecarChild, ManagedLanRestartError> {
     restart_managed_media_server_for_lan_with(
         external_server,
         previous_lan,
@@ -488,20 +505,31 @@ pub fn restart_managed_media_server_for_lan_with(
     kill_managed_child: impl FnOnce(),
     wait_health_down: impl FnOnce() -> Result<(), SidecarError>,
     respawn_with_lan: impl Fn(bool) -> Result<SidecarChild, SidecarError>,
-) -> Result<SidecarChild, SidecarError> {
+) -> Result<SidecarChild, ManagedLanRestartError> {
     if external_server {
-        return Err(SidecarError::Spawn(
-            "cannot change LAN mode while reusing an external media-server on the health port"
-                .into(),
-        ));
+        return Err(ManagedLanRestartError {
+            error: SidecarError::Spawn(
+                "cannot change LAN mode while reusing an external media-server on the health port"
+                    .into(),
+            ),
+            restored_child: None,
+        });
     }
     kill_managed_child();
-    wait_health_down()?;
+    if let Err(error) = wait_health_down() {
+        return Err(ManagedLanRestartError {
+            error,
+            restored_child: None,
+        });
+    }
     match respawn_with_lan(desired_lan) {
         Ok(child) => Ok(child),
-        Err(err) => {
-            let _ = respawn_with_lan(previous_lan);
-            Err(err)
+        Err(error) => {
+            let restored_child = respawn_with_lan(previous_lan).ok();
+            Err(ManagedLanRestartError {
+                error,
+                restored_child,
+            })
         }
     }
 }
@@ -753,7 +781,11 @@ mod tests {
             || Ok(()),
             |_| Err(SidecarError::Spawn("should not respawn".into())),
         );
-        assert!(matches!(result, Err(SidecarError::Spawn(_))));
+        let Err(failure) = result else {
+            panic!("expected external-server rejection");
+        };
+        assert!(matches!(failure.error, SidecarError::Spawn(_)));
+        assert!(failure.restored_child.is_none());
         assert_eq!(child.kills, 0);
     }
 
@@ -772,7 +804,11 @@ mod tests {
             },
             |_| Err(SidecarError::Spawn("should not respawn".into())),
         );
-        assert!(matches!(result, Err(SidecarError::NotReady(_))));
+        let Err(failure) = result else {
+            panic!("expected health-stays-up failure");
+        };
+        assert!(matches!(failure.error, SidecarError::NotReady(_)));
+        assert!(failure.restored_child.is_none());
         assert_eq!(child.kills, 1);
     }
 
@@ -788,10 +824,21 @@ mod tests {
             || Ok(()),
             |lan| {
                 attempts.lock().expect("lock").push(lan);
-                Err(SidecarError::Spawn("spawn failed".into()))
+                if lan {
+                    Err(SidecarError::Spawn("spawn failed".into()))
+                } else {
+                    Ok(SidecarChild::fake_for_test())
+                }
             },
         );
-        assert!(matches!(result, Err(SidecarError::Spawn(_))));
+        let Err(failure) = result else {
+            panic!("expected managed LAN restart failure");
+        };
+        assert!(matches!(failure.error, SidecarError::Spawn(_)));
+        assert!(
+            failure.restored_child.is_some(),
+            "rollback child must be returned to the caller"
+        );
         assert_eq!(*attempts.lock().expect("lock"), vec![true, false]);
         assert_eq!(child.kills, 1);
     }
