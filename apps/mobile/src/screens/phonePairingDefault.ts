@@ -6,17 +6,22 @@ const LAN_EXAMPLE_PLACEHOLDER = 'http://192.168.0.1:32400'
 export function resolveInitialPairingBaseUrl(input: {
   isAndroidEmulator: boolean
   browsePlixUrl: string | null
+  isDev?: boolean
 }): string {
+  const isDev = input.isDev ?? __DEV__
   const discovered = input.browsePlixUrl?.trim()
   if (discovered) {
     return discovered
   }
-  if (input.isAndroidEmulator) {
+  if (input.isAndroidEmulator && isDev) {
     return EMULATOR_LOOPBACK_BASE_URL
   }
   return ''
 }
 
-export function resolvePairingServerPlaceholder(isAndroidEmulator: boolean): string {
-  return isAndroidEmulator ? EMULATOR_LOOPBACK_BASE_URL : LAN_EXAMPLE_PLACEHOLDER
+export function resolvePairingServerPlaceholder(
+  isAndroidEmulator: boolean,
+  isDev: boolean = __DEV__,
+): string {
+  return isAndroidEmulator && isDev ? EMULATOR_LOOPBACK_BASE_URL : LAN_EXAMPLE_PLACEHOLDER
 }

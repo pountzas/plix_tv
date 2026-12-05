@@ -24,13 +24,24 @@ describe('resolveInitialPairingBaseUrl', () => {
     ).toBe('')
   })
 
-  test('defaults to emulator loopback only on an Android emulator', () => {
+  test('defaults to emulator loopback only on a debug Android emulator', () => {
     expect(
       resolveInitialPairingBaseUrl({
         isAndroidEmulator: true,
         browsePlixUrl: null,
+        isDev: true,
       }),
     ).toBe(EMULATOR_LOOPBACK_BASE_URL)
+  })
+
+  test('returns empty on a release Android emulator when discovery has no server', () => {
+    expect(
+      resolveInitialPairingBaseUrl({
+        isAndroidEmulator: true,
+        browsePlixUrl: null,
+        isDev: false,
+      }),
+    ).toBe('')
   })
 
   test('prefers discovery over emulator loopback on an emulator', () => {
@@ -44,8 +55,9 @@ describe('resolveInitialPairingBaseUrl', () => {
 })
 
 describe('resolvePairingServerPlaceholder', () => {
-  test('shows loopback hint on emulators only', () => {
-    expect(resolvePairingServerPlaceholder(true)).toBe(EMULATOR_LOOPBACK_BASE_URL)
-    expect(resolvePairingServerPlaceholder(false)).toBe('http://192.168.0.1:32400')
+  test('shows loopback hint on debug emulators only', () => {
+    expect(resolvePairingServerPlaceholder(true, true)).toBe(EMULATOR_LOOPBACK_BASE_URL)
+    expect(resolvePairingServerPlaceholder(true, false)).toBe('http://192.168.0.1:32400')
+    expect(resolvePairingServerPlaceholder(false, true)).toBe('http://192.168.0.1:32400')
   })
 })
