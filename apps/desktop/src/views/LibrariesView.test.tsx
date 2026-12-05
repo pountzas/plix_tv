@@ -40,6 +40,9 @@ function baseClient(overrides: Partial<PlixClient> = {}): PlixClient {
     getContinueWatching: vi.fn(),
     startPairing: vi.fn(),
     checkHealth: vi.fn(),
+    listDevices: vi.fn().mockResolvedValue([]),
+    deleteDevice: vi.fn(),
+    getServerInfo: vi.fn(),
     ...overrides,
   }
 }

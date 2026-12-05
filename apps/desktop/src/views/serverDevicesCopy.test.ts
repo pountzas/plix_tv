@@ -37,14 +37,12 @@ describe('serverDevicesCopy', () => {
 
   it('formatDeviceLastSeen for recent activity', () => {
     const now = Date.parse('2026-10-05T12:00:30Z')
-    expect(formatDeviceLastSeen(1_759_670_400_000, now)).toBe(
-      'last seen just now',
-    )
+    const lastSeen = Date.parse('2026-10-05T12:00:00Z')
+    expect(formatDeviceLastSeen(lastSeen, now)).toBe('last seen just now')
   })
 
   it('formatPinExpiry', () => {
-    expect(formatPinExpiry('2026-10-05T12:05:00Z', 1_759_670_400_000)).toBe(
-      'Expires 12:05',
-    )
+    const now = Date.parse('2026-10-05T12:00:00Z')
+    expect(formatPinExpiry('2026-10-05T12:05:00Z', now)).toBe('Expires 12:05')
   })
 })

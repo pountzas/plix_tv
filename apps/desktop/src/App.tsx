@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { createClient } from './api/client'
 import type { PlixClient } from './api/types'
 import type { PlayOptions } from './lib/playback'
@@ -7,7 +7,7 @@ import { Sidebar } from './shell/Sidebar'
 import { useAppViewStore } from './stores/appViewStore'
 import { LibrariesView } from './views/LibrariesView'
 import { LibraryView } from './views/LibraryView'
-import { PlaceholderView } from './views/PlaceholderView'
+import { ServerDevicesView } from './views/ServerDevicesView'
 import { SettingsView } from './views/SettingsView'
 import { ShowsView } from './views/ShowsView'
 import './App.css'
@@ -18,6 +18,7 @@ export type AppProps = {
   onLanEnabledChange?: (enabled: boolean) => void | Promise<void>
   initialLanEnabled?: boolean
   baseUrl?: string
+  resolveLanAddress?: () => Promise<string | null>
 }
 
 export function App({
@@ -26,10 +27,33 @@ export function App({
   onLanEnabledChange,
   initialLanEnabled = false,
   baseUrl = MEDIA_SERVER_BASE_URL,
+  resolveLanAddress,
 }: AppProps) {
   const plixClient = client ?? createClient(baseUrl)
   const view = useAppViewStore((state) => state.view)
   const [lanEnabled, setLanEnabled] = useState(initialLanEnabled)
+  const [lanAddress, setLanAddress] = useState<string | null>(null)
+
+  useEffect(() => {
+    if (!lanEnabled || resolveLanAddress == null) {
+      return
+    }
+    let active = true
+    void resolveLanAddress()
+      .then((address) => {
+        if (active) {
+          setLanAddress(address)
+        }
+      })
+      .catch(() => {
+        if (active) {
+          setLanAddress(null)
+        }
+      })
+    return () => {
+      active = false
+    }
+  }, [lanEnabled, resolveLanAddress])
 
   return (
     <div className="app-shell">
@@ -53,21 +77,21 @@ export function App({
           <LibrariesView client={plixClient} />
         ) : null}
         {view === 'server-devices' ? (
-          <PlaceholderView
-            title="Server & devices"
-            message="Paired devices and server details are coming in a future update."
-          />
-        ) : null}
-        {view === 'settings' ? (
-          <SettingsView
+          <ServerDevicesView
             client={plixClient}
+            baseUrl={baseUrl}
             lanEnabled={lanEnabled}
+            lanAddress={lanEnabled ? lanAddress : null}
             onLanEnabledChange={(enabled) => {
               setLanEnabled(enabled)
+              if (!enabled) {
+                setLanAddress(null)
+              }
               void onLanEnabledChange?.(enabled)
             }}
           />
         ) : null}
+        {view === 'settings' ? <SettingsView /> : null}
       </main>
     </div>
   )

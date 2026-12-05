@@ -45,6 +45,13 @@ function createFakeClient(overrides: Partial<PlixClient> = {}): PlixClient {
     getContinueWatching: vi.fn().mockResolvedValue([]),
     startPairing: vi.fn(),
     checkHealth: vi.fn().mockResolvedValue(true),
+    listDevices: vi.fn().mockResolvedValue([]),
+    deleteDevice: vi.fn(),
+    getServerInfo: vi.fn().mockResolvedValue({
+      name: 'NIKOS-PC',
+      version: '0.4.0',
+      apiVersion: '0.3.0-slice3',
+    }),
     ...overrides,
   }
 }
@@ -337,23 +344,39 @@ describe('browse and play UI', () => {
     expect(onPlay).not.toHaveBeenCalled()
   })
 
-  it('settings_shows_pairing_pin_after_show_pin', async () => {
+  it('server_devices_shows_pairing_pin_after_show_pin', async () => {
     const startPairing = vi.fn().mockResolvedValue({
       pin: '123456',
       expiresAt: '2026-10-05T12:00:00Z',
     })
     const client = createFakeClient({ startPairing })
 
-    renderApp(client)
+    render(
+      <QueryClientProvider
+        client={
+          new QueryClient({
+            defaultOptions: {
+              queries: { retry: false },
+              mutations: { retry: false },
+            },
+          })
+        }
+      >
+        <App
+          client={client}
+          baseUrl="http://127.0.0.1:32400"
+          resolveLanAddress={async () => 'http://192.168.1.5:32400'}
+        />
+      </QueryClientProvider>,
+    )
 
-    await openSidebarView(/^Settings/)
+    await openSidebarView(/Server & devices/)
 
-    const lanToggle = screen.getByLabelText('LAN access')
-    expect(lanToggle).toBeTruthy()
+    const lanToggle = screen.getByLabelText('Allow devices on my network')
     fireEvent.click(lanToggle)
     fireEvent.click(screen.getByRole('button', { name: 'Show PIN' }))
 
-    expect(await screen.findByText('123456')).toBeTruthy()
+    expect(await screen.findByLabelText('Pairing PIN')).toBeTruthy()
     expect(startPairing).toHaveBeenCalledTimes(1)
   })
 
@@ -372,24 +395,42 @@ describe('browse and play UI', () => {
           client={client}
           baseUrl="http://127.0.0.1:32400"
           onLanEnabledChange={onLanEnabledChange}
+          resolveLanAddress={async () => null}
         />
       </QueryClientProvider>,
     )
 
-    await openSidebarView(/^Settings/)
-    fireEvent.click(screen.getByLabelText('LAN access'))
+    await openSidebarView(/Server & devices/)
+    fireEvent.click(screen.getByLabelText('Allow devices on my network'))
 
     await waitFor(() => {
       expect(onLanEnabledChange).toHaveBeenCalledWith(true)
     })
   })
 
-  it('keeps LAN enabled after leaving Settings and returning', async () => {
+  it('keeps LAN enabled after leaving Server devices and returning', async () => {
     const client = createFakeClient()
-    renderApp(client)
+    render(
+      <QueryClientProvider
+        client={
+          new QueryClient({
+            defaultOptions: {
+              queries: { retry: false },
+              mutations: { retry: false },
+            },
+          })
+        }
+      >
+        <App
+          client={client}
+          baseUrl="http://127.0.0.1:32400"
+          resolveLanAddress={async () => null}
+        />
+      </QueryClientProvider>,
+    )
 
-    await openSidebarView(/^Settings/)
-    const lanToggle = screen.getByLabelText('LAN access')
+    await openSidebarView(/Server & devices/)
+    const lanToggle = screen.getByLabelText('Allow devices on my network')
     expect(lanToggle).not.toBeChecked()
 
     fireEvent.click(lanToggle)
@@ -397,9 +438,9 @@ describe('browse and play UI', () => {
     expect(screen.getByRole('button', { name: 'Show PIN' })).toBeEnabled()
 
     await openSidebarView(/^Movies/)
-    await openSidebarView(/^Settings/)
+    await openSidebarView(/Server & devices/)
 
-    const lanToggleAgain = screen.getByLabelText('LAN access')
+    const lanToggleAgain = screen.getByLabelText('Allow devices on my network')
     expect(lanToggleAgain).toBeChecked()
     expect(screen.getByRole('button', { name: 'Show PIN' })).toBeEnabled()
   })

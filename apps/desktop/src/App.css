@@ -759,3 +759,116 @@ html.player-active .app-view[aria-label='Player'] {
   font-size: 0.875rem;
   word-break: break-all;
 }
+
+.server-devices-card {
+  padding: var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  margin-bottom: var(--space-5);
+}
+
+.server-devices-summary {
+  margin: 0 0 var(--space-3);
+  font-family: var(--font-mono);
+  font-size: 0.875rem;
+}
+
+.server-devices-addresses {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0 0 var(--space-4);
+}
+
+.server-devices-addresses dt {
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--color-text-muted);
+}
+
+.server-devices-addresses dd {
+  margin: 0;
+  font-family: var(--font-mono);
+}
+
+.server-devices-toggle {
+  display: block;
+  margin-bottom: var(--space-2);
+}
+
+.server-devices-toggle--static {
+  opacity: 0.85;
+}
+
+.server-devices-section {
+  margin-bottom: var(--space-5);
+}
+
+.server-devices-pin-digits {
+  display: flex;
+  gap: var(--space-2);
+  margin-bottom: var(--space-2);
+}
+
+.server-devices-pin-digit {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.5rem;
+  height: 3rem;
+  font-size: 1.5rem;
+  font-family: var(--font-mono);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+}
+
+.server-devices-pin-expiry {
+  color: var(--color-text-muted);
+  margin: 0 0 var(--space-2);
+}
+
+.server-devices-pin-new,
+.server-devices-row__remove,
+.server-devices-row__confirm button {
+  padding: var(--space-2) var(--space-4);
+  border: 1px solid var(--color-accent-border);
+  background: var(--color-accent-bg);
+  color: var(--color-text);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+
+.server-devices-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  gap: var(--space-3);
+}
+
+.server-devices-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+}
+
+.server-devices-row__name {
+  display: block;
+  font-weight: 600;
+}
+
+.server-devices-row__meta {
+  display: block;
+  color: var(--color-text-muted);
+  font-size: 0.875rem;
+}
+
+.server-devices-row__confirm {
+  display: flex;
+  gap: var(--space-2);
+}

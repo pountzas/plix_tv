@@ -9,8 +9,10 @@ import type {
   MovieDetailDto,
   ShowDetailDto,
   ShowDto,
+  DeviceDto,
   PairingStartResponse,
   PlaybackSessionRequest,
+  ServerInfoDto,
   PlaybackSessionResponse,
   PlixClient,
   LibraryScanStatusDto,
@@ -167,6 +169,29 @@ export function createClient(baseUrl: string): PlixClient {
     checkHealth: async (): Promise<boolean> => {
       const response = await fetch(joinUrl(baseUrl, '/health'))
       return response.ok
+    },
+    listDevices: async (): Promise<DeviceDto[]> => {
+      const response = await fetch(joinUrl(baseUrl, '/api/devices'))
+      if (!response.ok) {
+        throw new Error(`listDevices failed: ${response.status}`)
+      }
+      return (await response.json()) as DeviceDto[]
+    },
+    deleteDevice: async (deviceId: string): Promise<void> => {
+      const response = await fetch(
+        joinUrl(baseUrl, `/api/devices/${encodeURIComponent(deviceId)}`),
+        { method: 'DELETE' },
+      )
+      if (!response.ok) {
+        throw new Error(`deleteDevice failed: ${response.status}`)
+      }
+    },
+    getServerInfo: async (): Promise<ServerInfoDto> => {
+      const response = await fetch(joinUrl(baseUrl, '/api/server'))
+      if (!response.ok) {
+        throw new Error(`getServerInfo failed: ${response.status}`)
+      }
+      return (await response.json()) as ServerInfoDto
     },
   }
 }

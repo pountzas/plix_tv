@@ -48,6 +48,7 @@ export function Root() {
       onPlay={handlePlay}
       onLanEnabledChange={handleLanEnabledChange}
       initialLanEnabled={initialLanEnabled}
+      resolveLanAddress={() => invoke<string | null>('get_lan_address')}
     />
   )
 }

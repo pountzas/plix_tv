@@ -234,6 +234,25 @@ async fn player_seek(app: tauri::AppHandle, position_ms: u64) -> Result<(), Stri
     .map_err(|err| format!("player task failed: {err}"))?
 }
 
+fn detect_lan_ipv4() -> Option<String> {
+    use std::net::{IpAddr, UdpSocket};
+    let socket = UdpSocket::bind("0.0.0.0:0").ok()?;
+    socket.connect("192.168.1.1:9").ok()?;
+    let addr = socket.local_addr().ok()?;
+    let IpAddr::V4(ip) = addr.ip() else {
+        return None;
+    };
+    if ip.is_unspecified() || ip.is_loopback() {
+        return None;
+    }
+    Some(ip.to_string())
+}
+
+#[tauri::command]
+fn get_lan_address() -> Option<String> {
+    detect_lan_ipv4().map(|ip| format!("http://{}:{}", ip, sidecar::HEALTH_PORT))
+}
+
 #[tauri::command]
 fn get_lan_enabled(app: tauri::AppHandle) -> Result<bool, String> {
     let app_data = app.path().app_data_dir().map_err(|e| e.to_string())?;
@@ -303,6 +322,7 @@ pub fn run() {
             player_set_subtitle,
             player_set_bounds,
             player_stop,
+            get_lan_address,
             get_lan_enabled,
             set_lan_enabled
         ])
@@ -426,6 +446,23 @@ pub fn run() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn detect_lan_ipv4_returns_none_for_loopback_only() {
+        assert!(super::detect_lan_ipv4().is_none() || {
+            let ip = super::detect_lan_ipv4().expect("lan ip");
+            !ip.starts_with("127.")
+        });
+    }
+
+    #[test]
+    fn get_lan_address_includes_media_server_port() {
+        let url = super::get_lan_address();
+        if let Some(url) = url {
+            assert!(url.ends_with(&format!(":{}", sidecar::HEALTH_PORT)));
+            assert!(url.starts_with("http://"));
+        }
+    }
 
     #[test]
     fn desktop_player_uses_the_bundled_mpv_binary() {
