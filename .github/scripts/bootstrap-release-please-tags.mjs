@@ -1,9 +1,10 @@
 import { execSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
-import { dirname, join } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-const repoRoot = join(dirname(fileURLToPath(import.meta.url)), '..', '..')
+const defaultRoot = join(dirname(fileURLToPath(import.meta.url)), '..', '..')
+const repoRoot = resolve(process.env.PLIX_REPO_ROOT ?? defaultRoot)
 const dryRun = process.argv.includes('--dry-run')
 const push = process.argv.includes('--push')
 
@@ -33,6 +34,52 @@ const tags = components.map(([component, path]) => {
   return `${component}-v${version}`
 })
 
+function git(command, options = {}) {
+  return execSync(command, {
+    cwd: repoRoot,
+    encoding: options.encoding ?? 'utf8',
+    stdio: options.stdio ?? 'pipe',
+  })
+}
+
+function isShallowRepository() {
+  return git('git rev-parse --is-shallow-repository').trim() === 'true'
+}
+
+function commitExists(commitSha) {
+  try {
+    git(`git cat-file -e ${commitSha}^{commit}`)
+    return true
+  } catch {
+    return false
+  }
+}
+
+function assertBootstrapAncestry(commitSha) {
+  if (!commitExists(commitSha)) {
+    if (dryRun) {
+      console.warn(
+        `warn: bootstrap-sha ${commitSha} is not in this clone; skipping ancestry check (dry-run)`,
+      )
+      return
+    }
+    throw new Error(
+      `bootstrap-sha ${commitSha} is not in this clone. Run git fetch --unshallow (or fetch ${commitSha}) before creating tags.`,
+    )
+  }
+  try {
+    git(`git merge-base --is-ancestor ${commitSha} HEAD`)
+  } catch {
+    if (dryRun && isShallowRepository()) {
+      console.warn(
+        `warn: could not verify bootstrap-sha ${commitSha} is an ancestor in a shallow clone; skipping ancestry check (dry-run)`,
+      )
+      return
+    }
+    throw new Error(`bootstrap-sha ${commitSha} is not an ancestor of HEAD`)
+  }
+}
+
 function run(command) {
   if (dryRun) {
     console.log(`dry-run: ${command}`)
@@ -41,14 +88,11 @@ function run(command) {
   execSync(command, { cwd: repoRoot, stdio: 'inherit' })
 }
 
-execSync(`git merge-base --is-ancestor ${sha} HEAD`, { cwd: repoRoot, stdio: 'pipe' })
+assertBootstrapAncestry(sha)
 
 function tagExists(tag) {
   try {
-    execSync(`git rev-parse -q --verify refs/tags/${tag}`, {
-      cwd: repoRoot,
-      stdio: 'pipe',
-    })
+    git(`git rev-parse -q --verify refs/tags/${tag}`)
     return true
   } catch {
     return false
