@@ -18,6 +18,21 @@ data class ShowDto(
     val title: String,
     val libraryId: String,
     val posterUrl: String? = null,
+    val seasonCount: Int = 0,
+    val episodeCount: Int = 0,
+)
+
+@Serializable
+data class ContinueWatchingItemDto(
+    val mediaId: String,
+    val mediaKind: String,
+    val title: String,
+    val showTitle: String? = null,
+    val seasonNumber: Int? = null,
+    val episodeNumber: Int? = null,
+    val positionMs: Long,
+    val durationMs: Long? = null,
+    val posterUrl: String? = null,
 )
 
 @Serializable
@@ -57,5 +72,8 @@ fun decodeMovieList(json: String): List<MovieDto> = Json.decodeFromString(json)
 fun decodeShowList(json: String): List<ShowDto> = Json.decodeFromString(json)
 
 fun decodeEpisodeList(json: String): List<EpisodeDto> = Json.decodeFromString(json)
+
+fun decodeContinueWatchingList(json: String): List<ContinueWatchingItemDto> =
+    Json.decodeFromString(json)
 
 fun decodePlaybackSession(json: String): PlaybackSessionDto = Json.decodeFromString(json)

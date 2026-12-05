@@ -27,11 +27,13 @@ import tv.plix.ui.theme.TvScreen
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
+import tv.plix.api.ContinueWatchingItemDto
 import tv.plix.api.EpisodeDto
 import tv.plix.api.MovieDto
 import tv.plix.api.PlixApi
 import tv.plix.api.PlixClients
 import tv.plix.api.ShowDto
+import tv.plix.ui.continueWatchingResumeTitle
 import tv.plix.capabilities.TvCapabilities
 import tv.plix.discovery.PlixNsdBrowser
 import tv.plix.BuildConfig
@@ -141,12 +143,13 @@ fun PlixTvApp(
     var pairingBusy by remember { mutableStateOf(false) }
     var movies by remember { mutableStateOf<List<MovieDto>>(emptyList()) }
     var shows by remember { mutableStateOf<List<ShowDto>>(emptyList()) }
+    var continueWatching by remember { mutableStateOf<List<ContinueWatchingItemDto>>(emptyList()) }
     var episodeList by remember { mutableStateOf<List<EpisodeDto>>(emptyList()) }
     var episodesLoading by remember { mutableStateOf(false) }
     var homeLoadKey by remember { mutableIntStateOf(0) }
     var episodesLoadKey by remember { mutableIntStateOf(0) }
     var failureScreen by remember { mutableStateOf<FailureScreenState?>(null) }
-    var homeTab by remember { mutableStateOf(HomeTab.Library) }
+    var homeTab by remember { mutableStateOf(HomeTab.Home) }
     var settingsCategory by remember { mutableStateOf(SettingsCategory.Server) }
     var settingsContent by remember { mutableStateOf<SettingsContent?>(null) }
     var settingsLoading by remember { mutableStateOf(false) }
@@ -331,6 +334,13 @@ fun PlixTvApp(
                     failures += e
                     shows = emptyList()
                 }
+                try {
+                    continueWatching = api.listContinueWatching()
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    continueWatching = emptyList()
+                }
                 val first = failures.firstOrNull()
                 failureScreen =
                     if (first != null) {
@@ -400,13 +410,49 @@ fun PlixTvApp(
                         },
                     )
                     when (homeTab) {
-                        HomeTab.Library ->
+                        HomeTab.Home,
+                        HomeTab.Movies,
+                        HomeTab.TvShows,
+                        ->
                             HomeScreen(
+                                browseTab = homeTab,
                                 movies = movies,
                                 shows = shows,
+                                continueWatching = continueWatching,
                                 baseUrl = clients.baseUrl,
                                 token = tokenStore.read()?.token.orEmpty(),
                                 certSha256 = tokenStore.read()?.certSha256,
+                                onResumeContinue = { item ->
+                                    playMedia(
+                                        scope = scope,
+                                        api = api,
+                                        baseUrl = clients.baseUrl,
+                                        mediaId = item.mediaId,
+                                        mediaKind = item.mediaKind,
+                                        title = continueWatchingResumeTitle(item),
+                                        startPositionMs = item.positionMs,
+                                        onPlayer = { url, sessionId, playbackMode, title, startPositionMs ->
+                                            failureScreen = null
+                                            route =
+                                                AppRoute.Player(
+                                                    url = url,
+                                                    sessionId = sessionId,
+                                                    startPositionMs = startPositionMs,
+                                                    title = title,
+                                                    playbackMode = playbackMode,
+                                                    episodeId =
+                                                        if (item.mediaKind == "episode") {
+                                                            item.mediaId
+                                                        } else {
+                                                            null
+                                                        },
+                                                )
+                                        },
+                                        onFailure = { failure -> failureScreen = failure },
+                                        returnTo = AppRoute.Home,
+                                        serverDisplayName = serverDisplayName,
+                                    )
+                                },
                                 onPlay = { movie ->
                                     playMedia(
                                         scope = scope,
@@ -415,16 +461,17 @@ fun PlixTvApp(
                                         mediaId = movie.id,
                                         mediaKind = "movie",
                                         title = movie.title,
-                                        onPlayer = { url, sessionId, playbackMode, title ->
+                                        onPlayer = { url, sessionId, playbackMode, title, startPositionMs ->
                                             failureScreen = null
                                             route =
-                                AppRoute.Player(
-                                    url = url,
-                                    sessionId = sessionId,
-                                    title = title,
-                                    playbackMode = playbackMode,
-                                    episodeId = null,
-                                )
+                                                AppRoute.Player(
+                                                    url = url,
+                                                    sessionId = sessionId,
+                                                    startPositionMs = startPositionMs,
+                                                    title = title,
+                                                    playbackMode = playbackMode,
+                                                    episodeId = null,
+                                                )
                                         },
                                         onFailure = { failure -> failureScreen = failure },
                                         returnTo = AppRoute.Home,
@@ -456,7 +503,7 @@ fun PlixTvApp(
                                                 pairingRepository.unpair()
                                                 clients.refreshTlsFromStore()
                                                 selection.reset()
-                                                homeTab = HomeTab.Library
+                                                homeTab = HomeTab.Home
                                                 route = AppRoute.Pairing
                                             } catch (cancelled: CancellationException) {
                                                 throw cancelled
@@ -474,7 +521,7 @@ fun PlixTvApp(
                                         clients.refreshTlsFromStore()
                                         selection.reset()
                                         unpairServerError = false
-                                        homeTab = HomeTab.Library
+                                        homeTab = HomeTab.Home
                                         route = AppRoute.Pairing
                                     },
                                 )
@@ -543,12 +590,13 @@ fun PlixTvApp(
                         mediaId = episode.mediaId,
                         mediaKind = episode.mediaKind,
                         title = "${show.title} · ${episode.label}",
-                        onPlayer = { url, sessionId, playbackMode, title ->
+                        onPlayer = { url, sessionId, playbackMode, title, startPositionMs ->
                             failureScreen = null
                             route =
                                 AppRoute.Player(
                                     url = url,
                                     sessionId = sessionId,
+                                    startPositionMs = startPositionMs,
                                     returnTo = episodesReturn,
                                     title = title,
                                     playbackMode = playbackMode,
@@ -650,18 +698,23 @@ fun PlixTvApp(
                                     } else {
                                         "S${successor.seasonNumber} E${successor.episodeNumber} ${successor.title.orEmpty()}".trim()
                                     },
-                                onPlayer = { url, sessionId, playbackMode, title ->
+                                returnTo = returnTo,
+                                serverDisplayName = serverDisplayName,
+                                onPlayer = { url, sessionId, playbackMode, title, startPositionMs ->
                                     route =
                                         AppRoute.Player(
                                             url = url,
                                             sessionId = sessionId,
+                                            startPositionMs = startPositionMs,
                                             returnTo = returnTo,
                                             title = title,
                                             playbackMode = playbackMode,
                                             episodeId = mediaId,
                                         )
                                 },
-                                onError = { playerError = it },
+                                onFailure = { failure ->
+                                    playerError = failure.description.body
+                                },
                             )
                         }
                     },
@@ -720,7 +773,14 @@ private fun playMedia(
     title: String,
     returnTo: AppRoute,
     serverDisplayName: String,
-    onPlayer: (url: String, sessionId: String?, playbackMode: String, title: String) -> Unit,
+    startPositionMs: Long = 0L,
+    onPlayer: (
+        url: String,
+        sessionId: String?,
+        playbackMode: String,
+        title: String,
+        startPositionMs: Long,
+    ) -> Unit,
     onFailure: (FailureScreenState) -> Unit,
 ) {
     scope.launch {
@@ -760,7 +820,7 @@ private fun playMedia(
                             return
                         }
                     }
-                onPlayer(streamUrl, session.sessionId, session.mode, title)
+                onPlayer(streamUrl, session.sessionId, session.mode, title, startPositionMs)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
