@@ -27,7 +27,11 @@ class ApkDownloader(
             destination.delete()
         }
         val totalBytes = manifest.size.coerceAtLeast(0L)
-        onProgress?.invoke(0L, totalBytes)
+        val progressThrottle =
+            onProgress?.let { callback ->
+                DownloadProgressThrottle(callback)
+            }
+        progressThrottle?.report(0L, totalBytes, force = true)
         destination.outputStream().use { output ->
             val counting =
                 object : java.io.OutputStream() {
@@ -36,13 +40,13 @@ class ApkDownloader(
                     override fun write(b: Int) {
                         output.write(b)
                         downloaded += 1
-                        onProgress?.invoke(downloaded, totalBytes)
+                        progressThrottle?.report(downloaded, totalBytes)
                     }
 
                     override fun write(b: ByteArray, off: Int, len: Int) {
                         output.write(b, off, len)
                         downloaded += len
-                        onProgress?.invoke(downloaded, totalBytes)
+                        progressThrottle?.report(downloaded, totalBytes)
                     }
 
                     override fun flush() {
@@ -55,7 +59,7 @@ class ApkDownloader(
                 }
             api.downloadAndroidTvApk(manifest.fileName, counting)
         }
-        onProgress?.invoke(totalBytes, totalBytes)
+        progressThrottle?.report(totalBytes, totalBytes, force = true)
         if (!apkMatchesManifest(destination, manifest.sha256, manifest.size)) {
             destination.delete()
             return null

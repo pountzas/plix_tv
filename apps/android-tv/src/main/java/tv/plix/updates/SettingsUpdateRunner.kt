@@ -31,33 +31,42 @@ class SettingsUpdateRunner(
         manifest: UpdateManifestDto,
         onProgress: (downloadedBytes: Long, totalBytes: Long) -> Unit,
     ): SettingsUpdateEvent {
-        val apkFile =
-            downloader.downloadVerified(
-                manifest = manifest,
-                onProgress = onProgress,
-            )
-        if (apkFile == null) {
-            return SettingsUpdateEvent.DownloadAndInstallFailed(
-                "Update ${manifest.versionName} failed verification and was discarded.",
-            )
-        }
-        return when (val attempt = installer.install(apkFile)) {
-            InstallAttempt.NeedsUnknownSources ->
-                SettingsUpdateEvent.DownloadAndInstallFailed(
-                    "Allow Plix TV to install updates, then try again.",
+        return try {
+            val apkFile =
+                downloader.downloadVerified(
+                    manifest = manifest,
+                    onProgress = onProgress,
                 )
-            InstallAttempt.SignerMismatch -> {
-                apkFile.delete()
+            if (apkFile == null) {
                 SettingsUpdateEvent.DownloadAndInstallFailed(
-                    "Update ${manifest.versionName} was rejected (signing certificate mismatch).",
+                    "Update ${manifest.versionName} failed verification and was discarded.",
                 )
+            } else {
+                when (val attempt = installer.install(apkFile)) {
+                    InstallAttempt.NeedsUnknownSources ->
+                        SettingsUpdateEvent.DownloadAndInstallFailed(
+                            "Allow Plix TV to install updates, then try again.",
+                        )
+                    InstallAttempt.SignerMismatch -> {
+                        apkFile.delete()
+                        SettingsUpdateEvent.DownloadAndInstallFailed(
+                            "Update ${manifest.versionName} was rejected (signing certificate mismatch).",
+                        )
+                    }
+                    InstallAttempt.Started ->
+                        SettingsUpdateEvent.InstallStarted(
+                            versionName = manifest.versionName,
+                            statusMessage =
+                                "Update ${manifest.versionName} is ready — confirm the system install prompt.",
+                        )
+                }
             }
-            InstallAttempt.Started ->
-                SettingsUpdateEvent.InstallStarted(
-                    versionName = manifest.versionName,
-                    statusMessage =
-                        "Update ${manifest.versionName} is ready — confirm the system install prompt.",
-                )
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            SettingsUpdateEvent.DownloadAndInstallFailed(
+                error.message ?: "Could not download the update.",
+            )
         }
     }
 }
