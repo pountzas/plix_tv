@@ -7,6 +7,8 @@ data class EpisodePlayRow(
     val mediaKind: String,
     val seasonNumber: Int,
     val label: String,
+    val progressTag: String? = null,
+    val startPositionMs: Long = 0L,
 )
 
 data class SeasonSection(
@@ -21,7 +23,9 @@ fun episodePlayRows(episodes: List<EpisodeDto>): List<EpisodePlayRow> =
             mediaId = episode.id,
             mediaKind = "episode",
             seasonNumber = episode.seasonNumber,
-            label = episodeLabel(episode),
+            label = episodeRowTitle(episode),
+            progressTag = episodeProgressTag(episode),
+            startPositionMs = episodeStartPositionMs(episode, fromStart = false),
         )
     }
 
@@ -44,11 +48,3 @@ fun seasonSections(episodes: List<EpisodeDto>): List<SeasonSection> {
     return sections
 }
 
-private fun episodeLabel(episode: EpisodeDto): String {
-    val code = "S${episode.seasonNumber} E${episode.episodeNumber}"
-    val title = episode.title?.trim().orEmpty()
-    if (title.isEmpty()) {
-        return code
-    }
-    return "$code $title"
-}

@@ -32,8 +32,12 @@ import tv.plix.api.EpisodeDto
 import tv.plix.api.MovieDto
 import tv.plix.api.PlixApi
 import tv.plix.api.PlixClients
+import tv.plix.api.ShowDetailDto
 import tv.plix.api.ShowDto
 import tv.plix.ui.continueWatchingResumeTitle
+import tv.plix.ui.episodeRowTitle
+import tv.plix.ui.episodeStartPositionMs
+import tv.plix.ui.findEpisodeById
 import tv.plix.capabilities.TvCapabilities
 import tv.plix.discovery.PlixNsdBrowser
 import tv.plix.BuildConfig
@@ -145,6 +149,7 @@ fun PlixTvApp(
     var shows by remember { mutableStateOf<List<ShowDto>>(emptyList()) }
     var continueWatching by remember { mutableStateOf<List<ContinueWatchingItemDto>>(emptyList()) }
     var episodeList by remember { mutableStateOf<List<EpisodeDto>>(emptyList()) }
+    var showDetail by remember { mutableStateOf<ShowDetailDto?>(null) }
     var episodesLoading by remember { mutableStateOf(false) }
     var homeLoadKey by remember { mutableIntStateOf(0) }
     var episodesLoadKey by remember { mutableIntStateOf(0) }
@@ -554,6 +559,7 @@ fun PlixTvApp(
             LaunchedEffect(show.id, episodesLoadKey) {
                 episodesLoading = true
                 try {
+                    showDetail = api.getShow(show.id)
                     episodeList = api.listShowEpisodes(show.id)
                     if (failureScreen?.returnTo == episodesReturn) {
                         failureScreen = null
@@ -561,6 +567,7 @@ fun PlixTvApp(
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (e: Exception) {
+                    showDetail = null
                     episodeList = emptyList()
                     failureScreen =
                         FailureScreenState(
@@ -576,20 +583,63 @@ fun PlixTvApp(
                 }
             }
             BackHandler { route = AppRoute.Home }
+            val storedDevice = tokenStore.read()
+            val detail = showDetail
+            val screenTitle = detail?.title ?: show.title
+            val resumeEpisode = findEpisodeById(episodeList, detail?.resumeEpisodeId)
             Box(modifier = Modifier.fillMaxSize()) {
             ShowEpisodesScreen(
-                showTitle = show.title,
+                showTitle = screenTitle,
+                seasonCount = detail?.seasonCount ?: show.seasonCount,
+                episodeCount = detail?.episodeCount ?: show.episodeCount,
+                posterUrl = detail?.posterUrl ?: show.posterUrl,
+                baseUrl = clients.baseUrl,
+                token = storedDevice?.token,
+                certSha256 = storedDevice?.certSha256,
+                seasons = detail?.seasons ?: emptyList(),
+                resumeEpisode = resumeEpisode,
                 episodes = episodeList,
                 loading = episodesLoading,
                 error = null,
-                onPlay = { episode: EpisodePlayRow ->
+                onResume = { episode ->
+                    playShowEpisode(
+                        scope = scope,
+                        api = api,
+                        baseUrl = clients.baseUrl,
+                        showTitle = screenTitle,
+                        episode = episode,
+                        startPositionMs = episodeStartPositionMs(episode, fromStart = false),
+                        episodesReturn = episodesReturn,
+                        serverDisplayName = serverDisplayName,
+                        onPlayerReady = { failureScreen = null },
+                        onRoute = { route = it },
+                        onFailure = { failureScreen = it },
+                    )
+                },
+                onPlayFromStart = { episode ->
+                    playShowEpisode(
+                        scope = scope,
+                        api = api,
+                        baseUrl = clients.baseUrl,
+                        showTitle = screenTitle,
+                        episode = episode,
+                        startPositionMs = 0L,
+                        episodesReturn = episodesReturn,
+                        serverDisplayName = serverDisplayName,
+                        onPlayerReady = { failureScreen = null },
+                        onRoute = { route = it },
+                        onFailure = { failureScreen = it },
+                    )
+                },
+                onPlayEpisode = { row ->
                     playMedia(
                         scope = scope,
                         api = api,
                         baseUrl = clients.baseUrl,
-                        mediaId = episode.mediaId,
-                        mediaKind = episode.mediaKind,
-                        title = "${show.title} · ${episode.label}",
+                        mediaId = row.mediaId,
+                        mediaKind = row.mediaKind,
+                        title = "$screenTitle · ${row.label}",
+                        startPositionMs = row.startPositionMs,
                         onPlayer = { url, sessionId, playbackMode, title, startPositionMs ->
                             failureScreen = null
                             route =
@@ -600,7 +650,7 @@ fun PlixTvApp(
                                     returnTo = episodesReturn,
                                     title = title,
                                     playbackMode = playbackMode,
-                                    episodeId = episode.mediaId,
+                                    episodeId = row.mediaId,
                                 )
                         },
                         onFailure = { failure -> failureScreen = failure },
@@ -761,6 +811,47 @@ private fun FailureStateScreen(
             } else {
                 null
             },
+    )
+}
+
+private fun playShowEpisode(
+    scope: CoroutineScope,
+    api: PlixApi,
+    baseUrl: String,
+    showTitle: String,
+    episode: EpisodeDto,
+    startPositionMs: Long,
+    episodesReturn: AppRoute,
+    serverDisplayName: String,
+    onPlayerReady: () -> Unit,
+    onRoute: (AppRoute) -> Unit,
+    onFailure: (FailureScreenState) -> Unit,
+) {
+    playMedia(
+        scope = scope,
+        api = api,
+        baseUrl = baseUrl,
+        mediaId = episode.id,
+        mediaKind = "episode",
+        title = "$showTitle · ${episodeRowTitle(episode)}",
+        startPositionMs = startPositionMs,
+        onPlayer = { url, sessionId, playbackMode, title, positionMs ->
+            onPlayerReady()
+            onRoute(
+                AppRoute.Player(
+                    url = url,
+                    sessionId = sessionId,
+                    startPositionMs = positionMs,
+                    returnTo = episodesReturn,
+                    title = title,
+                    playbackMode = playbackMode,
+                    episodeId = episode.id,
+                ),
+            )
+        },
+        onFailure = onFailure,
+        returnTo = episodesReturn,
+        serverDisplayName = serverDisplayName,
     )
 }
 
