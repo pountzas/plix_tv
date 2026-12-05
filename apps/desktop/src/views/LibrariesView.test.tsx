@@ -56,10 +56,11 @@ describe('LibrariesView', () => {
   it('shows library cards with kind and path', async () => {
     renderLibrariesView(baseClient())
 
-    const card = await screen.findByRole('listitem', {
-      name: /Films.*Movies.*D:\\Media\\Movies/s,
-    })
-    expect(card).toBeInTheDocument()
+    expect(
+      await screen.findByRole('listitem', {
+        name: 'Films, Movies, D:\\Media\\Movies',
+      }),
+    ).toBeInTheDocument()
   })
 
   it('fills the path when Browse chooses a folder', async () => {

@@ -102,7 +102,11 @@ export function LibrariesView({
             scanLibraryMutation.isPending && scanningLibraryId === library.id
 
           return (
-            <li key={library.id} className="library-card">
+            <li
+              key={library.id}
+              className="library-card"
+              aria-label={`${library.name}, ${libraryKindLabel(library.kind)}, ${library.path}`}
+            >
               <div className="library-card__main">
                 <h2 className="library-card__name">{library.name}</h2>
                 <p className="library-card__meta">
