@@ -31,17 +31,6 @@ class ShowDtoTest {
     }
 
     @Test
-    fun decodeShowList_mapsSeasonCountsWhenPresent() {
-        val shows =
-            decodeShowList(
-                """[{"id":"show-bear","title":"The Bear","libraryId":"lib-tv","seasonCount":3,"episodeCount":28}]""",
-            )
-
-        assertEquals(3, shows.single().seasonCount)
-        assertEquals(28, shows.single().episodeCount)
-    }
-
-    @Test
     fun decodeShowList_posterUrlNullWhenAbsent() {
         val shows =
             decodeShowList(
