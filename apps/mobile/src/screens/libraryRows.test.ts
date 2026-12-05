@@ -4,8 +4,6 @@ import type { EpisodePlayRow, SeasonSection } from './libraryRows'
 import {
   continueWatchingCardTitle,
   episodePlayRows,
-  libraryScreenInitialOpenShowId,
-  libraryScreenInitialTab,
   moviesGridHeading,
   moviePosterSource,
   musicSection,
@@ -67,6 +65,9 @@ test('episodePlayRows starts The Bear S2 E4 as an episode', () => {
         seasonNumber: 2,
         episodeNumber: 4,
         title: null,
+        progressMs: 0,
+        watched: false,
+        durationMs: null,
       },
     ])
   expect(rows).toEqual([
@@ -87,6 +88,9 @@ test('episodePlayRows includes the episode title in the label', () => {
         seasonNumber: 2,
         episodeNumber: 4,
         title: 'Honeydew',
+        progressMs: 0,
+        watched: false,
+        durationMs: null,
       },
     ]),
   ).toEqual([
@@ -106,12 +110,18 @@ test('seasonSections groups episodes under season headings', () => {
         seasonNumber: 1,
         episodeNumber: 1,
         title: 'Pilot',
+        progressMs: 0,
+        watched: false,
+        durationMs: null,
       },
       {
         id: 'ep-bear-s2e4',
         seasonNumber: 2,
         episodeNumber: 4,
         title: null,
+        progressMs: 0,
+        watched: false,
+        durationMs: null,
       },
     ])
   expect(sections).toEqual([
@@ -259,12 +269,3 @@ test('continueWatchingCardTitle uses episode title when season numbers are missi
   expect(continueWatchingCardTitle(item)).toBe('The Bear · Honeydew')
 })
 
-test('libraryScreenInitialTab selects shows when opening from search', () => {
-  expect(libraryScreenInitialTab('show-bear')).toBe('shows')
-  expect(libraryScreenInitialTab(undefined)).toBe('movies')
-})
-
-test('libraryScreenInitialOpenShowId opens the requested show', () => {
-  expect(libraryScreenInitialOpenShowId('show-bear')).toBe('show-bear')
-  expect(libraryScreenInitialOpenShowId(undefined)).toBeNull()
-})

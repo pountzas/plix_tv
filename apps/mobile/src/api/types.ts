@@ -24,11 +24,24 @@ export type ShowDto = {
   episodeCount?: number
 }
 
+export type SeasonSummaryDto = {
+  seasonNumber: number
+  episodeCount: number
+}
+
+export type ShowDetailDto = ShowDto & {
+  seasons: SeasonSummaryDto[]
+  resumeEpisodeId: string | null
+}
+
 export type EpisodeDto = {
   id: string
   seasonNumber: number
   episodeNumber: number
   title: string | null
+  progressMs: number
+  watched: boolean
+  durationMs: number | null
 }
 
 export type TrackDto = {
@@ -132,6 +145,7 @@ export type PlixClient = {
   }) => Promise<PairingCompleteResponse>
   listMovies: () => Promise<MovieDto[]>
   listShows: () => Promise<ShowDto[]>
+  getShow: (showId: string) => Promise<ShowDetailDto>
   listShowEpisodes: (showId: string) => Promise<EpisodeDto[]>
   listTracks: () => Promise<TrackDto[]>
   getContinueWatching: () => Promise<ContinueWatchingItemDto[]>
