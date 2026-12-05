@@ -2,7 +2,7 @@ use axum::http::{header, Method};
 use axum::middleware;
 use axum::routing::{delete, get, post, put};
 use axum::Router;
-use tower_http::cors::{Any, CorsLayer};
+use tower_http::cors::{AllowOrigin, Any, CorsLayer};
 
 use crate::auth;
 use crate::routes::{
@@ -11,17 +11,37 @@ use crate::routes::{
 };
 use crate::AppState;
 
+fn cors_methods() -> [Method; 5] {
+    [
+        Method::GET,
+        Method::POST,
+        Method::PUT,
+        Method::DELETE,
+        Method::OPTIONS,
+    ]
+}
+
 fn lan_cors_layer() -> CorsLayer {
     CorsLayer::new()
         .allow_origin(Any)
-        .allow_methods([
-            Method::GET,
-            Method::POST,
-            Method::PUT,
-            Method::DELETE,
-            Method::OPTIONS,
-        ])
+        .allow_methods(cors_methods())
         .allow_headers([header::AUTHORIZATION, header::CONTENT_TYPE])
+}
+
+fn loopback_cors_layer() -> CorsLayer {
+    let origins = auth::trusted_desktop_origin_header_values();
+    CorsLayer::new()
+        .allow_origin(AllowOrigin::list(origins))
+        .allow_methods(cors_methods())
+        .allow_headers([header::AUTHORIZATION, header::CONTENT_TYPE])
+}
+
+fn cors_layer(lan_enabled: bool) -> CorsLayer {
+    if lan_enabled {
+        lan_cors_layer()
+    } else {
+        loopback_cors_layer()
+    }
 }
 
 pub fn app(state: AppState) -> Router {
@@ -112,9 +132,5 @@ pub fn app(state: AppState) -> Router {
 
     let router = public.merge(protected).with_state(state.clone());
 
-    if state.lan_enabled {
-        router.layer(lan_cors_layer())
-    } else {
-        router
-    }
+    router.layer(cors_layer(state.lan_enabled))
 }
