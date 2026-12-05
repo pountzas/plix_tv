@@ -5,7 +5,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.width
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -21,6 +23,7 @@ import tv.plix.ui.theme.plixButtonBorder
 import tv.plix.ui.theme.plixButtonGlow
 import tv.plix.ui.theme.plixButtonScale
 import tv.plix.ui.theme.plixButtonShape
+import tv.plix.updates.SettingsUpdateUiState
 
 @Composable
 fun SettingsScreen(
@@ -31,6 +34,10 @@ fun SettingsScreen(
     unpairBusy: Boolean,
     unpairServerError: Boolean,
     onForgetOnThisTv: () -> Unit,
+    updateState: SettingsUpdateUiState,
+    onCheckForUpdates: () -> Unit,
+    onDownloadAndInstall: () -> Unit,
+    onOpenUnknownSourcesSettings: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Row(
@@ -125,9 +132,31 @@ fun SettingsScreen(
                     )
                 }
                 SettingsCategory.About -> {
+                    val context = updateState.context
                     SettingsRow(
                         label = "Version",
-                        value = "${content.appVersion} · API ${content.apiVersion}",
+                        value =
+                            "${context.installedVersionName} (${context.installedVersionCode}) · API ${content.apiVersion}",
+                    )
+                    SettingsRow(
+                        label = "Install unknown apps",
+                        value = if (context.canInstallUnknownApps) "Allowed" else "Not allowed",
+                    )
+                    if (!context.canInstallUnknownApps) {
+                        Button(
+                            onClick = onOpenUnknownSourcesSettings,
+                            scale = plixButtonScale(),
+                            shape = plixButtonShape(),
+                            border = plixButtonBorder(),
+                            glow = plixButtonGlow(),
+                        ) {
+                            Text("Open system setting")
+                        }
+                    }
+                    AboutUpdatesSection(
+                        updateState = updateState,
+                        onCheckForUpdates = onCheckForUpdates,
+                        onDownloadAndInstall = onDownloadAndInstall,
                     )
                 }
             }
@@ -153,3 +182,122 @@ private fun categoryLabel(category: SettingsCategory): String =
         SettingsCategory.Devices -> "Devices"
         SettingsCategory.About -> "About"
     }
+
+@Composable
+private fun AboutUpdatesSection(
+    updateState: SettingsUpdateUiState,
+    onCheckForUpdates: () -> Unit,
+    onDownloadAndInstall: () -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(PlixDesignTokens.SpaceSm.dp)) {
+        Text(text = "Updates", style = MaterialTheme.typography.labelMedium, color = Color(0xFF9CA3AF))
+        when (updateState) {
+            is SettingsUpdateUiState.Idle -> {
+                Button(
+                    onClick = onCheckForUpdates,
+                    scale = plixButtonScale(),
+                    shape = plixButtonShape(),
+                    border = plixButtonBorder(),
+                    glow = plixButtonGlow(),
+                ) {
+                    Text("Check for updates")
+                }
+            }
+            is SettingsUpdateUiState.Checking -> {
+                Text(text = "Checking…", style = MaterialTheme.typography.bodyLarge)
+                Button(
+                    onClick = {},
+                    enabled = false,
+                    scale = plixButtonScale(),
+                    shape = plixButtonShape(),
+                    border = plixButtonBorder(),
+                    glow = plixButtonGlow(),
+                ) {
+                    Text("Check for updates")
+                }
+            }
+            is SettingsUpdateUiState.UpToDate -> {
+                Text(text = "Up to date", style = MaterialTheme.typography.bodyLarge)
+                Button(
+                    onClick = onCheckForUpdates,
+                    scale = plixButtonScale(),
+                    shape = plixButtonShape(),
+                    border = plixButtonBorder(),
+                    glow = plixButtonGlow(),
+                ) {
+                    Text("Check for updates")
+                }
+            }
+            is SettingsUpdateUiState.Available -> {
+                Text(
+                    text = "Version ${updateState.versionName} available — Download and install",
+                    style = MaterialTheme.typography.bodyLarge,
+                )
+                updateState.releaseNotes?.takeIf { it.isNotBlank() }?.let { notes ->
+                    Text(text = notes, style = MaterialTheme.typography.bodyMedium, color = Color(0xFF9CA3AF))
+                }
+                Button(
+                    onClick = onDownloadAndInstall,
+                    scale = plixButtonScale(),
+                    shape = plixButtonShape(),
+                    border = plixButtonBorder(),
+                    glow = plixButtonGlow(),
+                ) {
+                    Text("Download and install")
+                }
+                Button(
+                    onClick = onCheckForUpdates,
+                    scale = plixButtonScale(),
+                    shape = plixButtonShape(),
+                    border = plixButtonBorder(),
+                    glow = plixButtonGlow(),
+                ) {
+                    Text("Check again")
+                }
+            }
+            is SettingsUpdateUiState.Downloading -> {
+                Text(
+                    text = "Downloading ${updateState.versionName}…",
+                    style = MaterialTheme.typography.bodyLarge,
+                )
+                LinearProgressIndicator(
+                    progress = { updateState.progress },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Text(
+                    text = "${(updateState.progress * 100).toInt()}%",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = Color(0xFF9CA3AF),
+                )
+            }
+            is SettingsUpdateUiState.Ready -> {
+                Text(text = updateState.statusMessage, style = MaterialTheme.typography.bodyLarge)
+                Button(
+                    onClick = onCheckForUpdates,
+                    scale = plixButtonScale(),
+                    shape = plixButtonShape(),
+                    border = plixButtonBorder(),
+                    glow = plixButtonGlow(),
+                ) {
+                    Text("Check for updates")
+                }
+            }
+            is SettingsUpdateUiState.Error -> {
+                Text(
+                    text = updateState.message,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = Color(0xFFF87171),
+                )
+                Button(
+                    onClick = onCheckForUpdates,
+                    scale = plixButtonScale(),
+                    shape = plixButtonShape(),
+                    border = plixButtonBorder(),
+                    glow = plixButtonGlow(),
+                ) {
+                    Text("Check for updates")
+                }
+            }
+        }
+    }
+}

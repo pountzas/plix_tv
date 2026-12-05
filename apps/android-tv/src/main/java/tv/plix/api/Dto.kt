@@ -79,6 +79,7 @@ data class UpdateManifestDto(
     val size: Long,
     val fileName: String,
     val minSdk: Int,
+    val releaseNotes: String? = null,
 )
 
 @Serializable

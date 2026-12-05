@@ -27,6 +27,7 @@ import tv.plix.ui.theme.PlixTvTheme
 import tv.plix.ui.theme.TvScreen
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import tv.plix.api.ContinueWatchingItemDto
 import tv.plix.api.EpisodeDto
@@ -87,7 +88,12 @@ import tv.plix.updates.TvSelfUpdate
 import tv.plix.updates.TvSelfUpdateOutcome
 import tv.plix.updates.UpdateBanner
 import tv.plix.updates.UpdateCheckPrefs
+import tv.plix.updates.SettingsUpdateEvent
+import tv.plix.updates.SettingsUpdateRunner
+import tv.plix.updates.SettingsUpdateUiState
+import tv.plix.updates.initialSettingsUpdateState
 import tv.plix.updates.readInstalledVersionCode
+import tv.plix.updates.reduceSettingsUpdate
 import tv.plix.updates.updateNoticeForOutcome
 
 class MainActivity : ComponentActivity() {
@@ -171,7 +177,16 @@ fun PlixTvApp(
     var unpairBusy by remember { mutableStateOf(false) }
     var unpairServerError by remember { mutableStateOf(false) }
     var updateBanner by remember { mutableStateOf<String?>(null) }
-
+    val apkInstaller = remember(context) { ApkInstaller(context, context.packageName) }
+    var settingsUpdateState by remember {
+        mutableStateOf(
+            initialSettingsUpdateState(
+                installedVersionName = BuildConfig.VERSION_NAME,
+                installedVersionCode = readInstalledVersionCode(context),
+                canInstallUnknownApps = apkInstaller.canRequestPackageInstalls(),
+            ),
+        )
+    }
     val clients =
         remember(tokenStore) {
             PlixClients(
@@ -184,6 +199,20 @@ fun PlixTvApp(
         clients.applyServerUrl(serverUrl)
     }
     val api = clients.api
+    val settingsUpdateRunner =
+        remember(api, context) {
+            SettingsUpdateRunner(
+                api = api,
+                installedVersionCode = { readInstalledVersionCode(context) },
+                deviceSdk = { Build.VERSION.SDK_INT },
+                downloader =
+                    ApkDownloader(
+                        api = api,
+                        updatesDir = FileUpdatesDir(context.cacheDir),
+                    ),
+                installer = apkInstaller,
+            )
+        }
     val serverDisplayName = serverCardLabel(clients.baseUrl, selection.discoveredName)
     val eventClient = clients.events
     val pairingRepository = clients.pairing
@@ -407,6 +436,18 @@ fun PlixTvApp(
                         failureScreen
                     }
             }
+            LaunchedEffect(homeTab, settingsCategory) {
+                if (homeTab != HomeTab.Settings) {
+                    return@LaunchedEffect
+                }
+                settingsUpdateState =
+                    reduceSettingsUpdate(
+                        settingsUpdateState,
+                        SettingsUpdateEvent.PermissionChanged(
+                            canInstallUnknownApps = apkInstaller.canRequestPackageInstalls(),
+                        ),
+                    )
+            }
             LaunchedEffect(clients.baseUrl, homeTab) {
                 if (homeTab != HomeTab.Settings) {
                     return@LaunchedEffect
@@ -547,6 +588,50 @@ fun PlixTvApp(
                                     content = content,
                                     category = settingsCategory,
                                     onCategory = { settingsCategory = it },
+                                    updateState = settingsUpdateState,
+                                    onCheckForUpdates = {
+                                        settingsUpdateState =
+                                            reduceSettingsUpdate(
+                                                settingsUpdateState,
+                                                SettingsUpdateEvent.CheckRequested,
+                                            )
+                                        scope.launch {
+                                            val event = settingsUpdateRunner.checkForUpdates()
+                                            settingsUpdateState = reduceSettingsUpdate(settingsUpdateState, event)
+                                        }
+                                    },
+                                    onDownloadAndInstall = {
+                                        val manifest =
+                                            (settingsUpdateState as? SettingsUpdateUiState.Available)?.manifest
+                                                ?: return@SettingsScreen
+                                        settingsUpdateState =
+                                            reduceSettingsUpdate(
+                                                settingsUpdateState,
+                                                SettingsUpdateEvent.DownloadAndInstallRequested,
+                                            )
+                                        scope.launch {
+                                            val event =
+                                                settingsUpdateRunner.downloadAndInstall(manifest) {
+                                                    downloadedBytes,
+                                                    totalBytes,
+                                                    ->
+                                                    scope.launch(Dispatchers.Main.immediate) {
+                                                        settingsUpdateState =
+                                                            reduceSettingsUpdate(
+                                                                settingsUpdateState,
+                                                                SettingsUpdateEvent.DownloadProgress(
+                                                                    downloadedBytes = downloadedBytes,
+                                                                    totalBytes = totalBytes,
+                                                                ),
+                                                            )
+                                                    }
+                                                }
+                                            settingsUpdateState = reduceSettingsUpdate(settingsUpdateState, event)
+                                        }
+                                    },
+                                    onOpenUnknownSourcesSettings = {
+                                        apkInstaller.openUnknownSourcesSettings()
+                                    },
                                     onUnpair = {
                                         scope.launch {
                                             unpairBusy = true
