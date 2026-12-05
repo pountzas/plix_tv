@@ -2,7 +2,7 @@ use axum::body::Body;
 use axum::http::{header, Method, Request, StatusCode};
 use http_body_util::BodyExt;
 use media_core::PairingPin;
-use media_server::auth::TRUSTED_DESKTOP_ORIGINS;
+use media_server::auth::trusted_desktop_origins;
 use media_server::{app, AppState};
 use sqlx::sqlite::{SqliteConnectOptions, SqlitePool};
 use tower::Service;
@@ -141,11 +141,11 @@ async fn lan_off_desktop_origins_return_acao_on_movies() {
     let state = test_state(false).await;
     let mut app = app(state).into_service();
 
-    for origin in TRUSTED_DESKTOP_ORIGINS {
+    for origin in trusted_desktop_origins() {
         let allow = access_control_allow_origin(&mut app, movies_get_with_origin(origin))
             .await
             .unwrap_or_else(|| panic!("missing ACAO for {origin}"));
-        assert_eq!(allow, *origin, "expected echo for {origin}");
+        assert_eq!(allow, origin, "expected echo for {origin}");
     }
 }
 
@@ -164,11 +164,11 @@ async fn lan_off_desktop_origin_options_preflight_returns_acao() {
     let state = test_state(false).await;
     let mut app = app(state).into_service();
 
-    for origin in TRUSTED_DESKTOP_ORIGINS {
+    for origin in trusted_desktop_origins() {
         let allow = access_control_allow_origin(&mut app, options_preflight(origin))
             .await
             .unwrap_or_else(|| panic!("missing ACAO on OPTIONS for {origin}"));
-        assert_eq!(allow, *origin);
+        assert_eq!(allow, origin);
     }
 }
 

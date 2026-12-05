@@ -5,6 +5,7 @@ use axum::body::Body;
 use axum::extract::ConnectInfo;
 use axum::http::{Request, StatusCode};
 use http_body_util::BodyExt;
+use media_server::auth::trusted_desktop_origins;
 use media_server::{app, connect_pool, serve_with, AppState, FakeBonjour, ServerConfig};
 use sqlx::sqlite::{SqliteConnectOptions, SqlitePool};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -221,12 +222,7 @@ async fn rebinding_host_on_loopback_movies_returns_401() {
 
 #[tokio::test]
 async fn desktop_origin_on_loopback_movies_returns_200() {
-    for origin in [
-        "tauri://localhost",
-        "http://tauri.localhost",
-        "https://tauri.localhost",
-        "http://localhost:5173",
-    ] {
+    for origin in trusted_desktop_origins() {
         let app = app(lan_state().await);
         let response = app
             .oneshot(request_as(
@@ -336,12 +332,7 @@ async fn lan_off_missing_host_movies_returns_401() {
 
 #[tokio::test]
 async fn lan_off_desktop_origin_on_loopback_movies_returns_200() {
-    for origin in [
-        "tauri://localhost",
-        "http://tauri.localhost",
-        "https://tauri.localhost",
-        "http://localhost:5173",
-    ] {
+    for origin in trusted_desktop_origins() {
         let app = app(local_state().await);
         let response = app
             .oneshot(request_as(

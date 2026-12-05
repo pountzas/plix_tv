@@ -46,7 +46,10 @@ async fn health_ok() {
 
     assert_eq!(response.status(), StatusCode::OK);
     let body = response.into_body().collect().await.unwrap().to_bytes();
-    assert_eq!(&body[..], br#"{"status":"ok"}"#);
+    let json: serde_json::Value = serde_json::from_slice(&body).expect("health json");
+    assert_eq!(json["status"], "ok");
+    assert_eq!(json["version"], env!("CARGO_PKG_VERSION"));
+    assert_eq!(json["lan"], false);
 }
 
 #[tokio::test]
