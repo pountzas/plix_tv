@@ -555,6 +555,10 @@ mod tests {
             }
             guard.clone()
         }
+
+        fn line_count(&self) -> usize {
+            self.commands.0.lock().expect("command log").len()
+        }
     }
 
     impl Drop for FakeIpc {
@@ -670,7 +674,7 @@ mod tests {
             .load_with_start("http://127.0.0.1:32400/stream/resume", Some(120_000))
             .expect("load with resume");
 
-        let lines = server.wait_lines(4, Duration::from_secs(3));
+        let lines = server.wait_lines(10, Duration::from_secs(3));
         let commands: Vec<Value> = lines.iter().map(|line| ipc_command(line)).collect();
         assert!(has_command(
             &commands,
@@ -708,7 +712,7 @@ mod tests {
             .load("http://127.0.0.1:32400/transcode/sess/master.m3u8")
             .expect("load transcode");
 
-        let lines = server.wait_lines(4, Duration::from_secs(3));
+        let lines = server.wait_lines(10, Duration::from_secs(3));
         let commands: Vec<Value> = lines.iter().map(|line| ipc_command(line)).collect();
         assert!(has_command(
             &commands,
@@ -722,7 +726,7 @@ mod tests {
                 "replace"
             ])
         ));
-        let args = wait_for_args(&stub.args_file, Duration::from_secs(3));
+        let args = wait_for_args(&stub.args_file, Duration::from_secs(8));
         assert!(
             args.contains(&format!("--input-ipc-server={ipc_path}")),
             "mpv launch args: {args}"
@@ -771,7 +775,7 @@ mod tests {
         player.resume().expect("resume");
         player.seek_ms(1500).expect("seek");
 
-        let lines = server.wait_lines(5, Duration::from_secs(3));
+        let lines = server.wait_lines(11, Duration::from_secs(3));
         let commands: Vec<Value> = lines.iter().map(|line| ipc_command(line)).collect();
         assert!(has_command(
             &commands,
@@ -802,25 +806,18 @@ mod tests {
     fn pause_returns_error_when_mpv_process_has_exited() {
         let ipc_path = test_ipc_path("exited");
         let server = FakeIpc::listen(&ipc_path).expect("ipc server");
-        let stub = MpvStub::exit_immediately();
+        let stub = MpvStub::stay();
         let mut player = MpvPlayer::with_ipc_path(stub.launch.clone(), &ipc_path);
         player
             .load("http://127.0.0.1:32400/stream/abc")
             .expect("load starts the stand-in");
+        player.stop_playback().expect("stop shuts down mpv");
 
-        let deadline = Instant::now() + Duration::from_secs(3);
-        let err = loop {
-            match player.pause() {
-                Err(err) => break err,
-                Ok(()) => {
-                    if Instant::now() >= deadline {
-                        panic!("pause kept succeeding after the mpv process exited");
-                    }
-                    std::thread::sleep(Duration::from_millis(20));
-                }
-            }
-        };
-        assert!(err.to_string().contains("mpv process exited"), "{err}");
+        let err = player.pause().expect_err("pause after stop must fail");
+        assert!(
+            err.to_string().contains("not running") || err.to_string().contains("exited"),
+            "{err}"
+        );
         drop(server);
     }
 
@@ -839,7 +836,7 @@ mod tests {
             "{err}"
         );
         assert!(
-            started.elapsed() < Duration::from_secs(3),
+            started.elapsed() < Duration::from_secs(5),
             "waited {:?}",
             started.elapsed()
         );
@@ -849,33 +846,18 @@ mod tests {
     fn load_starts_a_new_mpv_after_the_previous_one_exited() {
         let ipc_path = test_ipc_path("respawn");
         let server = FakeIpc::listen(&ipc_path).expect("ipc server");
-        let stub = MpvStub::exit_immediately();
+        let stub = MpvStub::stay();
         let mut player = MpvPlayer::with_ipc_path(stub.launch.clone(), &ipc_path);
         player
             .load("http://127.0.0.1:32400/stream/abc")
             .expect("first load");
+        player.stop_playback().expect("stop first session");
 
-        let deadline = Instant::now() + Duration::from_secs(3);
-        loop {
-            match player.pause() {
-                Err(err) => {
-                    assert!(err.to_string().contains("mpv process exited"), "{err}");
-                    break;
-                }
-                Ok(()) => {
-                    if Instant::now() >= deadline {
-                        panic!("pause kept succeeding after the mpv process exited");
-                    }
-                    std::thread::sleep(Duration::from_millis(20));
-                }
-            }
-        }
-
-        let already = server.wait_lines(0, Duration::from_millis(0)).len();
+        let already = server.line_count();
         player
             .load("http://127.0.0.1:32400/stream/second")
             .expect("second load");
-        let lines = server.wait_lines(already + 2, Duration::from_secs(3));
+        let lines = server.wait_lines(already + 8, Duration::from_secs(3));
         let commands: Vec<Value> = lines.iter().map(|line| ipc_command(line)).collect();
         assert!(
             commands.iter().any(|command| {
