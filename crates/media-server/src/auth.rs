@@ -41,19 +41,29 @@ pub fn authorize_delete_device(
     }
 }
 
-pub const TRUSTED_DESKTOP_ORIGINS: &[&str] = &[
+const TRUSTED_DESKTOP_ORIGINS_ALWAYS: &[&str] = &[
     "tauri://localhost",
     "http://tauri.localhost",
     "https://tauri.localhost",
-    "http://localhost:5173",
 ];
 
+/// Vite dev server; trusted for loopback CORS only in debug builds.
+pub const VITE_DEV_ORIGIN: &str = "http://localhost:5173";
+
+pub fn trusted_desktop_origins() -> Vec<&'static str> {
+    let mut origins: Vec<&'static str> = TRUSTED_DESKTOP_ORIGINS_ALWAYS.to_vec();
+    if cfg!(debug_assertions) {
+        origins.push(VITE_DEV_ORIGIN);
+    }
+    origins
+}
+
 fn origin_allowed_for_loopback(origin: &str) -> bool {
-    TRUSTED_DESKTOP_ORIGINS.contains(&origin)
+    trusted_desktop_origins().iter().any(|allowed| *allowed == origin)
 }
 
 pub fn trusted_desktop_origin_header_values() -> Vec<axum::http::HeaderValue> {
-    TRUSTED_DESKTOP_ORIGINS
+    trusted_desktop_origins()
         .iter()
         .filter_map(|origin| axum::http::HeaderValue::from_str(origin).ok())
         .collect()
