@@ -547,12 +547,16 @@ pub fn set_lan_enabled_precheck(
             "cannot change LAN mode while reusing an external media-server on the health port",
         );
     }
-  let _ = phase;
+    if phase == SidecarStartupPhase::Starting {
+        return Err("cannot change LAN mode while the media-server is still starting");
+    }
     Ok(())
 }
 
 pub fn retry_sidecar_startup_precheck(phase: SidecarStartupPhase) -> Result<(), &'static str> {
-    let _ = phase;
+    if phase != SidecarStartupPhase::Failed {
+        return Err("media-server startup can only be retried after a failure");
+    }
     Ok(())
 }
 
