@@ -2,9 +2,6 @@
   "name": "mobile",
   "version": "1.0.0",
   "main": "index.ts",
-  "overrides": {
-    "handlebars": "4.7.10"
-  },
   "dependencies": {
     "@expo-google-fonts/inter": "^0.4.2",
     "@expo-google-fonts/roboto-mono": "^0.4.1",
@@ -22,7 +19,7 @@
     "react-native-zeroconf": "^0.17.7"
   },
   "devDependencies": {
-    "@pountzas/eslint-config": "^1.0.0",
+    "@pountzas/eslint-config": "^1.0.2",
     "@types/node": "^24.19.2",
     "@types/react": "~19.2.2",
     "@types/react-test-renderer": "^19.3.1",
