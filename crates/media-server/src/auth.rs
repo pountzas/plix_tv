@@ -255,4 +255,11 @@ mod tests {
         let body = response.into_body().collect().await.unwrap().to_bytes();
         assert_eq!(body.as_ref(), b"tv-1");
     }
+
+    #[test]
+    fn vite_dev_origin_only_in_debug_builds() {
+        let origins = trusted_desktop_origins();
+        let has_vite = origins.iter().any(|origin| *origin == VITE_DEV_ORIGIN);
+        assert_eq!(has_vite, cfg!(debug_assertions));
+    }
 }
