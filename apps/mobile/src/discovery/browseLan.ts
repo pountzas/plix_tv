@@ -20,7 +20,7 @@ export function browseLan(timeoutMs = 2000): Promise<DiscoveredService[]> {
     }
     const timer = setTimeout(finish, timeoutMs)
     zeroconf.on('resolved', (service: ResolvedService) => {
-      const host = service.host || service.addresses?.[0]
+      const host = service.host ?? service.addresses?.[0]
       if (!service.name || !host || service.port === undefined) {
         return
       }
@@ -34,7 +34,11 @@ export function browseLan(timeoutMs = 2000): Promise<DiscoveredService[]> {
         found.push(candidate)
       }
     })
-    zeroconf.scan(PLIX_SERVICE_TYPE, 'tcp', 'local.')
+    zeroconf.scan({
+      type: PLIX_SERVICE_TYPE,
+      protocol: 'tcp',
+      domain: 'local.',
+    })
     zeroconf.on('error', () => {
       clearTimeout(timer)
       finish()

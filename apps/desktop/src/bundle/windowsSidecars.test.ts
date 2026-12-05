@@ -7,6 +7,7 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { crc32 } from 'node:zlib'
 import { promisify } from 'node:util'
+/* eslint-disable @typescript-eslint/no-dynamic-delete, @typescript-eslint/no-unnecessary-condition -- process.env cleanup in integration tests */
 import { expect, test } from 'vitest'
 import { WINDOWS_SIDECAR_NAMES, windowsSidecarFileNames } from './windowsSidecars'
 
@@ -37,7 +38,7 @@ function storedZip(name: string, data: Buffer): Buffer {
   return Buffer.concat([local, n, data, central, n, end])
 }
 
-function makeTwoEntryZip(entries: ReadonlyArray<readonly [string, Buffer]>): Buffer {
+function makeTwoEntryZip(entries: readonly (readonly [string, Buffer])[]): Buffer {
   const localParts: Buffer[] = []
   const centralParts: Buffer[] = []
   let offset = 0

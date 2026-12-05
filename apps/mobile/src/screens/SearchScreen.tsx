@@ -15,9 +15,10 @@ import type { MovieDto, ShowDto } from '../api/types'
 import {
   loadPairing,
   type KeyValueStore,
-  type PairingState,
+  type StoredPairing,
 } from '../pairing/pairingStore'
 import { createSecureStoreAdapter } from '../pairing/secureStoreAdapter'
+import { createEffectAliveToken } from '../lib/effectAlive'
 import {
   applySearchChip,
   filterLibrary,
@@ -53,7 +54,7 @@ export function SearchScreen({
   onOpenShow,
   store,
 }: SearchScreenProps) {
-  const [pairing, setPairing] = useState<PairingState | undefined>(undefined)
+  const [pairing, setPairing] = useState<StoredPairing | undefined>(undefined)
   const [query, setQuery] = useState('')
   const [chip, setChip] = useState<SearchChip>('all')
   const [recent, setRecent] = useState<string[]>([])
@@ -61,10 +62,10 @@ export function SearchScreen({
   const kv = useMemo(() => store ?? createSecureStoreAdapter(), [store])
 
   useEffect(() => {
-    let cancelled = false
+    const alive = createEffectAliveToken()
     void (async () => {
       const loaded = await loadPairing(kv)
-      if (cancelled) {
+      if (!alive.isAlive()) {
         return
       }
       if (loaded === null) {
@@ -77,22 +78,22 @@ export function SearchScreen({
       } catch {
         storedRecent = []
       }
-      if (cancelled) {
+      if (!alive.isAlive()) {
         return
       }
       setPairing(loaded)
       setRecent(storedRecent)
     })()
     return () => {
-      cancelled = true
+      alive.dispose()
     }
   }, [kv, onNeedPair])
 
   const moviesQuery = useQuery({
     queryKey: ['movies', pairing?.baseUrl, pairing?.token],
-    enabled: pairing !== undefined && pairing !== null,
+    enabled: pairing !== undefined,
     queryFn: async (): Promise<MovieDto[]> => {
-      if (pairing === undefined || pairing === null) {
+      if (pairing === undefined) {
         return []
       }
       const client = createClient({
@@ -106,9 +107,9 @@ export function SearchScreen({
 
   const showsQuery = useQuery({
     queryKey: ['shows', pairing?.baseUrl, pairing?.token],
-    enabled: pairing !== undefined && pairing !== null,
+    enabled: pairing !== undefined,
     queryFn: async (): Promise<ShowDto[]> => {
-      if (pairing === undefined || pairing === null) {
+      if (pairing === undefined) {
         return []
       }
       const client = createClient({
@@ -148,7 +149,7 @@ export function SearchScreen({
 
   const chips: SearchChip[] = ['all', 'movies', 'shows']
 
-  if (pairing === undefined || pairing === null) {
+  if (pairing === undefined) {
     return (
       <View style={styles.centered}>
         <ActivityIndicator color={colors.accent} />
@@ -206,7 +207,7 @@ export function SearchScreen({
               <Pressable
                 key={entry}
                 style={styles.recentChip}
-                onPress={() => onSelectRecent(entry)}
+                onPress={() => { onSelectRecent(entry); }}
                 accessibilityRole="button"
               >
                 <Text style={styles.recentChipText}>{entry}</Text>
@@ -228,7 +229,7 @@ export function SearchScreen({
             <Pressable
               key={value}
               style={[styles.chip, active ? styles.chipActive : null]}
-              onPress={() => setChip(value)}
+              onPress={() => { setChip(value); }}
               accessibilityRole="button"
               accessibilityState={{ selected: active }}
             >
@@ -274,7 +275,7 @@ function SearchResultRow({
   onPress,
 }: {
   item: SearchLibraryItem
-  pairing: Exclude<PairingState, null>
+  pairing: StoredPairing
   onPress: () => void
 }) {
   const subtitle =

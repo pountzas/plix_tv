@@ -34,7 +34,7 @@ export function TabBar({ activeTab, onSelectTab }: TabBarProps) {
             key={tab}
             accessibilityRole="tab"
             accessibilityState={{ selected: active }}
-            onPress={() => onSelectTab(tab)}
+            onPress={() => { onSelectTab(tab); }}
             style={styles.tab}
           >
             <Text

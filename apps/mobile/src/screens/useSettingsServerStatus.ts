@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import { createEffectAliveToken } from '../lib/effectAlive'
 import type { HealthProbeResult, PlixClient, ServerInfoDto } from '../api/types'
 import { checkServerConnection } from './settingsConnection'
 
@@ -16,29 +17,29 @@ export function useSettingsServerStatus(client: PlixClient | null) {
     if (client === null) {
       return
     }
-    let cancelled = false
+    const alive = createEffectAliveToken()
     void (async () => {
       try {
         const health = await client.probeServerHealth()
-        if (cancelled) {
+        if (!alive.isAlive()) {
           return
         }
         setHealthSnapshot(health)
         setServerConnected(health.online)
         if (health.online) {
           const info = await client.getServerInfo()
-          if (!cancelled) {
+          if (alive.isAlive()) {
             setServerInfo(info)
           }
         }
       } catch {
-        if (!cancelled) {
+        if (alive.isAlive()) {
           setServerConnected(false)
         }
       }
     })()
     return () => {
-      cancelled = true
+      alive.dispose()
     }
   }, [client])
 

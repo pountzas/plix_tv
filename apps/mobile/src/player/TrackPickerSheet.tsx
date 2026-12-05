@@ -35,7 +35,7 @@ export function TrackPickerSheet({
             {options.map((option) => (
               <Pressable
                 key={option.key}
-                onPress={() => onSelect(option.key)}
+                onPress={() => { onSelect(option.key); }}
                 style={styles.row}
                 accessibilityRole="button"
               >

@@ -25,7 +25,7 @@ export function SettingsUnpairSection({
       </Text>
       <Pressable
         style={[styles.dangerButton, unpairBusy && styles.buttonDisabled]}
-        onPress={() => void onUnpair()}
+        onPress={() => { onUnpair(); }}
         disabled={unpairBusy}
       >
         <Text style={styles.dangerButtonText}>
@@ -38,7 +38,7 @@ export function SettingsUnpairSection({
           {unpairUi.kind === 'server' ? (
             <Pressable
               style={[styles.secondaryButton, unpairBusy && styles.buttonDisabled]}
-              onPress={() => void onForgetLocally()}
+              onPress={() => { onForgetLocally(); }}
               disabled={unpairBusy}
             >
               <Text style={styles.secondaryButtonText}>Forget locally</Text>

@@ -42,7 +42,7 @@ function ShowPoster({
         className="shows-grid__poster"
         src={joinStreamUrl(baseUrl, show.posterUrl)}
         alt={show.title}
-        onError={() => setPosterFailed(true)}
+        onError={() => { setPosterFailed(true); }}
       />
     )
   }
@@ -73,7 +73,7 @@ export function ShowsView({ client, baseUrl, onPlay }: ShowsViewProps) {
         showId={selectedShow.id}
         client={client}
         baseUrl={baseUrl}
-        onBack={() => setSelectedShow(null)}
+        onBack={() => { setSelectedShow(null); }}
         onPlay={onPlay}
       />
     )
@@ -95,7 +95,7 @@ export function ShowsView({ client, baseUrl, onPlay }: ShowsViewProps) {
           <input
             type="search"
             value={search}
-            onChange={(event) => setSearch(event.target.value)}
+            onChange={(event) => { setSearch(event.target.value); }}
           />
         </label>
       </header>
@@ -118,7 +118,7 @@ export function ShowsView({ client, baseUrl, onPlay }: ShowsViewProps) {
               type="button"
               className="shows-grid__card"
               aria-label={`Open show ${show.title}`}
-              onClick={() => setSelectedShow(show)}
+              onClick={() => { setSelectedShow(show); }}
             >
               <ShowPoster show={show} baseUrl={baseUrl} />
               <span className="shows-grid__title">{show.title}</span>

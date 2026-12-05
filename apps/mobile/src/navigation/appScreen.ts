@@ -16,7 +16,7 @@ export type AppScreen =
 
 export const INITIAL_APP_SCREEN: AppScreen = { name: 'boot' }
 
-export type AppScreenAction =
+type AppScreenAction =
   | { type: 'pairingLoaded'; paired: boolean }
   | { type: 'selectTab'; tab: MainTab }
   | { type: 'goPair' }
@@ -79,8 +79,7 @@ export function reduceAppScreen(
       }
     default: {
       const _exhaustive: never = action
-      void _exhaustive
-      return screen
+      throw new Error(`Unhandled navigation action: ${String(_exhaustive)}`)
     }
   }
 }

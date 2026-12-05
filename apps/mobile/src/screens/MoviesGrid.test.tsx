@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-deprecated, @typescript-eslint/no-non-null-assertion, testing-library/await-async-queries -- react-test-renderer sync tree queries */
 import { act } from 'react'
 import TestRenderer from 'react-test-renderer'
 import { Image, Pressable } from 'react-native'

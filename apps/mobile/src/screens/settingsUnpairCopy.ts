@@ -1,4 +1,4 @@
-import { UnpairServerError } from '../pairing/pairingStore'
+import type { UnpairServerError } from '../pairing/pairingStore'
 
 export const UNPAIR_GENERIC_FAILURE =
   "Couldn't remove the saved token. Try again."

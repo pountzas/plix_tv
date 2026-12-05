@@ -38,7 +38,7 @@ export function LibraryContinueRow({
               className="shows-grid__card library-continue__card"
               disabled={resumePending}
               aria-label={`Resume ${item.mediaKind === 'episode' ? item.showTitle ?? item.title : item.title}`}
-              onClick={() => onResume(item)}
+              onClick={() => { onResume(item); }}
             >
               <ContinuePoster item={item} baseUrl={baseUrl} />
               <span className="library-continue__label">

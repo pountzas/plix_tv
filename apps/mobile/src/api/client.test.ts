@@ -1,6 +1,26 @@
-﻿import { expect, test, vi } from 'vitest'
+import { expect, test, vi } from 'vitest'
 import { createClient } from './client'
 import * as pinnedTransport from './pinnedTransport'
+
+function fetchRequestUrl(input: RequestInfo | URL): string {
+  if (typeof input === 'string') {
+    return input
+  }
+  if (input instanceof URL) {
+    return input.href
+  }
+  return input.url
+}
+
+function fetchRequestBodyJson(body: BodyInit | null | undefined): unknown {
+  if (body == null) {
+    return null
+  }
+  if (typeof body === 'string') {
+    return JSON.parse(body) as unknown
+  }
+  throw new Error('Unexpected fetch body type in test')
+}
 
 test('completePairing stores token from JSON', async () => {
   const fetchImpl = async () =>
@@ -54,8 +74,8 @@ test('putProgress PUTs positionMs JSON with bearer', async () => {
   let authHeader: string | null = null
   const fetchImpl: typeof fetch = async (input, init) => {
     method = init?.method
-    url = String(input)
-    body = init?.body ? JSON.parse(String(init.body)) : null
+    url = fetchRequestUrl(input)
+    body = fetchRequestBodyJson(init?.body)
     authHeader = new Headers(init?.headers).get('Authorization')
     return new Response(null, { status: 204 })
   }
@@ -87,7 +107,7 @@ test('getSessionPosition GETs the session position and returns positionMs', asyn
   let url = ''
   let authHeader: string | null = null
   const fetchImpl: typeof fetch = async (input, init) => {
-    url = String(input)
+    url = fetchRequestUrl(input)
     authHeader = new Headers(init?.headers).get('Authorization')
     return new Response(JSON.stringify({ positionMs: 42000 }), { status: 200 })
   }
@@ -130,8 +150,8 @@ test('createPlaybackSession POSTs with bearer', async () => {
   let authHeader: string | null = null
   const fetchImpl: typeof fetch = async (input, init) => {
     method = init?.method
-    url = String(input)
-    body = init?.body ? JSON.parse(String(init.body)) : null
+    url = fetchRequestUrl(input)
+    body = fetchRequestBodyJson(init?.body)
     authHeader = new Headers(init?.headers).get('Authorization')
     return new Response(
       JSON.stringify({
@@ -162,7 +182,7 @@ test('listDevices GETs with bearer', async () => {
   let url = ''
   let authHeader: string | null = null
   const fetchImpl: typeof fetch = async (input, init) => {
-    url = String(input)
+    url = fetchRequestUrl(input)
     authHeader = new Headers(init?.headers).get('Authorization')
     return new Response(
       JSON.stringify([
@@ -189,8 +209,8 @@ test('sendPlaybackCommand POSTs Pause JSON', async () => {
   let body: unknown = null
   const fetchImpl: typeof fetch = async (input, init) => {
     method = init?.method
-    url = String(input)
-    body = init?.body ? JSON.parse(String(init.body)) : null
+    url = fetchRequestUrl(input)
+    body = fetchRequestBodyJson(init?.body)
     return new Response(null, { status: 204 })
   }
   const client = createClient({
@@ -207,7 +227,7 @@ test('sendPlaybackCommand POSTs Pause JSON', async () => {
 test('createPlaybackSession sends targetDeviceId', async () => {
   let body: unknown = null
   const fetchImpl: typeof fetch = async (_input, init) => {
-    body = init?.body ? JSON.parse(String(init.body)) : null
+    body = fetchRequestBodyJson(init?.body)
     return new Response(
       JSON.stringify({
         mode: 'direct_play',
@@ -240,7 +260,7 @@ test('listShows GETs /api/shows and returns the show array', async () => {
   let url = ''
   let authHeader: string | null = null
   const fetchImpl: typeof fetch = async (input, init) => {
-    url = String(input)
+    url = fetchRequestUrl(input)
     authHeader = new Headers(init?.headers).get('Authorization')
     return new Response(
       JSON.stringify([
@@ -276,7 +296,7 @@ test('listShowEpisodes GETs episodes for a show', async () => {
   let url = ''
   let authHeader: string | null = null
   const fetchImpl: typeof fetch = async (input, init) => {
-    url = String(input)
+    url = fetchRequestUrl(input)
     authHeader = new Headers(init?.headers).get('Authorization')
     return new Response(
       JSON.stringify([
@@ -312,7 +332,7 @@ test('listTracks GETs /api/music/tracks and returns the track array', async () =
   let url = ''
   let authHeader: string | null = null
   const fetchImpl: typeof fetch = async (input, init) => {
-    url = String(input)
+    url = fetchRequestUrl(input)
     authHeader = new Headers(init?.headers).get('Authorization')
     return new Response(
       JSON.stringify([
@@ -354,7 +374,7 @@ test('probeServerHealth GETs /health without bearer', async () => {
   let url = ''
   let authHeader: string | null = null
   const fetchImpl: typeof fetch = async (input, init) => {
-    url = String(input)
+    url = fetchRequestUrl(input)
     authHeader = new Headers(init?.headers).get('Authorization')
     return new Response(JSON.stringify({ status: 'ok' }), { status: 200 })
   }
@@ -374,7 +394,7 @@ test('getServerInfo GETs /api/server with bearer', async () => {
   let url = ''
   let authHeader: string | null = null
   const fetchImpl: typeof fetch = async (input, init) => {
-    url = String(input)
+    url = fetchRequestUrl(input)
     authHeader = new Headers(init?.headers).get('Authorization')
     return new Response(
       JSON.stringify({
@@ -404,7 +424,7 @@ test('getContinueWatching GETs /api/continue-watching with bearer', async () => 
   let url = ''
   let authHeader: string | null = null
   const fetchImpl: typeof fetch = async (input, init) => {
-    url = String(input)
+    url = fetchRequestUrl(input)
     authHeader = new Headers(init?.headers).get('Authorization')
     return new Response(
       JSON.stringify([
@@ -450,7 +470,7 @@ test('deleteDevice sends DELETE with bearer', async () => {
   let authHeader: string | null = null
   const fetchImpl: typeof fetch = async (input, init) => {
     method = init?.method
-    url = String(input)
+    url = fetchRequestUrl(input)
     authHeader = new Headers(init?.headers).get('Authorization')
     return new Response(null, { status: 204 })
   }
@@ -500,7 +520,7 @@ test('deletePlaybackSession sends DELETE', async () => {
   let url = ''
   const fetchImpl: typeof fetch = async (input, init) => {
     method = init?.method
-    url = String(input)
+    url = fetchRequestUrl(input)
     return new Response(null, { status: 204 })
   }
   const client = createClient({

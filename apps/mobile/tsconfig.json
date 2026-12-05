@@ -4,5 +4,5 @@
     "strict": true,
     "types": ["node"]
   },
-  "exclude": ["test"]
+  "exclude": ["node_modules", "modules/plix-pinned-http"]
 }

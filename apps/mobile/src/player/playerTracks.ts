@@ -32,7 +32,7 @@ function shortLanguageCode(language: string): string {
 
 function surroundHint(track: PlayerAudioTrack): string | null {
   const haystack = `${track.name ?? ''} ${track.label}`.trim()
-  const match = haystack.match(SURROUND_PATTERN)
+  const match = SURROUND_PATTERN.exec(haystack)
   return match ? match[1] : null
 }
 
@@ -56,7 +56,7 @@ export function formatAudioPickerLabel(
   track: PlayerAudioTrack,
   selected: PlayerAudioTrack | null,
 ): string {
-  const title = track.name?.trim() || track.label
+  const title = track.name?.trim() ?? track.label
   const isSelected =
     selected !== null &&
     (selected.id === track.id ||
@@ -71,7 +71,7 @@ export function formatSubtitlePickerLabel(
   track: PlayerSubtitleTrack,
   selected: PlayerSubtitleTrack | null,
 ): string {
-  const title = track.name?.trim() || track.label
+  const title = track.name?.trim() ?? track.label
   const isSelected =
     selected !== null &&
     (selected.id === track.id ||

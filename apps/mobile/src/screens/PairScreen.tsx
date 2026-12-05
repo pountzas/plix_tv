@@ -40,22 +40,25 @@ export function PairScreen({ onPaired, store, browse, serviceRecords }: PairScre
     if (browse) {
       return PHONE_PAIRING_DEFAULT_BASE_URL
     }
-    const [url] = browsePlix(serviceRecords ?? '')
-    return url ?? PHONE_PAIRING_DEFAULT_BASE_URL
+    const urls = browsePlix(serviceRecords ?? '')
+    if (urls.length === 0) {
+      return PHONE_PAIRING_DEFAULT_BASE_URL
+    }
+    return urls[0]
   })
 
   useEffect(() => {
     if (!browse) {
       return
     }
-    let cancelled = false
+    const discoverAliveRef = { current: true }
     void discoverServerUrl(browse).then((url) => {
-      if (!cancelled && url) {
+      if (discoverAliveRef.current && url) {
         setBaseUrl(url)
       }
     })
     return () => {
-      cancelled = true
+      discoverAliveRef.current = false
     }
   }, [browse])
   const [pin, setPin] = useState('')
@@ -148,7 +151,7 @@ export function PairScreen({ onPaired, store, browse, serviceRecords }: PairScre
           ref={pinInputRef}
           style={styles.hiddenPinInput}
           value={pin}
-          onChangeText={(value: string) => setPin(normalizePinInput(value))}
+          onChangeText={(value: string) => { setPin(normalizePinInput(value)); }}
           keyboardType="number-pad"
           autoCapitalize="none"
           autoCorrect={false}

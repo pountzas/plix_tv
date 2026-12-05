@@ -20,7 +20,7 @@ export function LibraryMoviesBrowse({ model }: { model: LibraryMoviesViewModel }
             <input
               type="search"
               value={model.search}
-              onChange={(event) => model.setSearch(event.target.value)}
+              onChange={(event) => { model.setSearch(event.target.value); }}
             />
           </label>
           {model.moviesLibraryName != null ? (

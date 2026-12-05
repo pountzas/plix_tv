@@ -365,27 +365,19 @@ describe('browse and play UI', () => {
     renderApp(client)
 
     await openSidebarView(/^Settings/)
-    const lanToggle = screen.getByLabelText('LAN access') as HTMLInputElement
-    expect(lanToggle.checked).toBe(false)
+    const lanToggle = screen.getByLabelText('LAN access')
+    expect(lanToggle).not.toBeChecked()
 
     fireEvent.click(lanToggle)
-    expect(lanToggle.checked).toBe(true)
-    expect(
-      (screen.getByRole('button', { name: 'Show PIN' }) as HTMLButtonElement)
-        .disabled,
-    ).toBe(false)
+    expect(lanToggle).toBeChecked()
+    expect(screen.getByRole('button', { name: 'Show PIN' })).toBeEnabled()
 
     await openSidebarView(/^Movies/)
     await openSidebarView(/^Settings/)
 
-    const lanToggleAgain = screen.getByLabelText(
-      'LAN access',
-    ) as HTMLInputElement
-    expect(lanToggleAgain.checked).toBe(true)
-    expect(
-      (screen.getByRole('button', { name: 'Show PIN' }) as HTMLButtonElement)
-        .disabled,
-    ).toBe(false)
+    const lanToggleAgain = screen.getByLabelText('LAN access')
+    expect(lanToggleAgain).toBeChecked()
+    expect(screen.getByRole('button', { name: 'Show PIN' })).toBeEnabled()
   })
 
   it('opens the TV Shows browse grid from the sidebar', async () => {

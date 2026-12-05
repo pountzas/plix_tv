@@ -35,7 +35,7 @@ export function ShowsGrid({
         return (
           <Pressable
             style={styles.cell}
-            onPress={() => onOpenShow(item.id)}
+            onPress={() => { onOpenShow(item.id); }}
             accessibilityRole="button"
           >
             <PosterTile

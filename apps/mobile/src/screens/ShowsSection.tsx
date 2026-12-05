@@ -40,7 +40,7 @@ export function ShowsSection({
           <View key={show.id}>
             <Pressable
               style={styles.row}
-              onPress={() => onOpenShow(show.id)}
+              onPress={() => { onOpenShow(show.id); }}
               accessibilityRole="button"
             >
               {poster === null ? null : (
@@ -103,13 +103,13 @@ function EpisodeList({
                 styles.row,
                 episode.mediaId === selectedEpisodeId ? styles.rowSelected : null,
               ]}
-              onPress={() => onSelectEpisode(episode.mediaId)}
+              onPress={() => { onSelectEpisode(episode.mediaId); }}
               accessibilityRole="button"
             >
               <Text style={styles.rowTitle}>{episode.label}</Text>
               <Button
                 title="Play"
-                onPress={() => onPlayEpisode(episode.mediaId, episode.label)}
+                onPress={() => { onPlayEpisode(episode.mediaId, episode.label); }}
               />
             </Pressable>
           ))}

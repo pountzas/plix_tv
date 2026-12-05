@@ -51,7 +51,7 @@ export function LibraryMusicPlayer({
               <button
                 type="button"
                 disabled={playMutation.isPending}
-                onClick={() => playMutation.mutate(track.id)}
+                onClick={() => { playMutation.mutate(track.id); }}
               >
                 Play {track.title}
               </button>

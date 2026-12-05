@@ -37,10 +37,9 @@ export function ContinueWatchingRow({
           <ContinueWatchingCard
             item={item}
             pairing={pairing}
-            onPress={() =>
-              onResume(item.mediaId, item.mediaKind, continueWatchingCardTitle(item))
+            onPress={() => { onResume(item.mediaId, item.mediaKind, continueWatchingCardTitle(item)); }
             }
-            onPlayOnTv={() => onPlayOnTv(item.mediaId, item.mediaKind)}
+            onPlayOnTv={() => { onPlayOnTv(item.mediaId, item.mediaKind); }}
           />
         )}
       />

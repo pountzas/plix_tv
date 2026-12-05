@@ -54,8 +54,8 @@ export type SeasonSection = {
 export function seasonSections(episodes: EpisodeDto[]): SeasonSection[] {
   const sections: SeasonSection[] = []
   for (const row of episodePlayRows(episodes)) {
-    const current = sections[sections.length - 1]
-    if (current === undefined || current.seasonNumber !== row.seasonNumber) {
+    const last = sections.at(-1)
+    if (last?.seasonNumber !== row.seasonNumber) {
       sections.push({
         seasonNumber: row.seasonNumber,
         heading: `Season ${row.seasonNumber}`,
@@ -63,7 +63,7 @@ export function seasonSections(episodes: EpisodeDto[]): SeasonSection[] {
       })
       continue
     }
-    current.episodes.push(row)
+    last.episodes.push(row)
   }
   return sections
 }
@@ -144,9 +144,9 @@ export function posterInitials(title: string): string {
   }
   const words = trimmed.split(/\s+/).filter((part) => part.length > 0)
   if (words.length >= 2) {
-    return (words[0]!.charAt(0) + words[1]!.charAt(0)).toUpperCase()
+    return (words[0].charAt(0) + words[1].charAt(0)).toUpperCase()
   }
-  return words[0]!.slice(0, 2).toUpperCase()
+  return words[0].slice(0, 2).toUpperCase()
 }
 
 export function libraryScreenInitialTab(

@@ -46,7 +46,7 @@ export function useLibraryResumeMutation(
       onResumeAlert(continueWatchingResumeTitle(item))
       setStreamUrl(null)
     },
-    onSuccess: async ({ session, item }) => {
+    onSuccess: ({ session, item }) => {
       const absoluteUrl = resolvePlayableUrl(baseUrl, session)
       if (absoluteUrl == null) {
         onResumeAlert(continueWatchingResumeTitle(item))

@@ -1,6 +1,6 @@
 import type { KeyValueStore } from '../pairing/pairingStore'
 
-export type SubtitlePreferenceMode = 'off' | 'auto' | string
+export type SubtitlePreferenceMode = 'off' | 'auto' | (string & {})
 
 export type PlaybackPreferences = {
   /** `off`, `auto`, or a language code such as `en`. */

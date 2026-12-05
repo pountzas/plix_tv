@@ -15,10 +15,11 @@ export class FakePlayer implements MediaPlayer {
 
   private listeners = new Set<() => void>()
 
-  async load(url: string): Promise<void> {
+  load(url: string): Promise<void> {
     this.loadCalled = true
     this.lastUrl = url
     this.playing = true
+    return Promise.resolve()
   }
 
   getPositionMs(): number {
