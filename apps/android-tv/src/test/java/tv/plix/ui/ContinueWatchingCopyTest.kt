@@ -66,7 +66,7 @@ class ContinueWatchingCopyTest {
     @Test
     fun progressFraction_clampsAndReturnsNullWithoutDuration() {
         assertNull(progressFraction(100, null))
-        assertEquals(0.25f, progressFraction(900_000, 3_600_000))
+        assertEquals(0.25f, progressFraction(900_000, 3_600_000)!!, 0.001f)
         assertEquals(1f, progressFraction(5_000, 1_000))
         assertEquals(0f, progressFraction(-1, 100))
     }
