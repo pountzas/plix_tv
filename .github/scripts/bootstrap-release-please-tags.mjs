@@ -1,4 +1,4 @@
-import { execSync } from 'node:child_process'
+import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -34,21 +34,22 @@ const tags = components.map(([component, path]) => {
   return `${component}-v${version}`
 })
 
-function git(command, options = {}) {
-  return execSync(command, {
-    cwd: repoRoot,
-    encoding: options.encoding ?? 'utf8',
-    stdio: options.stdio ?? 'pipe',
-  })
+function git(args, options = {}) {
+  const stdio = options.stdio ?? 'pipe'
+  const execOptions = { cwd: repoRoot, stdio }
+  if (stdio === 'pipe') {
+    execOptions.encoding = options.encoding ?? 'utf8'
+  }
+  return execFileSync('git', args, execOptions)
 }
 
 function isShallowRepository() {
-  return git('git rev-parse --is-shallow-repository').trim() === 'true'
+  return git(['rev-parse', '--is-shallow-repository']).trim() === 'true'
 }
 
 function commitExists(commitSha) {
   try {
-    git(`git cat-file -e ${commitSha}^{commit}`)
+    git(['cat-file', '-e', `${commitSha}^{commit}`])
     return true
   } catch {
     return false
@@ -68,7 +69,7 @@ function assertBootstrapAncestry(commitSha) {
     )
   }
   try {
-    git(`git merge-base --is-ancestor ${commitSha} HEAD`)
+    git(['merge-base', '--is-ancestor', commitSha, 'HEAD'])
   } catch {
     if (dryRun && isShallowRepository()) {
       console.warn(
@@ -80,35 +81,47 @@ function assertBootstrapAncestry(commitSha) {
   }
 }
 
-function run(command) {
+function runGit(args) {
+  const printable = `git ${args.join(' ')}`
   if (dryRun) {
-    console.log(`dry-run: ${command}`)
+    console.log(`dry-run: ${printable}`)
     return
   }
-  execSync(command, { cwd: repoRoot, stdio: 'inherit' })
+  git(args, { stdio: 'inherit' })
+}
+
+function tagCommit(tag) {
+  try {
+    return git(['rev-parse', '-q', '--verify', `refs/tags/${tag}^{commit}`]).trim()
+  } catch {
+    return null
+  }
 }
 
 assertBootstrapAncestry(sha)
 
-function tagExists(tag) {
-  try {
-    git(`git rev-parse -q --verify refs/tags/${tag}`)
-    return true
-  } catch {
-    return false
-  }
+if (push) {
+  runGit(['fetch', '--tags', 'origin'])
 }
 
+const created = []
 for (const tag of tags) {
-  if (tagExists(tag)) {
+  const existing = tagCommit(tag)
+  if (existing) {
+    if (existing !== sha) {
+      throw new Error(`${tag} points at ${existing}, expected ${sha}`)
+    }
     console.log(`skip ${tag}: already exists`)
     continue
   }
-  run(`git tag -a ${tag} ${sha} -m "release-please bootstrap (${tag})"`)
+  runGit(['tag', '-a', tag, sha, '-m', `release-please bootstrap (${tag})`])
+  created.push(tag)
 }
 
-if (push) {
-  run(`git push origin ${tags.join(' ')}`)
-} else if (!dryRun) {
+if (push && created.length > 0) {
+  runGit(['push', 'origin', ...created])
+} else if (push && created.length === 0) {
+  console.log('no new tags to push')
+} else if (!dryRun && created.length > 0) {
   console.log('tags created locally; re-run with --push to publish')
 }
