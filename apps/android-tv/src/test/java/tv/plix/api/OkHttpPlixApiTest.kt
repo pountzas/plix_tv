@@ -138,6 +138,34 @@ class OkHttpPlixApiTest {
     }
 
     @Test
+    fun getShow_sendsBearerAndDecodesDetail() = runTest {
+        tokenStore.save(
+            StoredDevice(
+                baseUrl = "http://localhost",
+                token = "secret-token",
+                deviceId = "dev1",
+                certSha256 = "a".repeat(64),
+            ),
+        )
+        server.enqueue(
+            MockResponse()
+                .setResponseCode(200)
+                .setBody(
+                    """{"id":"show/bear","title":"The Bear","libraryId":"lib-tv","seasonCount":3,"episodeCount":28,"seasons":[{"seasonNumber":1,"episodeCount":8}],"resumeEpisodeId":"ep-s2e4"}""",
+                ),
+        )
+
+        val show = api.getShow("show/bear")
+
+        assertEquals("The Bear", show.title)
+        assertEquals("ep-s2e4", show.resumeEpisodeId)
+        val recorded = server.takeRequest()
+        assertEquals("GET", recorded.method)
+        assertEquals("/api/shows/show%2Fbear", recorded.path)
+        assertEquals("Bearer secret-token", recorded.getHeader("Authorization"))
+    }
+
+    @Test
     fun listShowEpisodes_percentEncodesSpacesAsPercent20NotPlus() = runTest {
         tokenStore.save(
             StoredDevice(

@@ -13,6 +13,8 @@ function toPort(module: typeof ExpoUpdates): UpdatesPort {
     currentlyRunning: {
       channel: module.channel ?? undefined,
       runtimeVersion: module.runtimeVersion ?? undefined,
+      updateId: module.updateId ?? undefined,
+      isEmbeddedLaunch: module.isEmbeddedLaunch,
     },
   }
 }

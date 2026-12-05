@@ -6,6 +6,7 @@ import type {
   LibraryDto,
   LibraryKindDto,
   MovieDto,
+  MovieDetailDto,
   ShowDetailDto,
   ShowDto,
   PairingStartResponse,
@@ -51,6 +52,15 @@ export function createClient(baseUrl: string): PlixClient {
         throw new Error(`listMovies failed: ${response.status}`)
       }
       return (await response.json()) as MovieDto[]
+    },
+    getMovie: async (movieId: string): Promise<MovieDetailDto> => {
+      const response = await fetch(
+        joinUrl(baseUrl, `/api/movies/${encodeURIComponent(movieId)}`),
+      )
+      if (!response.ok) {
+        throw new Error(`getMovie failed: ${response.status}`)
+      }
+      return (await response.json()) as MovieDetailDto
     },
     listShows: async (): Promise<ShowDto[]> => {
       const response = await fetch(joinUrl(baseUrl, '/api/shows'))

@@ -1,21 +1,31 @@
 export type CurrentlyRunningUpdate = {
   channel?: string
   runtimeVersion?: string
+  updateId?: string
+  isEmbeddedLaunch?: boolean
+}
+
+export type UpdateCheckResponse = {
+  isAvailable: boolean
+  reason?: string
+  isRollBackToEmbedded?: boolean
 }
 
 export type UpdatesPort = {
   isEnabled: boolean
-  checkForUpdateAsync(): Promise<{ isAvailable: boolean }>
+  checkForUpdateAsync(): Promise<UpdateCheckResponse>
   fetchUpdateAsync(): Promise<void>
   reloadAsync(): Promise<void>
   currentlyRunning: CurrentlyRunningUpdate
 }
 
+export type UpdatesClient = ReturnType<typeof createUpdatesClient>
+
 export function createUpdatesClient(updates: UpdatesPort) {
   const disabled = !updates.isEnabled
 
   return {
-    async checkForUpdate(): Promise<{ isAvailable: boolean }> {
+    async checkForUpdate(): Promise<UpdateCheckResponse> {
       if (disabled) {
         return { isAvailable: false }
       }

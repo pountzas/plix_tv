@@ -4,6 +4,8 @@ const expoUpdates = vi.hoisted((): {
   isEnabled: boolean
   channel: string | null
   runtimeVersion: string | null
+  updateId: string | null
+  isEmbeddedLaunch: boolean
   checkForUpdateAsync: ReturnType<typeof vi.fn>
   fetchUpdateAsync: ReturnType<typeof vi.fn>
   reloadAsync: ReturnType<typeof vi.fn>
@@ -11,6 +13,8 @@ const expoUpdates = vi.hoisted((): {
   isEnabled: true,
   channel: 'production',
   runtimeVersion: null,
+  updateId: 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee',
+  isEmbeddedLaunch: true,
   checkForUpdateAsync: vi.fn(async () => ({ isAvailable: true })),
   fetchUpdateAsync: vi.fn(async () => ({ isNew: true })),
   reloadAsync: vi.fn(async () => {}),
@@ -23,6 +27,8 @@ test('runtime client maps expo-updates fields onto the port', async () => {
   expect(runtimeUpdatesClient.currentlyRunning()).toEqual({
     channel: 'production',
     runtimeVersion: undefined,
+    updateId: 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee',
+    isEmbeddedLaunch: true,
   })
   await expect(runtimeUpdatesClient.checkForUpdate()).resolves.toMatchObject({ isAvailable: true })
   await expect(runtimeUpdatesClient.fetchUpdate()).resolves.toBeUndefined()

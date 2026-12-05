@@ -32,6 +32,7 @@ function createFakeClient(overrides: Partial<PlixClient> = {}): PlixClient {
     listLibraries: vi.fn().mockResolvedValue([]),
     createLibrary: vi.fn(),
     listMovies: vi.fn().mockResolvedValue([]),
+    getMovie: vi.fn(),
     listShows: vi.fn().mockResolvedValue([]),
     getShow: vi.fn(),
     listShowEpisodes: vi.fn(),
@@ -288,10 +289,18 @@ describe('browse and play UI', () => {
     })
   })
 
-  it('opens movie stub instead of playing directly from the grid', async () => {
+  it('opens movie detail instead of playing directly from the grid', async () => {
     const onPlay = vi.fn()
     const createPlaybackSession = vi.fn()
     const client = createFakeClient({
+      listLibraries: vi.fn().mockResolvedValue([
+        {
+          id: 'lib-1',
+          name: 'Films',
+          kind: 'movies',
+          path: 'C:\\Media\\Movies',
+        },
+      ]),
       listMovies: vi.fn().mockResolvedValue([
         {
           id: 'movie-heat',
@@ -300,6 +309,20 @@ describe('browse and play UI', () => {
           libraryId: 'lib-1',
         },
       ]),
+      getMovie: vi.fn().mockResolvedValue({
+        id: 'movie-heat',
+        title: 'Heat',
+        year: 1995,
+        libraryId: 'lib-1',
+        fileName: 'Heat (1995).mkv',
+        path: String.raw`C:\Media\Movies\Heat (1995).mkv`,
+        durationMs: 10_200_000,
+        video: { codec: 'h264', width: 1920, height: 1080 },
+        audioTracks: [],
+        subtitleTracks: [],
+        progressMs: 0,
+        watched: false,
+      }),
       createPlaybackSession,
     })
 
@@ -309,11 +332,7 @@ describe('browse and play UI', () => {
       await screen.findByRole('button', { name: 'Open movie Heat' }),
     )
 
-    expect(
-      await screen.findByText(
-        'Movie details are coming in a future update.',
-      ),
-    ).toBeTruthy()
+    expect(await screen.findByRole('heading', { name: 'Heat' })).toBeTruthy()
     expect(createPlaybackSession).not.toHaveBeenCalled()
     expect(onPlay).not.toHaveBeenCalled()
   })

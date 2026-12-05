@@ -1,11 +1,58 @@
 /* eslint-disable @typescript-eslint/no-deprecated -- react-test-renderer smoke tests */
+/* eslint-disable import/first -- vi.mock must load before SettingsScreen imports runtime client */
+import { beforeEach, expect, test, vi } from 'vitest'
+
+vi.mock('../updates/runtimeUpdatesClient', () => ({
+  runtimeUpdatesClient: {
+    currentlyRunning: () => null,
+    checkForUpdate: vi.fn(async () => ({ isAvailable: false })),
+    fetchUpdate: vi.fn(async () => {}),
+    reload: vi.fn(async () => {}),
+  },
+}))
+
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type * as React from 'react'
 import TestRenderer from 'react-test-renderer'
-import { beforeEach, expect, test, vi } from 'vitest'
 import { PAIRING_KEY } from '../pairing/pairingStore'
 import { PLAYBACK_PREFERENCES_KEY } from '../player/playbackPreferences'
+import type { UpdatesClient } from '../updates/updatesClient'
 import { SettingsScreen } from './SettingsScreen'
+import {
+  SETTINGS_UPDATE_DISABLED_MESSAGE,
+  SETTINGS_UPDATE_NEEDS_APK_MESSAGE,
+  SETTINGS_UPDATE_READY_LABEL,
+  SETTINGS_UPDATE_UP_TO_DATE_LABEL,
+} from './settingsUpdateCopy'
+
+function pressableWithLabel(
+  root: TestRenderer.ReactTestInstance,
+  label: string,
+): TestRenderer.ReactTestInstance {
+  const matches = root.findAll(
+    (node) =>
+      typeof node.props.onPress === 'function' &&
+      node
+        .findAll(
+          (child) =>
+            String(child.type) === 'Text' && child.props.children === label,
+        )
+        .length > 0,
+  )
+  if (matches.length === 0) {
+    throw new Error(`Pressable not found: ${label}`)
+  }
+  return matches[0]
+}
+
+function fakeUpdatesClient(overrides: Partial<UpdatesClient> & Pick<UpdatesClient, 'currentlyRunning'>): UpdatesClient {
+  return {
+    checkForUpdate: vi.fn(async () => ({ isAvailable: false })),
+    fetchUpdate: vi.fn(async () => {}),
+    reload: vi.fn(async () => {}),
+    ...overrides,
+  }
+}
 
 const getItemMock = vi.fn<(_key: string) => Promise<string | null>>()
 
@@ -99,6 +146,146 @@ test('SettingsScreen shows Quality Original read-only', async () => {
   }
   const json = JSON.stringify(tree.toJSON())
   expect(json).toContain('Original')
+})
+
+async function renderSettingsScreen(updatesClient?: UpdatesClient) {
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  })
+  const tree = TestRenderer.create(
+    <QueryClientProvider client={client}>
+      <SettingsScreen
+        onNeedPair={() => undefined}
+        store={stableAdapter}
+        updatesClient={updatesClient}
+      />
+    </QueryClientProvider>,
+  )
+  for (let attempt = 0; attempt < 30; attempt += 1) {
+    await new Promise((resolve) => {
+      setTimeout(resolve, 0)
+    })
+    const json = JSON.stringify(tree.toJSON())
+    if (json.includes('Token saved securely')) {
+      return { tree, json }
+    }
+  }
+  return { tree, json: JSON.stringify(tree.toJSON()) }
+}
+
+test('SettingsScreen About shows OTA metadata when updates are enabled', async () => {
+  const updatesClient = fakeUpdatesClient({
+    currentlyRunning: () => ({
+      channel: 'production',
+      runtimeVersion: 'fp-runtime',
+      updateId: 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee',
+      isEmbeddedLaunch: true,
+    }),
+  })
+  const { json } = await renderSettingsScreen(updatesClient)
+  expect(json).toContain('fp-runtime')
+  expect(json).toContain('production')
+  expect(json).toContain('aaaaaaaa')
+  expect(json).toContain('Embedded')
+  expect(json).toContain('Check for updates')
+})
+
+test('SettingsScreen disables update check when OTA is unavailable', async () => {
+  const updatesClient = fakeUpdatesClient({
+    currentlyRunning: () => null,
+  })
+  const { json } = await renderSettingsScreen(updatesClient)
+  expect(json).toContain(SETTINGS_UPDATE_DISABLED_MESSAGE)
+})
+
+test('SettingsScreen check flow shows up to date', async () => {
+  const updatesClient = fakeUpdatesClient({
+    currentlyRunning: () => ({ channel: 'production' }),
+    checkForUpdate: vi.fn(async () => ({ isAvailable: false })),
+  })
+  const { tree } = await renderSettingsScreen(updatesClient)
+  const root = tree.root
+  const checkButton = pressableWithLabel(root, 'Check for updates')
+  await TestRenderer.act(async () => {
+    checkButton.props.onPress()
+  })
+  await TestRenderer.act(async () => {
+    await new Promise((resolve) => {
+      setTimeout(resolve, 0)
+    })
+  })
+  expect(JSON.stringify(tree.toJSON())).toContain(SETTINGS_UPDATE_UP_TO_DATE_LABEL)
+})
+
+test('SettingsScreen check flow offers restart and reloads when ready', async () => {
+  const reload = vi.fn(async () => {})
+  const updatesClient = fakeUpdatesClient({
+    currentlyRunning: () => ({ channel: 'production' }),
+    checkForUpdate: vi.fn(async () => ({ isAvailable: true })),
+    fetchUpdate: vi.fn(async () => {}),
+    reload,
+  })
+  const { tree } = await renderSettingsScreen(updatesClient)
+  const root = tree.root
+  const checkButton = pressableWithLabel(root, 'Check for updates')
+  await TestRenderer.act(async () => {
+    checkButton.props.onPress()
+  })
+  await TestRenderer.act(async () => {
+    await new Promise((resolve) => {
+      setTimeout(resolve, 0)
+    })
+  })
+  const afterCheck = JSON.stringify(tree.toJSON())
+  expect(afterCheck).toContain(SETTINGS_UPDATE_READY_LABEL)
+  const restartButton = pressableWithLabel(root, 'Restart to apply')
+  await TestRenderer.act(async () => {
+    restartButton.props.onPress()
+  })
+  expect(reload).toHaveBeenCalledOnce()
+})
+
+test('SettingsScreen check flow surfaces offline errors', async () => {
+  const updatesClient = fakeUpdatesClient({
+    currentlyRunning: () => ({ channel: 'production' }),
+    checkForUpdate: vi.fn(async () => {
+      throw new Error('offline')
+    }),
+  })
+  const { tree } = await renderSettingsScreen(updatesClient)
+  const root = tree.root
+  const checkButton = pressableWithLabel(root, 'Check for updates')
+  await TestRenderer.act(async () => {
+    checkButton.props.onPress()
+  })
+  await TestRenderer.act(async () => {
+    await new Promise((resolve) => {
+      setTimeout(resolve, 0)
+    })
+  })
+  expect(JSON.stringify(tree.toJSON())).toMatch(/network connection/i)
+})
+
+test('SettingsScreen check flow explains when a new APK is required', async () => {
+  const updatesClient = fakeUpdatesClient({
+    currentlyRunning: () => ({ channel: 'production' }),
+    checkForUpdate: vi.fn(async () => ({
+      isAvailable: false,
+      reason: 'updateRejectedBySelectionPolicy',
+    })),
+  })
+  const { tree } = await renderSettingsScreen(updatesClient)
+  const root = tree.root
+  const checkButton = pressableWithLabel(root, 'Check for updates')
+  await TestRenderer.act(async () => {
+    checkButton.props.onPress()
+  })
+  await TestRenderer.act(async () => {
+    await new Promise((resolve) => {
+      setTimeout(resolve, 0)
+    })
+  })
+  expect(JSON.stringify(tree.toJSON())).toContain(SETTINGS_UPDATE_NEEDS_APK_MESSAGE)
 })
 
 test('SettingsScreen loads pairing once across three parent rerenders', async () => {

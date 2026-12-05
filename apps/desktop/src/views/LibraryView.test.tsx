@@ -1,9 +1,27 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { ContinueWatchingItemDto, MovieDto, PlixClient } from '../api/types'
+import type {
+  ContinueWatchingItemDto,
+  MovieDetailDto,
+  MovieDto,
+  PlixClient,
+} from '../api/types'
 import { usePlayerChromeStore } from '../stores/playerChromeStore'
 import { LibraryView } from './LibraryView'
+
+function movieDetailFromListItem(movie: MovieDto): MovieDetailDto {
+  return {
+    ...movie,
+    fileName: `${movie.title}.mkv`,
+    durationMs: null,
+    video: null,
+    audioTracks: [],
+    subtitleTracks: [],
+    progressMs: 0,
+    watched: false,
+  }
+}
 
 function baseClient(overrides: Partial<PlixClient> = {}): PlixClient {
   return {
@@ -17,6 +35,14 @@ function baseClient(overrides: Partial<PlixClient> = {}): PlixClient {
     ]),
     createLibrary: vi.fn(),
     listMovies: vi.fn().mockResolvedValue([]),
+    getMovie: vi.fn().mockImplementation(async (movieId: string) => {
+      const movies = await Promise.resolve(sampleMovies)
+      const movie = movies.find((row) => row.id === movieId)
+      if (movie == null) {
+        throw new Error(`unknown movie ${movieId}`)
+      }
+      return movieDetailFromListItem(movie)
+    }),
     listShows: vi.fn(),
     getShow: vi.fn(),
     listShowEpisodes: vi.fn(),

@@ -2,6 +2,7 @@ package tv.plix.ui
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNull
 import tv.plix.api.EpisodeDto
 
 class EpisodePlayRowsTest {
@@ -23,6 +24,27 @@ class EpisodePlayRowsTest {
         assertEquals("episode", rows.single().mediaKind)
         assertEquals(2, rows.single().seasonNumber)
         assertEquals("S2 E4", rows.single().label)
+        assertNull(rows.single().progressTag)
+    }
+
+    @Test
+    fun episodePlayRows_includesProgressTagAndStartPosition() {
+        val rows =
+            episodePlayRows(
+                listOf(
+                    EpisodeDto(
+                        id = "ep-bear",
+                        seasonNumber = 2,
+                        episodeNumber = 4,
+                        title = "Forks",
+                        progressMs = 680_000,
+                        durationMs = 1_360_000,
+                    ),
+                ),
+            )
+
+        assertEquals("11:20 left", rows.single().progressTag)
+        assertEquals(680_000L, rows.single().startPositionMs)
     }
 
     @Test

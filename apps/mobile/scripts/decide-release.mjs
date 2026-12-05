@@ -2,6 +2,10 @@ import { appendFileSync, readFileSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import {
+  currentMobileFingerprint,
+  readReleasedMobileFingerprint,
+} from './mobile-fingerprint.mjs'
 
 const repoRoot =
   process.env.PLIX_REPO_ROOT ??
@@ -13,7 +17,6 @@ const nativeFiles = new Set([
   'apps/mobile/eas.json',
   'apps/mobile/package.json',
   'apps/mobile/package-lock.json',
-  'apps/mobile/src/versioning.ts',
 ])
 
 const nativePrefixes = [
@@ -131,9 +134,21 @@ function decide() {
   )
   if (shipCommits.length === 0) return { mode: 'none', newVersion: '' }
 
-  const apk = shipCommits.some(
+  const commitApk = shipCommits.some(
     (commit) => commit.apk || commit.files.some(isNative),
   )
+  let fingerprintApk = false
+  try {
+    const released = readReleasedMobileFingerprint({ latestTag, git })
+    if (released != null) {
+      const current = currentMobileFingerprint()
+      fingerprintApk = current !== released
+    }
+  } catch (error) {
+    console.error(String(error?.message ?? error))
+    process.exit(1)
+  }
+  const apk = commitApk || fingerprintApk
   if (!apk) return { mode: 'ota', newVersion: '' }
 
   const versionTag = latestTag(['mobile-v*'])

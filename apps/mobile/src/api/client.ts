@@ -2,6 +2,8 @@ import type {
   ContinueWatchingItemDto,
   DeviceDto,
   EpisodeDto,
+  LibraryDto,
+  MovieDetailDto,
   MovieDto,
   PairingCompleteResponse,
   ServerInfoDto,
@@ -87,6 +89,15 @@ export function createClient(opts: {
       }
       return (await response.json()) as PairingCompleteResponse
     },
+    listLibraries: async (): Promise<LibraryDto[]> => {
+      const response = await fetchFn(joinUrl(opts.baseUrl, '/api/libraries'), {
+        headers: authHeaders(),
+      })
+      if (!response.ok) {
+        throw new Error(`listLibraries failed: ${response.status}`)
+      }
+      return (await response.json()) as LibraryDto[]
+    },
     listMovies: async (): Promise<MovieDto[]> => {
       const response = await fetchFn(joinUrl(opts.baseUrl, '/api/movies'), {
         headers: authHeaders(),
@@ -95,6 +106,16 @@ export function createClient(opts: {
         throw new Error(`listMovies failed: ${response.status}`)
       }
       return (await response.json()) as MovieDto[]
+    },
+    getMovie: async (movieId): Promise<MovieDetailDto> => {
+      const response = await fetchFn(
+        joinUrl(opts.baseUrl, `/api/movies/${encodeURIComponent(movieId)}`),
+        { headers: authHeaders() },
+      )
+      if (!response.ok) {
+        throw new Error(`getMovie failed: ${response.status}`)
+      }
+      return (await response.json()) as MovieDetailDto
     },
     listShows: async (): Promise<ShowDto[]> => {
       const response = await fetchFn(joinUrl(opts.baseUrl, '/api/shows'), {
