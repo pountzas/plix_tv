@@ -21,6 +21,7 @@ import { PlayerScreen } from './src/screens/PlayerScreen'
 import { DevicesScreen } from './src/screens/DevicesScreen'
 import { SearchScreen } from './src/screens/SearchScreen'
 import { SettingsScreen } from './src/screens/SettingsScreen'
+import { ShowDetailScreen } from './src/screens/ShowDetailScreen'
 import { colors } from './src/theme/tokens'
 import { usePlixFonts } from './src/theme/usePlixFonts'
 
@@ -57,9 +58,28 @@ export default function App() {
   const goPair = useCallback(() => dispatch({ type: 'goPair' }), [])
   const goLibrary = useCallback(() => dispatch({ type: 'goLibrary' }), [])
   const playMedia = useCallback(
-    (mediaId: string, mediaKind: MediaKindDto, title: string) => {
-      dispatch({ type: 'playMedia', mediaId, mediaKind, title })
+    (
+      mediaId: string,
+      mediaKind: MediaKindDto,
+      title: string,
+      startPositionMs?: number,
+    ) => {
+      dispatch({
+        type: 'playMedia',
+        mediaId,
+        mediaKind,
+        title,
+        startPositionMs,
+      })
     },
+    [],
+  )
+  const closeShowDetail = useCallback(
+    () => dispatch({ type: 'closeShowDetail' }),
+    [],
+  )
+  const openShow = useCallback(
+    (showId: string) => dispatch({ type: 'openShow', showId }),
     [],
   )
   const playOnTv = useCallback((mediaId: string, mediaKind: MediaKindDto) => {
@@ -111,22 +131,17 @@ export default function App() {
           <View style={styles.mainContent}>
             {screen.tab === 'library' ? (
               <LibraryScreen
-                key={
-                  screen.libraryOpenShowId !== undefined
-                    ? `library-${screen.libraryOpenShowId}`
-                    : 'library'
-                }
                 onNeedPair={goPair}
                 onPlay={playMedia}
                 onPlayOnTv={playOnTv}
                 onOpenMovie={(movieId, title) => playMedia(movieId, 'movie', title)}
-                initialOpenShowId={screen.libraryOpenShowId}
+                onOpenShow={openShow}
               />
             ) : screen.tab === 'search' ? (
               <SearchScreen
                 onNeedPair={goPair}
                 onOpenMovie={(movieId, title) => playMedia(movieId, 'movie', title)}
-                onOpenShow={(showId) => dispatch({ type: 'openShow', showId })}
+                onOpenShow={openShow}
               />
             ) : screen.tab === 'devices' ? (
               <DevicesScreen onNeedPair={goPair} />
@@ -138,12 +153,24 @@ export default function App() {
         </View>
       )
       break
+    case 'showDetail':
+      body = (
+        <ShowDetailScreen
+          showId={screen.showId}
+          onBack={closeShowDetail}
+          onNeedPair={goPair}
+          onPlay={playMedia}
+          onPlayOnTv={playOnTv}
+        />
+      )
+      break
     case 'player':
       body = (
         <PlayerScreen
           mediaId={screen.mediaId}
           mediaKind={screen.mediaKind}
           title={screen.title}
+          startPositionMs={screen.startPositionMs}
           onBack={goLibrary}
           onNeedPair={goPair}
           onPlayOnTvHandoff={playOnTvHandoff}

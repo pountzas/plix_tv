@@ -11,15 +11,12 @@ import {
 } from 'react-native'
 import { StateView } from '../components/StateView'
 import { createClient } from '../api/client'
-import type { EpisodeDto, MediaKindDto, MovieDto, ShowDto, TrackDto } from '../api/types'
+import type { MediaKindDto, MovieDto, ShowDto, TrackDto } from '../api/types'
 import { ContinueWatchingRow } from './ContinueWatchingRow'
 import { MoviesGrid } from './MoviesGrid'
 import { ShowsGrid } from './ShowsGrid'
-import { ShowsSection } from './ShowsSection'
 import {
   type LibraryTab,
-  libraryScreenInitialOpenShowId,
-  libraryScreenInitialTab,
   moviesGridHeading,
   musicSection,
   showsGridHeading,
@@ -45,7 +42,7 @@ type LibraryScreenProps = {
   onPlay: (mediaId: string, mediaKind: MediaKindDto, title: string) => void
   onPlayOnTv: (mediaId: string, mediaKind: MediaKindDto) => void
   onOpenMovie: (movieId: string, title: string) => void
-  initialOpenShowId?: string
+  onOpenShow: (showId: string) => void
   store?: KeyValueStore
 }
 
@@ -54,17 +51,11 @@ export function LibraryScreen({
   onPlay,
   onPlayOnTv,
   onOpenMovie,
-  initialOpenShowId,
+  onOpenShow,
   store,
 }: LibraryScreenProps) {
   const [pairing, setPairing] = useState<StoredPairing | undefined>(undefined)
-  const [tab, setTab] = useState<LibraryTab>(() =>
-    libraryScreenInitialTab(initialOpenShowId),
-  )
-  const [openShowId, setOpenShowId] = useState<string | null>(() =>
-    libraryScreenInitialOpenShowId(initialOpenShowId),
-  )
-  const [selectedEpisodeId, setSelectedEpisodeId] = useState<string | null>(null)
+  const [tab, setTab] = useState<LibraryTab>('movies')
 
   const pairingLoadAliveRef = useRef(true)
   useEffect(() => {
@@ -116,17 +107,6 @@ export function LibraryScreen({
         return []
       }
       return createClient(clientOpts).listShows()
-    },
-  })
-
-  const episodesQuery = useQuery({
-    queryKey: ['show-episodes', clientOpts?.baseUrl, clientOpts?.token, openShowId],
-    enabled: clientOpts !== null && openShowId !== null,
-    queryFn: async (): Promise<EpisodeDto[]> => {
-      if (clientOpts === null || openShowId === null) {
-        return []
-      }
-      return createClient(clientOpts).listShowEpisodes(openShowId)
     },
   })
 
@@ -215,11 +195,6 @@ export function LibraryScreen({
 
   const serverName = serverQuery.data?.name ?? 'Library server'
 
-  const handleOpenShowFromGrid = (showId: string) => {
-    setOpenShowId(showId)
-    setSelectedEpisodeId(null)
-  }
-
   return (
     <ScrollView style={styles.container} contentContainerStyle={styles.content}>
       <Text style={styles.screenTitle}>Library</Text>
@@ -302,33 +277,8 @@ export function LibraryScreen({
               heading={showsGridHeading(sortedShows.length)}
               shows={sortedShows}
               pairing={pairing}
-              onOpenShow={handleOpenShowFromGrid}
+              onOpenShow={onOpenShow}
             />
-            {openShowId === null ? null : (
-              <ShowsSection
-                heading="Shows"
-                shows={sortedShows.filter((show) => show.id === openShowId)}
-                pairing={pairing}
-                openShowId={openShowId}
-                episodes={episodesQuery.data ?? []}
-                episodesPending={episodesQuery.isLoading}
-                episodesError={
-                  episodesQuery.isError
-                    ? episodesQuery.error instanceof Error
-                      ? episodesQuery.error.message
-                      : 'Failed to load episodes'
-                    : null
-                }
-                selectedEpisodeId={selectedEpisodeId}
-                onOpenShow={(showId) => {
-                  setOpenShowId((current) => (current === showId ? null : showId))
-                  setSelectedEpisodeId(null)
-                }}
-                onSelectEpisode={(episodeId) => { setSelectedEpisodeId(episodeId); }}
-                onPlayEpisode={(episodeId, episodeTitle) => { onPlay(episodeId, 'episode', episodeTitle); }
-                }
-              />
-            )}
           </>
         )
       ) : null}
