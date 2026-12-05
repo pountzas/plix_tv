@@ -12,8 +12,8 @@ mod win32 {
     use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
     use windows_sys::Win32::UI::WindowsAndMessaging::{
         CreateWindowExW, DestroyWindow, RegisterClassW, SetWindowPos, ShowWindow, CS_HREDRAW,
-        CS_VREDRAW, HWND_TOPMOST, SWP_NOACTIVATE, SWP_SHOWWINDOW, SW_HIDE, SW_SHOW, WS_POPUP,
-        WS_VISIBLE, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WNDCLASSW,
+        CS_VREDRAW, HWND_TOPMOST, SWP_NOACTIVATE, SWP_SHOWWINDOW, SW_HIDE, SW_SHOW, WNDCLASSW,
+        WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_POPUP, WS_VISIBLE,
     };
 
     static CLASS_REGISTERED: AtomicBool = AtomicBool::new(false);
@@ -151,7 +151,6 @@ mod win32 {
             }
         }
     }
-
 }
 
 #[cfg(windows)]
@@ -170,13 +169,7 @@ impl VideoEmbedSurface {
         0
     }
 
-    pub fn set_bounds(
-        &self,
-        _x: i32,
-        _y: i32,
-        _width: i32,
-        _height: i32,
-    ) -> Result<(), String> {
+    pub fn set_bounds(&self, _x: i32, _y: i32, _width: i32, _height: i32) -> Result<(), String> {
         Err("embedded mpv video is not supported on this platform yet".into())
     }
 

@@ -137,7 +137,9 @@ mod tests {
 
         let outcome = sync_bundled_android_tv(&bundled, &updates).expect("sync");
         assert_eq!(outcome, SyncOutcome::Installed);
-        assert!(updates_android_tv_dir(&updates).join("plix-tv.apk").is_file());
+        assert!(updates_android_tv_dir(&updates)
+            .join("plix-tv.apk")
+            .is_file());
         let manifest_path = updates_android_tv_dir(&updates).join("manifest.json");
         assert_eq!(
             read_manifest(&manifest_path).map(|manifest| manifest.version_code),
@@ -175,7 +177,10 @@ mod tests {
 
         let outcome = sync_bundled_android_tv(&bundled, &updates).expect("sync");
         assert_eq!(outcome, SyncOutcome::Installed);
-        assert_eq!(fs::read(dest.join("plix-tv.apk")).unwrap(), b"v100".to_vec());
+        assert_eq!(
+            fs::read(dest.join("plix-tv.apk")).unwrap(),
+            b"v100".to_vec()
+        );
         assert_eq!(
             read_manifest(&dest.join("manifest.json")).map(|manifest| manifest.version_code),
             Some(100)

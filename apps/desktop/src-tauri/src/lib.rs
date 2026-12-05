@@ -1,6 +1,7 @@
 mod player;
 mod player_embed;
 mod player_mpv;
+mod player_mpv_ipc;
 mod sidecar;
 mod tv_update;
 
@@ -10,11 +11,12 @@ use std::sync::Mutex;
 use player::{MediaPlayer, PlayerError};
 use player_embed::VideoEmbedSurface;
 use player_mpv::{MpvLaunch, MpvPlayer};
+use player_mpv_ipc::parse_mpv_ipc_event_line;
 use sidecar::{CloseAction, Killable, SidecarChild, SidecarManager};
 use tauri::menu::{MenuBuilder, MenuItemBuilder};
-use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::path::BaseDirectory;
-use tauri::{Manager, WindowEvent};
+use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
+use tauri::{Emitter, Manager, WindowEvent};
 
 struct AppPlayer(Mutex<MpvPlayer>);
 
@@ -66,10 +68,7 @@ where
         .map_err(|_| "main thread handler dropped".to_string())?
 }
 
-fn video_surface_set_bounds(
-    app: &tauri::AppHandle,
-    bounds: PlayerBounds,
-) -> Result<isize, String> {
+fn video_surface_set_bounds(app: &tauri::AppHandle, bounds: PlayerBounds) -> Result<isize, String> {
     let video_state = app.state::<AppVideoSurface>();
     let mut surface = video_state
         .0
@@ -107,6 +106,19 @@ fn ensure_video_surface(
     let wid = embed.wid();
     *surface = Some(embed);
     Ok(wid)
+}
+
+fn wire_player_mpv_events(app: &tauri::AppHandle) {
+    let handle = app.clone();
+    let player_state = app.state::<AppPlayer>();
+    let Ok(mut player) = player_state.0.lock() else {
+        return;
+    };
+    player.set_line_handler(move |line| {
+        if let Some(event) = parse_mpv_ipc_event_line(line) {
+            let _ = handle.emit("player-mpv", &event);
+        }
+    });
 }
 
 fn with_player(
@@ -156,7 +168,10 @@ async fn player_resume(app: tauri::AppHandle) -> Result<(), String> {
 #[tauri::command]
 async fn player_set_bounds(app: tauri::AppHandle, bounds: PlayerBounds) -> Result<(), String> {
     let app_for_main = app.clone();
-    let wid = on_main_thread(&app, move || video_surface_set_bounds(&app_for_main, bounds)).await?;
+    let wid = on_main_thread(&app, move || {
+        video_surface_set_bounds(&app_for_main, bounds)
+    })
+    .await?;
 
     let app_for_player = app.clone();
     tauri::async_runtime::spawn_blocking(move || {
@@ -176,12 +191,36 @@ async fn player_stop(app: tauri::AppHandle) -> Result<(), String> {
 
     let app_for_player = app.clone();
     let stop = tauri::async_runtime::spawn_blocking(move || {
-        with_player(app_for_player.state::<AppPlayer>(), |player| player.stop_playback())
+        with_player(app_for_player.state::<AppPlayer>(), |player| {
+            player.stop_playback()
+        })
     })
     .await
     .map_err(|err| format!("player task failed: {err}"))?;
 
     hide.and(stop)
+}
+
+#[tauri::command]
+async fn player_set_audio(app: tauri::AppHandle, track_id: i64) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        with_player(app.state::<AppPlayer>(), |player| {
+            player.set_audio_track(track_id)
+        })
+    })
+    .await
+    .map_err(|err| format!("player task failed: {err}"))?
+}
+
+#[tauri::command]
+async fn player_set_subtitle(app: tauri::AppHandle, track_id: Option<i64>) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        with_player(app.state::<AppPlayer>(), |player| {
+            player.set_subtitle_track(track_id)
+        })
+    })
+    .await
+    .map_err(|err| format!("player task failed: {err}"))?
 }
 
 #[tauri::command]
@@ -260,6 +299,8 @@ pub fn run() {
             player_pause,
             player_resume,
             player_seek,
+            player_set_audio,
+            player_set_subtitle,
             player_set_bounds,
             player_stop,
             get_lan_enabled,
@@ -327,21 +368,29 @@ pub fn run() {
             let updates_dir = sidecar::updates_dir_for_db(&db_path);
             let lan_enabled = sidecar::read_lan_enabled(&app_data);
 
-            if let Ok(bundled_tv_dir) =
-                app.path()
-                    .resolve("bundled-updates/android-tv", BaseDirectory::Resource)
+            if let Ok(bundled_tv_dir) = app
+                .path()
+                .resolve("bundled-updates/android-tv", BaseDirectory::Resource)
             {
                 match tv_update::sync_bundled_android_tv(&bundled_tv_dir, &updates_dir) {
                     Ok(tv_update::SyncOutcome::Installed) => {
-                        log::info!("installed bundled Android TV OTA files into {}", updates_dir.display());
+                        log::info!(
+                            "installed bundled Android TV OTA files into {}",
+                            updates_dir.display()
+                        );
                     }
                     Ok(tv_update::SyncOutcome::SkippedNewerPresent) => {
-                        log::info!("kept newer Android TV OTA files already in {}", updates_dir.display());
+                        log::info!(
+                            "kept newer Android TV OTA files already in {}",
+                            updates_dir.display()
+                        );
                     }
                     Ok(tv_update::SyncOutcome::SkippedNoBundle) => {}
                     Err(err) => log::warn!("android-tv bundled update sync failed: {err}"),
                 }
             }
+
+            wire_player_mpv_events(app.handle());
 
             let handle = app.handle().clone();
             tauri::async_runtime::spawn(async move {

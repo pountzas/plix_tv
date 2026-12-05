@@ -118,7 +118,11 @@ const continueWatching: ContinueWatchingItemDto[] = [
 
 describe('LibraryView', () => {
   afterEach(() => {
-    usePlayerChromeStore.setState({ streamUrl: null, playbackStartMs: null })
+    usePlayerChromeStore.setState({
+      streamUrl: null,
+      playbackStartMs: null,
+      playbackContext: null,
+    })
     vi.restoreAllMocks()
   })
 

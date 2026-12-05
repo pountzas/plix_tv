@@ -2,6 +2,9 @@ import { useMutation, useQuery } from '@tanstack/react-query'
 import type { PlixClient } from '../api/types'
 import { resolvePlayableUrl } from '../lib/playback'
 import { EmbeddedVideoSurface } from '../player/EmbeddedVideoSurface'
+import { PlayerOverlay } from '../player/PlayerOverlay'
+import { useMpvPlaybackState } from '../player/useMpvPlaybackState'
+import { usePlayerProgressSave } from '../player/usePlayerProgressSave'
 import { usePlayerChromeStore } from '../stores/playerChromeStore'
 
 type LibraryMusicPlayerProps = {
@@ -15,7 +18,20 @@ export function LibraryMusicPlayer({
 }: LibraryMusicPlayerProps) {
   const streamUrl = usePlayerChromeStore((state) => state.streamUrl)
   const playbackStartMs = usePlayerChromeStore((state) => state.playbackStartMs)
+  const playbackContext = usePlayerChromeStore((state) => state.playbackContext)
   const setStreamUrl = usePlayerChromeStore((state) => state.setStreamUrl)
+
+  const mpvPlayback = useMpvPlaybackState(streamUrl != null)
+  const active = streamUrl != null && playbackContext != null
+
+  usePlayerProgressSave({
+    active,
+    baseUrl,
+    mediaId: playbackContext?.mediaId ?? null,
+    positionMs: mpvPlayback.positionMs,
+    durationMs: mpvPlayback.durationMs,
+    paused: mpvPlayback.paused,
+  })
 
   const tracksQuery = useQuery({
     queryKey: ['tracks'],
@@ -30,13 +46,22 @@ export function LibraryMusicPlayer({
       })
       return session
     },
-    onSuccess: (session) => {
+    onSuccess: (session, mediaId) => {
       const absoluteUrl = resolvePlayableUrl(baseUrl, session)
       if (absoluteUrl == null) {
         setStreamUrl(null)
         return
       }
-      setStreamUrl(absoluteUrl)
+      const trackTitle =
+        tracksQuery.data?.find((track) => track.id === mediaId)?.title ?? mediaId
+      setStreamUrl(absoluteUrl, {
+        context: {
+          mediaId,
+          mediaKind: 'movie',
+          title: trackTitle,
+          playbackMode: session.mode,
+        },
+      })
     },
   })
 
@@ -62,16 +87,21 @@ export function LibraryMusicPlayer({
 
       <section className="app-view" aria-label="Player">
         <h2>Player</h2>
-        {streamUrl == null ? (
+        {streamUrl == null || playbackContext == null ? (
           <p>No stream selected</p>
         ) : (
-          <>
+          <div className="player-stage" data-player-stage>
             <EmbeddedVideoSurface
               streamUrl={streamUrl}
               startMs={playbackStartMs}
             />
-            <p className="player-stream-label">Playing: {streamUrl}</p>
-          </>
+            <PlayerOverlay
+              baseUrl={baseUrl}
+              context={playbackContext}
+              playback={mpvPlayback}
+              onStop={() => { setStreamUrl(null); }}
+            />
+          </div>
         )}
       </section>
     </>

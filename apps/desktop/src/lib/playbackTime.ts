@@ -13,3 +13,12 @@ export function formatPlaybackClockMs(ms: number): string {
   }
   return `${minutes}:${padTwo(seconds)}`
 }
+
+export function formatRemainingClockMs(remainingMs: number): string {
+  return `-${formatPlaybackClockMs(remainingMs)}`
+}
+
+export function formatPlaybackRange(elapsedMs: number, durationMs: number): string {
+  const remaining = Math.max(0, durationMs - elapsedMs)
+  return `${formatPlaybackClockMs(elapsedMs)} / ${formatRemainingClockMs(remaining)}`
+}

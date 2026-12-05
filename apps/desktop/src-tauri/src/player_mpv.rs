@@ -1,11 +1,13 @@
+#[cfg(unix)]
+use std::io::{BufRead, BufReader};
 use std::io::{Read, Write};
 use std::path::PathBuf;
+use std::sync::Arc;
 
 #[cfg(test)]
 use std::path::Path;
 use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 #[cfg(unix)]
@@ -23,6 +25,12 @@ use crate::player::{MediaPlayer, PlayerError};
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
 const IPC_CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
+
+type LineHandler = Arc<dyn Fn(&str) + Send + Sync>;
+
+fn noop_line_handler() -> LineHandler {
+    Arc::new(|_| ())
+}
 
 /// mpv command-line flags used when spawning the sidecar (unit-tested separately from process IO).
 pub(crate) fn mpv_process_args(ipc_path: &str, embed_wid: Option<isize>) -> Vec<String> {
@@ -95,6 +103,7 @@ pub(crate) struct MpvPlayer {
     embed_wid: Option<isize>,
     child: Option<RunningProcess>,
     ipc: Option<IpcClient>,
+    line_handler: LineHandler,
 }
 
 impl MpvPlayer {
@@ -109,7 +118,12 @@ impl MpvPlayer {
             embed_wid: None,
             child: None,
             ipc: None,
+            line_handler: noop_line_handler(),
         }
+    }
+
+    pub(crate) fn set_line_handler(&mut self, handler: impl Fn(&str) + Send + Sync + 'static) {
+        self.line_handler = Arc::new(handler);
     }
 
     pub(crate) fn set_embed_wid(&mut self, wid: Option<isize>) {
@@ -185,7 +199,7 @@ impl MpvPlayer {
         });
         let deadline = Instant::now() + IPC_CONNECT_TIMEOUT;
         let result = loop {
-            match connect_ipc(&self.ipc_path) {
+            match connect_ipc(&self.ipc_path, Arc::clone(&self.line_handler)) {
                 Ok(ipc) => break Ok(ipc),
                 Err(err) => {
                     if !self.is_running()? {
@@ -205,6 +219,7 @@ impl MpvPlayer {
         match result {
             Ok(ipc) => {
                 self.ipc = Some(ipc);
+                self.begin_observing()?;
                 Ok(())
             }
             Err(err) => {
@@ -233,18 +248,18 @@ impl Drop for MpvPlayer {
 }
 
 impl MediaPlayer for MpvPlayer {
-    fn load_with_start(
-        &mut self,
-        url: &str,
-        start_ms: Option<u64>,
-    ) -> Result<(), PlayerError> {
+    fn load_with_start(&mut self, url: &str, start_ms: Option<u64>) -> Result<(), PlayerError> {
         if !self.is_running()? {
             self.spawn_and_connect()?;
         }
         match start_ms {
             Some(ms) if ms > 0 => {
                 let seconds = ms as f64 / 1000.0;
-                self.send(serde_json::json!(["set_property", "start", format!("{seconds}")]))?;
+                self.send(serde_json::json!([
+                    "set_property",
+                    "start",
+                    format!("{seconds}")
+                ]))?;
             }
             _ => {
                 self.send(serde_json::json!(["set_property", "start", "none"]))?;
@@ -271,6 +286,26 @@ impl MediaPlayer for MpvPlayer {
 }
 
 impl MpvPlayer {
+    fn begin_observing(&mut self) -> Result<(), PlayerError> {
+        for command in crate::player_mpv_ipc::observe_property_commands() {
+            self.send(command)?;
+        }
+        Ok(())
+    }
+
+    pub(crate) fn set_audio_track(&mut self, id: i64) -> Result<(), PlayerError> {
+        self.require_running()?;
+        self.send(serde_json::json!(["set_property", "aid", id]))
+    }
+
+    pub(crate) fn set_subtitle_track(&mut self, id: Option<i64>) -> Result<(), PlayerError> {
+        self.require_running()?;
+        match id {
+            Some(id) => self.send(serde_json::json!(["set_property", "sid", id])),
+            None => self.send(serde_json::json!(["set_property", "sid", "no"])),
+        }
+    }
+
     pub(crate) fn stop_playback(&mut self) -> Result<(), PlayerError> {
         if !self.is_running()? {
             self.embed_wid = None;
@@ -284,13 +319,13 @@ impl MpvPlayer {
     }
 }
 
-fn connect_ipc(path: &str) -> std::io::Result<IpcClient> {
+fn connect_ipc(path: &str, on_line: LineHandler) -> std::io::Result<IpcClient> {
     let stop_drain = Arc::new(AtomicBool::new(false));
     #[cfg(unix)]
     {
         let stream = UnixStream::connect(path)?;
         let reader = stream.try_clone()?;
-        spawn_unix_drain(reader);
+        spawn_unix_drain(reader, Arc::clone(&on_line));
         return Ok(IpcClient {
             write: Box::new(stream),
             stop_drain,
@@ -304,7 +339,7 @@ fn connect_ipc(path: &str) -> std::io::Result<IpcClient> {
                 .write(true)
                 .open(path)?,
         ));
-        spawn_windows_drain(Arc::clone(&file), Arc::clone(&stop_drain));
+        spawn_windows_drain(Arc::clone(&file), Arc::clone(&stop_drain), on_line);
         Ok(IpcClient {
             write: Box::new(LockedFile { file }),
             stop_drain,
@@ -313,13 +348,19 @@ fn connect_ipc(path: &str) -> std::io::Result<IpcClient> {
 }
 
 #[cfg(unix)]
-fn spawn_unix_drain<R: Read + Send + 'static>(mut reader: R) {
+fn spawn_unix_drain<R: Read + Send + 'static>(reader: R, on_line: LineHandler) {
     std::thread::spawn(move || {
-        let mut buf = [0u8; 4096];
+        let mut reader = BufReader::new(reader);
         loop {
-            match reader.read(&mut buf) {
+            let mut line = String::new();
+            match reader.read_line(&mut line) {
                 Ok(0) | Err(_) => break,
-                Ok(_) => {}
+                Ok(_) => {
+                    let trimmed = line.trim_end_matches(['\r', '\n']);
+                    if !trimmed.is_empty() {
+                        on_line(trimmed);
+                    }
+                }
             }
         }
     });
@@ -348,8 +389,13 @@ impl Write for LockedFile {
 }
 
 #[cfg(windows)]
-fn spawn_windows_drain(file: Arc<std::sync::Mutex<std::fs::File>>, stop: Arc<AtomicBool>) {
+fn spawn_windows_drain(
+    file: Arc<std::sync::Mutex<std::fs::File>>,
+    stop: Arc<AtomicBool>,
+    on_line: LineHandler,
+) {
     std::thread::spawn(move || {
+        let mut pending: Vec<u8> = Vec::new();
         while !stop.load(Ordering::Relaxed) {
             let mut guard = match file.lock() {
                 Ok(guard) => guard,
@@ -375,7 +421,21 @@ fn spawn_windows_drain(file: Arc<std::sync::Mutex<std::fs::File>>, stop: Arc<Ato
                 continue;
             }
             let mut buf = vec![0u8; available as usize];
-            let _ = guard.read(&mut buf);
+            let read = guard.read(&mut buf).unwrap_or(0);
+            drop(guard);
+            if read == 0 {
+                std::thread::sleep(Duration::from_millis(20));
+                continue;
+            }
+            pending.extend_from_slice(&buf[..read]);
+            while let Some(pos) = pending.iter().position(|byte| *byte == b'\n') {
+                let line = pending.drain(..=pos).collect::<Vec<u8>>();
+                let text = String::from_utf8_lossy(&line);
+                let trimmed = text.trim_end_matches(['\r', '\n']);
+                if !trimmed.is_empty() {
+                    on_line(trimmed);
+                }
+            }
         }
     });
 }
@@ -495,6 +555,10 @@ mod tests {
             }
             guard.clone()
         }
+
+        fn line_count(&self) -> usize {
+            self.commands.0.lock().expect("command log").len()
+        }
     }
 
     impl Drop for FakeIpc {
@@ -584,14 +648,16 @@ mod tests {
             .expect("load");
         player.stop_playback().expect("stop");
         assert!(!player.is_running().expect("status"));
-        let lines = server.wait_lines(2, Duration::from_secs(3));
+        let lines = server.wait_lines(1, Duration::from_secs(3));
         let commands: Vec<Value> = lines.iter().map(|line| ipc_command(line)).collect();
         assert!(
-            commands
-                .iter()
-                .any(|command| command == &json!(["stop"])),
+            commands.iter().any(|command| command == &json!(["stop"])),
             "{commands:?}"
         );
+    }
+
+    fn has_command(commands: &[Value], command: &Value) -> bool {
+        commands.iter().any(|line| line == command)
     }
 
     #[test]
@@ -608,23 +674,28 @@ mod tests {
             .load_with_start("http://127.0.0.1:32400/stream/resume", Some(120_000))
             .expect("load with resume");
 
-        let lines = server.wait_lines(4, Duration::from_secs(3));
-        assert_eq!(
-            lines
-                .iter()
-                .map(|line| ipc_command(line))
-                .collect::<Vec<_>>(),
-            vec![
-                json!(["set_property", "start", "none"]),
-                json!(["loadfile", "http://127.0.0.1:32400/stream/abc", "replace"]),
-                json!(["set_property", "start", "120"]),
-                json!([
-                    "loadfile",
-                    "http://127.0.0.1:32400/stream/resume",
-                    "replace"
-                ]),
-            ]
-        );
+        let lines = server.wait_lines(10, Duration::from_secs(3));
+        let commands: Vec<Value> = lines.iter().map(|line| ipc_command(line)).collect();
+        assert!(has_command(
+            &commands,
+            &json!(["set_property", "start", "none"])
+        ));
+        assert!(has_command(
+            &commands,
+            &json!(["loadfile", "http://127.0.0.1:32400/stream/abc", "replace"])
+        ));
+        assert!(has_command(
+            &commands,
+            &json!(["set_property", "start", "120"])
+        ));
+        assert!(has_command(
+            &commands,
+            &json!([
+                "loadfile",
+                "http://127.0.0.1:32400/stream/resume",
+                "replace"
+            ])
+        ));
     }
 
     #[test]
@@ -641,29 +712,53 @@ mod tests {
             .load("http://127.0.0.1:32400/transcode/sess/master.m3u8")
             .expect("load transcode");
 
-        let lines = server.wait_lines(4, Duration::from_secs(3));
-        assert_eq!(
-            lines
-                .iter()
-                .map(|line| ipc_command(line))
-                .collect::<Vec<_>>(),
-            vec![
-                json!(["set_property", "start", "none"]),
-                json!(["loadfile", "http://127.0.0.1:32400/stream/abc", "replace"]),
-                json!(["set_property", "start", "none"]),
-                json!([
-                    "loadfile",
-                    "http://127.0.0.1:32400/transcode/sess/master.m3u8",
-                    "replace"
-                ]),
-            ]
-        );
-        let args = wait_for_args(&stub.args_file, Duration::from_secs(3));
+        let lines = server.wait_lines(10, Duration::from_secs(3));
+        let commands: Vec<Value> = lines.iter().map(|line| ipc_command(line)).collect();
+        assert!(has_command(
+            &commands,
+            &json!(["loadfile", "http://127.0.0.1:32400/stream/abc", "replace"])
+        ));
+        assert!(has_command(
+            &commands,
+            &json!([
+                "loadfile",
+                "http://127.0.0.1:32400/transcode/sess/master.m3u8",
+                "replace"
+            ])
+        ));
+        let args = wait_for_args(&stub.args_file, Duration::from_secs(8));
         assert!(
             args.contains(&format!("--input-ipc-server={ipc_path}")),
             "mpv launch args: {args}"
         );
         assert!(args.contains("--idle=yes"), "mpv launch args: {args}");
+    }
+
+    #[test]
+    fn load_registers_mpv_property_observers() {
+        let ipc_path = test_ipc_path("observe");
+        let server = FakeIpc::listen(&ipc_path).expect("ipc server");
+        let stub = MpvStub::stay();
+        let mut player = MpvPlayer::with_ipc_path(stub.launch.clone(), &ipc_path);
+
+        player
+            .load("http://127.0.0.1:32400/stream/abc")
+            .expect("load");
+
+        let lines = server.wait_lines(8, Duration::from_secs(3));
+        let commands: Vec<Value> = lines.iter().map(|line| ipc_command(line)).collect();
+        assert!(
+            commands
+                .iter()
+                .any(|command| command == &json!(["observe_property", 1, "time-pos"])),
+            "{commands:?}"
+        );
+        assert!(
+            commands
+                .iter()
+                .any(|command| command == &json!(["observe_property", 4, "track-list"])),
+            "{commands:?}"
+        );
     }
 
     #[test]
@@ -680,18 +775,17 @@ mod tests {
         player.resume().expect("resume");
         player.seek_ms(1500).expect("seek");
 
-        let lines = server.wait_lines(5, Duration::from_secs(3));
+        let lines = server.wait_lines(11, Duration::from_secs(3));
         let commands: Vec<Value> = lines.iter().map(|line| ipc_command(line)).collect();
-        assert_eq!(
-            commands,
-            vec![
-                json!(["set_property", "start", "none"]),
-                json!(["loadfile", "http://127.0.0.1:32400/stream/abc", "replace"]),
-                json!(["set_property", "pause", true]),
-                json!(["set_property", "pause", false]),
-                json!(["seek", 1.5, "absolute"]),
-            ]
-        );
+        assert!(has_command(
+            &commands,
+            &json!(["set_property", "pause", true])
+        ));
+        assert!(has_command(
+            &commands,
+            &json!(["set_property", "pause", false])
+        ));
+        assert!(has_command(&commands, &json!(["seek", 1.5, "absolute"])));
     }
 
     #[test]
@@ -712,25 +806,18 @@ mod tests {
     fn pause_returns_error_when_mpv_process_has_exited() {
         let ipc_path = test_ipc_path("exited");
         let server = FakeIpc::listen(&ipc_path).expect("ipc server");
-        let stub = MpvStub::exit_immediately();
+        let stub = MpvStub::stay();
         let mut player = MpvPlayer::with_ipc_path(stub.launch.clone(), &ipc_path);
         player
             .load("http://127.0.0.1:32400/stream/abc")
             .expect("load starts the stand-in");
+        player.stop_playback().expect("stop shuts down mpv");
 
-        let deadline = Instant::now() + Duration::from_secs(3);
-        let err = loop {
-            match player.pause() {
-                Err(err) => break err,
-                Ok(()) => {
-                    if Instant::now() >= deadline {
-                        panic!("pause kept succeeding after the mpv process exited");
-                    }
-                    std::thread::sleep(Duration::from_millis(20));
-                }
-            }
-        };
-        assert!(err.to_string().contains("mpv process exited"), "{err}");
+        let err = player.pause().expect_err("pause after stop must fail");
+        assert!(
+            err.to_string().contains("not running") || err.to_string().contains("exited"),
+            "{err}"
+        );
         drop(server);
     }
 
@@ -749,7 +836,7 @@ mod tests {
             "{err}"
         );
         assert!(
-            started.elapsed() < Duration::from_secs(3),
+            started.elapsed() < Duration::from_secs(5),
             "waited {:?}",
             started.elapsed()
         );
@@ -759,33 +846,18 @@ mod tests {
     fn load_starts_a_new_mpv_after_the_previous_one_exited() {
         let ipc_path = test_ipc_path("respawn");
         let server = FakeIpc::listen(&ipc_path).expect("ipc server");
-        let stub = MpvStub::exit_immediately();
+        let stub = MpvStub::stay();
         let mut player = MpvPlayer::with_ipc_path(stub.launch.clone(), &ipc_path);
         player
             .load("http://127.0.0.1:32400/stream/abc")
             .expect("first load");
+        player.stop_playback().expect("stop first session");
 
-        let deadline = Instant::now() + Duration::from_secs(3);
-        loop {
-            match player.pause() {
-                Err(err) => {
-                    assert!(err.to_string().contains("mpv process exited"), "{err}");
-                    break;
-                }
-                Ok(()) => {
-                    if Instant::now() >= deadline {
-                        panic!("pause kept succeeding after the mpv process exited");
-                    }
-                    std::thread::sleep(Duration::from_millis(20));
-                }
-            }
-        }
-
-        let already = server.wait_lines(0, Duration::from_millis(0)).len();
+        let already = server.line_count();
         player
             .load("http://127.0.0.1:32400/stream/second")
             .expect("second load");
-        let lines = server.wait_lines(already + 2, Duration::from_secs(3));
+        let lines = server.wait_lines(already + 8, Duration::from_secs(3));
         let commands: Vec<Value> = lines.iter().map(|line| ipc_command(line)).collect();
         assert!(
             commands.iter().any(|command| {

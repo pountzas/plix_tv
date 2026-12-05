@@ -209,12 +209,9 @@ pub fn spawn_media_server(
         .map_err(|e| SidecarError::Spawn(e.to_string()))?;
 
     let tmdb_api_key = std::env::var("TMDB_API_KEY").ok();
-    for (key, value) in media_server_env(
-        &db_path,
-        lan_enabled,
-        tmdb_api_key.as_deref(),
-        &updates_dir,
-    ) {
+    for (key, value) in
+        media_server_env(&db_path, lan_enabled, tmdb_api_key.as_deref(), &updates_dir)
+    {
         command = command.env(key, value);
     }
 
@@ -351,10 +348,7 @@ mod tests {
     }
 
     fn temp_dir(label: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!(
-            "plix-{label}-{}",
-            std::process::id()
-        ));
+        let dir = std::env::temp_dir().join(format!("plix-{label}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).expect("temp dir");
         dir
