@@ -5,6 +5,7 @@ mod player_mpv_ipc;
 mod sidecar;
 mod tv_update;
 
+use std::net::Ipv4Addr;
 use std::path::PathBuf;
 use std::sync::Mutex;
 
@@ -234,6 +235,13 @@ async fn player_seek(app: tauri::AppHandle, position_ms: u64) -> Result<(), Stri
     .map_err(|err| format!("player task failed: {err}"))?
 }
 
+use std::net::Ipv4Addr;
+
+fn lan_url_from(ip: Ipv4Addr) -> Option<String> {
+    let _ = ip;
+    None
+}
+
 fn detect_lan_ipv4() -> Option<String> {
     use std::net::{IpAddr, UdpSocket};
     let socket = UdpSocket::bind("0.0.0.0:0").ok()?;
@@ -242,15 +250,12 @@ fn detect_lan_ipv4() -> Option<String> {
     let IpAddr::V4(ip) = addr.ip() else {
         return None;
     };
-    if ip.is_unspecified() || ip.is_loopback() {
-        return None;
-    }
-    Some(ip.to_string())
+    lan_url_from(ip)
 }
 
 #[tauri::command]
 fn get_lan_address() -> Option<String> {
-    detect_lan_ipv4().map(|ip| format!("http://{}:{}", ip, sidecar::HEALTH_PORT))
+    detect_lan_ipv4()
 }
 
 #[tauri::command]
@@ -447,23 +452,42 @@ pub fn run() {
 mod tests {
     use super::*;
 
+    use std::net::Ipv4Addr;
+
     #[test]
-    fn detect_lan_ipv4_returns_none_for_loopback_only() {
-        assert!(
-            super::detect_lan_ipv4().is_none() || {
-                let ip = super::detect_lan_ipv4().expect("lan ip");
-                !ip.starts_with("127.")
-            }
+    fn lan_url_from_rejects_loopback() {
+        assert!(super::lan_url_from(Ipv4Addr::new(127, 0, 0, 1)).is_none());
+    }
+
+    #[test]
+    fn lan_url_from_rejects_unspecified() {
+        assert!(super::lan_url_from(Ipv4Addr::UNSPECIFIED).is_none());
+    }
+
+    #[test]
+    fn lan_url_from_builds_url_for_lan_ip() {
+        assert_eq!(
+            super::lan_url_from(Ipv4Addr::new(192, 168, 1, 5)),
+            Some(format!("http://192.168.1.5:{}", sidecar::HEALTH_PORT))
         );
     }
 
     #[test]
-    fn get_lan_address_includes_media_server_port() {
-        let url = super::get_lan_address();
-        if let Some(url) = url {
-            assert!(url.ends_with(&format!(":{}", sidecar::HEALTH_PORT)));
-            assert!(url.starts_with("http://"));
-        }
+    fn app_paths_payload_includes_database_and_port() {
+        let root = std::path::PathBuf::from("/data/plix");
+        let logs = std::path::PathBuf::from("/data/plix/logs");
+        let payload = super::app_paths_payload(&root, &logs);
+        assert_eq!(payload.media_server_port, sidecar::HEALTH_PORT);
+        assert!(payload.database_path.ends_with("media.db"));
+        assert_eq!(payload.log_dir, logs.display().to_string());
+    }
+
+    #[test]
+    fn tmdb_key_configured_when_env_nonempty() {
+        std::env::set_var("TMDB_API_KEY", " secret ");
+        assert!(super::tmdb_api_key_configured());
+        std::env::remove_var("TMDB_API_KEY");
+        assert!(!super::tmdb_api_key_configured());
     }
 
     #[test]
