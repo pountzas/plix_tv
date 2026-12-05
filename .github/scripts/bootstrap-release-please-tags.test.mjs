@@ -1,4 +1,6 @@
 import { execSync } from 'node:child_process'
+import { cpSync, mkdtempSync, mkdirSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { test } from 'node:test'
@@ -8,6 +10,15 @@ const here = dirname(fileURLToPath(import.meta.url))
 const repoRoot = join(here, '..', '..')
 const script = join(here, 'bootstrap-release-please-tags.mjs')
 
+function gitRepoFileUrl(root) {
+  const toplevel = execSync('git rev-parse --show-toplevel', {
+    cwd: root,
+    encoding: 'utf8',
+  }).trim()
+  const posix = toplevel.replace(/\\/g, '/')
+  return process.platform === 'win32' ? `file:///${posix}` : `file://${posix}`
+}
+
 test('bootstrap-release-please-tags dry-run exits 0', () => {
   execSync(`node "${script}" --dry-run`, {
     cwd: repoRoot,
@@ -15,4 +26,55 @@ test('bootstrap-release-please-tags dry-run exits 0', () => {
     stdio: ['pipe', 'pipe', 'pipe'],
   })
   assert.ok(true)
+})
+
+test('bootstrap-release-please-tags dry-run exits 0 when bootstrap-sha is absent', () => {
+  const miniRoot = mkdtempSync(join(tmpdir(), 'plix-bootstrap-mini-'))
+  try {
+    mkdirSync(join(miniRoot, '.github'), { recursive: true })
+    cpSync(
+      join(repoRoot, '.github', 'release-please-config.json'),
+      join(miniRoot, '.github', 'release-please-config.json'),
+    )
+    cpSync(
+      join(repoRoot, '.release-please-manifest.json'),
+      join(miniRoot, '.release-please-manifest.json'),
+    )
+    execSync('git init -b main', { cwd: miniRoot, stdio: 'pipe' })
+    execSync('git config user.email bootstrap@test.invalid', { cwd: miniRoot, stdio: 'pipe' })
+    execSync('git config user.name bootstrap-test', { cwd: miniRoot, stdio: 'pipe' })
+    execSync('git add .github/release-please-config.json .release-please-manifest.json', {
+      cwd: miniRoot,
+      stdio: 'pipe',
+    })
+    execSync('git commit -m "bootstrap test fixture"', { cwd: miniRoot, stdio: 'pipe' })
+    const output = execSync(`node "${script}" --dry-run`, {
+      cwd: miniRoot,
+      encoding: 'utf8',
+      env: { ...process.env, PLIX_REPO_ROOT: miniRoot },
+      stdio: ['pipe', 'pipe', 'pipe'],
+    })
+    assert.match(output, /skipping ancestry check/)
+    assert.match(output, /dry-run:/)
+  } finally {
+    rmSync(miniRoot, { recursive: true, force: true })
+  }
+})
+
+test('bootstrap-release-please-tags dry-run exits 0 in a depth-1 clone', () => {
+  const shallowRoot = mkdtempSync(join(tmpdir(), 'plix-bootstrap-shallow-'))
+  try {
+    execSync(`git clone --depth 1 --no-tags "${gitRepoFileUrl(repoRoot)}" "${shallowRoot}"`, {
+      stdio: 'pipe',
+    })
+    const output = execSync(`node "${script}" --dry-run`, {
+      cwd: shallowRoot,
+      encoding: 'utf8',
+      env: { ...process.env, PLIX_REPO_ROOT: shallowRoot },
+      stdio: ['pipe', 'pipe', 'pipe'],
+    })
+    assert.match(output, /skipping ancestry check|dry-run:/)
+  } finally {
+    rmSync(shallowRoot, { recursive: true, force: true })
+  }
 })
