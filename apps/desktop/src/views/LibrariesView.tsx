@@ -42,7 +42,12 @@ export function LibrariesView({
 
   const scanProgressQuery = useQuery({
     queryKey: ['library-scan-status', scanningLibraryId],
-    queryFn: () => client.getLibraryScanStatus(scanningLibraryId!),
+    queryFn: () => {
+      if (scanningLibraryId == null) {
+        throw new Error('scan progress poll without active library')
+      }
+      return client.getLibraryScanStatus(scanningLibraryId)
+    },
     enabled: scanningLibraryId != null,
     refetchInterval: scanningLibraryId != null ? 500 : false,
   })
