@@ -8,6 +8,7 @@ import tv.plix.api.PairingComplete
 import tv.plix.api.UpdateManifestDto
 import tv.plix.pairing.FakePlixApi
 import java.io.File
+import java.io.IOException
 import java.nio.file.Files
 
 class SettingsUpdateRunnerTest {
@@ -31,6 +32,18 @@ class SettingsUpdateRunnerTest {
 
         val result = assertIs<SettingsUpdateEvent.CheckResult>(event)
         assertIs<UpdateEvaluation.Ready>(result.evaluation)
+    }
+
+    @Test
+    fun downloadAndInstall_downloadIOException_returnsDownloadAndInstallFailed() = runTest {
+        val api = FakePlixApi(PairingComplete("d", "t", "c"))
+        api.apkDownloadFailure = IOException("network reset")
+        val runner = runner(api)
+
+        val event = runner.downloadAndInstall(manifest) { _, _ -> }
+
+        val failed = assertIs<SettingsUpdateEvent.DownloadAndInstallFailed>(event)
+        assertEquals("network reset", failed.message)
     }
 
     @Test

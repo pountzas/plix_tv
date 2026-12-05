@@ -54,6 +54,7 @@ class FakePlixApi(
     private val devices: List<DeviceDto> = emptyList()
     var androidTvUpdateManifest: UpdateManifestDto? = null
     var apkBytes: ByteArray = byteArrayOf()
+    var apkDownloadFailure: Exception? = null
     var lastDownloadedApkName: String? = null
         private set
 
@@ -133,6 +134,7 @@ class FakePlixApi(
     override suspend fun getAndroidTvUpdateManifest(): UpdateManifestDto? = androidTvUpdateManifest
 
     override suspend fun downloadAndroidTvApk(fileName: String, output: OutputStream) {
+        apkDownloadFailure?.let { throw it }
         lastDownloadedApkName = fileName
         output.write(apkBytes)
     }
