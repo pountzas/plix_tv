@@ -174,19 +174,24 @@ export function LibraryScreen({
   const music = musicSection(tracksQuery.data ?? [])
   const continueItems = continueQuery.data ?? []
 
-  const activeQuery = tab === 'movies' ? moviesQuery : showsQuery
   const catalogLoading =
-    activeQuery.isPending && activeQuery.data === undefined
+    tab === 'movies' ? moviesQuery.isLoading : showsQuery.isLoading
   const catalogOffline =
-    activeQuery.isError && isLikelyNetworkError(activeQuery.error)
+    tab === 'movies'
+      ? moviesQuery.isError && isLikelyNetworkError(moviesQuery.error)
+      : showsQuery.isError && isLikelyNetworkError(showsQuery.error)
   const catalogFetchError =
-    activeQuery.isError && !catalogOffline
-      ? activeQuery.error instanceof Error
-        ? activeQuery.error.message
-        : tab === 'movies'
-          ? 'Failed to load movies'
-          : 'Failed to load shows'
-      : null
+    tab === 'movies'
+      ? moviesQuery.isError && !catalogOffline
+        ? moviesQuery.error instanceof Error
+          ? moviesQuery.error.message
+          : 'Failed to load movies'
+        : null
+      : showsQuery.isError && !catalogOffline
+        ? showsQuery.error instanceof Error
+          ? showsQuery.error.message
+          : 'Failed to load TV shows'
+        : null
 
   const emptyCopy = libraryEmptyCopy()
   const offlineCopy = libraryOfflineCopy(serverQuery.data?.name ?? 'your PC')

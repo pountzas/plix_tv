@@ -1,12 +1,14 @@
+/* eslint-disable @typescript-eslint/no-deprecated, @typescript-eslint/no-non-null-assertion, @typescript-eslint/no-unnecessary-condition, testing-library/await-async-queries -- react-test-renderer sync tree queries */
 import * as React from 'react'
+import { act } from 'react'
 import TestRenderer from 'react-test-renderer'
 import { expect, test, vi } from 'vitest'
 import { StateView } from './StateView'
 
 test('StateView renders title, body, icon, and action label', () => {
   const onPress = vi.fn()
-  let renderer: TestRenderer.ReactTestRenderer
-  TestRenderer.act(() => {
+  let renderer: TestRenderer.ReactTestRenderer | undefined
+  act(() => {
     renderer = TestRenderer.create(
       <StateView
         icon={<React.Fragment>icon</React.Fragment>}
@@ -27,13 +29,13 @@ test('StateView renders title, body, icon, and action label', () => {
 test('StateView action onPress is wired', () => {
   const onPress = vi.fn()
   let renderer: TestRenderer.ReactTestRenderer | undefined
-  TestRenderer.act(() => {
+  act(() => {
     renderer = TestRenderer.create(
       <StateView body="Body" action={{ label: 'OK', onPress }} />,
     )
   })
   const pressable = renderer!.root.findByProps({ accessibilityRole: 'button' })
-  TestRenderer.act(() => {
+  act(() => {
     pressable.props.onPress()
   })
   expect(onPress).toHaveBeenCalledOnce()

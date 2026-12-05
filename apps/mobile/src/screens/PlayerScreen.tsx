@@ -118,9 +118,9 @@ export function PlayerScreen({
   })
   const serverInfoQuery = useQuery({
     queryKey: ['serverInfo', pairing?.baseUrl, pairing?.token],
-    enabled: pairing !== undefined && pairing !== null,
+    enabled: pairing !== undefined,
     queryFn: async () => {
-      if (pairing === undefined || pairing === null) {
+      if (pairing === undefined) {
         throw new Error('unpaired')
       }
       const client = createClient({
