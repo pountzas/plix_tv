@@ -1,14 +1,39 @@
 //! SQLite repositories for libraries and catalog.
 
 pub mod catalog;
+pub mod devices;
 pub mod error;
 pub mod libraries;
+pub mod library_scans;
+pub mod media_info;
+pub mod music;
 pub mod progress;
 
 pub use catalog::{
-    get_episode, get_movie, get_season, get_show, list_movies, upsert_media_file, upsert_movie,
-    upsert_show_tree, EpisodeRecord, MediaFileRecord, MovieRecord, SeasonRecord, ShowRecord,
+    get_episode, get_movie, get_next_episode, get_season, get_show, list_all_show_aggregate_counts,
+    list_episodes_for_show, list_movies, list_season_episode_counts_for_show, list_shows,
+    upsert_media_file, upsert_movie, upsert_show_tree, EpisodeRecord, MediaFileRecord, MovieRecord,
+    SeasonEpisodeCount, SeasonRecord, ShowAggregateCounts, ShowEpisodeRecord, ShowRecord,
+};
+pub use devices::{
+    delete_device, find_device_by_token_hash, get_device, insert_device, list_devices,
+    set_device_capabilities, set_device_last_seen_at, DeviceRecord,
 };
 pub use error::DbError;
 pub use libraries::{get_library, insert_library, list_libraries, LibraryRecord};
-pub use progress::{get_progress, put_progress};
+pub use library_scans::{
+    get_library_scan, list_library_scans, upsert_library_scan, LibraryScanRecord,
+};
+pub use media_info::{
+    get_media_info, replace_streams_for_file, AudioStreamRecord, MediaInfo, SubtitleStreamRecord,
+    VideoStreamRecord,
+};
+pub use music::{
+    get_album, get_artist_by_name, get_track_by_title, list_albums, list_artists, list_tracks,
+    scan_music_library, upsert_parsed_track, AlbumRecord, ArtistRecord, TrackRecord,
+};
+pub use progress::{
+    effective_duration_ms, get_progress, get_progress_for_media, is_in_progress, is_watched,
+    list_continue_watching, put_progress, resume_episode_id_for_show, ContinueWatchingKind,
+    ContinueWatchingRecord,
+};

@@ -8,6 +8,15 @@ fn decide_direct_play_when_file_exists() {
 }
 
 #[test]
+fn decide_direct_play_encodes_unix_path() {
+    let plan = decide_direct_play(true, "track:lib:/music/a b#1.mp3");
+    assert_eq!(
+        plan.url_path.as_deref(),
+        Some("/stream/track%3Alib%3A%2Fmusic%2Fa%20b%231.mp3")
+    );
+}
+
+#[test]
 fn decide_unavailable_when_missing() {
     let plan = decide_direct_play(false, "abc");
     assert_eq!(plan.mode, PlaybackMode::Unavailable);

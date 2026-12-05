@@ -1,203 +1,194 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { createClient } from './api/client'
-import type {
-  LibraryKindDto,
-  MovieDto,
-  PlaybackModeDto,
-  PlaybackSessionResponse,
-  PlixClient,
-} from './api/types'
+import type { PlixClient } from './api/types'
+import type { PlayOptions } from './lib/playback'
 import { MEDIA_SERVER_BASE_URL } from './config/mediaServer'
-import { usePlayerChromeStore } from './stores/playerChromeStore'
+import { Sidebar } from './shell/Sidebar'
+import { useAppViewStore } from './stores/appViewStore'
+import { LibrariesView } from './views/LibrariesView'
+import { LibraryView } from './views/LibraryView'
+import { ServerDevicesView } from './views/ServerDevicesView'
+import type { AppPathsDto } from './views/SettingsView'
+import { SettingsView } from './views/SettingsView'
+import { ShowsView } from './views/ShowsView'
 import './App.css'
+
+export type SidecarStartupPhase =
+  | 'starting'
+  | 'ready_managed'
+  | 'ready_external'
+  | 'failed'
+
+export type SidecarStartupStatus = {
+  phase: SidecarStartupPhase
+  detail?: string | null
+}
 
 export type AppProps = {
   client?: PlixClient
-  onPlay?: (streamUrl: string) => void
+  onPlay?: (streamUrl: string, options?: PlayOptions) => void | Promise<void>
+  onLanEnabledChange?: (enabled: boolean) => void | Promise<void>
+  initialLanEnabled?: boolean
   baseUrl?: string
-}
-
-function isLibraryKind(value: string): value is LibraryKindDto {
-  return value === 'movies' || value === 'tv'
-}
-
-function joinStreamUrl(baseUrl: string, path: string): string {
-  return `${baseUrl.replace(/\/$/, '')}${path.startsWith('/') ? path : `/${path}`}`
-}
-
-function resolvePlayableUrl(
-  baseUrl: string,
-  session: PlaybackSessionResponse,
-): string | null {
-  const mode: PlaybackModeDto = session.mode
-  switch (mode) {
-    case 'direct_play':
-      return session.url == null ? null : joinStreamUrl(baseUrl, session.url)
-    case 'unavailable':
-      return null
-    default: {
-      const _exhaustive: never = mode
-      return _exhaustive
-    }
-  }
+  resolveLanAddress?: () => Promise<string | null>
+  resolveAppPaths?: () => Promise<AppPathsDto>
+  resolveAppVersion?: () => Promise<string>
+  resolveTmdbConfigured?: () => Promise<boolean>
+  onOpenLogFolder?: () => Promise<void>
+  resolveSidecarStartup?: () => Promise<SidecarStartupStatus>
+  subscribeSidecarStartup?: (
+    listener: (status: SidecarStartupStatus) => void,
+  ) => () => void
+  onRetrySidecarStartup?: () => void | Promise<void>
 }
 
 export function App({
   client,
   onPlay,
+  onLanEnabledChange,
+  initialLanEnabled = false,
   baseUrl = MEDIA_SERVER_BASE_URL,
+  resolveLanAddress,
+  resolveAppPaths,
+  resolveAppVersion,
+  resolveTmdbConfigured,
+  onOpenLogFolder,
+  resolveSidecarStartup,
+  subscribeSidecarStartup,
+  onRetrySidecarStartup,
 }: AppProps) {
   const plixClient = client ?? createClient(baseUrl)
-  const queryClient = useQueryClient()
-  const streamUrl = usePlayerChromeStore((state) => state.streamUrl)
-  const setStreamUrl = usePlayerChromeStore((state) => state.setStreamUrl)
-  const [name, setName] = useState('')
-  const [path, setPath] = useState('')
-  const [kind, setKind] = useState<LibraryKindDto>('movies')
+  const view = useAppViewStore((state) => state.view)
+  const [lanEnabled, setLanEnabled] = useState(initialLanEnabled)
+  const [lanAddress, setLanAddress] = useState<string | null>(null)
+  const [sidecarStartup, setSidecarStartup] = useState<SidecarStartupStatus | null>(
+    null,
+  )
 
-  const librariesQuery = useQuery({
-    queryKey: ['libraries'],
-    queryFn: () => plixClient.listLibraries(),
-  })
+  const applySidecarStartup = useCallback((status: SidecarStartupStatus) => {
+    setSidecarStartup(status)
+  }, [])
 
-  const moviesQuery = useQuery({
-    queryKey: ['movies'],
-    queryFn: () => plixClient.listMovies(),
-  })
-
-  const scanLibraryMutation = useMutation({
-    mutationFn: (libraryId: string) => plixClient.scanLibrary(libraryId),
-    onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: ['movies'] })
-    },
-  })
-
-  const createLibraryMutation = useMutation({
-    mutationFn: () =>
-      plixClient.createLibrary({
-        name,
-        kind,
-        path,
-      }),
-    onSuccess: async () => {
-      setName('')
-      setPath('')
-      setKind('movies')
-      await queryClient.invalidateQueries({ queryKey: ['libraries'] })
-    },
-  })
-
-  const playMutation = useMutation({
-    mutationFn: async (movie: MovieDto) => {
-      const session = await plixClient.createPlaybackSession({
-        mediaId: movie.id,
-        mediaKind: 'movie',
-      })
-      return session
-    },
-    onSuccess: (session) => {
-      const absoluteUrl = resolvePlayableUrl(baseUrl, session)
-      if (absoluteUrl == null) {
-        setStreamUrl(null)
-        return
+  useEffect(() => {
+    if (resolveSidecarStartup == null) {
+      return
+    }
+    let active = true
+    void resolveSidecarStartup().then((status) => {
+      if (active) {
+        applySidecarStartup(status)
       }
-      setStreamUrl(absoluteUrl)
-      onPlay?.(absoluteUrl)
-    },
-  })
+    })
+    return () => {
+      active = false
+    }
+  }, [applySidecarStartup, resolveSidecarStartup])
+
+  useEffect(() => {
+    if (subscribeSidecarStartup == null) {
+      return
+    }
+    return subscribeSidecarStartup(applySidecarStartup)
+  }, [applySidecarStartup, subscribeSidecarStartup])
+
+  useEffect(() => {
+    if (!lanEnabled || resolveLanAddress == null) {
+      return
+    }
+    let active = true
+    void resolveLanAddress()
+      .then((address) => {
+        if (active) {
+          setLanAddress(address)
+        }
+      })
+      .catch(() => {
+        if (active) {
+          setLanAddress(null)
+        }
+      })
+    return () => {
+      active = false
+    }
+  }, [lanEnabled, resolveLanAddress])
+
+  const showSidecarFailed =
+    sidecarStartup?.phase === 'failed' && onRetrySidecarStartup != null
 
   return (
-    <main className="browse">
-      <h1>Plix TV</h1>
-
-      <section aria-label="Libraries">
-        <h2>Libraries</h2>
-        <form
-          className="library-form"
-          onSubmit={(event) => {
-            event.preventDefault()
-            createLibraryMutation.mutate()
-          }}
-        >
-          <label>
-            Name
-            <input
-              value={name}
-              onChange={(event) => setName(event.target.value)}
-              required
-            />
-          </label>
-          <label>
-            Path
-            <input
-              value={path}
-              onChange={(event) => setPath(event.target.value)}
-              required
-            />
-          </label>
-          <label>
-            Kind
-            <select
-              value={kind}
-              onChange={(event) => {
-                const next = event.target.value
-                if (isLibraryKind(next)) {
-                  setKind(next)
-                }
+    <div className="app-shell">
+      <Sidebar client={plixClient} baseUrl={baseUrl} />
+      <main className="app-main">
+        {showSidecarFailed ? (
+          <div
+            className="sidecar-startup-banner"
+            role="alert"
+            aria-live="polite"
+          >
+            <p>
+              Media server failed to start
+              {sidecarStartup.detail != null && sidecarStartup.detail !== ''
+                ? `: ${sidecarStartup.detail}`
+                : '.'}
+            </p>
+            <button
+              type="button"
+              className="sidecar-startup-retry"
+              onClick={() => {
+                void onRetrySidecarStartup()
               }}
             >
-              <option value="movies">movies</option>
-              <option value="tv">tv</option>
-            </select>
-          </label>
-          <button type="submit">Add library</button>
-        </form>
-        <ul className="library-list">
-          {(librariesQuery.data ?? []).map((library) => (
-            <li key={library.id}>
-              <span>{library.name}</span>
-              <span>{library.path}</span>
-              <button
-                type="button"
-                onClick={() => scanLibraryMutation.mutate(library.id)}
-              >
-                Scan {library.name}
-              </button>
-            </li>
-          ))}
-        </ul>
-      </section>
-
-      <section aria-label="Movies">
-        <h2>Movies</h2>
-        {moviesQuery.isPending ? <p>Loading movies…</p> : null}
-        {moviesQuery.isError ? <p>Failed to load movies</p> : null}
-        <ul className="movie-grid">
-          {(moviesQuery.data ?? []).map((movie) => (
-            <li key={movie.id}>
-              <span>{movie.title}</span>
-              {movie.year != null ? <span> ({movie.year})</span> : null}
-              <button
-                type="button"
-                onClick={() => playMutation.mutate(movie)}
-              >
-                Play {movie.title}
-              </button>
-            </li>
-          ))}
-        </ul>
-      </section>
-
-      <section aria-label="Player">
-        <h2>Player</h2>
-        {streamUrl == null ? (
-          <p>No stream selected</p>
-        ) : (
-          <p>Playing: {streamUrl}</p>
-        )}
-      </section>
-    </main>
+              Retry
+            </button>
+          </div>
+        ) : null}
+        {view === 'movies' ? (
+          <LibraryView
+            client={plixClient}
+            baseUrl={baseUrl}
+            onPlay={onPlay}
+          />
+        ) : null}
+        {view === 'tv-shows' ? (
+          <ShowsView
+            client={plixClient}
+            baseUrl={baseUrl}
+            onPlay={onPlay}
+          />
+        ) : null}
+        {view === 'libraries' ? (
+          <LibrariesView client={plixClient} />
+        ) : null}
+        {view === 'server-devices' ? (
+          <ServerDevicesView
+            client={plixClient}
+            baseUrl={baseUrl}
+            lanEnabled={lanEnabled}
+            lanAddress={lanEnabled ? lanAddress : null}
+            onLanEnabledChange={(enabled) => {
+              setLanEnabled(enabled)
+              if (!enabled) {
+                setLanAddress(null)
+              }
+              void onLanEnabledChange?.(enabled)
+            }}
+          />
+        ) : null}
+        {view === 'settings' &&
+        resolveAppPaths != null &&
+        resolveAppVersion != null &&
+        resolveTmdbConfigured != null &&
+        onOpenLogFolder != null ? (
+          <SettingsView
+            client={plixClient}
+            resolveAppPaths={resolveAppPaths}
+            resolveAppVersion={resolveAppVersion}
+            resolveTmdbConfigured={resolveTmdbConfigured}
+            onOpenLogFolder={onOpenLogFolder}
+          />
+        ) : null}
+      </main>
+    </div>
   )
 }
 

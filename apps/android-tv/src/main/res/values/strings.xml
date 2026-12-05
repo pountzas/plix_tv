@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Plix TV</string>
+    <string name="update_available_banner">Update available — Plix TV %1$s</string>
+</resources>

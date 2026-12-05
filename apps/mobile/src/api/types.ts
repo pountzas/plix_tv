@@ -1,0 +1,199 @@
+export type LibraryKindDto = 'movies' | 'tv'
+
+export type LibraryDto = {
+  id: string
+  name: string
+  kind: LibraryKindDto
+  path: string
+}
+
+export type MovieDto = {
+  id: string
+  title: string
+  year: number | null
+  libraryId: string
+  posterUrl?: string | null
+}
+
+export type VideoSummaryDto = {
+  codec?: string | null
+  width?: number | null
+  height?: number | null
+}
+
+export type AudioTrackDto = {
+  index: number
+  codec?: string | null
+  language?: string | null
+  channels?: number | null
+}
+
+export type SubtitleTrackDto = {
+  index: number
+  codec?: string | null
+  language?: string | null
+}
+
+export type MovieDetailDto = MovieDto & {
+  fileName: string
+  path?: string
+  durationMs: number | null
+  video?: VideoSummaryDto | null
+  audioTracks: AudioTrackDto[]
+  subtitleTracks: SubtitleTrackDto[]
+  progressMs: number | null
+  watched: boolean
+}
+
+export type ShowDto = {
+  id: string
+  title: string
+  libraryId: string
+  posterUrl?: string | null
+  seasonCount?: number
+  episodeCount?: number
+}
+
+export type SeasonSummaryDto = {
+  seasonNumber: number
+  episodeCount: number
+}
+
+export type ShowDetailDto = ShowDto & {
+  seasons: SeasonSummaryDto[]
+  resumeEpisodeId: string | null
+}
+
+export type EpisodeDto = {
+  id: string
+  seasonNumber: number
+  episodeNumber: number
+  title: string | null
+  progressMs: number
+  watched: boolean
+  durationMs: number | null
+}
+
+export type TrackDto = {
+  id: string
+  libraryId: string
+  artistId: string
+  albumId: string
+  title: string
+  trackNumber: number | null
+  path: string
+}
+
+export type MediaKindDto = 'movie' | 'episode'
+
+export type ContinueWatchingItemDto = {
+  mediaId: string
+  mediaKind: MediaKindDto
+  title: string
+  showTitle?: string
+  seasonNumber?: number
+  episodeNumber?: number
+  positionMs: number
+  durationMs?: number | null
+  posterUrl: string | null
+}
+
+export type ClientCapabilities = {
+  video: string[]
+  audio: string[]
+  containers: string[]
+  maxWidth?: number | null
+  hdr?: string[]
+  hwAccel?: string | null
+}
+
+export type PlaybackSessionRequest = {
+  mediaId: string
+  mediaKind: MediaKindDto
+  targetDeviceId?: string
+  clientCapabilities?: ClientCapabilities | null
+}
+
+export type PlaybackModeDto = 'direct_play' | 'unavailable' | 'transcode' | 'remux'
+
+export type PlaybackSessionResponse = {
+  mode: PlaybackModeDto
+  url: string | null
+  reason: string | null
+  sessionId?: string | null
+  videoHeight?: number | null
+  videoEncoder?: string | null
+}
+
+export type DeviceDto = {
+  id: string
+  name: string
+  kind: DeviceKindDto
+  capabilities?: ClientCapabilities | null
+}
+
+export type PlaybackCommand =
+  | { type: 'Pause' }
+  | { type: 'Resume' }
+  | { type: 'Stop' }
+  | { type: 'Seek'; positionMs: number }
+
+export type DeviceKindDto = 'phone' | 'tv' | 'desktop'
+
+export type PairingCompleteResponse = {
+  deviceId: string
+  token: string
+  certSha256?: string
+}
+
+export type ServerInfoDto = {
+  name: string
+  version: string
+  apiVersion: string
+}
+
+export type HealthProbeResult = {
+  online: boolean
+  latencyMs: number | null
+}
+
+export class PlixHttpError extends Error {
+  readonly status: number
+
+  constructor(status: number) {
+    super(`HTTP ${status}`)
+    this.name = 'PlixHttpError'
+    this.status = status
+  }
+}
+
+export type PlixClient = {
+  completePairing: (input: {
+    pin: string
+    deviceName: string
+    deviceKind: DeviceKindDto
+  }) => Promise<PairingCompleteResponse>
+  listLibraries: () => Promise<LibraryDto[]>
+  listMovies: () => Promise<MovieDto[]>
+  getMovie: (movieId: string) => Promise<MovieDetailDto>
+  listShows: () => Promise<ShowDto[]>
+  getShow: (showId: string) => Promise<ShowDetailDto>
+  listShowEpisodes: (showId: string) => Promise<EpisodeDto[]>
+  listTracks: () => Promise<TrackDto[]>
+  getContinueWatching: () => Promise<ContinueWatchingItemDto[]>
+  createPlaybackSession: (
+    input: PlaybackSessionRequest,
+  ) => Promise<PlaybackSessionResponse>
+  listDevices: () => Promise<DeviceDto[]>
+  deleteDevice: (deviceId: string) => Promise<void>
+  getServerInfo: () => Promise<ServerInfoDto>
+  probeServerHealth: () => Promise<HealthProbeResult>
+  sendPlaybackCommand: (
+    sessionId: string,
+    command: PlaybackCommand,
+  ) => Promise<void>
+  deletePlaybackSession: (sessionId: string) => Promise<void>
+  putProgress: (mediaId: string, positionMs: number) => Promise<void>
+  getProgress: (mediaId: string) => Promise<number | null>
+  getSessionPosition: (sessionId: string) => Promise<number | null>
+}

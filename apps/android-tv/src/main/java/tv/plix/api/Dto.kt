@@ -1,0 +1,154 @@
+package tv.plix.api
+
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+
+@Serializable
+data class MovieDto(
+    val id: String,
+    val title: String,
+    val year: Int?,
+    val libraryId: String,
+    val posterUrl: String? = null,
+)
+
+@Serializable
+data class VideoSummaryDto(
+    val codec: String? = null,
+    val width: Int? = null,
+    val height: Int? = null,
+)
+
+@Serializable
+data class AudioTrackDto(
+    val index: Int,
+    val codec: String? = null,
+    val language: String? = null,
+    val channels: Int? = null,
+)
+
+@Serializable
+data class SubtitleTrackDto(
+    val index: Int,
+    val codec: String? = null,
+    val language: String? = null,
+)
+
+@Serializable
+data class MovieDetailDto(
+    val id: String,
+    val title: String,
+    val year: Int? = null,
+    val libraryId: String,
+    val posterUrl: String? = null,
+    val fileName: String,
+    val path: String? = null,
+    val durationMs: Long? = null,
+    val video: VideoSummaryDto? = null,
+    val audioTracks: List<AudioTrackDto> = emptyList(),
+    val subtitleTracks: List<SubtitleTrackDto> = emptyList(),
+    val progressMs: Long? = null,
+    val watched: Boolean = false,
+)
+
+@Serializable
+data class ShowDto(
+    val id: String,
+    val title: String,
+    val libraryId: String,
+    val posterUrl: String? = null,
+    val seasonCount: Int = 0,
+    val episodeCount: Int = 0,
+)
+
+@Serializable
+data class ContinueWatchingItemDto(
+    val mediaId: String,
+    val mediaKind: String,
+    val title: String,
+    val showTitle: String? = null,
+    val seasonNumber: Int? = null,
+    val episodeNumber: Int? = null,
+    val positionMs: Long,
+    val durationMs: Long? = null,
+    val posterUrl: String? = null,
+)
+
+@Serializable
+data class SeasonSummaryDto(
+    val seasonNumber: Int,
+    val episodeCount: Int,
+)
+
+@Serializable
+data class ShowDetailDto(
+    val id: String,
+    val title: String,
+    val libraryId: String,
+    val posterUrl: String? = null,
+    val seasonCount: Int = 0,
+    val episodeCount: Int = 0,
+    val seasons: List<SeasonSummaryDto> = emptyList(),
+    val resumeEpisodeId: String? = null,
+)
+
+@Serializable
+data class EpisodeDto(
+    val id: String,
+    val seasonNumber: Int,
+    val episodeNumber: Int,
+    val title: String? = null,
+    val progressMs: Long = 0,
+    val watched: Boolean = false,
+    val durationMs: Long? = null,
+)
+
+@Serializable
+data class ServerInfoDto(
+    val name: String,
+    val version: String,
+    val apiVersion: String,
+)
+
+@Serializable
+data class UpdateManifestDto(
+    val versionName: String,
+    val versionCode: Int,
+    val sha256: String,
+    val size: Long,
+    val fileName: String,
+    val minSdk: Int,
+    val releaseNotes: String? = null,
+)
+
+@Serializable
+data class DeviceDto(
+    val id: String,
+    val name: String,
+    val kind: String,
+)
+
+@Serializable
+data class PlaybackSessionDto(
+    val mode: String,
+    val url: String? = null,
+    val reason: String? = null,
+    val sessionId: String? = null,
+)
+
+fun decodeMovieDto(json: String): MovieDto = Json.decodeFromString(json)
+
+fun decodeMovieDetail(json: String): MovieDetailDto = Json.decodeFromString(json)
+
+fun decodeMovieList(json: String): List<MovieDto> = Json.decodeFromString(json)
+
+fun decodeShowList(json: String): List<ShowDto> = Json.decodeFromString(json)
+
+fun decodeShowDetail(json: String): ShowDetailDto = Json.decodeFromString(json)
+
+fun decodeEpisodeList(json: String): List<EpisodeDto> = Json.decodeFromString(json)
+
+fun decodeContinueWatchingList(json: String): List<ContinueWatchingItemDto> =
+    Json.decodeFromString(json)
+
+fun decodePlaybackSession(json: String): PlaybackSessionDto = Json.decodeFromString(json)

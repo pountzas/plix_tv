@@ -1,0 +1,136 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { describe, expect, it, vi } from 'vitest'
+import type { LibraryDto, PlixClient, ScanSummaryDto } from '../api/types'
+import { LibrariesView } from './LibrariesView'
+
+const sampleLibraries: LibraryDto[] = [
+  {
+    id: 'lib-films',
+    name: 'Films',
+    kind: 'movies',
+    path: 'D:\\Media\\Movies',
+  },
+]
+
+function baseClient(overrides: Partial<PlixClient> = {}): PlixClient {
+  return {
+    listLibraries: vi.fn().mockResolvedValue(sampleLibraries),
+    createLibrary: vi.fn().mockResolvedValue(sampleLibraries[0]),
+    listMovies: vi.fn(),
+    getMovie: vi.fn(),
+    listShows: vi.fn(),
+    getShow: vi.fn(),
+    listShowEpisodes: vi.fn(),
+    listArtists: vi.fn(),
+    listAlbums: vi.fn(),
+    listTracks: vi.fn(),
+    createPlaybackSession: vi.fn(),
+    scanLibrary: vi.fn().mockResolvedValue({
+      filesSeen: 132,
+      moviesUpserted: 128,
+      episodesUpserted: 0,
+      tracksUpserted: 0,
+    }),
+    getLibraryScanStatus: vi.fn().mockResolvedValue({
+      state: 'idle',
+      filesSeen: 0,
+      filesTotal: 0,
+    }),
+    getContinueWatching: vi.fn(),
+    startPairing: vi.fn(),
+    checkHealth: vi.fn(),
+    listDevices: vi.fn().mockResolvedValue([]),
+    deleteDevice: vi.fn(),
+    getServerInfo: vi.fn(),
+    ...overrides,
+  }
+}
+
+function renderLibrariesView(
+  client: PlixClient,
+  pickFolder = vi.fn().mockResolvedValue('E:\\Picked'),
+) {
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+  })
+  return render(
+    <QueryClientProvider client={queryClient}>
+      <LibrariesView client={client} pickFolder={pickFolder} />
+    </QueryClientProvider>,
+  )
+}
+
+describe('LibrariesView', () => {
+  it('shows library cards with kind and path', async () => {
+    renderLibrariesView(baseClient())
+
+    expect(
+      await screen.findByRole('listitem', {
+        name: 'Films, Movies, D:\\Media\\Movies',
+      }),
+    ).toBeInTheDocument()
+  })
+
+  it('fills the path when Browse chooses a folder', async () => {
+    const pickFolder = vi.fn().mockResolvedValue('E:\\Picked')
+    renderLibrariesView(baseClient(), pickFolder)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Browse…' }))
+
+    await waitFor(() => {
+      expect(pickFolder).toHaveBeenCalled()
+    })
+    expect(screen.getByLabelText('Path')).toHaveValue('E:\\Picked')
+  })
+
+  it('polls scan status and shows seen/total while scan runs', async () => {
+    const summary: ScanSummaryDto = {
+      filesSeen: 132,
+      moviesUpserted: 128,
+      episodesUpserted: 0,
+      tracksUpserted: 0,
+    }
+    let resolveScan!: (value: ScanSummaryDto) => void
+    const scanLibrary = vi.fn(
+      () =>
+        new Promise<ScanSummaryDto>((resolve) => {
+          resolveScan = resolve
+        }),
+    )
+    const getLibraryScanStatus = vi.fn().mockResolvedValue({
+      state: 'scanning',
+      filesSeen: 7,
+      filesTotal: 20,
+    })
+    const client = baseClient({ scanLibrary, getLibraryScanStatus })
+    renderLibrariesView(client)
+
+    await screen.findByText('Films')
+    fireEvent.click(screen.getByRole('button', { name: 'Scan Films' }))
+
+    await waitFor(() => {
+      expect(getLibraryScanStatus).toHaveBeenCalledWith('lib-films')
+    })
+    expect(
+      await screen.findByText('Scanning: 7 / 20 files'),
+    ).toBeInTheDocument()
+
+    resolveScan(summary)
+    expect(await screen.findByRole('status')).toHaveTextContent('Films scanned')
+  })
+
+  it('shows a toast and last-scan summary after scan', async () => {
+    const client = baseClient()
+    renderLibrariesView(client)
+
+    await screen.findByText('Films')
+    fireEvent.click(screen.getByRole('button', { name: 'Scan Films' }))
+
+    expect(await screen.findByRole('status')).toHaveTextContent('Films scanned')
+    expect(
+      screen.getByText('Last scan: 132 files seen · 128 movies · 0 episodes'),
+    ).toBeInTheDocument()
+    expect(client.scanLibrary).toHaveBeenCalledWith('lib-films')
+  })
+})

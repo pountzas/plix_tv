@@ -1,0 +1,251 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { StatusBar } from 'expo-status-bar'
+import { useCallback, useEffect, useReducer } from 'react'
+import { ActivityIndicator, StyleSheet, View } from 'react-native'
+import { SafeAreaProvider } from 'react-native-safe-area-context'
+import type { MediaKindDto } from './src/api/types'
+import { browseLan } from './src/discovery/browseLan'
+import {
+  INITIAL_APP_SCREEN,
+  type AppScreen,
+  type MainTab,
+  reduceAppScreen,
+} from './src/navigation/appScreen'
+import { TabBar } from './src/navigation/TabBar'
+import { loadPairing } from './src/pairing/pairingStore'
+import { createSecureStoreAdapter } from './src/pairing/secureStoreAdapter'
+import { LibraryScreen } from './src/screens/LibraryScreen'
+import { NowPlayingScreen } from './src/screens/NowPlayingScreen'
+import { PairScreen } from './src/screens/PairScreen'
+import { PlayerScreen } from './src/screens/PlayerScreen'
+import { DevicesScreen } from './src/screens/DevicesScreen'
+import { SearchScreen } from './src/screens/SearchScreen'
+import { SettingsScreen } from './src/screens/SettingsScreen'
+import { MovieDetailScreen } from './src/screens/MovieDetailScreen'
+import { ShowDetailScreen } from './src/screens/ShowDetailScreen'
+import { colors } from './src/theme/tokens'
+import { usePlixFonts } from './src/theme/usePlixFonts'
+
+const queryClient = new QueryClient()
+
+function appScreenReducer(
+  screen: AppScreen,
+  action: Parameters<typeof reduceAppScreen>[1],
+): AppScreen {
+  return reduceAppScreen(screen, action)
+}
+
+export default function App() {
+  const { fontsReady, fontError } = usePlixFonts()
+  const [screen, dispatch] = useReducer(appScreenReducer, INITIAL_APP_SCREEN)
+
+  useEffect(() => {
+    let cancelled = false
+    void (async () => {
+      const pairing = await loadPairing(createSecureStoreAdapter())
+      if (cancelled) {
+        return
+      }
+      dispatch({
+        type: 'pairingLoaded',
+        paired: pairing !== null,
+      })
+    })()
+    return () => {
+      cancelled = true
+    }
+  }, [])
+
+  const goPair = useCallback(() => dispatch({ type: 'goPair' }), [])
+  const goLibrary = useCallback(() => dispatch({ type: 'goLibrary' }), [])
+  const playMedia = useCallback(
+    (
+      mediaId: string,
+      mediaKind: MediaKindDto,
+      title: string,
+      startPositionMs?: number,
+    ) => {
+      dispatch({
+        type: 'playMedia',
+        mediaId,
+        mediaKind,
+        title,
+        startPositionMs,
+      })
+    },
+    [],
+  )
+  const closeShowDetail = useCallback(
+    () => dispatch({ type: 'closeShowDetail' }),
+    [],
+  )
+  const closeMovieDetail = useCallback(
+    () => dispatch({ type: 'closeMovieDetail' }),
+    [],
+  )
+  const openShow = useCallback(
+    (showId: string) => dispatch({ type: 'openShow', showId }),
+    [],
+  )
+  const openMovie = useCallback((movieId: string, title: string) => {
+    dispatch({ type: 'openMovie', movieId, title })
+  }, [])
+  const playOnTv = useCallback((mediaId: string, mediaKind: MediaKindDto) => {
+    dispatch({ type: 'playOnTv', mediaId, mediaKind })
+  }, [])
+  const playOnTvHandoff = useCallback(
+    (
+      mediaId: string,
+      mediaKind: MediaKindDto,
+      handoff: { sessionId: string; tvName: string },
+    ) => {
+      dispatch({
+        type: 'playOnTvHandoff',
+        mediaId,
+        mediaKind,
+        sessionId: handoff.sessionId,
+        tvName: handoff.tvName,
+      })
+    },
+    [],
+  )
+  const selectTab = useCallback((tab: MainTab) => {
+    dispatch({ type: 'selectTab', tab })
+  }, [])
+
+  if (!fontsReady && fontError === null) {
+    return (
+      <View style={styles.centered}>
+        <ActivityIndicator color={colors.accent} />
+      </View>
+    )
+  }
+
+  let body
+  switch (screen.name) {
+    case 'boot':
+      body = (
+        <View style={styles.centered}>
+          <ActivityIndicator color={colors.accent} />
+        </View>
+      )
+      break
+    case 'pair':
+      body = <PairScreen onPaired={goLibrary} browse={browseLan} />
+      break
+    case 'main':
+      body = (
+        <View style={styles.mainShell}>
+          <View style={styles.mainContent}>
+            {screen.tab === 'library' ? (
+              <LibraryScreen
+                onNeedPair={goPair}
+                onPlay={playMedia}
+                onPlayOnTv={playOnTv}
+                onOpenMovie={openMovie}
+                onOpenShow={openShow}
+              />
+            ) : screen.tab === 'search' ? (
+              <SearchScreen
+                onNeedPair={goPair}
+                onOpenMovie={openMovie}
+                onOpenShow={openShow}
+              />
+            ) : screen.tab === 'devices' ? (
+              <DevicesScreen onNeedPair={goPair} />
+            ) : (
+              <SettingsScreen onNeedPair={goPair} />
+            )}
+          </View>
+          <TabBar activeTab={screen.tab} onSelectTab={selectTab} />
+        </View>
+      )
+      break
+    case 'showDetail':
+      body = (
+        <ShowDetailScreen
+          showId={screen.showId}
+          onBack={closeShowDetail}
+          onNeedPair={goPair}
+          onPlay={playMedia}
+          onPlayOnTv={playOnTv}
+        />
+      )
+      break
+    case 'movieDetail':
+      body = (
+        <MovieDetailScreen
+          movieId={screen.movieId}
+          title={screen.title}
+          onBack={closeMovieDetail}
+          onNeedPair={goPair}
+          onPlay={playMedia}
+          onPlayOnTv={playOnTv}
+        />
+      )
+      break
+    case 'player':
+      body = (
+        <PlayerScreen
+          mediaId={screen.mediaId}
+          mediaKind={screen.mediaKind}
+          title={screen.title}
+          startPositionMs={screen.startPositionMs}
+          onBack={goLibrary}
+          onNeedPair={goPair}
+          onPlayOnTvHandoff={playOnTvHandoff}
+        />
+      )
+      break
+    case 'remote':
+      body = (
+        <NowPlayingScreen
+          mediaId={screen.mediaId}
+          mediaKind={screen.mediaKind}
+          initialCastSession={screen.castSession}
+          onBack={goLibrary}
+          onNeedPair={goPair}
+        />
+      )
+      break
+    default: {
+      const _exhaustive: never = screen
+      body = (
+        <View style={styles.centered}>
+          <ActivityIndicator color={colors.accent} />
+        </View>
+      )
+      void _exhaustive
+      break
+    }
+  }
+
+  return (
+    <SafeAreaProvider>
+      <QueryClientProvider client={queryClient}>
+        <View style={styles.appRoot}>{body}</View>
+        <StatusBar style="light" />
+      </QueryClientProvider>
+    </SafeAreaProvider>
+  )
+}
+
+const styles = StyleSheet.create({
+  appRoot: {
+    flex: 1,
+    backgroundColor: colors.bg,
+  },
+  mainShell: {
+    flex: 1,
+    backgroundColor: colors.bg,
+  },
+  mainContent: {
+    flex: 1,
+  },
+  centered: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.bg,
+  },
+})

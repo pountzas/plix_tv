@@ -1,4 +1,4 @@
-export type LibraryKindDto = 'movies' | 'tv'
+export type LibraryKindDto = 'movies' | 'tv' | 'music'
 
 export type LibraryDto = {
   id: string
@@ -12,6 +12,87 @@ export type MovieDto = {
   title: string
   year: number | null
   libraryId: string
+  posterUrl?: string | null
+}
+
+export type VideoSummaryDto = {
+  codec: string | null
+  width: number | null
+  height: number | null
+}
+
+export type AudioTrackDto = {
+  index: number
+  codec: string | null
+  language: string | null
+  channels: number | null
+}
+
+export type SubtitleTrackDto = {
+  index: number
+  codec: string | null
+  language: string | null
+}
+
+export type MovieDetailDto = MovieDto & {
+  fileName: string
+  path?: string
+  durationMs: number | null
+  video: VideoSummaryDto | null
+  audioTracks: AudioTrackDto[]
+  subtitleTracks: SubtitleTrackDto[]
+  progressMs: number | null
+  watched: boolean
+}
+
+export type ShowDto = {
+  id: string
+  title: string
+  libraryId: string
+  posterUrl?: string | null
+  seasonCount: number
+  episodeCount: number
+}
+
+export type SeasonSummaryDto = {
+  seasonNumber: number
+  episodeCount: number
+}
+
+export type ShowDetailDto = ShowDto & {
+  seasons: SeasonSummaryDto[]
+  resumeEpisodeId: string | null
+}
+
+export type EpisodeDto = {
+  id: string
+  seasonNumber: number
+  episodeNumber: number
+  title: string | null
+  progressMs: number
+  watched: boolean
+  durationMs: number | null
+}
+
+export type ArtistDto = {
+  id: string
+  name: string
+}
+
+export type AlbumDto = {
+  id: string
+  artistId: string
+  name: string
+}
+
+export type TrackDto = {
+  id: string
+  libraryId: string
+  artistId: string
+  albumId: string
+  title: string
+  trackNumber: number | null
+  path: string
 }
 
 export type MediaKindDto = 'movie' | 'episode'
@@ -21,7 +102,7 @@ export type PlaybackSessionRequest = {
   mediaKind: MediaKindDto
 }
 
-export type PlaybackModeDto = 'direct_play' | 'unavailable'
+export type PlaybackModeDto = 'direct_play' | 'remux' | 'transcode' | 'unavailable'
 
 export type PlaybackSessionResponse = {
   mode: PlaybackModeDto
@@ -33,6 +114,52 @@ export type ScanSummaryDto = {
   filesSeen: number
   moviesUpserted: number
   episodesUpserted: number
+  tracksUpserted?: number
+}
+
+export type LibraryScanStateDto = 'idle' | 'scanning'
+
+export type LibraryScanStatusDto = {
+  state: LibraryScanStateDto
+  filesSeen: number
+  filesTotal: number
+  startedAt?: string
+  finishedAt?: string
+  lastSummary?: ScanSummaryDto
+  lastError?: string
+  lastErrorAt?: string
+}
+
+export type ContinueWatchingItemDto = {
+  mediaId: string
+  mediaKind: MediaKindDto
+  title: string
+  showTitle?: string
+  seasonNumber?: number
+  episodeNumber?: number
+  positionMs: number
+  durationMs?: number | null
+  posterUrl: string | null
+}
+
+export type PairingStartResponse = {
+  pin: string
+  expiresAt: string
+}
+
+export type DeviceKindDto = 'phone' | 'tv' | 'desktop'
+
+export type DeviceDto = {
+  id: string
+  name: string
+  kind: DeviceKindDto
+  lastSeenAt?: number | null
+}
+
+export type ServerInfoDto = {
+  name: string
+  version: string
+  apiVersion: string
 }
 
 export type PlixClient = {
@@ -43,8 +170,22 @@ export type PlixClient = {
     path: string
   }) => Promise<LibraryDto>
   listMovies: () => Promise<MovieDto[]>
+  getMovie: (movieId: string) => Promise<MovieDetailDto>
+  listShows: () => Promise<ShowDto[]>
+  getShow: (showId: string) => Promise<ShowDetailDto>
+  listShowEpisodes: (showId: string) => Promise<EpisodeDto[]>
+  listArtists: () => Promise<ArtistDto[]>
+  listAlbums: () => Promise<AlbumDto[]>
+  listTracks: () => Promise<TrackDto[]>
   createPlaybackSession: (
     input: PlaybackSessionRequest,
   ) => Promise<PlaybackSessionResponse>
   scanLibrary: (libraryId: string) => Promise<ScanSummaryDto>
+  getLibraryScanStatus: (libraryId: string) => Promise<LibraryScanStatusDto>
+  getContinueWatching: () => Promise<ContinueWatchingItemDto[]>
+  startPairing: () => Promise<PairingStartResponse>
+  checkHealth: () => Promise<boolean>
+  listDevices: () => Promise<DeviceDto[]>
+  deleteDevice: (deviceId: string) => Promise<void>
+  getServerInfo: () => Promise<ServerInfoDto>
 }

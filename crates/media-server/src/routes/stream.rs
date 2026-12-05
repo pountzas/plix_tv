@@ -1,9 +1,12 @@
+use std::path::Path as FsPath;
+
 use axum::body::Body;
 use axum::extract::{Path, State};
 use axum::http::{header, HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
-use sqlx::Row;
 use tokio::io::{AsyncReadExt, AsyncSeekExt, SeekFrom};
+
+use super::media_path::resolve_media_path;
 use tokio_util::io::ReaderStream;
 
 use crate::AppState;
@@ -24,20 +27,19 @@ async fn stream_media_inner(
     id: &str,
     headers: &HeaderMap,
 ) -> Result<Response, StatusCode> {
-    let row = sqlx::query("SELECT path FROM media_files WHERE id = ?")
-        .bind(id)
-        .fetch_optional(&state.pool)
-        .await
-        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
-
-    let Some(row) = row else {
+    let Some(path) = resolve_media_path(&state.pool, id).await? else {
         return Err(StatusCode::NOT_FOUND);
     };
-    let path: String = row
-        .try_get("path")
-        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    serve_local_file(FsPath::new(&path), headers, &[]).await
+}
 
-    let mut file = tokio::fs::File::open(&path)
+/// Stream a file from disk with optional extra response headers (shared with app updates).
+pub(crate) async fn serve_local_file(
+    path: &FsPath,
+    headers: &HeaderMap,
+    extra_headers: &[(header::HeaderName, &str)],
+) -> Result<Response, StatusCode> {
+    let mut file = tokio::fs::File::open(path)
         .await
         .map_err(|_| StatusCode::NOT_FOUND)?;
 
@@ -47,22 +49,21 @@ async fn stream_media_inner(
         .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
         .len();
 
-    let range_header = headers
-        .get(header::RANGE)
-        .and_then(|v| v.to_str().ok());
+    let range_header = headers.get(header::RANGE).and_then(|v| v.to_str().ok());
 
     match range_header {
         None => {
             let stream = ReaderStream::new(file);
-            Ok((
-                StatusCode::OK,
-                [
-                    (header::CONTENT_LENGTH, file_len.to_string()),
-                    (header::ACCEPT_RANGES, "bytes".to_string()),
-                ],
-                Body::from_stream(stream),
-            )
-                .into_response())
+            let mut response = Response::builder()
+                .status(StatusCode::OK)
+                .header(header::CONTENT_LENGTH, file_len.to_string())
+                .header(header::ACCEPT_RANGES, "bytes");
+            for (name, value) in extra_headers {
+                response = response.header(name, *value);
+            }
+            response
+                .body(Body::from_stream(stream))
+                .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)
         }
         Some(range_value) => {
             let (start, end) = parse_bytes_range(range_value, file_len)?;
@@ -74,16 +75,17 @@ async fn stream_media_inner(
             let stream = ReaderStream::new(limited);
 
             let content_range = format!("bytes {start}-{end}/{file_len}");
-            Ok((
-                StatusCode::PARTIAL_CONTENT,
-                [
-                    (header::CONTENT_RANGE, content_range),
-                    (header::CONTENT_LENGTH, len.to_string()),
-                    (header::ACCEPT_RANGES, "bytes".to_string()),
-                ],
-                Body::from_stream(stream),
-            )
-                .into_response())
+            let mut response = Response::builder()
+                .status(StatusCode::PARTIAL_CONTENT)
+                .header(header::CONTENT_RANGE, content_range)
+                .header(header::CONTENT_LENGTH, len.to_string())
+                .header(header::ACCEPT_RANGES, "bytes");
+            for (name, value) in extra_headers {
+                response = response.header(name, *value);
+            }
+            response
+                .body(Body::from_stream(stream))
+                .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)
         }
     }
 }

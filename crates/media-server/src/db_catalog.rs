@@ -1,10 +1,11 @@
+use media_core::ProbeResult;
 use media_core::{
     Catalog, CatalogEpisode, CatalogError, CatalogMediaFile, CatalogMovie, CatalogSeason,
     CatalogShow,
 };
 use media_db::{
-    upsert_media_file, upsert_movie, upsert_show_tree, EpisodeRecord, MediaFileRecord,
-    MovieRecord, SeasonRecord, ShowRecord,
+    replace_streams_for_file, upsert_media_file, upsert_movie, upsert_show_tree, EpisodeRecord,
+    MediaFileRecord, MovieRecord, SeasonRecord, ShowRecord,
 };
 use sqlx::SqlitePool;
 
@@ -75,5 +76,15 @@ impl Catalog for DbCatalog<'_> {
         )
         .await
         .map_err(|e| CatalogError::Message(e.to_string()))
+    }
+
+    async fn replace_media_probe(
+        &self,
+        media_file_id: &str,
+        probe: &ProbeResult,
+    ) -> Result<(), CatalogError> {
+        replace_streams_for_file(self.pool, media_file_id, probe)
+            .await
+            .map_err(|e| CatalogError::Message(e.to_string()))
     }
 }

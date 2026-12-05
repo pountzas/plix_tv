@@ -1,11 +1,14 @@
-use axum::extract::State;
+use axum::extract::{Extension, State};
 use axum::http::StatusCode;
 use axum::Json;
 use media_core::LibraryKind;
-use media_db::{insert_library, list_libraries, LibraryRecord};
+use media_db::{
+    insert_library, list_libraries, list_library_scans, LibraryRecord, LibraryScanRecord,
+};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
+use crate::auth::{require_trusted_local, TrustedLocal};
 use crate::AppState;
 
 #[derive(Debug, Serialize, Deserialize, PartialEq, Eq)]
@@ -15,6 +18,18 @@ pub struct LibraryDto {
     pub name: String,
     pub kind: LibraryKindDto,
     pub path: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub last_scan: Option<LastScanDto>,
+}
+
+#[derive(Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct LastScanDto {
+    pub files_seen: u32,
+    pub movies_upserted: u32,
+    pub episodes_upserted: u32,
+    pub tracks_upserted: u32,
+    pub finished_at: String,
 }
 
 #[derive(Debug, Serialize, Deserialize, PartialEq, Eq, Clone, Copy)]
@@ -22,6 +37,7 @@ pub struct LibraryDto {
 pub enum LibraryKindDto {
     Movies,
     Tv,
+    Music,
 }
 
 impl From<LibraryKind> for LibraryKindDto {
@@ -29,6 +45,7 @@ impl From<LibraryKind> for LibraryKindDto {
         match kind {
             LibraryKind::Movies => LibraryKindDto::Movies,
             LibraryKind::Tv => LibraryKindDto::Tv,
+            LibraryKind::Music => LibraryKindDto::Music,
         }
     }
 }
@@ -38,6 +55,7 @@ impl From<LibraryKindDto> for LibraryKind {
         match kind {
             LibraryKindDto::Movies => LibraryKind::Movies,
             LibraryKindDto::Tv => LibraryKind::Tv,
+            LibraryKindDto::Music => LibraryKind::Music,
         }
     }
 }
@@ -49,19 +67,32 @@ pub struct CreateLibraryRequest {
     pub path: String,
 }
 
-fn to_dto(rec: LibraryRecord) -> LibraryDto {
+fn scan_record_to_last(record: &LibraryScanRecord) -> LastScanDto {
+    LastScanDto {
+        files_seen: u32::try_from(record.files_seen).unwrap_or(0),
+        movies_upserted: u32::try_from(record.movies_upserted).unwrap_or(0),
+        episodes_upserted: u32::try_from(record.episodes_upserted).unwrap_or(0),
+        tracks_upserted: u32::try_from(record.tracks_upserted).unwrap_or(0),
+        finished_at: record.finished_at.clone(),
+    }
+}
+
+fn to_dto(rec: LibraryRecord, last_scan: Option<LastScanDto>) -> LibraryDto {
     LibraryDto {
         id: rec.id,
         name: rec.name,
         kind: rec.kind.into(),
         path: rec.path,
+        last_scan,
     }
 }
 
 pub async fn create_library(
     State(state): State<AppState>,
+    trusted: Option<Extension<TrustedLocal>>,
     Json(body): Json<CreateLibraryRequest>,
 ) -> Result<Json<LibraryDto>, StatusCode> {
+    require_trusted_local(trusted)?;
     let rec = LibraryRecord {
         id: Uuid::new_v4().to_string(),
         name: body.name,
@@ -71,7 +102,7 @@ pub async fn create_library(
     insert_library(&state.pool, &rec)
         .await
         .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
-    Ok(Json(to_dto(rec)))
+    Ok(Json(to_dto(rec, None)))
 }
 
 pub async fn list_libraries_handler(
@@ -80,5 +111,15 @@ pub async fn list_libraries_handler(
     let rows = list_libraries(&state.pool)
         .await
         .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
-    Ok(Json(rows.into_iter().map(to_dto).collect()))
+    let scans = list_library_scans(&state.pool)
+        .await
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    Ok(Json(
+        rows.into_iter()
+            .map(|rec| {
+                let last = scans.get(&rec.id).map(scan_record_to_last);
+                to_dto(rec, last)
+            })
+            .collect(),
+    ))
 }

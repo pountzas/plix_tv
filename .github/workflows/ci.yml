@@ -1,0 +1,132 @@
+name: CI
+
+on:
+  pull_request:
+    branches:
+      - dev
+      - main
+    paths-ignore:
+      - docs/**
+      - "**/*.md"
+      - third_party/**
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    env:
+      # Path-filtered steps always run outside pull_request (e.g. workflow_dispatch).
+      RUN_RUST: ${{ github.event_name != 'pull_request' }}
+      RUN_ANDROID: ${{ github.event_name != 'pull_request' }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      # Skip the cargo and Android TV steps on PRs that don't touch their code
+      # (e.g. phone-app-only PRs). Step-level gating keeps the single `test` check reporting.
+      - name: detect changed paths
+        id: changes
+        if: github.event_name == 'pull_request'
+        uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+        with:
+          filters: |
+            rust:
+              - crates/**
+              - packages/**
+              - Cargo.toml
+              - Cargo.lock
+              - .cargo/**
+              - rust-toolchain*
+              - .github/workflows/ci.yml
+            android:
+              - apps/android-tv/**
+              - apps/mobile/modules/plix-pinned-http/android/**
+              - packages/**
+              - gradle/**
+              - "**/*.gradle"
+              - "**/*.gradle.kts"
+              - gradle.properties
+              - gradlew
+              - gradlew.bat
+
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+        if: env.RUN_RUST == 'true' || steps.changes.outputs.rust == 'true'
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        if: env.RUN_RUST == 'true' || steps.changes.outputs.rust == 'true'
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+
+      - name: cargo test
+        if: env.RUN_RUST == 'true' || steps.changes.outputs.rust == 'true'
+        run: cargo test --workspace
+
+      - name: workflow contract
+        run: node --test .github/workflows/ci.yml.test.mjs .github/workflows/release-desktop.yml.test.mjs .github/workflows/release-mobile.yml.test.mjs .github/workflows/release-android-tv.yml.test.mjs .github/release-please-config.test.mjs .github/scripts/decide-release.test.mjs .github/scripts/generate-latest-json.test.mjs .github/scripts/tv-apk-manifest.test.mjs
+
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
+        if: env.RUN_ANDROID == 'true' || steps.changes.outputs.android == 'true'
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: gradle
+
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4
+        if: env.RUN_ANDROID == 'true' || steps.changes.outputs.android == 'true'
+
+      - name: android tv unit tests
+        if: env.RUN_ANDROID == 'true' || steps.changes.outputs.android == 'true'
+        run: bash ./gradlew :plix-pinned-http:testDebugUnitTest :android-tv:testDebugUnitTest
+
+      - name: npm test mobile
+        working-directory: apps/mobile
+        run: |
+          npm ci
+          npm run typecheck
+          npm run lint
+          npm test
+
+      - name: npm test desktop
+        working-directory: apps/desktop
+        run: |
+          npm ci
+          npm run lint
+          npm test
+
+      - name: npm test api-spec
+        working-directory: packages/api-spec
+        run: |
+          npm ci
+          npm test
+
+  test-macos:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+
+      - name: cargo test
+        run: cargo test --workspace
+
+      - name: npm test desktop
+        working-directory: apps/desktop
+        run: |
+          npm ci
+          npm run lint
+          npm test

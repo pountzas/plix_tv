@@ -2,6 +2,7 @@
 pub enum LibraryKind {
     Movies,
     Tv,
+    Music,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -67,7 +68,7 @@ fn parse_sxxexx_episode(stem: &str) -> Option<ParsedEpisode> {
         let Ok(episode) = stem[episode_start..idx].parse::<u16>() else {
             continue;
         };
-        let show_part = stem[..start].trim_end_matches(|c: char| c == '.' || c == ' ' || c == '_');
+        let show_part = stem[..start].trim_end_matches(['.', ' ', '_']);
         let show_title = show_part
             .split('.')
             .filter(|p| !p.is_empty() && !segment_is_sxxexx_shaped(p))
@@ -115,34 +116,88 @@ fn file_stem(file_name: &str) -> &str {
 
 fn parse_paren_year_movie(stem: &str) -> Option<ParsedMovie> {
     let stem = stem.trim();
-    let open = stem.rfind(" (")?;
-    if !stem.ends_with(')') {
-        return None;
+    let mut search_end = stem.len();
+    while let Some(open) = stem[..search_end].rfind(" (") {
+        let after_open = &stem[open + 2..search_end];
+        let Some(close) = after_open.find(')') else {
+            search_end = open;
+            if search_end == 0 {
+                break;
+            }
+            continue;
+        };
+        let year_str = after_open[..close].trim();
+        let year = year_str
+            .parse::<u16>()
+            .ok()
+            .filter(|y| (1900..=2100).contains(y));
+        if let Some(year) = year {
+            let title = stem[..open].trim();
+            if !title.is_empty() {
+                return Some(ParsedMovie {
+                    title: title.to_string(),
+                    year: Some(year),
+                });
+            }
+        }
+        search_end = open;
+        if search_end == 0 {
+            break;
+        }
     }
-    let year_str = &stem[open + 2..stem.len() - 1];
-    let year = year_str
-        .parse::<u16>()
-        .ok()
-        .filter(|y| (1900..=2100).contains(y))?;
-    let title = stem[..open].trim();
-    if title.is_empty() {
-        return None;
-    }
-    Some(ParsedMovie {
-        title: title.to_string(),
-        year: Some(year),
-    })
+    None
 }
 
 fn parse_dot_style_movie(stem: &str) -> Option<ParsedMovie> {
+    if !stem.contains('.') {
+        return None;
+    }
+    let stem = strip_bracket_tags(stem);
     let parts: Vec<&str> = stem.split('.').filter(|p| !p.is_empty()).collect();
     if parts.len() < 2 {
         return None;
     }
-    let year = parts.last()?.parse::<u16>().ok().filter(|y| (1900..=2100).contains(y))?;
-    let title = parts[..parts.len() - 1].join(" ");
+    let year_idx = parts
+        .iter()
+        .enumerate()
+        .skip(1)
+        .filter(|(_, part)| parse_year_token(part).is_some())
+        .map(|(idx, _)| idx)
+        .next_back()?;
+    let year = parse_year_token(parts[year_idx])?;
+    let title = parts[..year_idx]
+        .iter()
+        .map(|part| part.replace('_', " "))
+        .collect::<Vec<_>>()
+        .join(" ");
+    if title.trim().is_empty() {
+        return None;
+    }
     Some(ParsedMovie {
         title,
         year: Some(year),
     })
+}
+
+fn strip_bracket_tags(stem: &str) -> String {
+    let mut out = String::with_capacity(stem.len());
+    let mut in_brackets = false;
+    for ch in stem.chars() {
+        match ch {
+            '[' => in_brackets = true,
+            ']' if in_brackets => in_brackets = false,
+            _ if !in_brackets => out.push(ch),
+            _ => {}
+        }
+    }
+    out.trim().to_string()
+}
+
+fn parse_year_token(part: &str) -> Option<u16> {
+    if part.len() != 4 || !part.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    part.parse::<u16>()
+        .ok()
+        .filter(|y| (1900..=2100).contains(y))
 }

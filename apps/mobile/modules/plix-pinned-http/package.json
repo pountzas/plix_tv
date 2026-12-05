@@ -1,0 +1,11 @@
+{
+  "name": "plix-pinned-http",
+  "version": "1.0.0",
+  "main": "src/index.ts",
+  "peerDependencies": {
+    "expo": "*",
+    "expo-modules-core": "*",
+    "react": "*",
+    "react-native": "*"
+  }
+}

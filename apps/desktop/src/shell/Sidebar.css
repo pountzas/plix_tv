@@ -1,0 +1,68 @@
+.app-sidebar {
+  display: flex;
+  flex-direction: column;
+  width: 240px;
+  min-height: 100%;
+  background: var(--color-surface);
+  border-right: 1px solid var(--color-border);
+  padding: var(--space-5) var(--space-4);
+}
+
+.app-sidebar__nav {
+  flex: 1;
+  text-align: left;
+}
+
+.app-sidebar__brand {
+  font-size: 1.125rem;
+  font-weight: 600;
+  color: var(--color-text);
+  margin-bottom: var(--space-5);
+}
+
+.app-sidebar__section {
+  font-size: 0.75rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--color-text-subtle);
+  margin: var(--space-4) 0 var(--space-2);
+}
+
+.app-sidebar__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--space-1);
+}
+
+.app-sidebar__item {
+  width: 100%;
+  text-align: left;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-text-muted);
+  padding: var(--space-2) var(--space-3);
+  cursor: pointer;
+}
+
+.app-sidebar__item:hover {
+  background: var(--color-surface-raised);
+  color: var(--color-text);
+}
+
+.app-sidebar__item--active {
+  background: var(--color-accent-bg);
+  color: var(--color-text);
+  border: 1px solid var(--color-accent-border);
+}
+
+.app-sidebar__footer {
+  font-size: 0.75rem;
+  color: var(--color-text-subtle);
+  margin-top: var(--space-5);
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--color-border);
+  text-align: left;
+}

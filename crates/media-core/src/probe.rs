@@ -25,6 +25,7 @@ pub struct AudioStream {
     pub index: u32,
     pub codec: String,
     pub language: Option<String>,
+    pub channels: Option<u32>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -38,6 +39,8 @@ pub struct SubtitleStream {
 pub enum ProbeError {
     #[error("invalid ffprobe json: {0}")]
     InvalidJson(String),
+    #[error("ffprobe failed: {0}")]
+    Ffprobe(String),
 }
 
 pub trait Probe {
@@ -62,8 +65,43 @@ impl Probe for FakeProbe {
 }
 
 #[derive(Debug, Deserialize)]
+struct FfprobeFormat {
+    format_name: String,
+    #[serde(default)]
+    duration: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
 struct FfprobeJson {
     streams: Vec<FfprobeStream>,
+    #[serde(default)]
+    format: Option<FfprobeFormat>,
+}
+
+fn container_from_format_name(name: &str) -> String {
+    let parts: Vec<&str> = name.split(',').collect();
+    if parts.contains(&"mp4") || parts.contains(&"mov") {
+        return "mp4".to_string();
+    }
+    if parts.contains(&"matroska") {
+        return "mkv".to_string();
+    }
+    if parts.contains(&"webm") {
+        return "webm".to_string();
+    }
+    parts.first().copied().unwrap_or("").to_string()
+}
+
+#[derive(Debug, Default, Deserialize)]
+struct FfprobeDisposition {
+    #[serde(default)]
+    attached_pic: u8,
+}
+
+#[derive(Debug, Default, Deserialize)]
+struct FfprobeTags {
+    #[serde(default)]
+    language: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -71,10 +109,36 @@ struct FfprobeStream {
     index: u32,
     codec_type: String,
     codec_name: String,
+    #[serde(default)]
+    disposition: FfprobeDisposition,
+    #[serde(default)]
+    channels: Option<u32>,
+    #[serde(default)]
+    width: Option<u32>,
+    #[serde(default)]
+    height: Option<u32>,
+    #[serde(default)]
+    tags: FfprobeTags,
+}
+
+fn language_from_tags(tags: &FfprobeTags) -> Option<String> {
+    tags.language
+        .as_ref()
+        .filter(|language| language.as_str() != "und")
+        .cloned()
+}
+
+fn duration_ms_from_format(format: Option<&FfprobeFormat>) -> Option<u64> {
+    format
+        .and_then(|f| f.duration.as_deref())
+        .and_then(|s| s.parse::<f64>().ok())
+        .filter(|seconds| seconds.is_finite() && *seconds >= 0.0)
+        .map(|seconds| (seconds * 1000.0).round() as u64)
 }
 
 pub fn probe_result_from_ffprobe_json(json: &str) -> Result<ProbeResult, ProbeError> {
-    let parsed: FfprobeJson = serde_json::from_str(json).map_err(|e| ProbeError::InvalidJson(e.to_string()))?;
+    let parsed: FfprobeJson =
+        serde_json::from_str(json).map_err(|e| ProbeError::InvalidJson(e.to_string()))?;
 
     let mut video = Vec::new();
     let mut audio = Vec::new();
@@ -82,29 +146,35 @@ pub fn probe_result_from_ffprobe_json(json: &str) -> Result<ProbeResult, ProbeEr
 
     for stream in parsed.streams {
         match stream.codec_type.as_str() {
+            "video" if stream.disposition.attached_pic == 1 => {}
             "video" => video.push(VideoStream {
                 index: stream.index,
                 codec: stream.codec_name,
-                width: None,
-                height: None,
+                width: stream.width,
+                height: stream.height,
             }),
             "audio" => audio.push(AudioStream {
                 index: stream.index,
                 codec: stream.codec_name,
-                language: None,
+                language: language_from_tags(&stream.tags),
+                channels: stream.channels,
             }),
             "subtitle" => subtitles.push(SubtitleStream {
                 index: stream.index,
                 codec: stream.codec_name,
-                language: None,
+                language: language_from_tags(&stream.tags),
             }),
             _ => {}
         }
     }
 
     Ok(ProbeResult {
-        container: String::new(),
-        duration_ms: None,
+        container: parsed
+            .format
+            .as_ref()
+            .map(|format| container_from_format_name(&format.format_name))
+            .unwrap_or_default(),
+        duration_ms: duration_ms_from_format(parsed.format.as_ref()),
         video,
         audio,
         subtitles,

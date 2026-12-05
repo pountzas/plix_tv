@@ -1,25 +1,136 @@
-use axum::routing::{get, post};
+use axum::http::{header, Method};
+use axum::middleware;
+use axum::routing::{delete, get, post, put};
 use axum::Router;
+use tower_http::cors::{AllowOrigin, Any, CorsLayer};
 
-use crate::routes::{catalog, health, libraries, playback, scan, stream};
+use crate::auth;
+use crate::routes::{
+    catalog, episodes, events, health, images, libraries, music, pairing, playback, progress, scan,
+    server, shows, stream, transcode, updates,
+};
 use crate::AppState;
 
+fn cors_methods() -> [Method; 5] {
+    [
+        Method::GET,
+        Method::POST,
+        Method::PUT,
+        Method::DELETE,
+        Method::OPTIONS,
+    ]
+}
+
+fn lan_cors_layer() -> CorsLayer {
+    CorsLayer::new()
+        .allow_origin(Any)
+        .allow_methods(cors_methods())
+        .allow_headers([header::AUTHORIZATION, header::CONTENT_TYPE])
+}
+
+fn loopback_cors_layer() -> CorsLayer {
+    let origins = auth::trusted_desktop_origin_header_values();
+    CorsLayer::new()
+        .allow_origin(AllowOrigin::list(origins))
+        .allow_methods(cors_methods())
+        .allow_headers([header::AUTHORIZATION, header::CONTENT_TYPE])
+}
+
+fn cors_layer(lan_enabled: bool) -> CorsLayer {
+    if lan_enabled {
+        lan_cors_layer()
+    } else {
+        loopback_cors_layer()
+    }
+}
+
 pub fn app(state: AppState) -> Router {
-    Router::new()
+    playback::spawn_idle_sweeper(state.clone());
+
+    let public = Router::new()
         .route("/health", get(health::health))
+        .route("/api/pairing/start", post(pairing::start_pairing))
+        .route("/api/pairing/complete", post(pairing::complete_pairing));
+
+    let protected = Router::new()
+        .route("/api/server", get(server::get_server))
         .route(
             "/api/libraries",
             get(libraries::list_libraries_handler).post(libraries::create_library),
         )
         .route("/api/movies", get(catalog::list_movies_handler))
+        .route("/api/movies/{id}", get(catalog::get_movie_detail_handler))
+        .route("/api/shows", get(shows::list_shows_handler))
+        .route("/api/shows/{id}", get(shows::get_show_handler))
+        .route(
+            "/api/shows/{id}/episodes",
+            get(shows::list_show_episodes_handler),
+        )
+        .route("/api/music/artists", get(music::list_artists_handler))
+        .route("/api/music/albums", get(music::list_albums_handler))
+        .route("/api/music/tracks", get(music::list_tracks_handler))
+        .route("/images/{id}", get(images::get_image))
         .route(
             "/api/libraries/{id}/scan",
-            post(scan::scan_library_handler),
+            get(scan::get_library_scan_handler).post(scan::scan_library_handler),
         )
         .route(
             "/api/playback/session",
             post(playback::create_playback_session),
         )
+        .route(
+            "/api/playback/session/{sessionId}",
+            delete(playback::delete_playback_session),
+        )
+        .route(
+            "/api/playback/{sessionId}/command",
+            post(playback::playback_command),
+        )
+        .route(
+            "/api/playback/{sessionId}/position",
+            get(progress::get_session_position).put(progress::put_session_position),
+        )
+        .route(
+            "/api/progress/{mediaId}",
+            get(progress::get_progress_handler).put(progress::put_progress_handler),
+        )
+        .route(
+            "/api/continue-watching",
+            get(progress::list_continue_watching_handler),
+        )
+        .route("/api/episodes/{id}", get(shows::get_episode_detail_handler))
+        .route(
+            "/api/episodes/{id}/next",
+            get(episodes::get_next_episode_handler),
+        )
         .route("/stream/{id}", get(stream::stream_media))
-        .with_state(state)
+        .route("/api/updates/{app}", get(updates::get_update_manifest))
+        .route(
+            "/updates/{app}/{fileName}",
+            get(updates::download_update_file),
+        )
+        .route("/api/devices", get(pairing::list_devices_handler))
+        .route("/api/devices/{id}", delete(pairing::delete_device_handler))
+        .route(
+            "/api/devices/{id}/capabilities",
+            put(pairing::put_device_capabilities),
+        )
+        .route("/api/devices/{id}/events", get(events::device_events))
+        .route(
+            "/transcode/{sessionId}/master.m3u8",
+            get(transcode::master_playlist),
+        )
+        .route(
+            "/transcode/{sessionId}/{segment}",
+            get(transcode::hls_segment),
+        );
+
+    let protected = protected.route_layer(middleware::from_fn_with_state(
+        state.clone(),
+        auth::require_bearer,
+    ));
+
+    let router = public.merge(protected).with_state(state.clone());
+
+    router.layer(cors_layer(state.lan_enabled))
 }

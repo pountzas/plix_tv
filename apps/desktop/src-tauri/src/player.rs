@@ -7,12 +7,17 @@ pub enum PlayerError {
 }
 
 pub trait MediaPlayer {
-    fn load(&mut self, url: &str) -> Result<(), PlayerError>;
+    fn load_with_start(&mut self, url: &str, start_ms: Option<u64>) -> Result<(), PlayerError>;
+    #[allow(dead_code)]
+    fn load(&mut self, url: &str) -> Result<(), PlayerError> {
+        self.load_with_start(url, None)
+    }
     fn pause(&mut self) -> Result<(), PlayerError>;
     fn resume(&mut self) -> Result<(), PlayerError>;
     fn seek_ms(&mut self, position_ms: u64) -> Result<(), PlayerError>;
 }
 
+#[cfg(test)]
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
 pub struct FakePlayer {
     pub loaded_url: Option<String>,
@@ -20,16 +25,19 @@ pub struct FakePlayer {
     pub seek_ms: Option<u64>,
 }
 
+#[cfg(test)]
 impl FakePlayer {
     pub fn new() -> Self {
         Self::default()
     }
 }
 
+#[cfg(test)]
 impl MediaPlayer for FakePlayer {
-    fn load(&mut self, url: &str) -> Result<(), PlayerError> {
+    fn load_with_start(&mut self, url: &str, start_ms: Option<u64>) -> Result<(), PlayerError> {
         self.loaded_url = Some(url.to_string());
         self.paused = false;
+        self.seek_ms = start_ms;
         Ok(())
     }
 

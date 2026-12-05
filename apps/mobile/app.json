@@ -1,0 +1,50 @@
+{
+  "expo": {
+    "name": "mobile",
+    "slug": "mobile",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "light",
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.plixtv.mobile",
+      "infoPlist": {
+        "NSLocalNetworkUsageDescription": "Plix finds your media server on the local network.",
+        "NSBonjourServices": ["_plix._tcp"]
+      }
+    },
+    "android": {
+      "package": "com.plixtv.mobile",
+      "adaptiveIcon": {
+        "backgroundColor": "#E6F4FE",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "predictiveBackGestureEnabled": false
+    },
+    "web": {
+      "favicon": "./assets/favicon.png"
+    },
+    "runtimeVersion": {
+      "policy": "fingerprint"
+    },
+    "updates": {
+      "url": "https://u.expo.dev/1b84a6ef-4888-459e-929d-e006d8386002",
+      "checkAutomatically": "ON_LOAD",
+      "fallbackToCacheTimeout": 0
+    },
+    "plugins": [
+      "expo-secure-store",
+      "expo-video",
+      "./modules/plix-pinned-http/app.plugin.js"
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "1b84a6ef-4888-459e-929d-e006d8386002"
+      }
+    },
+    "owner": "pountzas"
+  }
+}

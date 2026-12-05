@@ -1,18 +1,51 @@
 openapi: 3.1.0
 info:
   title: Plix TV Media Server
-  version: 0.1.0-slice1
+  version: 0.3.0-slice3
   description: |
-    Slice 1 HTTP API for the Plix TV media server (Axum + SQLite).
-    Clients MUST use loopback only: `http://127.0.0.1:32400` (desktop sidecar bind).
+    Slice 3 HTTP API for the Plix TV media server (Axum + SQLite).
 
-    **Slice 2** will add LAN bind, CORS, and **pairing** routes (`/api/pairing/*`, device tokens).
-    **Slice 5** will extend `PlaybackSessionRequest` with optional `targetDeviceId` and
-    `clientCapabilities` without renaming existing fields.
+    **Loopback (LAN off):** desktop sidecar binds `http://127.0.0.1:32400`. Bearer auth is not required.
+
+    **LAN on:** the server binds HTTPS on the chosen LAN IPv4 address (not `0.0.0.0`).
+    Loopback HTTP stays on `http://127.0.0.1:32400` for the desktop app.
+    `POST /api/pairing/complete` returns `certSha256` (SHA-256 of the TLS certificate DER, lowercase hex)
+    so clients can pin the server certificate. Protected routes require
+    `Authorization: Bearer <device-token>` from pairing. CORS policy when LAN is on:
+    **any origin** (`Access-Control-Allow-Origin: *`), allow `Authorization` and
+    `Content-Type` request headers, methods GET/POST/PUT/DELETE/OPTIONS.
+
+    Public without bearer: `GET /health`, `POST /api/pairing/start`, `POST /api/pairing/complete`.
+
+    Protected catalog/playback routes include `GET/PUT /api/progress/{mediaId}` for resume position.
+
+    **Continue watching:** `GET /api/continue-watching` lists in-progress movies and episodes
+    (newest first). `PUT /api/progress/{mediaId}` accepts optional `durationMs`.
+
+    **Shows:** `GET /api/shows` lists scanned shows (`ShowDto`). `GET /api/shows/{id}` returns one
+    show with per-season episode counts (`ShowDetailDto`) and optional `resumeEpisodeId`.
+    `GET /api/shows/{id}/episodes` lists episodes (`EpisodeDto`) with `progressMs` and `watched`.
+    `GET /api/episodes/{id}/next` returns the next episode or `204` after the finale. Percent-encode
+    `id` (ids contain `:` and may contain spaces). Play an episode with
+    `POST /api/playback/session` and `mediaKind: episode`, using the episode `id` as `mediaId`.
+    `posterUrl` is null until a poster is stored for that show id.
+
+    **Slice 5** adds optional `targetDeviceId` and `clientCapabilities` on
+    `PlaybackSessionRequest` without renaming `mediaId` or `mediaKind`. A targeted
+    session returns `sessionId`. `POST /api/playback/{sessionId}/command` forwards
+    Pause, Resume, Seek, and Stop to the TV that owns that session.
+    The Stop event sent to the TV includes that `sessionId`.
+
+    **Discovery:** when LAN is on, the server advertises Bonjour/mDNS service type `_plix._tcp`.
+    Clients still complete pairing with a PIN. The advertised mDNS name is the
+    machine hostname (for example `NIKOS-PC`), falling back to `Plix` when unset.
+    `GET /api/server` returns the same `name` plus `version` and `apiVersion`.
 
 servers:
   - url: http://127.0.0.1:32400
-    description: Desktop sidecar (Slice 1)
+    description: Desktop sidecar (loopback)
+  - url: https://192.168.1.5:32400
+    description: LAN HTTPS when lan_enabled (clients use discovered host)
 
 paths:
   /health:
@@ -31,6 +64,8 @@ paths:
     get:
       operationId: listLibraries
       summary: List configured libraries
+      security:
+        - bearerAuth: []
       responses:
         '200':
           description: Libraries
@@ -40,11 +75,15 @@ paths:
                 type: array
                 items:
                   $ref: '#/components/schemas/LibraryDto'
+        '401':
+          description: Missing or invalid bearer (LAN on)
         '500':
           $ref: '#/components/responses/InternalError'
     post:
       operationId: createLibrary
       summary: Register a folder library
+      security:
+        - bearerAuth: []
       requestBody:
         required: true
         content:
@@ -58,13 +97,19 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/LibraryDto'
+        '401':
+          description: Missing or invalid bearer (LAN on)
+        '403':
+          description: Device bearer; creating libraries requires trusted-local (desktop)
         '500':
           $ref: '#/components/responses/InternalError'
 
   /api/libraries/{id}/scan:
-    post:
-      operationId: scanLibrary
-      summary: Scan a library folder and upsert catalog + media_files
+    get:
+      operationId: getLibraryScanStatus
+      summary: Poll library scan progress or last completed summary
+      security:
+        - bearerAuth: []
       parameters:
         - name: id
           in: path
@@ -73,13 +118,115 @@ paths:
             type: string
       responses:
         '200':
-          description: Scan summary
+          description: Scan progress or idle state with last summary
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LibraryScanStatusDto'
+        '401':
+          description: Missing or invalid bearer (LAN on)
+        '404':
+          description: Unknown library id
+        '500':
+          $ref: '#/components/responses/InternalError'
+    post:
+      operationId: scanLibrary
+      summary: Scan a library folder and upsert catalog + media_files
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: async
+          in: query
+          required: false
+          schema:
+            type: boolean
+          description: When true, start scan in the background and return 202.
+      responses:
+        '200':
+          description: Scan summary (default synchronous wait)
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ScanSummaryDto'
+        '202':
+          description: Scan accepted (async=true)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LibraryScanStatusDto'
+        '401':
+          description: Missing or invalid bearer (LAN on)
+        '403':
+          description: Device bearer; scanning libraries requires trusted-local (desktop)
         '404':
           description: Unknown library id
+        '409':
+          description: A scan is already running for this library
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /api/music/artists:
+    get:
+      operationId: listArtists
+      summary: Music artists
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Artists
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ArtistDto'
+        '401':
+          description: Missing or invalid bearer (LAN on)
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /api/music/albums:
+    get:
+      operationId: listAlbums
+      summary: Music albums
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Albums
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/AlbumDto'
+        '401':
+          description: Missing or invalid bearer (LAN on)
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /api/music/tracks:
+    get:
+      operationId: listTracks
+      summary: Music tracks
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Tracks
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/TrackDto'
+        '401':
+          description: Missing or invalid bearer (LAN on)
         '500':
           $ref: '#/components/responses/InternalError'
 
@@ -87,6 +234,8 @@ paths:
     get:
       operationId: listMovies
       summary: Movie catalog
+      security:
+        - bearerAuth: []
       responses:
         '200':
           description: Movies
@@ -96,6 +245,122 @@ paths:
                 type: array
                 items:
                   $ref: '#/components/schemas/MovieDto'
+        '401':
+          description: Missing or invalid bearer (LAN on)
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /api/movies/{id}:
+    get:
+      operationId: getMovieDetail
+      summary: Movie detail with file and stream metadata
+      description: |
+        One movie with playback metadata from the scanned media file. `path` (absolute filesystem path)
+        is present only for trusted-local loopback requests; paired device bearers receive `fileName` only.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Movie detail
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MovieDetailDto'
+        '401':
+          description: Missing or invalid bearer (LAN on)
+        '404':
+          description: Unknown movie id
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /api/shows:
+    get:
+      operationId: listShows
+      summary: Show catalog
+      description: |
+        Scanned shows, ordered by title. `posterUrl` is null when no poster is cached
+        for that show id. When present it is `/images/{percent-encoded show id}`.
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Shows
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ShowDto'
+        '401':
+          description: Missing or invalid bearer (LAN on)
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /api/shows/{id}:
+    get:
+      operationId: getShow
+      summary: Show detail with season and episode counts
+      description: |
+        One show with aggregate `seasonCount` and `episodeCount`, plus `seasons` listing each
+        season's episode count. Percent-encode `id`.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: Show id from `GET /api/shows`. Percent-encode it.
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Show detail
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ShowDetailDto'
+        '401':
+          description: Missing or invalid bearer (LAN on)
+        '404':
+          description: Unknown show id
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /api/shows/{id}/episodes:
+    get:
+      operationId: listShowEpisodes
+      summary: Episodes for one show
+      description: |
+        Episodes for the show `id`, ordered by season number then episode number.
+        Percent-encode `id`. Use each episode `id` as `mediaId` with `mediaKind: episode`.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: Show id from `GET /api/shows`. Percent-encode it.
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Episodes
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/EpisodeDto'
+        '401':
+          description: Missing or invalid bearer (LAN on)
+        '404':
+          description: Unknown show id
         '500':
           $ref: '#/components/responses/InternalError'
 
@@ -103,6 +368,8 @@ paths:
     post:
       operationId: createPlaybackSession
       summary: Resolve direct-play stream URL for media
+      security:
+        - bearerAuth: []
       requestBody:
         required: true
         content:
@@ -116,6 +383,237 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/PlaybackSessionResponse'
+        '400':
+          description: targetDeviceId is paired but is not a TV
+        '401':
+          description: Missing or invalid bearer (LAN on)
+        '404':
+          description: Unknown targetDeviceId
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /api/playback/session/{sessionId}:
+    delete:
+      summary: Stop a playback session and its transcoder
+
+  /api/playback/{sessionId}/command:
+    post:
+      operationId: playbackCommand
+      summary: Send a remote command to the TV that owns the session
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: sessionId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PlaybackCommand'
+      responses:
+        '204':
+          description: Command delivered to the TV
+        '400':
+          description: Session exists but was created without a TV target
+        '401':
+          description: Missing or invalid bearer (LAN on)
+        '404':
+          description: Unknown session id
+        '503':
+          description: TV is not connected to the device hub
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /api/playback/{sessionId}/position:
+    get:
+      operationId: getSessionPosition
+      summary: Read the live playback position reported for this session
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: sessionId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Last position the player reported for this session
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProgressDto'
+        '401':
+          description: Missing or invalid bearer (LAN on)
+        '404':
+          description: Unknown session, or the player has not reported a position yet
+        '500':
+          $ref: '#/components/responses/InternalError'
+    put:
+      operationId: putSessionPosition
+      summary: Report the player's current position for this session
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: sessionId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProgressDto'
+      responses:
+        '204':
+          description: Position stored for this session
+        '401':
+          description: Missing or invalid bearer (LAN on)
+        '404':
+          description: Unknown session id
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /api/progress/{mediaId}:
+    get:
+      operationId: getProgress
+      summary: Get saved playback position for media
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: mediaId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Saved progress
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProgressDto'
+        '401':
+          description: Missing or invalid bearer (LAN on)
+        '404':
+          description: No progress row for this media id
+        '500':
+          $ref: '#/components/responses/InternalError'
+    put:
+      operationId: putProgress
+      summary: Save playback position for media
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: mediaId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProgressWriteDto'
+      responses:
+        '204':
+          description: Progress saved
+        '401':
+          description: Missing or invalid bearer (LAN on)
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /api/continue-watching:
+    get:
+      operationId: listContinueWatching
+      summary: In-progress movies and episodes, newest first
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            default: 20
+            minimum: 1
+            maximum: 100
+      responses:
+        '200':
+          description: Continue-watching rows
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ContinueWatchingItemDto'
+        '401':
+          description: Missing or invalid bearer (LAN on)
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /api/episodes/{id}:
+    get:
+      operationId: getEpisodeDetail
+      summary: Episode detail with show context and stream metadata
+      description: |
+        One episode with show fields and playback metadata. `path` is trusted-local only; device
+        bearers receive `fileName` only.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Episode detail
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EpisodeDetailDto'
+        '401':
+          description: Missing or invalid bearer (LAN on)
+        '404':
+          description: Unknown episode id
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /api/episodes/{id}/next:
+    get:
+      operationId: getNextEpisode
+      summary: Next episode in the same show
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: Current episode id (percent-encode when needed).
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Next episode
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EpisodeDto'
+        '204':
+          description: Current episode is the last in the show
+        '401':
+          description: Missing or invalid bearer (LAN on)
+        '404':
+          description: Unknown episode id
         '500':
           $ref: '#/components/responses/InternalError'
 
@@ -123,6 +621,8 @@ paths:
     get:
       operationId: streamMedia
       summary: Byte-range media stream for direct play
+      security:
+        - bearerAuth: []
       parameters:
         - name: id
           in: path
@@ -168,6 +668,8 @@ paths:
               schema:
                 type: string
                 format: binary
+        '401':
+          description: Missing or invalid bearer (LAN on)
         '404':
           description: Unknown id or missing file on disk
         '416':
@@ -175,7 +677,294 @@ paths:
         '500':
           $ref: '#/components/responses/InternalError'
 
+  /api/updates/{app}:
+    get:
+      operationId: getUpdateManifest
+      summary: OTA manifest for an app (android-tv or mobile)
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: app
+          in: path
+          required: true
+          schema:
+            type: string
+            enum: [android-tv, mobile]
+      responses:
+        '200':
+          description: Manifest on disk
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UpdateManifestDto'
+        '204':
+          description: No manifest published yet
+        '401':
+          description: Missing or invalid bearer (LAN on)
+        '404':
+          description: Unknown app slug
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /updates/{app}/{fileName}:
+    get:
+      operationId: downloadUpdateApk
+      summary: Download the APK named in the manifest
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: app
+          in: path
+          required: true
+          schema:
+            type: string
+            enum: [android-tv, mobile]
+        - name: fileName
+          in: path
+          required: true
+          schema:
+            type: string
+          description: Must match `fileName` in the manifest (no path segments)
+        - name: Range
+          in: header
+          required: false
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Full APK body
+          headers:
+            Accept-Ranges:
+              schema:
+                type: string
+            Content-Length:
+              schema:
+                type: integer
+          content:
+            application/vnd.android.package-archive:
+              schema:
+                type: string
+                format: binary
+        '206':
+          description: Partial content
+          headers:
+            Accept-Ranges:
+              schema:
+                type: string
+            Content-Range:
+              schema:
+                type: string
+            Content-Length:
+              schema:
+                type: integer
+          content:
+            application/vnd.android.package-archive:
+              schema:
+                type: string
+                format: binary
+        '400':
+          description: Invalid file name (path traversal)
+        '401':
+          description: Missing or invalid bearer (LAN on)
+        '404':
+          description: Unknown app, manifest, file, or name not listed in manifest
+        '416':
+          description: Range not satisfiable
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /transcode/{sessionId}/master.m3u8:
+    get:
+      summary: Serve the HLS master playlist for a playback session
+
+  /transcode/{sessionId}/{segment}:
+    get:
+      summary: Serve one HLS media segment for a playback session
+
+  /api/pairing/start:
+    post:
+      operationId: startPairing
+      summary: Generate a short-lived 6-digit pairing PIN
+      responses:
+        '200':
+          description: PIN and expiry
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PairingStartResponse'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /api/pairing/complete:
+    post:
+      operationId: completePairing
+      summary: Exchange PIN for a device bearer token (returned once)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PairingCompleteRequest'
+      responses:
+        '200':
+          description: Device id and raw bearer token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PairingCompleteResponse'
+        '401':
+          description: Wrong, missing, or expired PIN
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /api/server:
+    get:
+      operationId: getServer
+      summary: Server display name and versions
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Server metadata for settings and devices screens
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ServerInfoResponse'
+        '401':
+          description: Missing or invalid bearer (LAN on)
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /api/devices:
+    get:
+      operationId: listDevices
+      summary: List paired devices
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Devices
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/DeviceDto'
+        '401':
+          description: Missing or invalid bearer (LAN on)
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /api/devices/{id}:
+    delete:
+      operationId: deleteDevice
+      summary: Unpair a device by id
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '204':
+          description: Device deleted (or already absent)
+        '401':
+          description: Missing or invalid bearer (LAN on)
+        '403':
+          description: Bearer token belongs to a different device; only trusted-local may unpair others
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /api/devices/{id}/events:
+    get:
+      operationId: deviceEvents
+      summary: Stream device events as Server-Sent Events
+      description: >
+        Axum 0.8 already exposes axum::response::sse, so this route is
+        text/event-stream rather than a WebSocket. Each SSE data line is one
+        DeviceEvent JSON object. The first event is not required. type is
+        Play, Pause, Resume, Seek, or Stop. Stop is
+        {"type":"Stop","sessionId":"<id of the session being stopped>"}.
+        The TV ignores a Stop whose sessionId is not the cast it has loaded.
+        A Stop with no sessionId still stops playback.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Open event stream for a known device
+          content:
+            text/event-stream:
+              schema:
+                type: string
+                description: SSE data lines of DeviceEvent JSON
+        '401':
+          description: Missing or invalid bearer (LAN on)
+        '403':
+          description: Bearer token belongs to a different device (or the id is unknown); LAN on
+        '404':
+          description: Unknown device id
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /api/devices/{id}/capabilities:
+    put:
+      operationId: putDeviceCapabilities
+      summary: Store the playback profile reported by a device
+      description: >
+        The device that owns `id` publishes the codecs and containers it can
+        play. A phone reads this from `GET /api/devices` and sends it as
+        `clientCapabilities` when casting to that TV. When LAN is on, a token
+        for a different device is forbidden.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/ClientCapabilities'
+                - type: object
+                  required: [video, audio, containers]
+                  description: >
+                    video, audio, and containers must each contain at least one
+                    entry. An empty list is rejected with 422 and is not stored.
+      responses:
+        '204':
+          description: Profile stored
+        '401':
+          description: Missing or invalid bearer (LAN on)
+        '403':
+          description: Bearer token belongs to a different device (LAN on)
+        '404':
+          description: Unknown device id
+        '422':
+          description: >
+            Capability report is not a valid profile, or video, audio, or
+            containers is missing or empty. Nothing is stored.
+        '500':
+          $ref: '#/components/responses/InternalError'
+
 components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      description: Device token from POST /api/pairing/complete (required when LAN on)
   responses:
     InternalError:
       description: Database or IO failure
@@ -187,6 +976,20 @@ components:
         status:
           type: string
           enum: [ok]
+
+    ServerInfoResponse:
+      type: object
+      required: [name, version, apiVersion]
+      properties:
+        name:
+          type: string
+          description: Same value as the mDNS service name (hostname, or `Plix` when unset)
+        version:
+          type: string
+          description: Installed media-server crate version (`CARGO_PKG_VERSION`)
+        apiVersion:
+          type: string
+          description: OpenAPI `info.version` contract (for example `0.3.0-slice3`)
 
     LibraryKind:
       type: string
@@ -204,6 +1007,50 @@ components:
           $ref: '#/components/schemas/LibraryKind'
         path:
           type: string
+        lastScan:
+          $ref: '#/components/schemas/LastScanDto'
+
+    LastScanDto:
+      type: object
+      required:
+        [filesSeen, moviesUpserted, episodesUpserted, tracksUpserted, finishedAt]
+      properties:
+        filesSeen:
+          type: integer
+        moviesUpserted:
+          type: integer
+        episodesUpserted:
+          type: integer
+        tracksUpserted:
+          type: integer
+        finishedAt:
+          type: string
+          format: date-time
+
+    LibraryScanStatusDto:
+      type: object
+      required: [state, filesSeen, filesTotal]
+      properties:
+        state:
+          type: string
+          enum: [idle, scanning]
+        filesSeen:
+          type: integer
+        filesTotal:
+          type: integer
+        startedAt:
+          type: string
+          format: date-time
+        finishedAt:
+          type: string
+          format: date-time
+        lastSummary:
+          $ref: '#/components/schemas/ScanSummaryDto'
+        lastError:
+          type: string
+        lastErrorAt:
+          type: string
+          format: date-time
 
     CreateLibraryRequest:
       type: object
@@ -218,7 +1065,7 @@ components:
 
     ScanSummaryDto:
       type: object
-      required: [filesSeen, moviesUpserted, episodesUpserted]
+      required: [filesSeen, moviesUpserted, episodesUpserted, tracksUpserted]
       properties:
         filesSeen:
           type: integer
@@ -226,6 +1073,48 @@ components:
           type: integer
         episodesUpserted:
           type: integer
+        tracksUpserted:
+          type: integer
+
+    ArtistDto:
+      type: object
+      required: [id, name]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+
+    AlbumDto:
+      type: object
+      required: [id, artistId, name]
+      properties:
+        id:
+          type: string
+        artistId:
+          type: string
+        name:
+          type: string
+
+    TrackDto:
+      type: object
+      required: [id, libraryId, artistId, albumId, title, trackNumber, path]
+      properties:
+        id:
+          type: string
+        libraryId:
+          type: string
+        artistId:
+          type: string
+        albumId:
+          type: string
+        title:
+          type: string
+        trackNumber:
+          type: integer
+          nullable: true
+        path:
+          type: string
 
     MovieDto:
       type: object
@@ -241,6 +1130,320 @@ components:
         libraryId:
           type: string
 
+    VideoSummaryDto:
+      type: object
+      properties:
+        codec:
+          type: string
+          nullable: true
+        width:
+          type: integer
+          nullable: true
+        height:
+          type: integer
+          nullable: true
+
+    AudioTrackDto:
+      type: object
+      required: [index]
+      properties:
+        index:
+          type: integer
+        codec:
+          type: string
+          nullable: true
+        language:
+          type: string
+          nullable: true
+        channels:
+          type: integer
+          nullable: true
+
+    SubtitleTrackDto:
+      type: object
+      required: [index]
+      properties:
+        index:
+          type: integer
+        codec:
+          type: string
+          nullable: true
+        language:
+          type: string
+          nullable: true
+
+    MovieDetailDto:
+      allOf:
+        - $ref: '#/components/schemas/MovieDto'
+        - type: object
+          required:
+            - fileName
+            - durationMs
+            - audioTracks
+            - subtitleTracks
+            - progressMs
+            - watched
+          properties:
+            posterUrl:
+              type: string
+              nullable: true
+            fileName:
+              type: string
+            path:
+              type: string
+              description: Absolute path; trusted-local only (omitted for device bearers).
+            durationMs:
+              type: integer
+              nullable: true
+              minimum: 0
+            video:
+              $ref: '#/components/schemas/VideoSummaryDto'
+              nullable: true
+            audioTracks:
+              type: array
+              items:
+                $ref: '#/components/schemas/AudioTrackDto'
+            subtitleTracks:
+              type: array
+              items:
+                $ref: '#/components/schemas/SubtitleTrackDto'
+            progressMs:
+              type: integer
+              nullable: true
+              minimum: 0
+            watched:
+              type: boolean
+              description: True when progress is at least 95% of known duration.
+
+    ShowDto:
+      type: object
+      required: [id, title, libraryId, posterUrl, seasonCount, episodeCount]
+      properties:
+        id:
+          type: string
+          description: Stable id, `show:{libraryId}:{title}`.
+          example: "show:lib-tv:The Bear"
+        title:
+          type: string
+          example: The Bear
+        libraryId:
+          type: string
+        posterUrl:
+          type: string
+          nullable: true
+          description: Null when no poster is cached. Otherwise a path under `/images/`.
+        seasonCount:
+          type: integer
+          description: Number of seasons recorded for this show (seasons are created by the scanner when it finds an episode file).
+          example: 3
+        episodeCount:
+          type: integer
+          description: Total episodes across all seasons.
+          example: 28
+
+    ShowDetailDto:
+      allOf:
+        - $ref: '#/components/schemas/ShowDto'
+        - type: object
+          required: [seasons, resumeEpisodeId]
+          properties:
+            seasons:
+              type: array
+              items:
+                $ref: '#/components/schemas/SeasonSummaryDto'
+            resumeEpisodeId:
+              type: string
+              nullable: true
+              description: In-progress episode id for resume, or null when none.
+
+    SeasonSummaryDto:
+      type: object
+      required: [seasonNumber, episodeCount]
+      properties:
+        seasonNumber:
+          type: integer
+          example: 1
+        episodeCount:
+          type: integer
+          example: 8
+
+    EpisodeDetailDto:
+      type: object
+      required:
+        - id
+        - seasonNumber
+        - episodeNumber
+        - title
+        - showId
+        - showTitle
+        - fileName
+        - durationMs
+        - audioTracks
+        - subtitleTracks
+        - progressMs
+        - watched
+      properties:
+        id:
+          type: string
+        seasonNumber:
+          type: integer
+        episodeNumber:
+          type: integer
+        title:
+          type: string
+          nullable: true
+        showId:
+          type: string
+        showTitle:
+          type: string
+        fileName:
+          type: string
+        path:
+          type: string
+          description: Absolute path; trusted-local only.
+        durationMs:
+          type: integer
+          nullable: true
+          minimum: 0
+        video:
+          $ref: '#/components/schemas/VideoSummaryDto'
+          nullable: true
+        audioTracks:
+          type: array
+          items:
+            $ref: '#/components/schemas/AudioTrackDto'
+        subtitleTracks:
+          type: array
+          items:
+            $ref: '#/components/schemas/SubtitleTrackDto'
+        progressMs:
+          type: integer
+          nullable: true
+          minimum: 0
+        watched:
+          type: boolean
+          description: True when progress is at least 95% of known duration.
+
+    EpisodeDto:
+      type: object
+      required: [id, seasonNumber, episodeNumber, title, progressMs, watched, durationMs]
+      properties:
+        id:
+          type: string
+          description: Pass as `mediaId` with `mediaKind` `episode`.
+          example: "episode:season:show:lib-tv:The Bear:2:4"
+        seasonNumber:
+          type: integer
+          example: 2
+        episodeNumber:
+          type: integer
+          example: 4
+        title:
+          type: string
+          nullable: true
+          description: Null when the filename scan did not include an episode title.
+        progressMs:
+          type: integer
+          minimum: 0
+          description: Saved playback position for this episode.
+        watched:
+          type: boolean
+          description: True when position is at least 95% of known duration.
+        durationMs:
+          type: integer
+          nullable: true
+          minimum: 0
+          description: Known duration used for progress tags and watched detection.
+
+    ContinueWatchingItemDto:
+      type: object
+      required:
+        [
+          mediaId,
+          mediaKind,
+          title,
+          positionMs,
+          posterUrl,
+        ]
+      properties:
+        mediaId:
+          type: string
+        mediaKind:
+          $ref: '#/components/schemas/MediaKind'
+        title:
+          type: string
+        showTitle:
+          type: string
+          description: Present for episodes.
+        seasonNumber:
+          type: integer
+          description: Present for episodes.
+        episodeNumber:
+          type: integer
+          description: Present for episodes.
+        positionMs:
+          type: integer
+          minimum: 0
+        durationMs:
+          type: integer
+          nullable: true
+          minimum: 0
+        posterUrl:
+          type: string
+          nullable: true
+
+    ProgressDto:
+      type: object
+      required: [positionMs]
+      properties:
+        positionMs:
+          type: integer
+          minimum: 0
+          description: Playback position in milliseconds
+
+    ProgressWriteDto:
+      type: object
+      required: [positionMs]
+      properties:
+        positionMs:
+          type: integer
+          minimum: 0
+        durationMs:
+          type: integer
+          minimum: 0
+          description: Optional duration from the client; used for watched detection.
+
+    UpdateManifestDto:
+      type: object
+      required:
+        - versionName
+        - versionCode
+        - sha256
+        - size
+        - fileName
+        - minSdk
+      properties:
+        versionName:
+          type: string
+        versionCode:
+          type: integer
+          minimum: 1
+        sha256:
+          type: string
+          description: Lowercase hex SHA-256 of the APK bytes
+        size:
+          type: integer
+          minimum: 0
+        fileName:
+          type: string
+          description: APK file in the app folder; only this name may be downloaded
+        minSdk:
+          type: integer
+          minimum: 1
+        releaseNotes:
+          type: string
+          nullable: true
+
     MediaKind:
       type: string
       enum: [movie, episode]
@@ -253,13 +1456,24 @@ components:
           type: string
         mediaKind:
           $ref: '#/components/schemas/MediaKind'
+        targetDeviceId:
+          type: string
+          nullable: true
+          description: Paired TV device id. Omit or null for local playback.
+        clientCapabilities:
+          allOf:
+            - $ref: '#/components/schemas/ClientCapabilities'
+          nullable: true
+          description: |
+            When present, the server probes the file and chooses direct_play, remux,
+            transcode, or unavailable. When omitted, an existing file is direct_play
+            at /stream/{mediaId} and a missing file is unavailable (file_not_found).
       description: |
-        Slice 5 will add optional `targetDeviceId` and `clientCapabilities` here
-        without renaming `mediaId` or `mediaKind`.
+        Optional `targetDeviceId` and `clientCapabilities` do not rename `mediaId` or `mediaKind`.
 
     PlaybackMode:
       type: string
-      enum: [direct_play, unavailable]
+      enum: [direct_play, remux, transcode, unavailable]
 
     PlaybackSessionResponse:
       type: object
@@ -270,8 +1484,145 @@ components:
         url:
           type: string
           nullable: true
-          description: Relative stream path such as /stream/{mediaId} when direct play
+          description: |
+            Relative path. Direct play is /stream/{mediaId}. Transcode and remux are
+            /transcode/{sessionId}/master.m3u8.
         reason:
           type: string
           nullable: true
           description: e.g. file_not_found when mode is unavailable
+        videoEncoder:
+          type: string
+          nullable: true
+          description: Set for transcode. libx264, h264_nvenc, or h264_qsv.
+        videoHeight:
+          type: integer
+          nullable: true
+          description: Pixel height of the primary video stream when client capabilities triggered a probe.
+        sessionId:
+          type: string
+          nullable: true
+          description: |
+            Id of this playback session. Included for targeted TV sessions so the
+            phone can call playbackCommand. Local sessions include it as well;
+            commanding a local session returns 400. `mediaId` and `mediaKind` are unchanged.
+
+    PlaybackCommand:
+      oneOf:
+        - type: object
+          required: [type]
+          properties:
+            type:
+              const: Pause
+        - type: object
+          required: [type]
+          properties:
+            type:
+              const: Resume
+        - type: object
+          required: [type]
+          properties:
+            type:
+              const: Stop
+        - type: object
+          required: [type, positionMs]
+          properties:
+            type:
+              const: Seek
+            positionMs:
+              type: integer
+              minimum: 0
+
+    DeviceKind:
+      type: string
+      enum: [phone, tv, desktop]
+
+    PairingStartResponse:
+      type: object
+      required: [pin, expiresAt]
+      properties:
+        pin:
+          type: string
+          description: Exactly 6 digits
+        expiresAt:
+          type: string
+          format: date-time
+          description: RFC3339 UTC expiry
+
+    PairingCompleteRequest:
+      type: object
+      required: [pin, deviceName, deviceKind]
+      properties:
+        pin:
+          type: string
+        deviceName:
+          type: string
+        deviceKind:
+          $ref: '#/components/schemas/DeviceKind'
+
+    PairingCompleteResponse:
+      type: object
+      required: [deviceId, token]
+      properties:
+        deviceId:
+          type: string
+        token:
+          type: string
+          description: Raw bearer token; returned once; server stores SHA-256 only
+        certSha256:
+          type: string
+          description: SHA-256 (hex) of the LAN TLS certificate; present when LAN is enabled
+
+    DeviceDto:
+      type: object
+      required: [id, name, kind]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        kind:
+          $ref: '#/components/schemas/DeviceKind'
+        capabilities:
+          allOf:
+            - $ref: '#/components/schemas/ClientCapabilities'
+          nullable: true
+          description: >
+            Profile this device reported. Omitted when it has not reported yet.
+            Phone cast sends this object as clientCapabilities, and falls back
+            to h264 / aac / mp4 when it is missing.
+        lastSeenAt:
+          type: integer
+          format: int64
+          nullable: true
+          description: >
+            Unix timestamp in milliseconds when this device last made an
+            authenticated request. Omitted when unknown.
+
+    ClientCapabilities:
+      type: object
+      properties:
+        video:
+          type: array
+          items:
+            type: string
+          description: Video codecs the client can decode, such as h264 or hevc.
+        audio:
+          type: array
+          items:
+            type: string
+        containers:
+          type: array
+          items:
+            type: string
+        maxWidth:
+          type: number
+          nullable: true
+        hdr:
+          type: array
+          items:
+            type: string
+        hwAccel:
+          type: string
+          enum: [nvenc, qsv, none]
+          description: GPU encoder for a transcode. Omitted or unknown means libx264.

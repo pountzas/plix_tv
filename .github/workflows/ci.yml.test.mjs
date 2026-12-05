@@ -1,0 +1,124 @@
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+
+const here = dirname(fileURLToPath(import.meta.url))
+const workflowPath = join(here, 'ci.yml')
+
+function eventBlock(yaml, event) {
+  const lines = yaml.split(/\r?\n/)
+  const start = lines.findIndex((line) => new RegExp(`^\\s*${event}:\\s*$`).test(line))
+  if (start < 0) return ''
+  const indent = lines[start].match(/^(\s*)/)[1].length
+  const body = []
+  for (let index = start + 1; index < lines.length; index += 1) {
+    const line = lines[index]
+    if (line.trim() === '') {
+      body.push(line)
+      continue
+    }
+    const lineIndent = line.match(/^(\s*)/)[1].length
+    if (lineIndent <= indent) break
+    body.push(line)
+  }
+  return body.join('\n')
+}
+
+function jobBlock(yaml, job) {
+  const lines = yaml.split(/\r?\n/)
+  const start = lines.findIndex((line) => line === `  ${job}:`)
+  assert.ok(start >= 0, `missing job ${job}`)
+  const body = []
+  for (let index = start + 1; index < lines.length; index += 1) {
+    const line = lines[index]
+    if (line.trim() === '') {
+      body.push(line)
+      continue
+    }
+    if (/^  [A-Za-z0-9-]+:\s*$/.test(line)) break
+    body.push(line)
+  }
+  return body.join('\n')
+}
+
+test('ci.yml has no push trigger; pull_request targets dev and main', () => {
+  const yaml = readFileSync(workflowPath, 'utf8')
+  assert.equal(eventBlock(yaml, 'push'), '')
+  const pullRequest = eventBlock(yaml, 'pull_request')
+  assert.match(pullRequest, /^\s*-\s*dev\s*$/m)
+  assert.match(pullRequest, /^\s*-\s*main\s*$/m)
+  assert.match(pullRequest, /paths-ignore/)
+})
+
+test('android tv job runs every debug unit test', () => {
+  const yaml = readFileSync(workflowPath, 'utf8')
+  assert.match(yaml, /:android-tv:testDebugUnitTest/)
+  assert.doesNotMatch(yaml, /--tests\b/)
+  assert.doesNotMatch(yaml, /BrowsePlixTest/)
+})
+
+test('PR ci.yml runs full checks on Linux only; macOS is workflow_dispatch only', () => {
+  assert.equal(existsSync(workflowPath), true, 'ci.yml must exist')
+  const yaml = readFileSync(workflowPath, 'utf8')
+
+  assert.match(yaml, /pull_request/)
+  assert.match(yaml, /\bdev\b/)
+  assert.match(yaml, /\bmain\b/)
+
+  const linux = jobBlock(yaml, 'test')
+  assert.match(linux, /runs-on:\s*ubuntu-latest/)
+  assert.doesNotMatch(linux, /macos-latest/)
+  assert.doesNotMatch(linux, /matrix:/)
+  assert.doesNotMatch(linux, /matrix\.os/)
+  assert.match(linux, /cargo test --workspace/)
+
+  const macos = jobBlock(yaml, 'test-macos')
+  assert.match(macos, /runs-on:\s*macos-latest/)
+  assert.match(macos, /if:\s*github\.event_name == 'workflow_dispatch'/)
+  assert.doesNotMatch(macos, /android-tv:testDebugUnitTest/)
+
+  assert.match(yaml, /cancel-in-progress:\s*true/)
+  assert.match(yaml, /workflow_dispatch/)
+  assert.match(yaml, /paths-ignore/)
+
+  assert.match(yaml, /actions\/checkout@/)
+  assert.match(yaml, /dtolnay\/rust-toolchain@[0-9a-f]{40} # stable/)
+
+  assert.match(yaml, /apps\/mobile/)
+  assert.match(yaml, /apps\/desktop/)
+  assert.match(yaml, /packages\/api-spec/)
+  assert.match(yaml, /npm test/)
+  assert.match(yaml, /ci\.yml\.test\.mjs/)
+
+  assert.doesNotMatch(yaml, /ffmpeg/i)
+  assert.doesNotMatch(yaml, /tauri build/)
+  assert.doesNotMatch(yaml, /\bsecrets\./)
+})
+
+test('every workflow uses: line is pinned to a 40-char commit SHA with a version comment', () => {
+  const files = readdirSync(here).filter((name) => /\.ya?ml$/.test(name))
+  assert.ok(files.length > 0, 'no workflow files found')
+  for (const file of files) {
+    const yaml = readFileSync(join(here, file), 'utf8')
+    for (const line of yaml.split(/\r?\n/)) {
+      const match = line.match(/^\s*(?:-\s*)?uses:\s*(\S+)(.*)$/)
+      if (!match || match[1].startsWith('./')) continue
+      assert.match(match[1], /@[0-9a-f]{40}$/, `${file}: unpinned action ${match[1]}`)
+      assert.match(match[2], /^\s+#\s*\S+/, `${file}: missing version comment on ${match[1]}`)
+    }
+  }
+})
+
+test('test job path-filters cargo and Android TV steps and caches their builds', () => {
+  const yaml = readFileSync(workflowPath, 'utf8')
+  const linux = jobBlock(yaml, 'test')
+  assert.match(linux, /dorny\/paths-filter@[0-9a-f]{40} # v/)
+  assert.match(linux, /Swatinem\/rust-cache@[0-9a-f]{40} # v/)
+  assert.match(linux, /cache:\s*gradle/)
+  assert.match(linux, /name: cargo test\s*\n\s*if:.*steps\.changes\.outputs\.rust == 'true'/)
+  assert.match(linux, /name: android tv unit tests\s*\n\s*if:.*steps\.changes\.outputs\.android == 'true'/)
+  assert.match(linux, /apps\/mobile\/modules\/plix-pinned-http\/android\/\*\*/)
+  assert.doesNotMatch(linux, /name: npm test mobile\s*\n\s*if:/)
+})

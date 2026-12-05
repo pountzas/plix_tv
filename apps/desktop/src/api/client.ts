@@ -1,11 +1,23 @@
 import type {
+  AlbumDto,
+  ArtistDto,
+  ContinueWatchingItemDto,
+  EpisodeDto,
   LibraryDto,
   LibraryKindDto,
   MovieDto,
+  MovieDetailDto,
+  ShowDetailDto,
+  ShowDto,
+  DeviceDto,
+  PairingStartResponse,
   PlaybackSessionRequest,
+  ServerInfoDto,
   PlaybackSessionResponse,
   PlixClient,
+  LibraryScanStatusDto,
   ScanSummaryDto,
+  TrackDto,
 } from './types'
 
 function joinUrl(baseUrl: string, path: string): string {
@@ -43,6 +55,64 @@ export function createClient(baseUrl: string): PlixClient {
       }
       return (await response.json()) as MovieDto[]
     },
+    getMovie: async (movieId: string): Promise<MovieDetailDto> => {
+      const response = await fetch(
+        joinUrl(baseUrl, `/api/movies/${encodeURIComponent(movieId)}`),
+      )
+      if (!response.ok) {
+        throw new Error(`getMovie failed: ${response.status}`)
+      }
+      return (await response.json()) as MovieDetailDto
+    },
+    listShows: async (): Promise<ShowDto[]> => {
+      const response = await fetch(joinUrl(baseUrl, '/api/shows'))
+      if (!response.ok) {
+        throw new Error(`listShows failed: ${response.status}`)
+      }
+      return (await response.json()) as ShowDto[]
+    },
+    getShow: async (showId: string): Promise<ShowDetailDto> => {
+      const response = await fetch(
+        joinUrl(baseUrl, `/api/shows/${encodeURIComponent(showId)}`),
+      )
+      if (!response.ok) {
+        throw new Error(`getShow failed: ${response.status}`)
+      }
+      return (await response.json()) as ShowDetailDto
+    },
+    listShowEpisodes: async (showId: string): Promise<EpisodeDto[]> => {
+      const response = await fetch(
+        joinUrl(
+          baseUrl,
+          `/api/shows/${encodeURIComponent(showId)}/episodes`,
+        ),
+      )
+      if (!response.ok) {
+        throw new Error(`listShowEpisodes failed: ${response.status}`)
+      }
+      return (await response.json()) as EpisodeDto[]
+    },
+    listArtists: async (): Promise<ArtistDto[]> => {
+      const response = await fetch(joinUrl(baseUrl, '/api/music/artists'))
+      if (!response.ok) {
+        throw new Error(`listArtists failed: ${response.status}`)
+      }
+      return (await response.json()) as ArtistDto[]
+    },
+    listAlbums: async (): Promise<AlbumDto[]> => {
+      const response = await fetch(joinUrl(baseUrl, '/api/music/albums'))
+      if (!response.ok) {
+        throw new Error(`listAlbums failed: ${response.status}`)
+      }
+      return (await response.json()) as AlbumDto[]
+    },
+    listTracks: async (): Promise<TrackDto[]> => {
+      const response = await fetch(joinUrl(baseUrl, '/api/music/tracks'))
+      if (!response.ok) {
+        throw new Error(`listTracks failed: ${response.status}`)
+      }
+      return (await response.json()) as TrackDto[]
+    },
     createPlaybackSession: async (
       input: PlaybackSessionRequest,
     ): Promise<PlaybackSessionResponse> => {
@@ -68,6 +138,60 @@ export function createClient(baseUrl: string): PlixClient {
         throw new Error(`scanLibrary failed: ${response.status}`)
       }
       return (await response.json()) as ScanSummaryDto
+    },
+    getLibraryScanStatus: async (
+      libraryId: string,
+    ): Promise<LibraryScanStatusDto> => {
+      const response = await fetch(
+        joinUrl(baseUrl, `/api/libraries/${encodeURIComponent(libraryId)}/scan`),
+      )
+      if (!response.ok) {
+        throw new Error(`getLibraryScanStatus failed: ${response.status}`)
+      }
+      return (await response.json()) as LibraryScanStatusDto
+    },
+    getContinueWatching: async (): Promise<ContinueWatchingItemDto[]> => {
+      const response = await fetch(joinUrl(baseUrl, '/api/continue-watching'))
+      if (!response.ok) {
+        throw new Error(`getContinueWatching failed: ${response.status}`)
+      }
+      return (await response.json()) as ContinueWatchingItemDto[]
+    },
+    startPairing: async (): Promise<PairingStartResponse> => {
+      const response = await fetch(joinUrl(baseUrl, '/api/pairing/start'), {
+        method: 'POST',
+      })
+      if (!response.ok) {
+        throw new Error(`startPairing failed: ${response.status}`)
+      }
+      return (await response.json()) as PairingStartResponse
+    },
+    checkHealth: async (): Promise<boolean> => {
+      const response = await fetch(joinUrl(baseUrl, '/health'))
+      return response.ok
+    },
+    listDevices: async (): Promise<DeviceDto[]> => {
+      const response = await fetch(joinUrl(baseUrl, '/api/devices'))
+      if (!response.ok) {
+        throw new Error(`listDevices failed: ${response.status}`)
+      }
+      return (await response.json()) as DeviceDto[]
+    },
+    deleteDevice: async (deviceId: string): Promise<void> => {
+      const response = await fetch(
+        joinUrl(baseUrl, `/api/devices/${encodeURIComponent(deviceId)}`),
+        { method: 'DELETE' },
+      )
+      if (!response.ok) {
+        throw new Error(`deleteDevice failed: ${response.status}`)
+      }
+    },
+    getServerInfo: async (): Promise<ServerInfoDto> => {
+      const response = await fetch(joinUrl(baseUrl, '/api/server'))
+      if (!response.ok) {
+        throw new Error(`getServerInfo failed: ${response.status}`)
+      }
+      return (await response.json()) as ServerInfoDto
     },
   }
 }

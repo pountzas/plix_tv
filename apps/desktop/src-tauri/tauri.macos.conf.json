@@ -1,0 +1,15 @@
+{
+  "bundle": {
+    "externalBin": [
+      "binaries/media-server",
+      "binaries/ffmpeg",
+      "binaries/ffprobe",
+      "binaries/mpv"
+    ],
+    "macOS": {
+      "files": {
+        "MacOS/lib": "binaries/lib"
+      }
+    }
+  }
+}
