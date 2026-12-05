@@ -4,6 +4,7 @@ import type { LibraryKindDto, PlixClient, ScanSummaryDto } from '../api/types'
 import { pickLibraryFolder } from '../lib/pickLibraryFolder'
 import {
   formatLastScanLine,
+  formatScanProgressLabel,
   libraryKindLabel,
   scanToastMessage,
 } from './librariesScanCopy'
@@ -37,6 +38,13 @@ export function LibrariesView({
   const librariesQuery = useQuery({
     queryKey: ['libraries'],
     queryFn: () => client.listLibraries(),
+  })
+
+  const scanProgressQuery = useQuery({
+    queryKey: ['library-scan-status', scanningLibraryId],
+    queryFn: () => client.getLibraryScanStatus(scanningLibraryId!),
+    enabled: scanningLibraryId != null,
+    refetchInterval: scanningLibraryId != null ? 500 : false,
   })
 
   const scanLibraryMutation = useMutation({
@@ -100,6 +108,10 @@ export function LibrariesView({
           const lastScan = lastScanByLibraryId[library.id]
           const isScanning =
             scanLibraryMutation.isPending && scanningLibraryId === library.id
+          const scanProgress =
+            scanningLibraryId === library.id
+              ? scanProgressQuery.data
+              : undefined
 
           return (
             <li
@@ -120,7 +132,7 @@ export function LibrariesView({
                 ) : null}
                 {isScanning ? (
                   <p className="library-card__scanning" aria-live="polite">
-                    Scanning…
+                    {formatScanProgressLabel(scanProgress)}
                   </p>
                 ) : null}
               </div>

@@ -1,4 +1,8 @@
-import type { LibraryKindDto, ScanSummaryDto } from '../api/types'
+import type {
+  LibraryKindDto,
+  LibraryScanStatusDto,
+  ScanSummaryDto,
+} from '../api/types'
 
 export function libraryKindLabel(kind: LibraryKindDto): string {
   switch (kind) {
@@ -13,6 +17,22 @@ export function libraryKindLabel(kind: LibraryKindDto): string {
       return unhandled
     }
   }
+}
+
+export function formatScanProgressLine(
+  filesSeen: number,
+  filesTotal: number,
+): string {
+  return `Scanning: ${filesSeen} / ${filesTotal} files`
+}
+
+export function formatScanProgressLabel(
+  status: LibraryScanStatusDto | undefined,
+): string {
+  if (status?.state === 'scanning' && status.filesTotal > 0) {
+    return formatScanProgressLine(status.filesSeen, status.filesTotal)
+  }
+  return 'Scanning…'
 }
 
 export function formatLastScanLine(
