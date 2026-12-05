@@ -538,6 +538,65 @@ pub fn emit_sidecar_startup(app: &AppHandle, status: &SidecarStartupStatus) {
     let _ = app.emit("sidecar-startup", status);
 }
 
+pub fn set_lan_enabled_precheck(
+    phase: SidecarStartupPhase,
+    external_server: bool,
+) -> Result<(), &'static str> {
+    if external_server {
+        return Err(
+            "cannot change LAN mode while reusing an external media-server on the health port",
+        );
+    }
+    if phase == SidecarStartupPhase::Starting {
+        return Err("cannot change LAN mode while the media-server is still starting");
+    }
+    Ok(())
+}
+
+pub fn retry_sidecar_startup_precheck(phase: SidecarStartupPhase) -> Result<(), &'static str> {
+    if phase != SidecarStartupPhase::Failed {
+        return Err("media-server startup can only be retried after a failure");
+    }
+    Ok(())
+}
+
+pub fn track_managed_child_after_lan_restart<C: Killable>(
+    manager: &mut SidecarManager<C>,
+    child: C,
+) {
+    manager.set_child(child);
+    manager.external_server = false;
+    manager.startup = SidecarStartupStatus::ready_managed();
+    manager.keep_alive = true;
+}
+
+pub fn track_managed_child_then_persist_lan_pref<C: Killable>(
+    manager: &mut SidecarManager<C>,
+    child: C,
+    write_pref: impl FnOnce() -> Result<(), SidecarError>,
+) -> Result<(), SidecarError> {
+    track_managed_child_after_lan_restart(manager, child);
+    write_pref()
+}
+
+pub fn lan_pref_persist_user_error(enabled: bool, error: &SidecarError) -> String {
+    let mode = if enabled { "enabled" } else { "disabled" };
+    format!(
+        "LAN mode is {mode} on the media-server but the on-disk preference could not be saved: {error}"
+    )
+}
+
+pub fn track_managed_child_persist_lan_pref_then_emit<C: Killable>(
+    manager: &mut SidecarManager<C>,
+    child: C,
+    write_pref: impl FnOnce() -> Result<(), SidecarError>,
+    emit: impl FnOnce(&SidecarStartupStatus),
+) -> Result<(), SidecarError> {
+    let persisted = track_managed_child_then_persist_lan_pref(manager, child, write_pref);
+    emit(&manager.startup);
+    persisted
+}
+
 pub fn attach_media_server_in_background<F>(
     app: AppHandle,
     db_path: PathBuf,
@@ -841,6 +900,76 @@ mod tests {
         );
         assert_eq!(*attempts.lock().expect("lock"), vec![true, false]);
         assert_eq!(child.kills, 1);
+    }
+
+    #[test]
+    fn set_lan_enabled_precheck_rejects_while_startup_is_starting() {
+        assert!(set_lan_enabled_precheck(SidecarStartupPhase::Starting, false).is_err());
+    }
+
+    #[test]
+    fn set_lan_enabled_precheck_allows_ready_managed() {
+        set_lan_enabled_precheck(SidecarStartupPhase::ReadyManaged, false).expect("allowed");
+    }
+
+    #[test]
+    fn set_lan_enabled_precheck_rejects_external_server() {
+        assert!(set_lan_enabled_precheck(SidecarStartupPhase::ReadyManaged, true).is_err());
+    }
+
+    #[test]
+    fn retry_sidecar_startup_precheck_allows_only_failed() {
+        retry_sidecar_startup_precheck(SidecarStartupPhase::Failed).expect("failed");
+        assert!(retry_sidecar_startup_precheck(SidecarStartupPhase::Starting).is_err());
+        assert!(retry_sidecar_startup_precheck(SidecarStartupPhase::ReadyManaged).is_err());
+        assert!(retry_sidecar_startup_precheck(SidecarStartupPhase::ReadyExternal).is_err());
+    }
+
+    #[test]
+    fn track_managed_child_then_persist_lan_pref_keeps_child_when_write_fails() {
+        let mut manager = SidecarManager::<FakeChild>::empty(true);
+        assert!(manager.child.is_none());
+        let result =
+            track_managed_child_then_persist_lan_pref(&mut manager, FakeChild::default(), || {
+                Err(SidecarError::Spawn("disk full".into()))
+            });
+        assert!(result.is_err());
+        assert!(manager.child.is_some());
+        assert_eq!(manager.startup.phase, SidecarStartupPhase::ReadyManaged);
+    }
+
+    #[test]
+    fn lan_pref_persist_user_error_uses_disabled_mode() {
+        let err = SidecarError::Spawn("disk full".into());
+        let message = lan_pref_persist_user_error(false, &err);
+        assert!(message.contains("LAN mode is disabled"));
+        assert!(!message.contains("active"));
+    }
+
+    #[test]
+    fn lan_pref_persist_user_error_uses_enabled_mode() {
+        let err = SidecarError::Spawn("disk full".into());
+        let message = lan_pref_persist_user_error(true, &err);
+        assert!(message.contains("LAN mode is enabled"));
+    }
+
+    #[test]
+    fn track_managed_child_persist_lan_pref_then_emit_emits_after_failed_write() {
+        use std::sync::atomic::{AtomicU32, Ordering};
+
+        let mut manager = SidecarManager::<FakeChild>::empty(true);
+        let emit_count = AtomicU32::new(0);
+        let result = track_managed_child_persist_lan_pref_then_emit(
+            &mut manager,
+            FakeChild::default(),
+            || Err(SidecarError::Spawn("disk full".into())),
+            |status| {
+                emit_count.fetch_add(1, Ordering::SeqCst);
+                assert_eq!(status.phase, SidecarStartupPhase::ReadyManaged);
+            },
+        );
+        assert!(result.is_err());
+        assert_eq!(emit_count.load(Ordering::SeqCst), 1);
     }
 
     #[test]

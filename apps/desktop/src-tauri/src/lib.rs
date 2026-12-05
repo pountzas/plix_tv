@@ -412,19 +412,18 @@ fn set_lan_enabled_blocking(app: tauri::AppHandle, enabled: bool) -> Result<(), 
         }
     };
 
-    sidecar::write_lan_enabled(&app_data, enabled).map_err(|e| e.to_string())?;
-
     let sidecar_state = app.state::<AppSidecar>();
     let mut manager = sidecar_state
         .0
         .lock()
         .map_err(|_| "sidecar lock poisoned".to_string())?;
-    manager.set_child(child);
-    manager.external_server = false;
-    manager.startup = sidecar::SidecarStartupStatus::ready_managed();
-    manager.keep_alive = true;
-    sidecar::emit_sidecar_startup(&app, &manager.startup);
-    Ok(())
+    let persisted = sidecar::track_managed_child_persist_lan_pref_then_emit(
+        &mut manager,
+        child,
+        || sidecar::write_lan_enabled(&app_data, enabled),
+        |status| sidecar::emit_sidecar_startup(&app, status),
+    );
+    persisted.map_err(|e| sidecar::lan_pref_persist_user_error(enabled, &e))
 }
 
 #[tauri::command]
@@ -440,12 +439,8 @@ async fn set_lan_enabled(app: tauri::AppHandle, enabled: bool) -> Result<(), Str
             .0
             .lock()
             .map_err(|_| "sidecar lock poisoned".to_string())?;
-        if manager.external_server {
-            return Err(
-                "cannot change LAN mode while reusing an external media-server on the health port"
-                    .to_string(),
-            );
-        }
+        sidecar::set_lan_enabled_precheck(manager.startup.phase, manager.external_server)
+            .map_err(|message| message.to_string())?;
     }
 
     let app_for_task = app.clone();
@@ -503,6 +498,8 @@ async fn retry_sidecar_startup(app: tauri::AppHandle) -> Result<(), String> {
             .0
             .lock()
             .map_err(|_| "sidecar lock poisoned".to_string())?;
+        sidecar::retry_sidecar_startup_precheck(manager.startup.phase)
+            .map_err(|message| message.to_string())?;
         manager.startup = sidecar::SidecarStartupStatus::starting();
         sidecar::emit_sidecar_startup(&app, &manager.startup);
     }
