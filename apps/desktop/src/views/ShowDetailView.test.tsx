@@ -230,19 +230,84 @@ describe('ShowDetailView', () => {
     })
   })
 
-  it('renders missing episodes without play controls and on-disk/expected meta', async () => {
-    const createPlaybackSession = vi.fn()
-    renderShowDetail(baseClient({ createPlaybackSession }))
+  it('shows the new server name in missing copy after baseUrl changes', async () => {
+    const getServerInfo = vi
+      .fn()
+      .mockResolvedValueOnce({
+        name: 'NIKOS-PC',
+        version: '0.1.0',
+        apiVersion: '1',
+      })
+      .mockResolvedValueOnce({
+        name: 'OTHER-PC',
+        version: '0.1.0',
+        apiVersion: '1',
+      })
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    })
+    const client = baseClient({ getServerInfo })
+    const { rerender } = render(
+      <QueryClientProvider client={queryClient}>
+        <ShowDetailView
+          showId="show-bear"
+          client={client}
+          baseUrl="http://127.0.0.1:32400"
+          onBack={() => {}}
+          onPlay={vi.fn()}
+        />
+      </QueryClientProvider>,
+    )
 
-    expect(await screen.findByText('2 seasons · 4/5 episodes')).toBeTruthy()
+    expect(
+      await screen.findByText('Not on NIKOS-PC, from TMDB'),
+    ).toBeTruthy()
+
+    rerender(
+      <QueryClientProvider client={queryClient}>
+        <ShowDetailView
+          showId="show-bear"
+          client={client}
+          baseUrl="http://192.168.1.50:32400"
+          onBack={() => {}}
+          onPlay={vi.fn()}
+        />
+      </QueryClientProvider>,
+    )
+
+    expect(await screen.findByText('Not on OTHER-PC, from TMDB')).toBeTruthy()
+    expect(getServerInfo).toHaveBeenCalledTimes(2)
+  })
+
+  it('skips resume when resumeEpisodeId points at a missing episode', async () => {
+    const createPlaybackSession = vi.fn().mockResolvedValue({
+      mode: 'direct_play',
+      url: '/stream/ep-s1e1',
+      reason: null,
+    })
+    renderShowDetail(
+      baseClient({
+        getShow: vi.fn().mockResolvedValue({
+          ...showDetail,
+          resumeEpisodeId: 'ep-s1e3-missing',
+        }),
+        createPlaybackSession,
+      }),
+    )
+
+    expect(await screen.findByRole('heading', { name: 'The Bear' })).toBeTruthy()
+    expect(screen.getByText('2 seasons · 4/5 episodes')).toBeTruthy()
     expect(screen.getByText('Missing')).toBeTruthy()
-    expect(screen.getByText('Not on NIKOS-PC, from TMDB')).toBeTruthy()
-    expect(screen.getByText('S1 E3 Sundae')).toBeTruthy()
-    expect(screen.queryByRole('button', { name: /Play S1 E3/ })).toBeNull()
+    expect(screen.queryByRole('button', { name: /Resume/ })).toBeNull()
 
-    const missingRow = screen.getByLabelText('S1 E3 Sundae, missing')
-    fireEvent.click(missingRow)
-    expect(createPlaybackSession).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: 'Play from start' }))
+
+    await waitFor(() => {
+      expect(createPlaybackSession).toHaveBeenCalledWith({
+        mediaId: 'ep-s1e1',
+        mediaKind: 'episode',
+      })
+    })
   })
 
   it('resume plays the saved episode at progressMs', async () => {
