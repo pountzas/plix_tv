@@ -470,7 +470,7 @@ describe('browse and play UI', () => {
   it('shows_lan_change_error_when_toggle_is_rejected', async () => {
     const onLanEnabledChange = vi
       .fn()
-      .mockRejectedValue(new Error('cannot save LAN preference'))
+      .mockRejectedValue('cannot save LAN preference')
     const resolveLanEnabled = vi.fn().mockResolvedValue(false)
     const client = createFakeClient()
     render(
