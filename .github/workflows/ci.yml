@@ -85,6 +85,13 @@ jobs:
             libayatana-appindicator3-dev \
             librsvg2-dev
 
+      - name: prepare desktop tauri binary placeholders
+        if: env.RUN_RUST == 'true' || steps.changes.outputs.desktop_tauri == 'true'
+        working-directory: apps/desktop/src-tauri
+        run: |
+          mkdir -p binaries
+          touch binaries/media-server-x86_64-unknown-linux-gnu
+
       - name: desktop tauri fmt
         if: env.RUN_RUST == 'true' || steps.changes.outputs.desktop_tauri == 'true'
         working-directory: apps/desktop/src-tauri
