@@ -366,6 +366,13 @@ async fn get_lan_enabled(app: tauri::AppHandle) -> Result<bool, String> {
     .map_err(|err| format!("LAN status task failed: {err}"))
 }
 
+fn validate_lan_toggle_before_blocking(
+    _phase: sidecar::SidecarStartupPhase,
+    _external_server: bool,
+) -> Result<(), String> {
+    Ok(())
+}
+
 fn set_sidecar_startup_failed(app: &tauri::AppHandle, message: String) {
     let sidecar_state = app.state::<AppSidecar>();
     let lock = sidecar_state.0.lock();
