@@ -10,7 +10,12 @@ import {
 } from 'react-native'
 import { StateView } from '../components/StateView'
 import { createClient } from '../api/client'
-import type { EpisodeDto, MediaKindDto, PlixClient } from '../api/types'
+import type {
+  EpisodeDto,
+  MediaKindDto,
+  PlixClient,
+  SeasonSummaryDto,
+} from '../api/types'
 import {
   loadPairing,
   type KeyValueStore,
@@ -46,6 +51,7 @@ type ShowDetailScreenProps = {
   client?: PlixClient
 }
 
+// fallow-ignore-next-line complexity -- screen composes pairing, queries, and episode list; EpisodeRow handles row UI
 export function ShowDetailScreen({
   showId,
   onBack,
@@ -118,7 +124,7 @@ export function ShowDetailScreen({
   })
 
   const seasonNumbers = useMemo(() => {
-    const seasons = showQuery.data?.seasons ?? []
+    const seasons: SeasonSummaryDto[] = showQuery.data?.seasons ?? []
     if (seasons.length > 0) {
       return seasons.map((season) => season.seasonNumber)
     }
@@ -311,6 +317,8 @@ function EpisodeRow({
     return (
       <View
         style={[styles.episodeRow, styles.episodeRowMissing]}
+        accessible
+        accessibilityLabel={`${episodeRowTitle(episode)}, Missing`}
         accessibilityState={{ disabled: true }}
       >
         {rowContent}

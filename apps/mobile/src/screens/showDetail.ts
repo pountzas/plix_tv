@@ -11,9 +11,6 @@ function formatEpisodeCountPart(
     expectedEpisodeCount !== undefined &&
     expectedEpisodeCount !== episodeCount
   ) {
-    if (episodeCount === 1 && expectedEpisodeCount === 1) {
-      return '1 episode'
-    }
     return `${episodeCount}/${expectedEpisodeCount} episodes`
   }
   return episodeCount === 1 ? '1 episode' : `${episodeCount} episodes`

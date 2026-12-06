@@ -1,3 +1,4 @@
+// fallow-ignore-next-line unused-type -- OpenAPI enum; referenced structurally by LibraryDto.kind
 export type LibraryKindDto = 'movies' | 'tv'
 
 export type LibraryDto = {
