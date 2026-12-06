@@ -538,17 +538,18 @@ pub fn emit_sidecar_startup(app: &AppHandle, status: &SidecarStartupStatus) {
     let _ = app.emit("sidecar-startup", status);
 }
 
-pub fn effective_lan_enabled_with_probe<C: Killable>(
+pub fn effective_lan_enabled_with_probe(
     app_data_dir: &Path,
-    manager: &SidecarManager<C>,
+    phase: SidecarStartupPhase,
+    external_server: bool,
     mut probe_lan: impl FnMut() -> Option<bool>,
 ) -> bool {
     let pref = read_lan_enabled(app_data_dir);
-    if manager.external_server {
+    if external_server {
         return pref;
     }
     if !matches!(
-        manager.startup.phase,
+        phase,
         SidecarStartupPhase::ReadyManaged | SidecarStartupPhase::ReadyExternal
     ) {
         return pref;
@@ -556,11 +557,12 @@ pub fn effective_lan_enabled_with_probe<C: Killable>(
     probe_lan().unwrap_or(pref)
 }
 
-pub fn effective_lan_enabled<C: Killable>(
+pub fn effective_lan_enabled(
     app_data_dir: &Path,
-    manager: &SidecarManager<C>,
+    phase: SidecarStartupPhase,
+    external_server: bool,
 ) -> bool {
-    effective_lan_enabled_with_probe(app_data_dir, manager, || {
+    effective_lan_enabled_with_probe(app_data_dir, phase, external_server, || {
         let response = plix_health_response_once().ok()?;
         if !plix_health_response_is_ok(&response) {
             return None;
@@ -935,24 +937,32 @@ mod tests {
 
     #[test]
     fn effective_lan_enabled_uses_health_when_pref_is_stale() {
-        let dir = tempfile::tempdir().expect("tempdir");
-        let mut manager = SidecarManager::new(FakeChild::default(), true);
-        manager.startup = SidecarStartupStatus::ready_managed();
-        let effective =
-            effective_lan_enabled_with_probe(dir.path(), &manager, || Some(true));
+        let dir = temp_dir("effective-lan-health");
+        let effective = effective_lan_enabled_with_probe(
+            &dir,
+            SidecarStartupPhase::ReadyManaged,
+            false,
+            || Some(true),
+        );
         assert!(effective);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
+    #[test]
     fn effective_lan_enabled_falls_back_to_pref_when_health_is_unavailable() {
-        let dir = tempfile::tempdir().expect("tempdir");
-        write_lan_enabled(dir.path(), true).expect("write pref");
-        let mut manager = SidecarManager::new(FakeChild::default(), true);
-        manager.startup = SidecarStartupStatus::ready_managed();
-        let effective =
-            effective_lan_enabled_with_probe(dir.path(), &manager, || None);
+        let dir = temp_dir("effective-lan-fallback");
+        write_lan_enabled(&dir, true).expect("write pref");
+        let effective = effective_lan_enabled_with_probe(
+            &dir,
+            SidecarStartupPhase::ReadyManaged,
+            false,
+            || None,
+        );
         assert!(effective);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
+    #[test]
     fn set_lan_enabled_precheck_rejects_while_startup_is_starting() {
         assert!(set_lan_enabled_precheck(SidecarStartupPhase::Starting, false).is_err());
     }

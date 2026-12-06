@@ -64,6 +64,7 @@ export function App({
   const [lanEnabled, setLanEnabled] = useState(initialLanEnabled)
   const [lanChangePending, setLanChangePending] = useState(false)
   const [lanAddress, setLanAddress] = useState<string | null>(null)
+  const [lanChangeError, setLanChangeError] = useState<string | null>(null)
   const confirmedLanEnabledRef = useRef(initialLanEnabled)
   const [sidecarStartup, setSidecarStartup] = useState<SidecarStartupStatus | null>(
     null,
@@ -164,15 +165,20 @@ export function App({
           <LibrariesView client={plixClient} />
         ) : null}
         {view === 'server-devices' ? (
-          <ServerDevicesView
-            client={plixClient}
-            baseUrl={baseUrl}
-            lanEnabled={lanEnabled}
-            lanAddress={lanEnabled ? lanAddress : null}
-            lanToggleDisabled={
-              sidecarStartup?.phase === 'starting' || lanChangePending
-            }
-            onLanEnabledChange={(enabled) => {
+          <>
+            {lanChangeError != null && lanChangeError !== '' ? (
+              <p role="alert">{lanChangeError}</p>
+            ) : null}
+            <ServerDevicesView
+              client={plixClient}
+              baseUrl={baseUrl}
+              lanEnabled={lanEnabled}
+              lanAddress={lanEnabled ? lanAddress : null}
+              lanToggleDisabled={
+                sidecarStartup?.phase === 'starting' || lanChangePending
+              }
+              onLanEnabledChange={(enabled) => {
+              setLanChangeError(null)
               setLanEnabled(enabled)
               if (!enabled) {
                 setLanAddress(null)
@@ -182,7 +188,10 @@ export function App({
                 .then(() => {
                   confirmedLanEnabledRef.current = enabled
                 })
-                .catch(() => {
+                .catch((error: unknown) => {
+                  const message =
+                    error instanceof Error ? error.message : 'LAN change failed'
+                  setLanChangeError(message)
                   void Promise.resolve(resolveLanEnabled?.())
                     .then((effective) => {
                       if (typeof effective === 'boolean') {
@@ -202,8 +211,9 @@ export function App({
                 .finally(() => {
                   setLanChangePending(false)
                 })
-            }}
-          />
+              }}
+            />
+          </>
         ) : null}
         {view === 'settings' &&
         resolveAppPaths != null &&

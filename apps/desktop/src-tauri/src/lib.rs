@@ -346,14 +346,21 @@ fn get_sidecar_startup(app: tauri::AppHandle) -> Result<sidecar::SidecarStartupS
 }
 
 #[tauri::command]
-fn get_lan_enabled(app: tauri::AppHandle) -> Result<bool, String> {
+async fn get_lan_enabled(app: tauri::AppHandle) -> Result<bool, String> {
     let app_data = app.path().app_data_dir().map_err(|e| e.to_string())?;
-    let sidecar_state = app.state::<AppSidecar>();
-    let manager = sidecar_state
-        .0
-        .lock()
-        .map_err(|_| "sidecar lock poisoned".to_string())?;
-    Ok(sidecar::effective_lan_enabled(&app_data, &manager))
+    let (phase, external_server) = {
+        let sidecar_state = app.state::<AppSidecar>();
+        let manager = sidecar_state
+            .0
+            .lock()
+            .map_err(|_| "sidecar lock poisoned".to_string())?;
+        (manager.startup.phase, manager.external_server)
+    };
+    tauri::async_runtime::spawn_blocking(move || {
+        sidecar::effective_lan_enabled(&app_data, phase, external_server)
+    })
+    .await
+    .map_err(|err| format!("LAN read task failed: {err}"))
 }
 
 fn set_sidecar_startup_failed(app: &tauri::AppHandle, message: String) {
@@ -366,9 +373,12 @@ fn set_sidecar_startup_failed(app: &tauri::AppHandle, message: String) {
     sidecar::emit_sidecar_startup(app, &manager.startup);
 }
 
-fn set_lan_enabled_blocking(app: tauri::AppHandle, enabled: bool) -> Result<(), String> {
+fn set_lan_enabled_blocking(
+    app: tauri::AppHandle,
+    enabled: bool,
+    previous_lan: bool,
+) -> Result<(), String> {
     let app_data = app.path().app_data_dir().map_err(|e| e.to_string())?;
-    let previous_lan = sidecar::read_lan_enabled(&app_data);
     let db_path = app_data.join("media.db");
 
     let external_server = {
@@ -435,23 +445,35 @@ fn set_lan_enabled_blocking(app: tauri::AppHandle, enabled: bool) -> Result<(), 
 async fn set_lan_enabled(app: tauri::AppHandle, enabled: bool) -> Result<(), String> {
     let app_data = app.path().app_data_dir().map_err(|e| e.to_string())?;
 
-    {
+    let (phase, external_server) = {
         let sidecar_state = app.state::<AppSidecar>();
         let manager = sidecar_state
             .0
             .lock()
             .map_err(|_| "sidecar lock poisoned".to_string())?;
-        if enabled == sidecar::effective_lan_enabled(&app_data, &manager) {
-            return Ok(());
-        }
-        sidecar::set_lan_enabled_precheck(manager.startup.phase, manager.external_server)
-            .map_err(|message| message.to_string())?;
+        (manager.startup.phase, manager.external_server)
+    };
+
+    let app_data_for_probe = app_data.clone();
+    let current_lan = tauri::async_runtime::spawn_blocking(move || {
+        sidecar::effective_lan_enabled(&app_data_for_probe, phase, external_server)
+    })
+    .await
+    .map_err(|err| format!("LAN read task failed: {err}"))?;
+
+    if enabled == current_lan {
+        return Ok(());
     }
 
+    sidecar::set_lan_enabled_precheck(phase, external_server)
+        .map_err(|message| message.to_string())?;
+
     let app_for_task = app.clone();
-    tauri::async_runtime::spawn_blocking(move || set_lan_enabled_blocking(app_for_task, enabled))
-        .await
-        .map_err(|err| format!("LAN toggle task failed: {err}"))?
+    tauri::async_runtime::spawn_blocking(move || {
+        set_lan_enabled_blocking(app_for_task, enabled, current_lan)
+    })
+    .await
+    .map_err(|err| format!("LAN toggle task failed: {err}"))?
 }
 
 fn apply_sidecar_attach(
