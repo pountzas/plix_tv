@@ -572,6 +572,14 @@ pub fn effective_lan_enabled_from_snapshot(
     probe_lan().unwrap_or(snapshot.pref)
 }
 
+/// Managed-server LAN mode to restore when a toggle restart fails (`previous_lan` for respawn).
+pub fn managed_lan_rollback_mode(
+    snapshot: &EffectiveLanSnapshot,
+    probe_lan: Option<bool>,
+) -> bool {
+    snapshot.pref
+}
+
 pub fn probe_managed_lan_from_health() -> Option<bool> {
     let response = plix_health_response_once().ok()?;
     if !plix_health_response_is_ok(&response) {
