@@ -470,10 +470,7 @@ async fn set_lan_enabled(app: tauri::AppHandle, enabled: bool) -> Result<(), Str
     };
 
     let current_effective = tauri::async_runtime::spawn_blocking(move || {
-        sidecar::effective_lan_enabled_from_snapshot(
-            &snapshot,
-            sidecar::probe_managed_lan_from_health,
-        )
+        sidecar::managed_lan_rollback_mode(&snapshot, sidecar::probe_managed_lan_from_health())
     })
     .await
     .map_err(|err| format!("LAN status task failed: {err}"))?;
