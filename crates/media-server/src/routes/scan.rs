@@ -328,10 +328,18 @@ async fn store_movie_posters(state: &AppState, library_id: &str) {
             continue;
         }
         let year = movie.year.and_then(|year| u16::try_from(year).ok());
-        let lookup = state.artwork.lookup_movie(&movie.title, year).await;
+        let lookup = state
+            .artwork
+            .lookup_movie(&movie.title, year, needs_poster)
+            .await;
         if needs_tmdb_id {
             if let Some(tmdb_id) = lookup.tmdb_id {
-                let _ = set_movie_tmdb_id_if_null(&state.pool, &movie.id, tmdb_id).await;
+                if let Err(err) = set_movie_tmdb_id_if_null(&state.pool, &movie.id, tmdb_id).await {
+                    eprintln!(
+                        "failed to store movie tmdb_id during library scan: movie_id={} tmdb_id={tmdb_id} error={err}",
+                        movie.id
+                    );
+                }
             }
         }
         if needs_poster {
@@ -355,10 +363,15 @@ async fn store_show_posters(state: &AppState, library_id: &str) {
         if !needs_tmdb_id && !needs_poster {
             continue;
         }
-        let lookup = state.artwork.lookup_show(&show.title).await;
+        let lookup = state.artwork.lookup_show(&show.title, needs_poster).await;
         if needs_tmdb_id {
             if let Some(tmdb_id) = lookup.tmdb_id {
-                let _ = set_show_tmdb_id_if_null(&state.pool, &show.id, tmdb_id).await;
+                if let Err(err) = set_show_tmdb_id_if_null(&state.pool, &show.id, tmdb_id).await {
+                    eprintln!(
+                        "failed to store show tmdb_id during library scan: show_id={} tmdb_id={tmdb_id} error={err}",
+                        show.id
+                    );
+                }
             }
         }
         if needs_poster {

@@ -60,7 +60,12 @@ impl TmdbClient {
         self
     }
 
-    pub async fn fetch_movie_lookup(&self, title: &str, year: Option<u16>) -> ArtworkLookup {
+    pub async fn fetch_movie_lookup(
+        &self,
+        title: &str,
+        year: Option<u16>,
+        want_poster: bool,
+    ) -> ArtworkLookup {
         let Some(key) = self.api_key.as_ref() else {
             return ArtworkLookup::empty();
         };
@@ -85,9 +90,13 @@ impl TmdbClient {
         let Some((tmdb_id, poster_path)) = choose_movie_hit(parsed.results, year) else {
             return ArtworkLookup::empty();
         };
-        let poster_bytes = match poster_path {
-            Some(path) => self.download_poster(path).await,
-            None => None,
+        let poster_bytes = if want_poster {
+            match poster_path {
+                Some(path) => self.download_poster(path).await,
+                None => None,
+            }
+        } else {
+            None
         };
         ArtworkLookup {
             poster_bytes,
@@ -95,7 +104,7 @@ impl TmdbClient {
         }
     }
 
-    pub async fn fetch_show_lookup(&self, title: &str) -> ArtworkLookup {
+    pub async fn fetch_show_lookup(&self, title: &str, want_poster: bool) -> ArtworkLookup {
         let Some(key) = self.api_key.as_ref() else {
             return ArtworkLookup::empty();
         };
@@ -117,9 +126,13 @@ impl TmdbClient {
         let Some((tmdb_id, poster_path)) = choose_tv_hit(parsed.results) else {
             return ArtworkLookup::empty();
         };
-        let poster_bytes = match poster_path {
-            Some(path) => self.download_poster(path).await,
-            None => None,
+        let poster_bytes = if want_poster {
+            match poster_path {
+                Some(path) => self.download_poster(path).await,
+                None => None,
+            }
+        } else {
+            None
         };
         ArtworkLookup {
             poster_bytes,
@@ -128,11 +141,15 @@ impl TmdbClient {
     }
 
     pub async fn fetch_poster(&self, title: &str, year: Option<u16>) -> Option<Vec<u8>> {
-        self.fetch_movie_lookup(title, year).await.poster_bytes
+        ArtworkSource::lookup_movie(self, title, year, true)
+            .await
+            .poster_bytes
     }
 
     pub async fn fetch_show_poster(&self, title: &str) -> Option<Vec<u8>> {
-        self.fetch_show_lookup(title).await.poster_bytes
+        ArtworkSource::lookup_show(self, title, true)
+            .await
+            .poster_bytes
     }
 
     async fn authorized_get(&self, key: &str, url: reqwest::Url) -> Option<String> {
@@ -198,47 +215,65 @@ struct TvSearchHit {
 }
 
 fn choose_movie_hit(results: Vec<SearchHit>, year: Option<u16>) -> Option<(i32, Option<String>)> {
-    let candidates: Vec<(i32, Option<String>, Option<String>)> = results
+    let tmdb_id = choose_movie_tmdb_id(&results, year)?;
+    let poster_path = choose_poster_path(results, year);
+    Some((tmdb_id, poster_path))
+}
+
+fn choose_movie_tmdb_id(results: &[SearchHit], year: Option<u16>) -> Option<i32> {
+    if results.is_empty() {
+        return None;
+    }
+    if let Some(year) = year {
+        let prefix = year.to_string();
+        if let Some(hit) = results.iter().find(|hit| {
+            hit.release_date
+                .as_ref()
+                .is_some_and(|value| value.starts_with(&prefix))
+        }) {
+            return Some(hit.id);
+        }
+    }
+    Some(results[0].id)
+}
+
+fn choose_poster_path(results: Vec<SearchHit>, year: Option<u16>) -> Option<String> {
+    let with_poster: Vec<(Option<String>, String)> = results
         .into_iter()
-        .map(|hit| {
-            let poster_path = hit.poster_path.filter(|path| poster_path_ok(path));
-            (hit.id, hit.release_date, poster_path)
+        .filter_map(|hit| {
+            let path = hit.poster_path?;
+            poster_path_ok(&path).then_some((hit.release_date, path))
         })
         .collect();
     if let Some(year) = year {
         let prefix = year.to_string();
-        if let Some((id, _, poster_path)) = candidates.iter().find(|(_, date, _)| {
+        if let Some((_, path)) = with_poster.iter().find(|(date, _)| {
             date.as_ref()
                 .is_some_and(|value| value.starts_with(&prefix))
         }) {
-            return Some((*id, poster_path.clone()));
+            return Some(path.clone());
         }
     }
-    let with_poster = candidates
-        .iter()
-        .find(|(_, _, poster_path)| poster_path.is_some());
-    if let Some((id, _, poster_path)) = with_poster {
-        return Some((*id, poster_path.clone()));
-    }
-    candidates
-        .into_iter()
-        .next()
-        .map(|(id, _, poster_path)| (id, poster_path))
+    with_poster.into_iter().next().map(|(_, path)| path)
 }
 
 fn choose_tv_hit(results: Vec<TvSearchHit>) -> Option<(i32, Option<String>)> {
-    let candidates: Vec<(i32, Option<String>)> = results
+    if results.is_empty() {
+        return None;
+    }
+    let tmdb_id = results[0].id;
+    let poster_path = choose_tv_poster_path(results);
+    Some((tmdb_id, poster_path))
+}
+
+fn choose_tv_poster_path(results: Vec<TvSearchHit>) -> Option<String> {
+    results
         .into_iter()
-        .map(|hit| {
-            let poster_path = hit.poster_path.filter(|path| poster_path_ok(path));
-            (hit.id, poster_path)
+        .filter_map(|hit| {
+            let path = hit.poster_path?;
+            poster_path_ok(&path).then_some(path)
         })
-        .collect();
-    candidates
-        .iter()
-        .find(|(_, poster_path)| poster_path.is_some())
-        .map(|(id, poster_path)| (*id, poster_path.clone()))
-        .or_else(|| candidates.into_iter().next())
+        .next()
 }
 
 fn poster_path_ok(path: &str) -> bool {
@@ -270,15 +305,17 @@ impl ArtworkSource for TmdbClient {
         &'a self,
         title: &'a str,
         year: Option<u16>,
+        want_poster: bool,
     ) -> Pin<Box<dyn Future<Output = ArtworkLookup> + Send + 'a>> {
-        Box::pin(async move { self.fetch_movie_lookup(title, year).await })
+        Box::pin(async move { self.fetch_movie_lookup(title, year, want_poster).await })
     }
 
     fn lookup_show<'a>(
         &'a self,
         title: &'a str,
+        want_poster: bool,
     ) -> Pin<Box<dyn Future<Output = ArtworkLookup> + Send + 'a>> {
-        Box::pin(async move { self.fetch_show_lookup(title).await })
+        Box::pin(async move { self.fetch_show_lookup(title, want_poster).await })
     }
 
     fn poster_bytes<'a>(

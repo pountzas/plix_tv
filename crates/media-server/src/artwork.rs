@@ -21,14 +21,22 @@ impl ArtworkLookup {
 
 /// Poster bytes for a movie title. `None` means the scan should keep `posterUrl` null.
 pub trait ArtworkSource: Send + Sync {
+    /// When `want_poster` is false, implementations must still resolve `tmdb_id` but must not
+    /// download poster bytes (scan passes `needs_poster` from the in-memory cache).
     fn lookup_movie<'a>(
         &'a self,
         title: &'a str,
         year: Option<u16>,
+        want_poster: bool,
     ) -> Pin<Box<dyn Future<Output = ArtworkLookup> + Send + 'a>> {
         Box::pin(async move {
+            let poster_bytes = if want_poster {
+                self.poster_bytes(title, year).await
+            } else {
+                None
+            };
             ArtworkLookup {
-                poster_bytes: self.poster_bytes(title, year).await,
+                poster_bytes,
                 tmdb_id: None,
             }
         })
@@ -37,10 +45,16 @@ pub trait ArtworkSource: Send + Sync {
     fn lookup_show<'a>(
         &'a self,
         title: &'a str,
+        want_poster: bool,
     ) -> Pin<Box<dyn Future<Output = ArtworkLookup> + Send + 'a>> {
         Box::pin(async move {
+            let poster_bytes = if want_poster {
+                self.show_poster_bytes(title).await
+            } else {
+                None
+            };
             ArtworkLookup {
-                poster_bytes: self.show_poster_bytes(title).await,
+                poster_bytes,
                 tmdb_id: None,
             }
         })
