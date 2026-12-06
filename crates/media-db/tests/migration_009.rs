@@ -1,9 +1,7 @@
 use std::path::Path;
 
 use media_core::LibraryKind;
-use media_db::{
-    get_movie, get_show, insert_library, set_movie_tmdb_id_if_null, LibraryRecord,
-};
+use media_db::{get_movie, get_show, insert_library, set_movie_tmdb_id_if_null, LibraryRecord};
 use sqlx::sqlite::{SqliteConnectOptions, SqlitePool};
 use sqlx::AssertSqlSafe;
 use tokio::fs;
@@ -74,26 +72,22 @@ async fn migration_009_adds_tmdb_id_columns_on_legacy_database() {
     .await
     .expect("library");
 
-    sqlx::query(
-        "INSERT INTO movies (id, library_id, title, year) VALUES (?, ?, ?, ?)",
-    )
-    .bind("movie-legacy")
-    .bind("lib-legacy")
-    .bind("Heat")
-    .bind(1995_i32)
-    .execute(&pool)
-    .await
-    .expect("legacy movie row");
+    sqlx::query("INSERT INTO movies (id, library_id, title, year) VALUES (?, ?, ?, ?)")
+        .bind("movie-legacy")
+        .bind("lib-legacy")
+        .bind("Heat")
+        .bind(1995_i32)
+        .execute(&pool)
+        .await
+        .expect("legacy movie row");
 
-    sqlx::query(
-        "INSERT INTO shows (id, library_id, title) VALUES (?, ?, ?)",
-    )
-    .bind("show-legacy")
-    .bind("lib-legacy")
-    .bind("The Bear")
-    .execute(&pool)
-    .await
-    .expect("legacy show row");
+    sqlx::query("INSERT INTO shows (id, library_id, title) VALUES (?, ?, ?)")
+        .bind("show-legacy")
+        .bind("lib-legacy")
+        .bind("The Bear")
+        .execute(&pool)
+        .await
+        .expect("legacy show row");
 
     let migrations = Path::new(env!("CARGO_MANIFEST_DIR")).join("migrations");
     apply_sql_file(&pool, &migrations.join("009_tmdb_ids.sql")).await;

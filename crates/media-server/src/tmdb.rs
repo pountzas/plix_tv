@@ -201,9 +201,7 @@ fn choose_movie_hit(results: Vec<SearchHit>, year: Option<u16>) -> Option<(i32, 
     let candidates: Vec<(i32, Option<String>, Option<String>)> = results
         .into_iter()
         .map(|hit| {
-            let poster_path = hit
-                .poster_path
-                .filter(|path| poster_path_ok(path));
+            let poster_path = hit.poster_path.filter(|path| poster_path_ok(path));
             (hit.id, hit.release_date, poster_path)
         })
         .collect();
@@ -222,16 +220,17 @@ fn choose_movie_hit(results: Vec<SearchHit>, year: Option<u16>) -> Option<(i32, 
     if let Some((id, _, poster_path)) = with_poster {
         return Some((*id, poster_path.clone()));
     }
-    candidates.into_iter().next().map(|(id, _, poster_path)| (id, poster_path))
+    candidates
+        .into_iter()
+        .next()
+        .map(|(id, _, poster_path)| (id, poster_path))
 }
 
 fn choose_tv_hit(results: Vec<TvSearchHit>) -> Option<(i32, Option<String>)> {
     let candidates: Vec<(i32, Option<String>)> = results
         .into_iter()
         .map(|hit| {
-            let poster_path = hit
-                .poster_path
-                .filter(|path| poster_path_ok(path));
+            let poster_path = hit.poster_path.filter(|path| poster_path_ok(path));
             (hit.id, poster_path)
         })
         .collect();

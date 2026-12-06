@@ -94,13 +94,11 @@ pub async fn set_movie_tmdb_id_if_null(
     movie_id: &str,
     tmdb_id: i32,
 ) -> Result<bool, DbError> {
-    let result = sqlx::query(
-        "UPDATE movies SET tmdb_id = $1 WHERE id = $2 AND tmdb_id IS NULL",
-    )
-    .bind(tmdb_id)
-    .bind(movie_id)
-    .execute(pool)
-    .await?;
+    let result = sqlx::query("UPDATE movies SET tmdb_id = $1 WHERE id = $2 AND tmdb_id IS NULL")
+        .bind(tmdb_id)
+        .bind(movie_id)
+        .execute(pool)
+        .await?;
     Ok(result.rows_affected() > 0)
 }
 
@@ -109,39 +107,37 @@ pub async fn set_show_tmdb_id_if_null(
     show_id: &str,
     tmdb_id: i32,
 ) -> Result<bool, DbError> {
-    let result = sqlx::query(
-        "UPDATE shows SET tmdb_id = $1 WHERE id = $2 AND tmdb_id IS NULL",
-    )
-    .bind(tmdb_id)
-    .bind(show_id)
-    .execute(pool)
-    .await?;
+    let result = sqlx::query("UPDATE shows SET tmdb_id = $1 WHERE id = $2 AND tmdb_id IS NULL")
+        .bind(tmdb_id)
+        .bind(show_id)
+        .execute(pool)
+        .await?;
     Ok(result.rows_affected() > 0)
 }
 
 pub async fn get_movie(pool: &SqlitePool, id: &str) -> Result<Option<MovieRecord>, DbError> {
-    let row: Option<(String, String, String, Option<i32>, Option<i32>)> = sqlx::query_as(
-        "SELECT id, library_id, title, year, tmdb_id FROM movies WHERE id = $1",
-    )
-    .bind(id)
-    .fetch_optional(pool)
-    .await?;
+    let row: Option<(String, String, String, Option<i32>, Option<i32>)> =
+        sqlx::query_as("SELECT id, library_id, title, year, tmdb_id FROM movies WHERE id = $1")
+            .bind(id)
+            .fetch_optional(pool)
+            .await?;
 
-    Ok(row.map(|(id, library_id, title, year, tmdb_id)| MovieRecord {
-        id,
-        library_id,
-        title,
-        year,
-        tmdb_id,
-    }))
+    Ok(
+        row.map(|(id, library_id, title, year, tmdb_id)| MovieRecord {
+            id,
+            library_id,
+            title,
+            year,
+            tmdb_id,
+        }),
+    )
 }
 
 pub async fn list_movies(pool: &SqlitePool) -> Result<Vec<MovieRecord>, DbError> {
-    let rows: Vec<(String, String, String, Option<i32>, Option<i32>)> = sqlx::query_as(
-        "SELECT id, library_id, title, year, tmdb_id FROM movies ORDER BY title",
-    )
-    .fetch_all(pool)
-    .await?;
+    let rows: Vec<(String, String, String, Option<i32>, Option<i32>)> =
+        sqlx::query_as("SELECT id, library_id, title, year, tmdb_id FROM movies ORDER BY title")
+            .fetch_all(pool)
+            .await?;
 
     Ok(rows
         .into_iter()
@@ -299,11 +295,10 @@ pub async fn list_season_episode_counts_for_show(
 }
 
 pub async fn list_shows(pool: &SqlitePool) -> Result<Vec<ShowRecord>, DbError> {
-    let rows: Vec<(String, String, String, Option<i32>)> = sqlx::query_as(
-        "SELECT id, library_id, title, tmdb_id FROM shows ORDER BY title, id",
-    )
-    .fetch_all(pool)
-    .await?;
+    let rows: Vec<(String, String, String, Option<i32>)> =
+        sqlx::query_as("SELECT id, library_id, title, tmdb_id FROM shows ORDER BY title, id")
+            .fetch_all(pool)
+            .await?;
 
     Ok(rows
         .into_iter()

@@ -197,7 +197,7 @@ async fn scan_stores_tmdb_id_from_provider_artwork_on_first_scan() {
     let heat_id = stable_movie_id(library_id, "Heat", Some(1995));
     let poster_url = format!("/images/{}", encode_path_segment(&heat_id));
     let mut saw_poster = false;
-  for _ in 0..40 {
+    for _ in 0..40 {
         let listed = app(state.clone())
             .oneshot(local(
                 Request::builder()

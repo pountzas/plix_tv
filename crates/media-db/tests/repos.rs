@@ -3,11 +3,11 @@ use media_core::{AudioStream, ProbeResult, SubtitleStream, VideoStream};
 use media_db::{
     delete_device, find_device_by_token_hash, get_album, get_artist_by_name, get_episode,
     get_media_info, get_movie, get_progress, get_season, get_show, get_track_by_title,
-    set_movie_tmdb_id_if_null, set_show_tmdb_id_if_null,
     insert_device, insert_library, list_albums, list_artists, list_continue_watching, list_devices,
     list_libraries, list_tracks, put_progress, replace_streams_for_file, scan_music_library,
-    upsert_media_file, upsert_movie, upsert_parsed_track, upsert_show_tree, DeviceRecord,
-    EpisodeRecord, LibraryRecord, MediaFileRecord, MovieRecord, SeasonRecord, ShowRecord,
+    set_movie_tmdb_id_if_null, set_show_tmdb_id_if_null, upsert_media_file, upsert_movie,
+    upsert_parsed_track, upsert_show_tree, DeviceRecord, EpisodeRecord, LibraryRecord,
+    MediaFileRecord, MovieRecord, SeasonRecord, ShowRecord,
 };
 use sqlx::sqlite::{SqliteConnectOptions, SqlitePool};
 
@@ -291,7 +291,10 @@ async fn movie_and_show_tmdb_id_round_trip_and_stays_null_until_set() {
     )
     .await
     .expect("rescan upsert");
-    let after_rescan = get_movie(&pool, "movie-tmdb").await.expect("get").expect("row");
+    let after_rescan = get_movie(&pool, "movie-tmdb")
+        .await
+        .expect("get")
+        .expect("row");
     assert_eq!(after_rescan.title, "Heat (director's cut)");
     assert_eq!(after_rescan.tmdb_id, Some(949));
 
@@ -324,10 +327,7 @@ async fn movie_and_show_tmdb_id_round_trip_and_stays_null_until_set() {
     upsert_show_tree(&pool, &show, &season, &episode)
         .await
         .expect("upsert show tree");
-    assert_eq!(
-        get_show(&pool, "show-tmdb").await.expect("get"),
-        Some(show)
-    );
+    assert_eq!(get_show(&pool, "show-tmdb").await.expect("get"), Some(show));
     assert!(!set_show_tmdb_id_if_null(&pool, "show-tmdb", 1)
         .await
         .expect("set show"));
