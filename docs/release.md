@@ -6,6 +6,23 @@ This repository is **private** on the GitHub Free plan. Release automation is tu
 
 Release Please tags `desktop-v*` on `main`. The `release-desktop` workflow builds signed Windows installers and attaches `latest.json` to the same GitHub Release.
 
+### Release Please bootstrap
+
+The monorepo uses `bootstrap-sha` and a `.release-please-manifest.json` baseline. Until component tags exist, release-please walks all of `main` and hammers the GitHub APIs (slow; can fail with a generic **Server Error**).
+
+Workspace `Cargo.toml` is bumped via an **absolute** extra-files path (`/Cargo.toml`). Paths with `..` are rejected by release-please v17.
+
+After the first promotion to `main` that includes the fixed config, create any **missing** component tags at `bootstrap-sha` (one-time). If `desktop-v0.1.0`, `mobile-v1.0.0`, and `android-tv-v0.4.0` already exist on `origin` at that commit, the script is a no-op.
+
+From a fresh clone, fetch remote tags before pushing so locally missing tags are not recreated:
+
+```bash
+git fetch --tags origin
+node .github/scripts/bootstrap-release-please-tags.mjs --push
+```
+
+(`--push` runs `git fetch --tags origin` for you.) Then re-run the failed **Release desktop** workflow on `main` if needed.
+
 **In-app updates (`tauri-plugin-updater`) are not enabled.** The desktop app does not load the updater plugin, so installs are updated manually from GitHub Releases. If we enable the updater later, publish `latest.json` and release assets from a **separate public repository** (for example `pountzas/plix_tv-releases`) so a private source repo can still ship update metadata over HTTPS without exposing the main codebase.
 
 ## Mobile (Android APK)

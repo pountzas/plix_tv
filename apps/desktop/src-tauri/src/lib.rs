@@ -346,9 +346,31 @@ fn get_sidecar_startup(app: tauri::AppHandle) -> Result<sidecar::SidecarStartupS
 }
 
 #[tauri::command]
-fn get_lan_enabled(app: tauri::AppHandle) -> Result<bool, String> {
+async fn get_lan_enabled(app: tauri::AppHandle) -> Result<bool, String> {
     let app_data = app.path().app_data_dir().map_err(|e| e.to_string())?;
-    Ok(sidecar::read_lan_enabled(&app_data))
+    let snapshot = {
+        let sidecar_state = app.state::<AppSidecar>();
+        let manager = sidecar_state
+            .0
+            .lock()
+            .map_err(|_| "sidecar lock poisoned".to_string())?;
+        sidecar::snapshot_effective_lan(&app_data, &manager)
+    };
+    tauri::async_runtime::spawn_blocking(move || {
+        sidecar::effective_lan_enabled_from_snapshot(
+            &snapshot,
+            sidecar::probe_managed_lan_from_health,
+        )
+    })
+    .await
+    .map_err(|err| format!("LAN status task failed: {err}"))
+}
+
+fn validate_lan_toggle_before_blocking(
+    phase: sidecar::SidecarStartupPhase,
+    external_server: bool,
+) -> Result<(), String> {
+    sidecar::set_lan_enabled_precheck(phase, external_server).map_err(|message| message.to_string())
 }
 
 fn set_sidecar_startup_failed(app: &tauri::AppHandle, message: String) {
@@ -361,9 +383,12 @@ fn set_sidecar_startup_failed(app: &tauri::AppHandle, message: String) {
     sidecar::emit_sidecar_startup(app, &manager.startup);
 }
 
-fn set_lan_enabled_blocking(app: tauri::AppHandle, enabled: bool) -> Result<(), String> {
+fn set_lan_enabled_blocking(
+    app: tauri::AppHandle,
+    enabled: bool,
+    previous_effective_lan: bool,
+) -> Result<(), String> {
     let app_data = app.path().app_data_dir().map_err(|e| e.to_string())?;
-    let previous_lan = sidecar::read_lan_enabled(&app_data);
     let db_path = app_data.join("media.db");
 
     let external_server = {
@@ -372,13 +397,14 @@ fn set_lan_enabled_blocking(app: tauri::AppHandle, enabled: bool) -> Result<(), 
             .0
             .lock()
             .map_err(|_| "sidecar lock poisoned".to_string())?;
+        validate_lan_toggle_before_blocking(manager.startup.phase, manager.external_server)?;
         manager.external_server
     };
 
     let app_for_kill = app.clone();
     let child = match sidecar::restart_managed_media_server_for_lan(
         external_server,
-        previous_lan,
+        previous_effective_lan,
         enabled,
         move || {
             let sidecar_state = app_for_kill.state::<AppSidecar>();
@@ -412,46 +438,61 @@ fn set_lan_enabled_blocking(app: tauri::AppHandle, enabled: bool) -> Result<(), 
         }
     };
 
-    sidecar::write_lan_enabled(&app_data, enabled).map_err(|e| e.to_string())?;
-
     let sidecar_state = app.state::<AppSidecar>();
     let mut manager = sidecar_state
         .0
         .lock()
         .map_err(|_| "sidecar lock poisoned".to_string())?;
-    manager.set_child(child);
-    manager.external_server = false;
-    manager.startup = sidecar::SidecarStartupStatus::ready_managed();
-    manager.keep_alive = true;
-    sidecar::emit_sidecar_startup(&app, &manager.startup);
-    Ok(())
+    let persisted = sidecar::track_managed_child_persist_lan_pref_then_emit(
+        &mut manager,
+        child,
+        || sidecar::write_lan_enabled(&app_data, enabled),
+        |status| sidecar::emit_sidecar_startup(&app, status),
+    );
+    persisted.map_err(|e| sidecar::lan_pref_persist_user_error(enabled, &e))
 }
 
 #[tauri::command]
 async fn set_lan_enabled(app: tauri::AppHandle, enabled: bool) -> Result<(), String> {
     let app_data = app.path().app_data_dir().map_err(|e| e.to_string())?;
-    if enabled == sidecar::read_lan_enabled(&app_data) {
-        return Ok(());
-    }
 
-    {
+    let (snapshot, phase, external_server) = {
         let sidecar_state = app.state::<AppSidecar>();
         let manager = sidecar_state
             .0
             .lock()
             .map_err(|_| "sidecar lock poisoned".to_string())?;
-        if manager.external_server {
-            return Err(
-                "cannot change LAN mode while reusing an external media-server on the health port"
-                    .to_string(),
-            );
+        (
+            sidecar::snapshot_effective_lan(&app_data, &manager),
+            manager.startup.phase,
+            manager.external_server,
+        )
+    };
+
+    let saved_pref = snapshot.pref;
+    let current_effective = tauri::async_runtime::spawn_blocking(move || {
+        sidecar::managed_lan_rollback_mode(&snapshot, sidecar::probe_managed_lan_from_health())
+    })
+    .await
+    .map_err(|err| format!("LAN status task failed: {err}"))?;
+
+    if enabled == current_effective {
+        if sidecar::pref_write_needed(saved_pref, enabled, current_effective) {
+            sidecar::write_lan_enabled(&app_data, enabled)
+                .map_err(|err| sidecar::lan_pref_persist_user_error(enabled, &err))?;
         }
+        return Ok(());
     }
 
+    sidecar::set_lan_enabled_precheck(phase, external_server)
+        .map_err(|message| message.to_string())?;
+
     let app_for_task = app.clone();
-    tauri::async_runtime::spawn_blocking(move || set_lan_enabled_blocking(app_for_task, enabled))
-        .await
-        .map_err(|err| format!("LAN toggle task failed: {err}"))?
+    tauri::async_runtime::spawn_blocking(move || {
+        set_lan_enabled_blocking(app_for_task, enabled, current_effective)
+    })
+    .await
+    .map_err(|err| format!("LAN toggle task failed: {err}"))?
 }
 
 fn apply_sidecar_attach(
@@ -503,6 +544,8 @@ async fn retry_sidecar_startup(app: tauri::AppHandle) -> Result<(), String> {
             .0
             .lock()
             .map_err(|_| "sidecar lock poisoned".to_string())?;
+        sidecar::retry_sidecar_startup_precheck(manager.startup.phase)
+            .map_err(|message| message.to_string())?;
         manager.startup = sidecar::SidecarStartupStatus::starting();
         sidecar::emit_sidecar_startup(&app, &manager.startup);
     }
@@ -706,6 +749,30 @@ mod tests {
         assert!(!super::tmdb_api_key_configured_from(None));
         assert!(!super::tmdb_api_key_configured_from(Some("   ")));
         assert!(super::tmdb_api_key_configured_from(Some(" secret ")));
+    }
+
+    #[test]
+    fn validate_lan_toggle_before_blocking_rejects_starting_phase() {
+        let err = super::validate_lan_toggle_before_blocking(
+            sidecar::SidecarStartupPhase::Starting,
+            false,
+        )
+        .expect_err("starting must be rejected under lock");
+        assert!(err.contains("still starting"));
+    }
+
+    #[test]
+    fn effective_lan_snapshot_ignores_health_probe_while_sidecar_is_starting() {
+        use sidecar::{EffectiveLanSnapshot, SidecarStartupPhase};
+        let snapshot = EffectiveLanSnapshot {
+            pref: true,
+            external_server: false,
+            phase: SidecarStartupPhase::Starting,
+        };
+        assert!(sidecar::effective_lan_enabled_from_snapshot(
+            &snapshot,
+            || Some(false)
+        ));
     }
 
     #[test]
