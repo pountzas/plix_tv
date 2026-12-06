@@ -181,7 +181,9 @@ export function App({
                 setLanAddress(null)
               }
               setLanChangePending(true)
-              void Promise.resolve(onLanEnabledChange?.(enabled))
+              void new Promise<void>((resolve) => {
+                resolve(onLanEnabledChange?.(enabled))
+              })
                 .then(() => {
                   confirmedLanEnabledRef.current = enabled
                 })
@@ -193,7 +195,7 @@ export function App({
                         ? error.message
                         : 'Could not update LAN mode'
                   setLanChangeError(message)
-                  void Promise.resolve(resolveLanEnabled?.())
+                  return Promise.resolve(resolveLanEnabled?.())
                     .then((effective) => {
                       if (typeof effective === 'boolean') {
                         confirmedLanEnabledRef.current = effective
