@@ -187,9 +187,11 @@ export function App({
                 })
                 .catch((error: unknown) => {
                   const message =
-                    error instanceof Error && error.message !== ''
-                      ? error.message
-                      : 'Could not update LAN mode'
+                    typeof error === 'string' && error !== ''
+                      ? error
+                      : error instanceof Error && error.message !== ''
+                        ? error.message
+                        : 'Could not update LAN mode'
                   setLanChangeError(message)
                   void Promise.resolve(resolveLanEnabled?.())
                     .then((effective) => {

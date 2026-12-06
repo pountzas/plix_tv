@@ -367,10 +367,11 @@ async fn get_lan_enabled(app: tauri::AppHandle) -> Result<bool, String> {
 }
 
 fn validate_lan_toggle_before_blocking(
-    _phase: sidecar::SidecarStartupPhase,
-    _external_server: bool,
+    phase: sidecar::SidecarStartupPhase,
+    external_server: bool,
 ) -> Result<(), String> {
-    Ok(())
+    sidecar::set_lan_enabled_precheck(phase, external_server)
+        .map_err(|message| message.to_string())
 }
 
 fn set_sidecar_startup_failed(app: &tauri::AppHandle, message: String) {
@@ -397,6 +398,7 @@ fn set_lan_enabled_blocking(
             .0
             .lock()
             .map_err(|_| "sidecar lock poisoned".to_string())?;
+        validate_lan_toggle_before_blocking(manager.startup.phase, manager.external_server)?;
         manager.external_server
     };
 
@@ -746,6 +748,16 @@ mod tests {
         assert!(!super::tmdb_api_key_configured_from(None));
         assert!(!super::tmdb_api_key_configured_from(Some("   ")));
         assert!(super::tmdb_api_key_configured_from(Some(" secret ")));
+    }
+
+    #[test]
+    fn validate_lan_toggle_before_blocking_rejects_starting_phase() {
+        let err = super::validate_lan_toggle_before_blocking(
+            sidecar::SidecarStartupPhase::Starting,
+            false,
+        )
+        .expect_err("starting must be rejected under lock");
+        assert!(err.contains("still starting"));
     }
 
     #[test]
