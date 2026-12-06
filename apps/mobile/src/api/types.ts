@@ -57,9 +57,11 @@ export type ShowDto = {
 export type SeasonSummaryDto = {
   seasonNumber: number
   episodeCount: number
+  expectedEpisodeCount: number
 }
 
 export type ShowDetailDto = ShowDto & {
+  expectedEpisodeCount: number
   seasons: SeasonSummaryDto[]
   resumeEpisodeId: string | null
 }
@@ -69,6 +71,7 @@ export type EpisodeDto = {
   seasonNumber: number
   episodeNumber: number
   title: string | null
+  missing: boolean
   progressMs: number
   watched: boolean
   durationMs: number | null

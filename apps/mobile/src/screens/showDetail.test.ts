@@ -3,10 +3,12 @@ import type { EpisodeDto } from '../api/types'
 import {
   episodeListHeading,
   episodeProgressTag,
+  episodeRowTag,
   episodeRowTitle,
   episodesForSeason,
   findEpisodeById,
   formatShowMeta,
+  isEpisodePlayable,
   resumeButtonLabel,
 } from './showDetail'
 
@@ -16,6 +18,7 @@ const sampleEpisodes: EpisodeDto[] = [
     seasonNumber: 1,
     episodeNumber: 1,
     title: 'Pilot',
+    missing: false,
     progressMs: 0,
     watched: false,
     durationMs: null,
@@ -25,6 +28,7 @@ const sampleEpisodes: EpisodeDto[] = [
     seasonNumber: 1,
     episodeNumber: 2,
     title: null,
+    missing: false,
     progressMs: 0,
     watched: true,
     durationMs: null,
@@ -34,9 +38,20 @@ const sampleEpisodes: EpisodeDto[] = [
     seasonNumber: 2,
     episodeNumber: 4,
     title: 'Honeydew',
+    missing: false,
     progressMs: 90_000,
     watched: false,
     durationMs: 3_600_000,
+  },
+  {
+    id: 'ep-s2e5',
+    seasonNumber: 2,
+    episodeNumber: 5,
+    title: 'To be found',
+    missing: true,
+    progressMs: 0,
+    watched: false,
+    durationMs: null,
   },
 ]
 
@@ -45,6 +60,8 @@ describe('showDetail helpers', () => {
     expect(formatShowMeta(3, 28)).toBe('3 seasons · 28 episodes')
     expect(formatShowMeta(1, 1)).toBe('1 season · 1 episode')
     expect(formatShowMeta(undefined, undefined)).toBe('')
+    expect(formatShowMeta(3, 24, 28)).toBe('3 seasons · 24/28 episodes')
+    expect(formatShowMeta(1, 1, 1)).toBe('1 season · 1 episode')
   })
 
   it('episodeRowTitle formats code and optional title', () => {
@@ -61,6 +78,17 @@ describe('showDetail helpers', () => {
     expect(episodeProgressTag(sampleEpisodes[1])).toBe('Watched')
     expect(episodeProgressTag(sampleEpisodes[0])).toBeNull()
     expect(episodeProgressTag(sampleEpisodes[2])).toBe('Resume')
+    expect(episodeProgressTag(sampleEpisodes[3])).toBeNull()
+  })
+
+  it('episodeRowTag shows Missing for placeholder episodes', () => {
+    expect(episodeRowTag(sampleEpisodes[3])).toBe('Missing')
+    expect(episodeRowTag(sampleEpisodes[2])).toBe('Resume')
+  })
+
+  it('isEpisodePlayable is false for missing episodes', () => {
+    expect(isEpisodePlayable(sampleEpisodes[0])).toBe(true)
+    expect(isEpisodePlayable(sampleEpisodes[3])).toBe(false)
   })
 
   it('episodesForSeason filters episodes', () => {

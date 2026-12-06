@@ -21,9 +21,10 @@ const showDetail: ShowDetailDto = {
   posterUrl: null,
   seasonCount: 2,
   episodeCount: 4,
+  expectedEpisodeCount: 5,
   seasons: [
-    { seasonNumber: 1, episodeCount: 2 },
-    { seasonNumber: 2, episodeCount: 2 },
+    { seasonNumber: 1, episodeCount: 2, expectedEpisodeCount: 2 },
+    { seasonNumber: 2, episodeCount: 2, expectedEpisodeCount: 3 },
   ],
   resumeEpisodeId: 'ep-s2e4',
 }
@@ -34,6 +35,7 @@ const episodes: EpisodeDto[] = [
     seasonNumber: 1,
     episodeNumber: 2,
     title: null,
+    missing: false,
     progressMs: 0,
     watched: true,
     durationMs: null,
@@ -43,9 +45,20 @@ const episodes: EpisodeDto[] = [
     seasonNumber: 2,
     episodeNumber: 4,
     title: 'Honeydew',
+    missing: false,
     progressMs: 120_000,
     watched: false,
     durationMs: 3_600_000,
+  },
+  {
+    id: 'ep-s2e5',
+    seasonNumber: 2,
+    episodeNumber: 5,
+    title: 'Frozen Frames',
+    missing: true,
+    progressMs: 0,
+    watched: false,
+    durationMs: null,
   },
 ]
 
@@ -101,7 +114,7 @@ test('ShowDetailScreen renders meta, resume, season tabs, and progress tags', as
     })
     const json = JSON.stringify(tree.toJSON())
     if (json.includes('The Bear') && json.includes('Resume S2')) {
-      expect(json).toContain('2 seasons · 4 episodes')
+      expect(json).toContain('2 seasons · 4/5 episodes')
       expect(json).toContain("Resume S2 · E4 'Honeydew'")
       expect(json).toContain('Watched')
       expect(json).toContain('Season ')
@@ -109,4 +122,38 @@ test('ShowDetailScreen renders meta, resume, season tabs, and progress tags', as
     }
   }
   expect(JSON.stringify(tree.toJSON())).toContain('The Bear')
+})
+
+test('ShowDetailScreen labels missing episodes and does not start playback', async () => {
+  const client = mockClient()
+  const onPlay = vi.fn()
+  const onPlayOnTv = vi.fn()
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  })
+  const tree = TestRenderer.create(
+    <QueryClientProvider client={queryClient}>
+      <ShowDetailScreen
+        showId="show-bear"
+        client={client}
+        onBack={() => undefined}
+        onNeedPair={() => undefined}
+        onPlay={onPlay}
+        onPlayOnTv={onPlayOnTv}
+      />
+    </QueryClientProvider>,
+  )
+  for (let attempt = 0; attempt < 30; attempt += 1) {
+    await new Promise((resolve) => {
+      setTimeout(resolve, 0)
+    })
+    const json = JSON.stringify(tree.toJSON())
+    if (json.includes('Missing') && json.includes('Frozen Frames')) {
+      expect(client.createPlaybackSession).not.toHaveBeenCalled()
+      expect(onPlay).not.toHaveBeenCalled()
+      expect(onPlayOnTv).not.toHaveBeenCalled()
+      return
+    }
+  }
+  expect(JSON.stringify(tree.toJSON())).toContain('Missing')
 })
