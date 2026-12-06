@@ -40,6 +40,18 @@ class ShowDetailCopyTest {
     }
 
     @Test
+    fun showExpectedEpisodeCount_usesShowListWhileDetailPending() {
+        assertEquals(
+            28,
+            showExpectedEpisodeCount(
+                detailExpected = null,
+                showOnDiskEpisodeCount = 24,
+                showExpectedEpisodeCount = 28,
+            ),
+        )
+    }
+
+    @Test
     fun seasonTabLabel_mentionsMissingEpisodesInSeason() {
         val season =
             SeasonSummaryDto(

@@ -133,6 +133,12 @@ fun seasonSummaryFor(
     seasonNumber: Int,
 ): SeasonSummaryDto? = seasons.find { it.seasonNumber == seasonNumber }
 
+fun showExpectedEpisodeCount(
+    detailExpected: Int?,
+    showOnDiskEpisodeCount: Int,
+    showExpectedEpisodeCount: Int,
+): Int = detailExpected ?: showOnDiskEpisodeCount
+
 fun episodeStartPositionMs(episode: EpisodeDto, fromStart: Boolean): Long {
     if (episode.missing || fromStart || episode.watched) {
         return 0L
