@@ -156,7 +156,7 @@ export function ShowDetailView({
   })
 
   const serverInfoQuery = useQuery({
-    queryKey: ['server-info'],
+    queryKey: ['server-info', baseUrl],
     queryFn: () => client.getServerInfo(),
   })
 
