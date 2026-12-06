@@ -71,6 +71,24 @@ async fn tv_season(Path((show_id, season)): Path<(i32, i32)>) -> Response {
         .into_response()
 }
 
+async fn spawn_tmdb_tv_detail_error() -> TmdbClient {
+    async fn tv_detail_error(Path(show_id): Path<i32>) -> Response {
+        if show_id != TMDB_SHOW_ID {
+            return StatusCode::NOT_FOUND.into_response();
+        }
+        StatusCode::INTERNAL_SERVER_ERROR.into_response()
+    }
+
+    let listener = TcpListener::bind("127.0.0.1:0").await.expect("bind");
+    let addr = listener.local_addr().expect("addr");
+    let app = Router::new().route("/tv/{show_id}", get(tv_detail_error));
+    tokio::spawn(async move {
+        let _ = axum::serve(listener, app).await;
+    });
+    let base = format!("http://{addr}");
+    TmdbClient::with_bases(&base, &base, Some("test-key".into()))
+}
+
 async fn spawn_tmdb_tv_fake() -> TmdbClient {
     let listener = TcpListener::bind("127.0.0.1:0").await.expect("bind");
     let addr = listener.local_addr().expect("addr");
@@ -223,6 +241,30 @@ async fn missing_episode_detail_and_playback_are_not_found() {
         .unwrap();
     assert_eq!(detail.status(), StatusCode::NOT_FOUND);
 
+    let session = app(state.clone())
+        .oneshot(local(
+            Request::builder()
+                .method("POST")
+                .uri("/api/playback/session")
+                .header("content-type", "application/json")
+                .body(Body::from(format!(
+                    r#"{{"mediaId":{},"mediaKind":"episode"}}"#,
+                    serde_json::to_string(&missing_id).unwrap()
+                )))
+                .unwrap(),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(session.status(), StatusCode::NOT_FOUND);
+    assert!(
+        state
+            .sessions
+            .lock()
+            .expect("sessions")
+            .is_empty(),
+        "missing episode must not create a playback session"
+    );
+
     let stream = app(state)
         .oneshot(local(
             Request::builder()
@@ -233,4 +275,98 @@ async fn missing_episode_detail_and_playback_are_not_found() {
         .await
         .unwrap();
     assert_eq!(stream.status(), StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
+async fn tmdb_detail_failure_keeps_on_disk_episodes_only() {
+    let state = test_state().await;
+    let (show_id, _) = seed_show_with_two_episodes(&state).await;
+    let tmdb = spawn_tmdb_tv_detail_error().await;
+    let show = media_db::get_show(&state.pool, &show_id)
+        .await
+        .expect("get")
+        .expect("show");
+    sync_show_episodes_from_tmdb(&state.pool, &tmdb, &show).await;
+
+    let response = app(state.clone())
+        .oneshot(local(
+            Request::builder()
+                .uri(format!(
+                    "/api/shows/{}/episodes",
+                    encode_path_segment(&show_id)
+                ))
+                .body(Body::empty())
+                .unwrap(),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    let episodes: serde_json::Value =
+        serde_json::from_slice(&response.into_body().collect().await.unwrap().to_bytes())
+            .expect("json");
+    let listed = episodes.as_array().expect("array");
+    assert_eq!(listed.len(), 2);
+    for row in listed {
+        assert_eq!(row["missing"], false);
+    }
+
+    let detail = app(state)
+        .oneshot(local(
+            Request::builder()
+                .uri(format!("/api/shows/{}", encode_path_segment(&show_id)))
+                .body(Body::empty())
+                .unwrap(),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(detail.status(), StatusCode::OK);
+    let body: serde_json::Value =
+        serde_json::from_slice(&detail.into_body().collect().await.unwrap().to_bytes())
+            .expect("json");
+    assert_eq!(body["episodeCount"], 2);
+    assert_eq!(body["expectedEpisodeCount"], 2);
+}
+
+#[tokio::test]
+async fn show_without_tmdb_id_never_gets_placeholder_episodes() {
+    let state = test_state().await;
+    let (show_id, _) = seed_show_with_two_episodes(&state).await;
+    let show = media_db::get_show(&state.pool, &show_id)
+        .await
+        .expect("get")
+        .expect("show");
+    let show = ShowRecord {
+        tmdb_id: None,
+        ..show
+    };
+    sqlx::query("UPDATE shows SET tmdb_id = NULL WHERE id = ?")
+        .bind(&show_id)
+        .execute(&state.pool)
+        .await
+        .expect("clear tmdb_id");
+
+    let tmdb = spawn_tmdb_tv_fake().await;
+    sync_show_episodes_from_tmdb(&state.pool, &tmdb, &show).await;
+
+    let response = app(state)
+        .oneshot(local(
+            Request::builder()
+                .uri(format!(
+                    "/api/shows/{}/episodes",
+                    encode_path_segment(&show_id)
+                ))
+                .body(Body::empty())
+                .unwrap(),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    let episodes: serde_json::Value =
+        serde_json::from_slice(&response.into_body().collect().await.unwrap().to_bytes())
+            .expect("json");
+    let listed = episodes.as_array().expect("array");
+    assert_eq!(listed.len(), 2);
+    for row in listed {
+        assert_eq!(row["missing"], false);
+    }
 }
