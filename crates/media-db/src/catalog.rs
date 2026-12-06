@@ -2,6 +2,8 @@ use sqlx::SqlitePool;
 
 use crate::error::DbError;
 
+type MovieRow = (String, String, String, Option<i32>, Option<i32>);
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MovieRecord {
     pub id: String,
@@ -116,7 +118,7 @@ pub async fn set_show_tmdb_id_if_null(
 }
 
 pub async fn get_movie(pool: &SqlitePool, id: &str) -> Result<Option<MovieRecord>, DbError> {
-    let row: Option<(String, String, String, Option<i32>, Option<i32>)> =
+    let row: Option<MovieRow> =
         sqlx::query_as("SELECT id, library_id, title, year, tmdb_id FROM movies WHERE id = $1")
             .bind(id)
             .fetch_optional(pool)
@@ -134,7 +136,7 @@ pub async fn get_movie(pool: &SqlitePool, id: &str) -> Result<Option<MovieRecord
 }
 
 pub async fn list_movies(pool: &SqlitePool) -> Result<Vec<MovieRecord>, DbError> {
-    let rows: Vec<(String, String, String, Option<i32>, Option<i32>)> =
+    let rows: Vec<MovieRow> =
         sqlx::query_as("SELECT id, library_id, title, year, tmdb_id FROM movies ORDER BY title")
             .fetch_all(pool)
             .await?;
