@@ -11,7 +11,8 @@ use media_core::{
     encode_path_segment, stable_episode_id, stable_season_id, stable_show_id, LibraryKind,
 };
 use media_db::{
-    insert_library, upsert_show_tree, EpisodeRecord, LibraryRecord, SeasonRecord, ShowRecord,
+    insert_library, upsert_media_file, upsert_show_tree, EpisodeRecord, LibraryRecord,
+    MediaFileRecord, SeasonRecord, ShowRecord,
 };
 use media_server::{app, AppState, ArtworkSource};
 use sqlx::sqlite::{SqliteConnectOptions, SqlitePool};
@@ -45,6 +46,21 @@ impl ArtworkSource for FakeShowArtwork {
 
 mod common;
 use common::local;
+
+async fn attach_episode_media_file(pool: &sqlx::SqlitePool, library_id: &str, episode_id: &str) {
+    upsert_media_file(
+        pool,
+        &MediaFileRecord {
+            id: episode_id.to_string(),
+            library_id: library_id.to_string(),
+            path: format!(r"C:\tv\{episode_id}.mkv"),
+            movie_id: None,
+            episode_id: Some(episode_id.to_string()),
+        },
+    )
+    .await
+    .expect("media file");
+}
 
 async fn test_state() -> AppState {
     let dir = tempfile::tempdir().expect("tempdir");
@@ -393,6 +409,7 @@ async fn get_show_detail_returns_seasons_and_counts() {
             upsert_show_tree(&state.pool, &show, &season, &episode)
                 .await
                 .expect("upsert");
+            attach_episode_media_file(&state.pool, &library_id, &episode.id).await;
         }
     }
 
@@ -416,12 +433,15 @@ async fn get_show_detail_returns_seasons_and_counts() {
     assert!(detail["posterUrl"].is_null());
     assert_eq!(detail["seasonCount"], 2);
     assert_eq!(detail["episodeCount"], 3);
+    assert_eq!(detail["expectedEpisodeCount"], 3);
     let seasons = detail["seasons"].as_array().expect("seasons array");
     assert_eq!(seasons.len(), 2);
     assert_eq!(seasons[0]["seasonNumber"], 1);
     assert_eq!(seasons[0]["episodeCount"], 2);
+    assert_eq!(seasons[0]["expectedEpisodeCount"], 2);
     assert_eq!(seasons[1]["seasonNumber"], 2);
     assert_eq!(seasons[1]["episodeCount"], 1);
+    assert_eq!(seasons[1]["expectedEpisodeCount"], 1);
 }
 
 #[tokio::test]
@@ -497,6 +517,7 @@ async fn get_show_list_includes_season_and_episode_counts_for_multi_season_show(
             upsert_show_tree(&state.pool, &show, &season, &episode)
                 .await
                 .expect("upsert");
+            attach_episode_media_file(&state.pool, &library_id, &episode.id).await;
         }
     }
 
@@ -745,6 +766,8 @@ async fn next_episode_crosses_season_and_204_after_last() {
     upsert_show_tree(&state.pool, &show, &s2, &s2e1)
         .await
         .expect("upsert");
+    attach_episode_media_file(&state.pool, &library_id, &s1e2.id).await;
+    attach_episode_media_file(&state.pool, &library_id, &s2e1.id).await;
 
     put_progress(
         &state,

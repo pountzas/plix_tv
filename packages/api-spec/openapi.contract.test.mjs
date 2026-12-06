@@ -131,12 +131,14 @@ test('openapi documents Slice 1–3 routes with shared DTO schemas', () => {
   ])
   assert.deepEqual(Object.keys(schemas.SeasonSummaryDto?.properties ?? {}).sort(), [
     'episodeCount',
+    'expectedEpisodeCount',
     'seasonNumber',
   ])
   assert.deepEqual(Object.keys(schemas.EpisodeDto?.properties ?? {}).sort(), [
     'durationMs',
     'episodeNumber',
     'id',
+    'missing',
     'progressMs',
     'seasonNumber',
     'title',
@@ -146,6 +148,7 @@ test('openapi documents Slice 1–3 routes with shared DTO schemas', () => {
     'durationMs',
     'episodeNumber',
     'id',
+    'missing',
     'progressMs',
     'seasonNumber',
     'title',

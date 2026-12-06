@@ -23,8 +23,9 @@ info:
     (newest first). `PUT /api/progress/{mediaId}` accepts optional `durationMs`.
 
     **Shows:** `GET /api/shows` lists scanned shows (`ShowDto`). `GET /api/shows/{id}` returns one
-    show with per-season episode counts (`ShowDetailDto`) and optional `resumeEpisodeId`.
-    `GET /api/shows/{id}/episodes` lists episodes (`EpisodeDto`) with `progressMs` and `watched`.
+    show with per-season on-disk and expected episode counts (`ShowDetailDto`) and optional
+    `resumeEpisodeId`. `GET /api/shows/{id}/episodes` lists episodes (`EpisodeDto`) with
+    `missing`, `progressMs`, and `watched`.
     `GET /api/episodes/{id}/next` returns the next episode or `204` after the finale. Percent-encode
     `id` (ids contain `:` and may contain spaces). Play an episode with
     `POST /api/playback/session` and `mediaKind: episode`, using the episode `id` as `mediaId`.
@@ -388,7 +389,9 @@ paths:
         '401':
           description: Missing or invalid bearer (LAN on)
         '404':
-          description: Unknown targetDeviceId
+          description: >
+            Unknown targetDeviceId, unknown media id, or episode id with no media file on disk
+            (for example a TMDB placeholder episode that is marked missing).
         '500':
           $ref: '#/components/responses/InternalError'
 
@@ -1238,15 +1241,21 @@ components:
           example: 3
         episodeCount:
           type: integer
-          description: Total episodes across all seasons.
-          example: 28
+          description: Episodes with a playable media file on disk.
+          example: 24
 
     ShowDetailDto:
       allOf:
         - $ref: '#/components/schemas/ShowDto'
         - type: object
-          required: [seasons, resumeEpisodeId]
+          required: [expectedEpisodeCount, seasons, resumeEpisodeId]
           properties:
+            expectedEpisodeCount:
+              type: integer
+              description: >
+                Total episodes expected for the show, including TMDB placeholders without files.
+                Matches on-disk totals when the show has no `tmdbId` or TMDB sync has not run.
+              example: 28
             seasons:
               type: array
               items:
@@ -1258,13 +1267,18 @@ components:
 
     SeasonSummaryDto:
       type: object
-      required: [seasonNumber, episodeCount]
+      required: [seasonNumber, episodeCount, expectedEpisodeCount]
       properties:
         seasonNumber:
           type: integer
           example: 1
         episodeCount:
           type: integer
+          description: Episodes in this season with a playable media file on disk.
+          example: 7
+        expectedEpisodeCount:
+          type: integer
+          description: Total episodes expected for this season, including TMDB placeholders.
           example: 8
 
     EpisodeDetailDto:
@@ -1326,7 +1340,8 @@ components:
 
     EpisodeDto:
       type: object
-      required: [id, seasonNumber, episodeNumber, title, progressMs, watched, durationMs]
+      required:
+        [id, seasonNumber, episodeNumber, title, missing, progressMs, watched, durationMs]
       properties:
         id:
           type: string
@@ -1342,6 +1357,11 @@ components:
           type: string
           nullable: true
           description: Null when the filename scan did not include an episode title.
+        missing:
+          type: boolean
+          description: >
+            True when TMDB expects this episode but no media file is attached. Always false when
+            the show has no `tmdbId` or TMDB sync has not run.
         progressMs:
           type: integer
           minimum: 0

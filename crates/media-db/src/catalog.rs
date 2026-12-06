@@ -43,6 +43,7 @@ pub struct ShowEpisodeRecord {
     pub season_number: i32,
     pub episode_number: i32,
     pub title: Option<String>,
+    pub missing: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -153,6 +154,66 @@ pub async fn list_movies(pool: &SqlitePool) -> Result<Vec<MovieRecord>, DbError>
         .collect())
 }
 
+pub async fn upsert_tmdb_episode_placeholder(
+    pool: &SqlitePool,
+    show: &ShowRecord,
+    season: &SeasonRecord,
+    episode: &EpisodeRecord,
+) -> Result<(), DbError> {
+    let mut tx = pool.begin().await?;
+
+    sqlx::query(
+        "INSERT INTO shows (id, library_id, title, tmdb_id) VALUES ($1, $2, $3, $4)
+         ON CONFLICT(id) DO UPDATE SET
+           library_id = excluded.library_id,
+           title = excluded.title",
+    )
+    .bind(&show.id)
+    .bind(&show.library_id)
+    .bind(&show.title)
+    .bind(show.tmdb_id)
+    .execute(&mut *tx)
+    .await?;
+
+    sqlx::query(
+        "INSERT INTO seasons (id, show_id, season_number) VALUES ($1, $2, $3)
+         ON CONFLICT(id) DO UPDATE SET
+           show_id = excluded.show_id,
+           season_number = excluded.season_number",
+    )
+    .bind(&season.id)
+    .bind(&season.show_id)
+    .bind(season.season_number)
+    .execute(&mut *tx)
+    .await?;
+
+    sqlx::query(
+        "INSERT INTO episodes (id, season_id, episode_number, title) VALUES ($1, $2, $3, $4)
+         ON CONFLICT(id) DO UPDATE SET
+           season_id = excluded.season_id,
+           episode_number = excluded.episode_number,
+           title = COALESCE(episodes.title, excluded.title)",
+    )
+    .bind(&episode.id)
+    .bind(&episode.season_id)
+    .bind(episode.episode_number)
+    .bind(&episode.title)
+    .execute(&mut *tx)
+    .await?;
+
+    tx.commit().await?;
+    Ok(())
+}
+
+pub async fn episode_has_media_file(pool: &SqlitePool, episode_id: &str) -> Result<bool, DbError> {
+    let row: Option<(i64,)> =
+        sqlx::query_as("SELECT 1 FROM media_files WHERE episode_id = $1 LIMIT 1")
+            .bind(episode_id)
+            .fetch_optional(pool)
+            .await?;
+    Ok(row.is_some())
+}
+
 pub async fn upsert_show_tree(
     pool: &SqlitePool,
     show: &ShowRecord,
@@ -208,10 +269,12 @@ pub async fn list_episodes_for_show(
     pool: &SqlitePool,
     show_id: &str,
 ) -> Result<Vec<ShowEpisodeRecord>, DbError> {
-    let rows: Vec<(String, i32, i32, Option<String>)> = sqlx::query_as(
-        "SELECT e.id, s.season_number, e.episode_number, e.title
+    let rows: Vec<(String, i32, i32, Option<String>, i64)> = sqlx::query_as(
+        "SELECT e.id, s.season_number, e.episode_number, e.title,
+                CASE WHEN mf.id IS NULL THEN 1 ELSE 0 END AS missing
          FROM episodes e
          INNER JOIN seasons s ON s.id = e.season_id
+         LEFT JOIN media_files mf ON mf.episode_id = e.id
          WHERE s.show_id = $1
          ORDER BY s.season_number, e.episode_number",
     )
@@ -222,11 +285,12 @@ pub async fn list_episodes_for_show(
     Ok(rows
         .into_iter()
         .map(
-            |(id, season_number, episode_number, title)| ShowEpisodeRecord {
+            |(id, season_number, episode_number, title, missing)| ShowEpisodeRecord {
                 id,
                 season_number,
                 episode_number,
                 title,
+                missing: missing != 0,
             },
         )
         .collect())
@@ -236,25 +300,33 @@ pub async fn list_episodes_for_show(
 pub struct ShowAggregateCounts {
     pub show_id: String,
     pub season_count: i32,
+    /// Episodes with a playable media file on disk.
     pub episode_count: i32,
+    /// All episode rows for the show, including TMDB placeholders without files.
+    pub expected_episode_count: i32,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SeasonEpisodeCount {
     pub season_number: i32,
+    /// Episodes with a playable media file on disk.
     pub episode_count: i32,
+    /// All episode rows for the season, including TMDB placeholders without files.
+    pub expected_episode_count: i32,
 }
 
 pub async fn list_all_show_aggregate_counts(
     pool: &SqlitePool,
 ) -> Result<Vec<ShowAggregateCounts>, DbError> {
-    let rows: Vec<(String, i64, i64)> = sqlx::query_as(
+    let rows: Vec<(String, i64, i64, i64)> = sqlx::query_as(
         "SELECT sh.id,
                 COUNT(DISTINCT se.id) AS season_count,
-                COUNT(ep.id) AS episode_count
+                COUNT(mf.episode_id) AS episode_count,
+                COUNT(ep.id) AS expected_episode_count
          FROM shows sh
          LEFT JOIN seasons se ON se.show_id = sh.id
          LEFT JOIN episodes ep ON ep.season_id = se.id
+         LEFT JOIN media_files mf ON mf.episode_id = ep.id
          GROUP BY sh.id",
     )
     .fetch_all(pool)
@@ -263,10 +335,11 @@ pub async fn list_all_show_aggregate_counts(
     Ok(rows
         .into_iter()
         .map(
-            |(show_id, season_count, episode_count)| ShowAggregateCounts {
+            |(show_id, season_count, episode_count, expected_episode_count)| ShowAggregateCounts {
                 show_id,
                 season_count: i32::try_from(season_count).unwrap_or(i32::MAX),
                 episode_count: i32::try_from(episode_count).unwrap_or(i32::MAX),
+                expected_episode_count: i32::try_from(expected_episode_count).unwrap_or(i32::MAX),
             },
         )
         .collect())
@@ -276,10 +349,13 @@ pub async fn list_season_episode_counts_for_show(
     pool: &SqlitePool,
     show_id: &str,
 ) -> Result<Vec<SeasonEpisodeCount>, DbError> {
-    let rows: Vec<(i32, i64)> = sqlx::query_as(
-        "SELECT se.season_number, COUNT(ep.id) AS episode_count
+    let rows: Vec<(i32, i64, i64)> = sqlx::query_as(
+        "SELECT se.season_number,
+                COUNT(mf.episode_id) AS episode_count,
+                COUNT(ep.id) AS expected_episode_count
          FROM seasons se
          LEFT JOIN episodes ep ON ep.season_id = se.id
+         LEFT JOIN media_files mf ON mf.episode_id = ep.id
          WHERE se.show_id = $1
          GROUP BY se.season_number
          ORDER BY se.season_number",
@@ -290,10 +366,13 @@ pub async fn list_season_episode_counts_for_show(
 
     Ok(rows
         .into_iter()
-        .map(|(season_number, episode_count)| SeasonEpisodeCount {
-            season_number,
-            episode_count: i32::try_from(episode_count).unwrap_or(i32::MAX),
-        })
+        .map(
+            |(season_number, episode_count, expected_episode_count)| SeasonEpisodeCount {
+                season_number,
+                episode_count: i32::try_from(episode_count).unwrap_or(i32::MAX),
+                expected_episode_count: i32::try_from(expected_episode_count).unwrap_or(i32::MAX),
+            },
+        )
         .collect())
 }
 
@@ -357,6 +436,7 @@ pub async fn get_next_episode(
         "SELECT e.id, s.season_number, e.episode_number, e.title
          FROM episodes e
          INNER JOIN seasons s ON s.id = e.season_id
+         INNER JOIN media_files mf ON mf.episode_id = e.id
          WHERE s.show_id = $1
            AND (
              s.season_number > $2
@@ -377,6 +457,7 @@ pub async fn get_next_episode(
             season_number,
             episode_number,
             title,
+            missing: false,
         },
     ))
 }

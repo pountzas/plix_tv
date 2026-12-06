@@ -5,9 +5,10 @@ use axum::http::StatusCode;
 use axum::Json;
 use media_core::encode_path_segment;
 use media_db::{
-    effective_duration_ms, get_episode, get_progress_for_media, get_season, get_show, is_watched,
-    list_all_show_aggregate_counts, list_episodes_for_show, list_season_episode_counts_for_show,
-    list_shows, resume_episode_id_for_show, SeasonEpisodeCount, ShowEpisodeRecord, ShowRecord,
+    effective_duration_ms, episode_has_media_file, get_episode, get_progress_for_media, get_season,
+    get_show, is_watched, list_all_show_aggregate_counts, list_episodes_for_show,
+    list_season_episode_counts_for_show, list_shows, resume_episode_id_for_show,
+    SeasonEpisodeCount, ShowEpisodeRecord, ShowRecord,
 };
 use serde::Serialize;
 
@@ -32,6 +33,7 @@ pub struct ShowDto {
 pub struct SeasonSummaryDto {
     pub season_number: i32,
     pub episode_count: i32,
+    pub expected_episode_count: i32,
 }
 
 #[derive(Debug, Serialize, PartialEq, Eq)]
@@ -43,6 +45,7 @@ pub struct ShowDetailDto {
     pub poster_url: Option<String>,
     pub season_count: i32,
     pub episode_count: i32,
+    pub expected_episode_count: i32,
     pub seasons: Vec<SeasonSummaryDto>,
     pub resume_episode_id: Option<String>,
 }
@@ -54,6 +57,7 @@ pub struct EpisodeDto {
     pub season_number: i32,
     pub episode_number: i32,
     pub title: Option<String>,
+    pub missing: bool,
     pub progress_ms: u64,
     pub watched: bool,
     pub duration_ms: Option<u64>,
@@ -86,6 +90,7 @@ fn to_season_summary(rec: SeasonEpisodeCount) -> SeasonSummaryDto {
     SeasonSummaryDto {
         season_number: rec.season_number,
         episode_count: rec.episode_count,
+        expected_episode_count: rec.expected_episode_count,
     }
 }
 
@@ -133,6 +138,7 @@ pub async fn get_show_handler(
         .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
     let season_count = seasons.len() as i32;
     let episode_count = seasons.iter().map(|s| s.episode_count).sum();
+    let expected_episode_count = seasons.iter().map(|s| s.expected_episode_count).sum();
     let poster_url = poster_url_for(&state, &show_id);
     let resume_episode_id = resume_episode_id_for_show(&state.pool, &show_id)
         .await
@@ -144,6 +150,7 @@ pub async fn get_show_handler(
         poster_url,
         season_count,
         episode_count,
+        expected_episode_count,
         seasons: seasons.into_iter().map(to_season_summary).collect(),
         resume_episode_id,
     }))
@@ -159,6 +166,7 @@ async fn to_episode_dto(
         season_number: rec.season_number,
         episode_number: rec.episode_number,
         title: rec.title,
+        missing: rec.missing,
         progress_ms,
         watched,
         duration_ms,
@@ -210,6 +218,12 @@ pub async fn get_episode_detail_handler(
     else {
         return Err(StatusCode::NOT_FOUND);
     };
+    if !episode_has_media_file(&state.pool, &episode_id)
+        .await
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
+    {
+        return Err(StatusCode::NOT_FOUND);
+    }
     let Some(season) = get_season(&state.pool, &episode.season_id)
         .await
         .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
