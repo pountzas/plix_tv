@@ -74,11 +74,6 @@ export function App({
   }, [])
 
   useEffect(() => {
-    confirmedLanEnabledRef.current = initialLanEnabled
-    setLanEnabled(initialLanEnabled)
-  }, [initialLanEnabled])
-
-  useEffect(() => {
     if (resolveSidecarStartup == null) {
       return
     }
