@@ -1,7 +1,7 @@
 {
   "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
   "productName": "Plix TV",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "identifier": "com.plixtv.desktop",
   "build": {
     "frontendDist": "../dist",
@@ -41,7 +41,10 @@
       "binaries/ffprobe",
       "binaries/mpv"
     ],
-    "resources": ["licenses/", "bundled-updates/"],
+    "resources": [
+      "licenses/",
+      "bundled-updates/"
+    ],
     "android": {
       "debugApplicationIdSuffix": ".debug"
     }
