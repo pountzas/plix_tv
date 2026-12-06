@@ -76,6 +76,15 @@ jobs:
         if: env.RUN_RUST == 'true' || steps.changes.outputs.rust == 'true'
         run: cargo test --workspace
 
+      - name: install desktop tauri linux deps
+        if: env.RUN_RUST == 'true' || steps.changes.outputs.desktop_tauri == 'true'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libwebkit2gtk-4.1-dev \
+            libayatana-appindicator3-dev \
+            librsvg2-dev
+
       - name: desktop tauri fmt
         if: env.RUN_RUST == 'true' || steps.changes.outputs.desktop_tauri == 'true'
         working-directory: apps/desktop/src-tauri
