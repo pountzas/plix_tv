@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { createClient } from './api/client'
 import type { PlixClient } from './api/types'
+import { invokeErrorMessage } from './lib/invokeErrorMessage'
 import type { PlayOptions } from './lib/playback'
 import { MEDIA_SERVER_BASE_URL } from './config/mediaServer'
 import { Sidebar } from './shell/Sidebar'
@@ -188,13 +189,9 @@ export function App({
                   confirmedLanEnabledRef.current = enabled
                 })
                 .catch((error: unknown) => {
-                  const message =
-                    typeof error === 'string' && error !== ''
-                      ? error
-                      : error instanceof Error && error.message !== ''
-                        ? error.message
-                        : 'Could not update LAN mode'
-                  setLanChangeError(message)
+                  setLanChangeError(
+                    invokeErrorMessage(error, 'Could not update LAN mode'),
+                  )
                   return Promise.resolve(resolveLanEnabled?.())
                     .then((effective) => {
                       if (typeof effective === 'boolean') {
