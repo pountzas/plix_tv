@@ -377,8 +377,7 @@ fn validate_lan_toggle_before_blocking(
     phase: sidecar::SidecarStartupPhase,
     external_server: bool,
 ) -> Result<(), String> {
-    let _ = (phase, external_server);
-    Ok(())
+    sidecar::set_lan_enabled_precheck(phase, external_server).map_err(|message| message.to_string())
 }
 
 fn set_lan_enabled_blocking(
@@ -395,6 +394,7 @@ fn set_lan_enabled_blocking(
             .0
             .lock()
             .map_err(|_| "sidecar lock poisoned".to_string())?;
+        validate_lan_toggle_before_blocking(manager.startup.phase, manager.external_server)?;
         manager.external_server
     };
 

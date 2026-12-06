@@ -190,7 +190,11 @@ export function App({
                 })
                 .catch((error: unknown) => {
                   const message =
-                    error instanceof Error ? error.message : 'LAN change failed'
+                    typeof error === 'string' && error !== ''
+                      ? error
+                      : error instanceof Error
+                        ? error.message
+                        : 'LAN change failed'
                   setLanChangeError(message)
                   void Promise.resolve(resolveLanEnabled?.())
                     .then((effective) => {
