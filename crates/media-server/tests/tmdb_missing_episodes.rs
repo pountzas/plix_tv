@@ -257,11 +257,7 @@ async fn missing_episode_detail_and_playback_are_not_found() {
         .unwrap();
     assert_eq!(session.status(), StatusCode::NOT_FOUND);
     assert!(
-        state
-            .sessions
-            .lock()
-            .expect("sessions")
-            .is_empty(),
+        state.sessions.lock().expect("sessions").is_empty(),
         "missing episode must not create a playback session"
     );
 

@@ -47,11 +47,7 @@ impl ArtworkSource for FakeShowArtwork {
 mod common;
 use common::local;
 
-async fn attach_episode_media_file(
-    pool: &sqlx::SqlitePool,
-    library_id: &str,
-    episode_id: &str,
-) {
+async fn attach_episode_media_file(pool: &sqlx::SqlitePool, library_id: &str, episode_id: &str) {
     upsert_media_file(
         pool,
         &MediaFileRecord {

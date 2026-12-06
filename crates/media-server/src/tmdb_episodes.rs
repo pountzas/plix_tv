@@ -1,7 +1,5 @@
 use media_core::{stable_episode_id, stable_season_id};
-use media_db::{
-    upsert_tmdb_episode_placeholder, EpisodeRecord, SeasonRecord, ShowRecord,
-};
+use media_db::{upsert_tmdb_episode_placeholder, EpisodeRecord, SeasonRecord, ShowRecord};
 use sqlx::SqlitePool;
 
 use crate::tmdb::TmdbClient;
@@ -18,7 +16,10 @@ pub async fn sync_show_episodes_from_tmdb(
         return;
     };
     for season_number in season_numbers {
-        let Some(episodes) = client.fetch_tv_season_episodes(tmdb_id, season_number).await else {
+        let Some(episodes) = client
+            .fetch_tv_season_episodes(tmdb_id, season_number)
+            .await
+        else {
             continue;
         };
         let season_id = stable_season_id(&show.id, season_number);
@@ -35,7 +36,12 @@ pub async fn sync_show_episodes_from_tmdb(
                 episode_number: episode.episode_number,
                 title: episode.name,
             };
-            let _ = upsert_tmdb_episode_placeholder(pool, show, &season, &row).await;
+            if let Err(err) = upsert_tmdb_episode_placeholder(pool, show, &season, &row).await {
+                eprintln!(
+                    "failed to persist TMDB episode placeholder during library scan: show_id={} season_number={} episode_number={} error={err}",
+                    show.id, season_number, episode.episode_number
+                );
+            }
         }
     }
 }

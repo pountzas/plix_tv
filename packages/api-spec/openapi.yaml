@@ -389,7 +389,9 @@ paths:
         '401':
           description: Missing or invalid bearer (LAN on)
         '404':
-          description: Unknown targetDeviceId
+          description: >
+            Unknown targetDeviceId, unknown media id, or episode id with no media file on disk
+            (for example a TMDB placeholder episode that is marked missing).
         '500':
           $ref: '#/components/responses/InternalError'
 

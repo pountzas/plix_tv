@@ -362,14 +362,10 @@ async fn enrich_shows_from_tmdb(state: &AppState, library_id: &str) {
         let needs_tmdb_id = show.tmdb_id.is_none();
         let needs_poster = !state.posters.contains(&show.id);
         if needs_tmdb_id || needs_poster {
-            let lookup = state
-                .artwork
-                .lookup_show(&show.title, needs_poster)
-                .await;
+            let lookup = state.artwork.lookup_show(&show.title, needs_poster).await;
             if needs_tmdb_id {
                 if let Some(tmdb_id) = lookup.tmdb_id {
-                    if let Err(err) =
-                        set_show_tmdb_id_if_null(&state.pool, &show.id, tmdb_id).await
+                    if let Err(err) = set_show_tmdb_id_if_null(&state.pool, &show.id, tmdb_id).await
                     {
                         eprintln!(
                             "failed to store show tmdb_id during library scan: show_id={} tmdb_id={tmdb_id} error={err}",

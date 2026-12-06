@@ -366,11 +366,13 @@ pub async fn list_season_episode_counts_for_show(
 
     Ok(rows
         .into_iter()
-        .map(|(season_number, episode_count, expected_episode_count)| SeasonEpisodeCount {
-            season_number,
-            episode_count: i32::try_from(episode_count).unwrap_or(i32::MAX),
-            expected_episode_count: i32::try_from(expected_episode_count).unwrap_or(i32::MAX),
-        })
+        .map(
+            |(season_number, episode_count, expected_episode_count)| SeasonEpisodeCount {
+                season_number,
+                episode_count: i32::try_from(episode_count).unwrap_or(i32::MAX),
+                expected_episode_count: i32::try_from(expected_episode_count).unwrap_or(i32::MAX),
+            },
+        )
         .collect())
 }
 
@@ -449,13 +451,15 @@ pub async fn get_next_episode(
     .fetch_optional(pool)
     .await?;
 
-    Ok(row.map(|(id, season_number, episode_number, title)| ShowEpisodeRecord {
-        id,
-        season_number,
-        episode_number,
-        title,
-        missing: false,
-    }))
+    Ok(row.map(
+        |(id, season_number, episode_number, title)| ShowEpisodeRecord {
+            id,
+            season_number,
+            episode_number,
+            title,
+            missing: false,
+        },
+    ))
 }
 
 pub async fn get_episode(pool: &SqlitePool, id: &str) -> Result<Option<EpisodeRecord>, DbError> {
