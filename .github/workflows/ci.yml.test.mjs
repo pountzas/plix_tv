@@ -122,3 +122,17 @@ test('test job path-filters cargo and Android TV steps and caches their builds',
   assert.match(linux, /apps\/mobile\/modules\/plix-pinned-http\/android\/\*\*/)
   assert.doesNotMatch(linux, /name: npm test mobile\s*\n\s*if:/)
 })
+
+test('desktop src-tauri runs fmt and clippy when its paths change', () => {
+  const yaml = readFileSync(workflowPath, 'utf8')
+  const linux = jobBlock(yaml, 'test')
+  assert.match(linux, /apps\/desktop\/src-tauri\/\*\*/)
+  assert.match(
+    linux,
+    /name: desktop tauri fmt\s*\n\s*if:.*steps\.changes\.outputs\.desktop_tauri == 'true'/,
+  )
+  assert.match(
+    linux,
+    /name: desktop tauri clippy\s*\n\s*if:.*steps\.changes\.outputs\.desktop_tauri == 'true'/,
+  )
+})
