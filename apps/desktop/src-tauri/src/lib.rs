@@ -469,6 +469,7 @@ async fn set_lan_enabled(app: tauri::AppHandle, enabled: bool) -> Result<(), Str
         )
     };
 
+    let saved_pref = snapshot.pref;
     let current_effective = tauri::async_runtime::spawn_blocking(move || {
         sidecar::managed_lan_rollback_mode(&snapshot, sidecar::probe_managed_lan_from_health())
     })
@@ -476,6 +477,11 @@ async fn set_lan_enabled(app: tauri::AppHandle, enabled: bool) -> Result<(), Str
     .map_err(|err| format!("LAN status task failed: {err}"))?;
 
     if enabled == current_effective {
+        if sidecar::pref_write_needed(saved_pref, enabled, current_effective) {
+            sidecar::write_lan_enabled(&app_data, enabled).map_err(|err| {
+                sidecar::lan_pref_persist_user_error(enabled, &err)
+            })?;
+        }
         return Ok(());
     }
 

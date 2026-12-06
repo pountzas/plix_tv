@@ -577,6 +577,11 @@ pub fn managed_lan_rollback_mode(snapshot: &EffectiveLanSnapshot, probe_lan: Opt
     effective_lan_enabled_from_snapshot(snapshot, || probe_lan)
 }
 
+/// True when the server already runs `enabled` but the on-disk preference still differs.
+pub fn pref_write_needed(saved_pref: bool, enabled: bool, current_effective: bool) -> bool {
+    enabled == current_effective && saved_pref != enabled
+}
+
 pub fn probe_managed_lan_from_health() -> Option<bool> {
     let response = plix_health_response_once().ok()?;
     if !plix_health_response_is_ok(&response) {
