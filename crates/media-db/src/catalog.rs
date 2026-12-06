@@ -2,12 +2,15 @@ use sqlx::SqlitePool;
 
 use crate::error::DbError;
 
+type MovieRow = (String, String, String, Option<i32>, Option<i32>);
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MovieRecord {
     pub id: String,
     pub library_id: String,
     pub title: String,
     pub year: Option<i32>,
+    pub tmdb_id: Option<i32>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -15,6 +18,7 @@ pub struct ShowRecord {
     pub id: String,
     pub library_id: String,
     pub title: String,
+    pub tmdb_id: Option<i32>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -71,7 +75,7 @@ pub async fn upsert_media_file(pool: &SqlitePool, file: &MediaFileRecord) -> Res
 
 pub async fn upsert_movie(pool: &SqlitePool, movie: &MovieRecord) -> Result<(), DbError> {
     sqlx::query(
-        "INSERT INTO movies (id, library_id, title, year) VALUES ($1, $2, $3, $4)
+        "INSERT INTO movies (id, library_id, title, year, tmdb_id) VALUES ($1, $2, $3, $4, $5)
          ON CONFLICT(id) DO UPDATE SET
            library_id = excluded.library_id,
            title = excluded.title,
@@ -81,39 +85,70 @@ pub async fn upsert_movie(pool: &SqlitePool, movie: &MovieRecord) -> Result<(), 
     .bind(&movie.library_id)
     .bind(&movie.title)
     .bind(movie.year)
+    .bind(movie.tmdb_id)
     .execute(pool)
     .await?;
     Ok(())
 }
 
+pub async fn set_movie_tmdb_id_if_null(
+    pool: &SqlitePool,
+    movie_id: &str,
+    tmdb_id: i32,
+) -> Result<bool, DbError> {
+    let result = sqlx::query("UPDATE movies SET tmdb_id = $1 WHERE id = $2 AND tmdb_id IS NULL")
+        .bind(tmdb_id)
+        .bind(movie_id)
+        .execute(pool)
+        .await?;
+    Ok(result.rows_affected() > 0)
+}
+
+pub async fn set_show_tmdb_id_if_null(
+    pool: &SqlitePool,
+    show_id: &str,
+    tmdb_id: i32,
+) -> Result<bool, DbError> {
+    let result = sqlx::query("UPDATE shows SET tmdb_id = $1 WHERE id = $2 AND tmdb_id IS NULL")
+        .bind(tmdb_id)
+        .bind(show_id)
+        .execute(pool)
+        .await?;
+    Ok(result.rows_affected() > 0)
+}
+
 pub async fn get_movie(pool: &SqlitePool, id: &str) -> Result<Option<MovieRecord>, DbError> {
-    let row: Option<(String, String, String, Option<i32>)> =
-        sqlx::query_as("SELECT id, library_id, title, year FROM movies WHERE id = $1")
+    let row: Option<MovieRow> =
+        sqlx::query_as("SELECT id, library_id, title, year, tmdb_id FROM movies WHERE id = $1")
             .bind(id)
             .fetch_optional(pool)
             .await?;
 
-    Ok(row.map(|(id, library_id, title, year)| MovieRecord {
-        id,
-        library_id,
-        title,
-        year,
-    }))
+    Ok(
+        row.map(|(id, library_id, title, year, tmdb_id)| MovieRecord {
+            id,
+            library_id,
+            title,
+            year,
+            tmdb_id,
+        }),
+    )
 }
 
 pub async fn list_movies(pool: &SqlitePool) -> Result<Vec<MovieRecord>, DbError> {
-    let rows: Vec<(String, String, String, Option<i32>)> =
-        sqlx::query_as("SELECT id, library_id, title, year FROM movies ORDER BY title")
+    let rows: Vec<MovieRow> =
+        sqlx::query_as("SELECT id, library_id, title, year, tmdb_id FROM movies ORDER BY title")
             .fetch_all(pool)
             .await?;
 
     Ok(rows
         .into_iter()
-        .map(|(id, library_id, title, year)| MovieRecord {
+        .map(|(id, library_id, title, year, tmdb_id)| MovieRecord {
             id,
             library_id,
             title,
             year,
+            tmdb_id,
         })
         .collect())
 }
@@ -127,7 +162,7 @@ pub async fn upsert_show_tree(
     let mut tx = pool.begin().await?;
 
     sqlx::query(
-        "INSERT INTO shows (id, library_id, title) VALUES ($1, $2, $3)
+        "INSERT INTO shows (id, library_id, title, tmdb_id) VALUES ($1, $2, $3, $4)
          ON CONFLICT(id) DO UPDATE SET
            library_id = excluded.library_id,
            title = excluded.title",
@@ -135,6 +170,7 @@ pub async fn upsert_show_tree(
     .bind(&show.id)
     .bind(&show.library_id)
     .bind(&show.title)
+    .bind(show.tmdb_id)
     .execute(&mut *tx)
     .await?;
 
@@ -262,32 +298,34 @@ pub async fn list_season_episode_counts_for_show(
 }
 
 pub async fn list_shows(pool: &SqlitePool) -> Result<Vec<ShowRecord>, DbError> {
-    let rows: Vec<(String, String, String)> =
-        sqlx::query_as("SELECT id, library_id, title FROM shows ORDER BY title, id")
+    let rows: Vec<(String, String, String, Option<i32>)> =
+        sqlx::query_as("SELECT id, library_id, title, tmdb_id FROM shows ORDER BY title, id")
             .fetch_all(pool)
             .await?;
 
     Ok(rows
         .into_iter()
-        .map(|(id, library_id, title)| ShowRecord {
+        .map(|(id, library_id, title, tmdb_id)| ShowRecord {
             id,
             library_id,
             title,
+            tmdb_id,
         })
         .collect())
 }
 
 pub async fn get_show(pool: &SqlitePool, id: &str) -> Result<Option<ShowRecord>, DbError> {
-    let row: Option<(String, String, String)> =
-        sqlx::query_as("SELECT id, library_id, title FROM shows WHERE id = $1")
+    let row: Option<(String, String, String, Option<i32>)> =
+        sqlx::query_as("SELECT id, library_id, title, tmdb_id FROM shows WHERE id = $1")
             .bind(id)
             .fetch_optional(pool)
             .await?;
 
-    Ok(row.map(|(id, library_id, title)| ShowRecord {
+    Ok(row.map(|(id, library_id, title, tmdb_id)| ShowRecord {
         id,
         library_id,
         title,
+        tmdb_id,
     }))
 }
 

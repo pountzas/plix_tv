@@ -2,7 +2,7 @@ use std::future::Future;
 use std::pin::Pin;
 use std::time::Duration;
 
-use crate::artwork::ArtworkSource;
+use crate::artwork::{ArtworkLookup, ArtworkSource};
 
 /// Environment variable for the TMDB v4 API Read Access Token.
 ///
@@ -60,9 +60,14 @@ impl TmdbClient {
         self
     }
 
-    pub async fn fetch_poster(&self, title: &str, year: Option<u16>) -> Option<Vec<u8>> {
-        let key = self.api_key.as_ref()?;
-        let mut url = reqwest::Url::parse(&format!("{}/search/movie", self.api_base)).ok()?;
+    pub async fn fetch_movie_lookup(&self, title: &str, year: Option<u16>) -> ArtworkLookup {
+        let Some(key) = self.api_key.as_ref() else {
+            return ArtworkLookup::empty();
+        };
+        let mut url = match reqwest::Url::parse(&format!("{}/search/movie", self.api_base)) {
+            Ok(url) => url,
+            Err(_) => return ArtworkLookup::empty(),
+        };
         {
             let mut pairs = url.query_pairs_mut();
             pairs.append_pair("query", title);
@@ -70,23 +75,64 @@ impl TmdbClient {
                 pairs.append_pair("year", &year.to_string());
             }
         }
-        let body = self.authorized_get(key, url).await?;
-        let parsed: SearchResponse = serde_json::from_str(&body).ok()?;
-        let poster_path = choose_poster_path(parsed.results, year)?;
-        self.download_poster(poster_path).await
+        let Some(body) = self.authorized_get(key, url).await else {
+            return ArtworkLookup::empty();
+        };
+        let parsed: SearchResponse = match serde_json::from_str(&body) {
+            Ok(parsed) => parsed,
+            Err(_) => return ArtworkLookup::empty(),
+        };
+        let Some((tmdb_id, poster_path)) = choose_movie_hit(parsed.results, year) else {
+            return ArtworkLookup::empty();
+        };
+        let poster_bytes = match poster_path {
+            Some(path) => self.download_poster(path).await,
+            None => None,
+        };
+        ArtworkLookup {
+            poster_bytes,
+            tmdb_id: Some(tmdb_id),
+        }
     }
 
-    pub async fn fetch_show_poster(&self, title: &str) -> Option<Vec<u8>> {
-        let key = self.api_key.as_ref()?;
-        let mut url = reqwest::Url::parse(&format!("{}/search/tv", self.api_base)).ok()?;
+    pub async fn fetch_show_lookup(&self, title: &str) -> ArtworkLookup {
+        let Some(key) = self.api_key.as_ref() else {
+            return ArtworkLookup::empty();
+        };
+        let mut url = match reqwest::Url::parse(&format!("{}/search/tv", self.api_base)) {
+            Ok(url) => url,
+            Err(_) => return ArtworkLookup::empty(),
+        };
         {
             let mut pairs = url.query_pairs_mut();
             pairs.append_pair("query", title);
         }
-        let body = self.authorized_get(key, url).await?;
-        let parsed: TvSearchResponse = serde_json::from_str(&body).ok()?;
-        let poster_path = choose_tv_poster_path(parsed.results)?;
-        self.download_poster(poster_path).await
+        let Some(body) = self.authorized_get(key, url).await else {
+            return ArtworkLookup::empty();
+        };
+        let parsed: TvSearchResponse = match serde_json::from_str(&body) {
+            Ok(parsed) => parsed,
+            Err(_) => return ArtworkLookup::empty(),
+        };
+        let Some((tmdb_id, poster_path)) = choose_tv_hit(parsed.results) else {
+            return ArtworkLookup::empty();
+        };
+        let poster_bytes = match poster_path {
+            Some(path) => self.download_poster(path).await,
+            None => None,
+        };
+        ArtworkLookup {
+            poster_bytes,
+            tmdb_id: Some(tmdb_id),
+        }
+    }
+
+    pub async fn fetch_poster(&self, title: &str, year: Option<u16>) -> Option<Vec<u8>> {
+        self.fetch_movie_lookup(title, year).await.poster_bytes
+    }
+
+    pub async fn fetch_show_poster(&self, title: &str) -> Option<Vec<u8>> {
+        self.fetch_show_lookup(title).await.poster_bytes
     }
 
     async fn authorized_get(&self, key: &str, url: reqwest::Url) -> Option<String> {
@@ -138,45 +184,61 @@ struct TvSearchResponse {
 
 #[derive(serde::Deserialize)]
 struct SearchHit {
+    id: i32,
     release_date: Option<String>,
     poster_path: Option<String>,
 }
 
 #[derive(serde::Deserialize)]
 struct TvSearchHit {
+    id: i32,
     #[serde(rename = "first_air_date")]
     _first_air_date: Option<String>,
     poster_path: Option<String>,
 }
 
-fn choose_poster_path(results: Vec<SearchHit>, year: Option<u16>) -> Option<String> {
-    let with_poster: Vec<(Option<String>, String)> = results
+fn choose_movie_hit(results: Vec<SearchHit>, year: Option<u16>) -> Option<(i32, Option<String>)> {
+    let candidates: Vec<(i32, Option<String>, Option<String>)> = results
         .into_iter()
-        .filter_map(|hit| {
-            let path = hit.poster_path?;
-            poster_path_ok(&path).then_some((hit.release_date, path))
+        .map(|hit| {
+            let poster_path = hit.poster_path.filter(|path| poster_path_ok(path));
+            (hit.id, hit.release_date, poster_path)
         })
         .collect();
     if let Some(year) = year {
         let prefix = year.to_string();
-        if let Some((_, path)) = with_poster.iter().find(|(date, _)| {
+        if let Some((id, _, poster_path)) = candidates.iter().find(|(_, date, _)| {
             date.as_ref()
                 .is_some_and(|value| value.starts_with(&prefix))
         }) {
-            return Some(path.clone());
+            return Some((*id, poster_path.clone()));
         }
     }
-    with_poster.into_iter().next().map(|(_, path)| path)
+    let with_poster = candidates
+        .iter()
+        .find(|(_, _, poster_path)| poster_path.is_some());
+    if let Some((id, _, poster_path)) = with_poster {
+        return Some((*id, poster_path.clone()));
+    }
+    candidates
+        .into_iter()
+        .next()
+        .map(|(id, _, poster_path)| (id, poster_path))
 }
 
-fn choose_tv_poster_path(results: Vec<TvSearchHit>) -> Option<String> {
-    results
+fn choose_tv_hit(results: Vec<TvSearchHit>) -> Option<(i32, Option<String>)> {
+    let candidates: Vec<(i32, Option<String>)> = results
         .into_iter()
-        .filter_map(|hit| {
-            let path = hit.poster_path?;
-            poster_path_ok(&path).then_some(path)
+        .map(|hit| {
+            let poster_path = hit.poster_path.filter(|path| poster_path_ok(path));
+            (hit.id, poster_path)
         })
-        .next()
+        .collect();
+    candidates
+        .iter()
+        .find(|(_, poster_path)| poster_path.is_some())
+        .map(|(id, poster_path)| (*id, poster_path.clone()))
+        .or_else(|| candidates.into_iter().next())
 }
 
 fn poster_path_ok(path: &str) -> bool {
@@ -204,6 +266,21 @@ fn http_client_with(timeout: Duration) -> reqwest::Client {
 }
 
 impl ArtworkSource for TmdbClient {
+    fn lookup_movie<'a>(
+        &'a self,
+        title: &'a str,
+        year: Option<u16>,
+    ) -> Pin<Box<dyn Future<Output = ArtworkLookup> + Send + 'a>> {
+        Box::pin(async move { self.fetch_movie_lookup(title, year).await })
+    }
+
+    fn lookup_show<'a>(
+        &'a self,
+        title: &'a str,
+    ) -> Pin<Box<dyn Future<Output = ArtworkLookup> + Send + 'a>> {
+        Box::pin(async move { self.fetch_show_lookup(title).await })
+    }
+
     fn poster_bytes<'a>(
         &'a self,
         title: &'a str,
@@ -349,7 +426,7 @@ mod tests {
             return StatusCode::INTERNAL_SERVER_ERROR.into_response();
         }
         let body = if path.contains("The+Bear") || path.contains("The%20Bear") {
-            r#"{"results":[{"name":"The Bear","first_air_date":"2022-06-23","poster_path":"/tv-poster.jpg"}]}"#
+            r#"{"results":[{"id":136315,"name":"The Bear","first_air_date":"2022-06-23","poster_path":"/tv-poster.jpg"}]}"#
         } else {
             r#"{"results":[]}"#
         };
@@ -382,7 +459,7 @@ mod tests {
             return StatusCode::INTERNAL_SERVER_ERROR.into_response();
         }
         let body = if path.contains("query=Heat") {
-            r#"{"results":[{"title":"Heat","release_date":"1995-12-15","poster_path":"/poster.jpg"}]}"#
+            r#"{"results":[{"id":949,"title":"Heat","release_date":"1995-12-15","poster_path":"/poster.jpg"}]}"#
         } else {
             r#"{"results":[]}"#
         };

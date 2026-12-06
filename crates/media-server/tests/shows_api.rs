@@ -269,6 +269,7 @@ async fn get_show_episodes_orders_by_season_then_episode() {
     let show = ShowRecord {
         id: stable_show_id(&library_id, "Order Show"),
         library_id: library_id.clone(),
+        tmdb_id: None,
         title: "Order Show".to_string(),
     };
     // Inserted deliberately out of order: S02E01, S01E10, S01E02.
@@ -373,6 +374,7 @@ async fn get_show_detail_returns_seasons_and_counts() {
     let show = ShowRecord {
         id: stable_show_id(&library_id, "Detail Show"),
         library_id: library_id.clone(),
+        tmdb_id: None,
         title: "Detail Show".to_string(),
     };
     for (season_number, episode_numbers) in [(1, &[2, 10][..]), (2, &[1][..])] {
@@ -476,6 +478,7 @@ async fn get_show_list_includes_season_and_episode_counts_for_multi_season_show(
     let show = ShowRecord {
         id: stable_show_id(&library_id, "Grid Show"),
         library_id: library_id.clone(),
+        tmdb_id: None,
         title: "Grid Show".to_string(),
     };
     for (season_number, episode_numbers) in [(1, &[1, 2][..]), (2, &[1][..]), (3, &[1, 2, 3][..])] {
@@ -556,6 +559,7 @@ async fn episode_list_includes_progress_and_watched() {
     let show = ShowRecord {
         id: stable_show_id(&library_id, "Progress Show"),
         library_id: library_id.clone(),
+        tmdb_id: None,
         title: "Progress Show".to_string(),
     };
     let season = SeasonRecord {
@@ -644,6 +648,7 @@ async fn show_detail_includes_resume_episode_id() {
     let show = ShowRecord {
         id: stable_show_id(&library_id, "Resume Show"),
         library_id: library_id.clone(),
+        tmdb_id: None,
         title: "Resume Show".to_string(),
     };
     let season = SeasonRecord {
@@ -709,6 +714,7 @@ async fn next_episode_crosses_season_and_204_after_last() {
     let show = ShowRecord {
         id: stable_show_id(&library_id, "Next Show"),
         library_id: library_id.clone(),
+        tmdb_id: None,
         title: "Next Show".to_string(),
     };
     let s1 = SeasonRecord {

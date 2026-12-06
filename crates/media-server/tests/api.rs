@@ -139,6 +139,7 @@ async fn list_movies_after_insert() {
             library_id: "lib-1".to_string(),
             title: "Heat".to_string(),
             year: Some(1995),
+            tmdb_id: None,
         },
     )
     .await

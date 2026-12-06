@@ -100,6 +100,7 @@ async fn movie_list_poster_url_follows_in_memory_store() {
             library_id: "lib-1".to_string(),
             title: "Heat".to_string(),
             year: Some(1995),
+            tmdb_id: None,
         },
     )
     .await
@@ -111,6 +112,7 @@ async fn movie_list_poster_url_follows_in_memory_store() {
             library_id: "lib-1".to_string(),
             title: "Plain".to_string(),
             year: None,
+            tmdb_id: None,
         },
     )
     .await

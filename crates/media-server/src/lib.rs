@@ -18,7 +18,7 @@ mod tools;
 mod transcode;
 
 pub use app::app;
-pub use artwork::{ArtworkSource, ProviderArtwork};
+pub use artwork::{ArtworkLookup, ArtworkSource, ProviderArtwork};
 pub use config::{
     default_lan_bind_host, detect_lan_bind_ipv4, poster_dir_for, updates_dir_for, ServerConfig,
 };
