@@ -478,9 +478,8 @@ async fn set_lan_enabled(app: tauri::AppHandle, enabled: bool) -> Result<(), Str
 
     if enabled == current_effective {
         if sidecar::pref_write_needed(saved_pref, enabled, current_effective) {
-            sidecar::write_lan_enabled(&app_data, enabled).map_err(|err| {
-                sidecar::lan_pref_persist_user_error(enabled, &err)
-            })?;
+            sidecar::write_lan_enabled(&app_data, enabled)
+                .map_err(|err| sidecar::lan_pref_persist_user_error(enabled, &err))?;
         }
         return Ok(());
     }
