@@ -135,9 +135,8 @@ fun seasonSummaryFor(
 
 fun showExpectedEpisodeCount(
     detailExpected: Int?,
-    showOnDiskEpisodeCount: Int,
     showExpectedEpisodeCount: Int,
-): Int = detailExpected ?: showOnDiskEpisodeCount
+): Int = detailExpected ?: showExpectedEpisodeCount
 
 fun episodeStartPositionMs(episode: EpisodeDto, fromStart: Boolean): Long {
     if (episode.missing || fromStart || episode.watched) {

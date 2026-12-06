@@ -85,6 +85,7 @@ import tv.plix.ui.playbackModeJsonFromStreamUrl
 import tv.plix.ui.playbackModeLabel
 import tv.plix.ui.MovieDetailScreen
 import tv.plix.ui.ShowEpisodesScreen
+import tv.plix.ui.showExpectedEpisodeCount
 import tv.plix.ui.movieStartPositionMs
 import tv.plix.ui.buildSettingsContent
 import tv.plix.updates.ApkDownloader
@@ -835,13 +836,10 @@ fun PlixTvApp(
                 seasonCount = detail?.seasonCount ?: show.seasonCount,
                 episodeCount = detail?.episodeCount ?: show.episodeCount,
                 expectedEpisodeCount =
-                    detail?.let { showDetail ->
-                        if (showDetail.expectedEpisodeCount > 0) {
-                            showDetail.expectedEpisodeCount
-                        } else {
-                            showDetail.episodeCount
-                        }
-                    } ?: show.episodeCount,
+                    showExpectedEpisodeCount(
+                        detailExpected = detail?.expectedEpisodeCount,
+                        showExpectedEpisodeCount = show.expectedEpisodeCount,
+                    ),
                 posterUrl = detail?.posterUrl ?: show.posterUrl,
                 baseUrl = clients.baseUrl,
                 token = storedDevice?.token,

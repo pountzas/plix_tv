@@ -59,6 +59,7 @@ data class ShowDto(
     val posterUrl: String? = null,
     val seasonCount: Int = 0,
     val episodeCount: Int = 0,
+    val expectedEpisodeCount: Int = 0,
 )
 
 @Serializable

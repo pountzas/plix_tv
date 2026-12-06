@@ -45,7 +45,6 @@ class ShowDetailCopyTest {
             28,
             showExpectedEpisodeCount(
                 detailExpected = null,
-                showOnDiskEpisodeCount = 24,
                 showExpectedEpisodeCount = 28,
             ),
         )
