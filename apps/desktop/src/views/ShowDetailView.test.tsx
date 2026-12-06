@@ -11,9 +11,10 @@ const showDetail: ShowDetailDto = {
   posterUrl: null,
   seasonCount: 2,
   episodeCount: 4,
+  expectedEpisodeCount: 5,
   seasons: [
-    { seasonNumber: 1, episodeCount: 2 },
-    { seasonNumber: 2, episodeCount: 2 },
+    { seasonNumber: 1, episodeCount: 2, expectedEpisodeCount: 3 },
+    { seasonNumber: 2, episodeCount: 2, expectedEpisodeCount: 2 },
   ],
   resumeEpisodeId: 'ep-s2e4',
 }
@@ -24,6 +25,7 @@ const episodes: EpisodeDto[] = [
     seasonNumber: 1,
     episodeNumber: 1,
     title: 'Pilot',
+    missing: false,
     progressMs: 0,
     watched: false,
     durationMs: null,
@@ -33,8 +35,19 @@ const episodes: EpisodeDto[] = [
     seasonNumber: 1,
     episodeNumber: 2,
     title: null,
+    missing: false,
     progressMs: 0,
     watched: true,
+    durationMs: null,
+  },
+  {
+    id: 'ep-s1e3-missing',
+    seasonNumber: 1,
+    episodeNumber: 3,
+    title: 'Sundae',
+    missing: true,
+    progressMs: 0,
+    watched: false,
     durationMs: null,
   },
   {
@@ -42,6 +55,7 @@ const episodes: EpisodeDto[] = [
     seasonNumber: 2,
     episodeNumber: 3,
     title: 'Menus',
+    missing: false,
     progressMs: 0,
     watched: false,
     durationMs: null,
@@ -51,6 +65,7 @@ const episodes: EpisodeDto[] = [
     seasonNumber: 2,
     episodeNumber: 4,
     title: 'Forks',
+    missing: false,
     progressMs: 120_000,
     watched: false,
     durationMs: 3_600_000,
@@ -81,7 +96,11 @@ function baseClient(overrides: Partial<PlixClient> = {}): PlixClient {
     checkHealth: vi.fn(),
     listDevices: vi.fn().mockResolvedValue([]),
     deleteDevice: vi.fn(),
-    getServerInfo: vi.fn(),
+    getServerInfo: vi.fn().mockResolvedValue({
+      name: 'NIKOS-PC',
+      version: '0.1.0',
+      apiVersion: '1',
+    }),
     ...overrides,
   }
 }
@@ -112,7 +131,7 @@ describe('ShowDetailView', () => {
     renderShowDetail(baseClient())
 
     expect(await screen.findByRole('heading', { name: 'The Bear' })).toBeTruthy()
-    expect(screen.getByText('2 seasons · 4 episodes')).toBeTruthy()
+    expect(screen.getByText('2 seasons · 4/5 episodes')).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Resume S2 E4' })).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Play from start' })).toBeTruthy()
     expect(screen.getByRole('tab', { name: 'Season 1', selected: true })).toBeTruthy()
@@ -209,6 +228,21 @@ describe('ShowDetailView', () => {
     await waitFor(() => {
       expect((playButton as HTMLButtonElement).disabled).toBe(false)
     })
+  })
+
+  it('renders missing episodes without play controls and on-disk/expected meta', async () => {
+    const createPlaybackSession = vi.fn()
+    renderShowDetail(baseClient({ createPlaybackSession }))
+
+    expect(await screen.findByText('2 seasons · 4/5 episodes')).toBeTruthy()
+    expect(screen.getByText('Missing')).toBeTruthy()
+    expect(screen.getByText('Not on NIKOS-PC, from TMDB')).toBeTruthy()
+    expect(screen.getByText('S1 E3 Sundae')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: /Play S1 E3/ })).toBeNull()
+
+    const missingRow = screen.getByLabelText('S1 E3 Sundae, missing')
+    fireEvent.click(missingRow)
+    expect(createPlaybackSession).not.toHaveBeenCalled()
   })
 
   it('resume plays the saved episode at progressMs', async () => {

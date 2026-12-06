@@ -6,12 +6,14 @@ import { resolvePlayableUrl, type PlayOptions } from '../lib/playback'
 import { joinStreamUrl } from '../lib/urls'
 import { showTitleInitials } from './showBrowse'
 import {
+  episodeMissingReason,
   episodeProgressTag,
   episodeRowTitle,
   episodesForSeason,
   findEpisodeById,
   firstEpisode,
   formatShowMeta,
+  isPlayableEpisode,
   resumeButtonLabel,
 } from './showDetail'
 
@@ -60,6 +62,38 @@ function ShowDetailPoster({
     >
       {showTitleInitials(title)}
     </div>
+  )
+}
+
+function MissingEpisodeRow({
+  episode,
+  serverName,
+}: {
+  episode: EpisodeDto
+  serverName: string
+}) {
+  const title = episodeRowTitle(episode)
+  return (
+    <li
+      className="show-detail__episode show-detail__episode--missing"
+      aria-label={`${title}, missing`}
+    >
+      <div
+        className="show-detail__episode-thumb show-detail__episode-thumb--missing"
+        aria-hidden="true"
+      />
+      <div className="show-detail__episode-body">
+        <div className="show-detail__episode-main">
+          <span className="show-detail__episode-title">{title}</span>
+          <span className="show-detail__tag show-detail__tag--missing">
+            Missing
+          </span>
+        </div>
+        <p className="show-detail__episode-missing-note">
+          {episodeMissingReason(serverName)}
+        </p>
+      </div>
+    </li>
   )
 }
 
@@ -121,6 +155,11 @@ export function ShowDetailView({
     queryFn: () => client.listShowEpisodes(showId),
   })
 
+  const serverInfoQuery = useQuery({
+    queryKey: ['server-info'],
+    queryFn: () => client.getServerInfo(),
+  })
+
   const seasonNumbers = useMemo(() => {
     const seasons = showQuery.data?.seasons ?? []
     return seasons.map((season) => season.seasonNumber)
@@ -175,8 +214,13 @@ export function ShowDetailView({
   const playPending = playMutation.isPending
 
   const playEpisode = (episode: EpisodeDto, fromStart = true) => {
+    if (!isPlayableEpisode(episode)) {
+      return
+    }
     playMutation.mutate({ episode, fromStart })
   }
+
+  const serverName = serverInfoQuery.data?.name ?? 'server'
 
   if (showQuery.isPending || episodesQuery.isPending) {
     return (
@@ -221,7 +265,11 @@ export function ShowDetailView({
         <div className="show-detail__heading">
           <h1>{show.title}</h1>
           <p className="show-detail__meta">
-            {formatShowMeta(show.seasonCount, show.episodeCount)}
+            {formatShowMeta(
+              show.seasonCount,
+              show.episodeCount,
+              show.expectedEpisodeCount,
+            )}
           </p>
           <div className="show-detail__actions">
             {resumeEpisode != null ? (
@@ -274,14 +322,22 @@ export function ShowDetailView({
       ) : null}
 
       <ul className="show-detail__episodes">
-        {visibleEpisodes.map((episode) => (
-          <EpisodeRow
-            key={episode.id}
-            episode={episode}
-            playDisabled={playPending}
-            onPlay={(row) => { playEpisode(row, true); }}
-          />
-        ))}
+        {visibleEpisodes.map((episode) =>
+          episode.missing ? (
+            <MissingEpisodeRow
+              key={episode.id}
+              episode={episode}
+              serverName={serverName}
+            />
+          ) : (
+            <EpisodeRow
+              key={episode.id}
+              episode={episode}
+              playDisabled={playPending}
+              onPlay={(row) => { playEpisode(row, true); }}
+            />
+          ),
+        )}
       </ul>
     </section>
   )

@@ -1,13 +1,34 @@
 import type { EpisodeDto } from '../api/types'
 import { formatSeasonCount } from './showBrowse'
 
+function formatEpisodeCountLabel(
+  episodeCount: number,
+  expectedEpisodeCount?: number,
+): string {
+  if (
+    expectedEpisodeCount != null &&
+    expectedEpisodeCount !== episodeCount
+  ) {
+    const noun = expectedEpisodeCount === 1 ? 'episode' : 'episodes'
+    return `${episodeCount}/${expectedEpisodeCount} ${noun}`
+  }
+  return episodeCount === 1 ? '1 episode' : `${episodeCount} episodes`
+}
+
 export function formatShowMeta(
   seasonCount: number,
   episodeCount: number,
+  expectedEpisodeCount?: number,
 ): string {
-  const episodeLabel =
-    episodeCount === 1 ? '1 episode' : `${episodeCount} episodes`
-  return `${formatSeasonCount(seasonCount)} · ${episodeLabel}`
+  return `${formatSeasonCount(seasonCount)} · ${formatEpisodeCountLabel(episodeCount, expectedEpisodeCount)}`
+}
+
+export function isPlayableEpisode(episode: EpisodeDto): boolean {
+  return !episode.missing
+}
+
+export function episodeMissingReason(serverName: string): string {
+  return `Not on ${serverName}, from TMDB`
 }
 
 export function episodeRowTitle(episode: EpisodeDto): string {
@@ -33,6 +54,9 @@ function formatMinutesLeft(remainingMs: number): string {
 }
 
 export function episodeProgressTag(episode: EpisodeDto): string | null {
+  if (episode.missing) {
+    return null
+  }
   if (episode.watched) {
     return 'Watched'
   }
@@ -59,7 +83,11 @@ export function findEpisodeById(
   if (episodeId == null) {
     return null
   }
-  return episodes.find((episode) => episode.id === episodeId) ?? null
+  const episode = episodes.find((row) => row.id === episodeId) ?? null
+  if (episode?.missing) {
+    return null
+  }
+  return episode
 }
 
 export function resumeButtonLabel(episode: EpisodeDto): string {
@@ -67,10 +95,11 @@ export function resumeButtonLabel(episode: EpisodeDto): string {
 }
 
 export function firstEpisode(episodes: EpisodeDto[]): EpisodeDto | null {
-  if (episodes.length === 0) {
+  const playable = episodes.filter((episode) => isPlayableEpisode(episode))
+  if (playable.length === 0) {
     return null
   }
-  return [...episodes].sort((left, right) => {
+  return [...playable].sort((left, right) => {
     if (left.seasonNumber !== right.seasonNumber) {
       return left.seasonNumber - right.seasonNumber
     }
