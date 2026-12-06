@@ -539,6 +539,133 @@ describe('browse and play UI', () => {
     })
   })
 
+  it('re_enables_lan_toggle_when_change_callback_throws_synchronously', async () => {
+    const onLanEnabledChange = vi.fn(() => {
+      throw new Error('sync boom')
+    })
+    const client = createFakeClient()
+    render(
+      <QueryClientProvider
+        client={
+          new QueryClient({
+            defaultOptions: {
+              queries: { retry: false },
+              mutations: { retry: false },
+            },
+          })
+        }
+      >
+        <App
+          client={client}
+          baseUrl="http://127.0.0.1:32400"
+          onLanEnabledChange={onLanEnabledChange}
+          resolveSidecarStartup={async () => ({ phase: 'ready_managed' })}
+        />
+      </QueryClientProvider>,
+    )
+
+    await openSidebarView(/Server & devices/)
+    const lanToggle = screen.getByLabelText('Allow devices on my network')
+    fireEvent.click(lanToggle)
+
+    expect(
+      await screen.findByRole('alert', { name: '' }),
+    ).toHaveTextContent('sync boom')
+    await waitFor(() => {
+      expect(lanToggle).not.toBeDisabled()
+    })
+  })
+
+  it('keeps_lan_toggle_disabled_until_recovery_probe_finishes', async () => {
+    let resolveEffective: ((value: boolean) => void) | undefined
+    const resolveLanEnabled = vi.fn(
+      () =>
+        new Promise<boolean>((resolve) => {
+          resolveEffective = resolve
+        }),
+    )
+    const onLanEnabledChange = vi
+      .fn()
+      .mockRejectedValue(new Error('cannot save LAN preference'))
+    const client = createFakeClient()
+    render(
+      <QueryClientProvider
+        client={
+          new QueryClient({
+            defaultOptions: {
+              queries: { retry: false },
+              mutations: { retry: false },
+            },
+          })
+        }
+      >
+        <App
+          client={client}
+          baseUrl="http://127.0.0.1:32400"
+          onLanEnabledChange={onLanEnabledChange}
+          resolveLanEnabled={resolveLanEnabled}
+          resolveSidecarStartup={async () => ({ phase: 'ready_managed' })}
+        />
+      </QueryClientProvider>,
+    )
+
+    await openSidebarView(/Server & devices/)
+    const lanToggle = screen.getByLabelText('Allow devices on my network')
+    fireEvent.click(lanToggle)
+
+    await waitFor(() => {
+      expect(onLanEnabledChange).toHaveBeenCalledTimes(1)
+    })
+    expect(lanToggle).toBeDisabled()
+    resolveEffective?.(true)
+    await waitFor(() => {
+      expect(lanToggle).not.toBeDisabled()
+      expect(lanToggle).toBeChecked()
+    })
+  })
+
+  it('syncs_lan_toggle_to_effective_enabled_when_rejected_starting_from_enabled', async () => {
+    const onLanEnabledChange = vi
+      .fn()
+      .mockRejectedValue(new Error('cannot save LAN preference'))
+    const resolveLanEnabled = vi.fn().mockResolvedValue(true)
+    const client = createFakeClient()
+    render(
+      <QueryClientProvider
+        client={
+          new QueryClient({
+            defaultOptions: {
+              queries: { retry: false },
+              mutations: { retry: false },
+            },
+          })
+        }
+      >
+        <App
+          client={client}
+          baseUrl="http://127.0.0.1:32400"
+          initialLanEnabled={true}
+          onLanEnabledChange={onLanEnabledChange}
+          resolveLanEnabled={resolveLanEnabled}
+          resolveSidecarStartup={async () => ({ phase: 'ready_managed' })}
+        />
+      </QueryClientProvider>,
+    )
+
+    await openSidebarView(/Server & devices/)
+    const lanToggle = screen.getByLabelText('Allow devices on my network')
+    expect(lanToggle).toBeChecked()
+    fireEvent.click(lanToggle)
+
+    await waitFor(() => {
+      expect(onLanEnabledChange).toHaveBeenCalledWith(false)
+    })
+    await waitFor(() => {
+      expect(resolveLanEnabled).toHaveBeenCalledTimes(1)
+      expect(lanToggle).toBeChecked()
+    })
+  })
+
   it('syncs_lan_toggle_to_effective_mode_when_change_is_rejected', async () => {
     const onLanEnabledChange = vi
       .fn()
