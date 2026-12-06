@@ -985,6 +985,13 @@ mod tests {
     }
 
     #[test]
+    fn pref_write_needed_when_pref_differs_at_matching_effective_mode() {
+        assert!(pref_write_needed(true, false, false));
+        assert!(!pref_write_needed(false, false, false));
+        assert!(!pref_write_needed(true, false, true));
+    }
+
+    #[test]
     fn set_lan_enabled_precheck_rejects_while_startup_is_starting() {
         assert!(set_lan_enabled_precheck(SidecarStartupPhase::Starting, false).is_err());
     }
