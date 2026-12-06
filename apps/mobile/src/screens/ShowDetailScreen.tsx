@@ -10,7 +10,12 @@ import {
 } from 'react-native'
 import { StateView } from '../components/StateView'
 import { createClient } from '../api/client'
-import type { EpisodeDto, MediaKindDto, PlixClient } from '../api/types'
+import type {
+  EpisodeDto,
+  MediaKindDto,
+  PlixClient,
+  SeasonSummaryDto,
+} from '../api/types'
 import {
   loadPairing,
   type KeyValueStore,
@@ -22,11 +27,12 @@ import { PosterTile } from './MoviesGrid'
 import { libraryLoadingCopy } from './libraryState'
 import {
   episodeListHeading,
-  episodeProgressTag,
+  episodeRowTag,
   episodeRowTitle,
   episodesForSeason,
   findEpisodeById,
   formatShowMeta,
+  isEpisodePlayable,
   resumeButtonLabel,
 } from './showDetail'
 
@@ -45,6 +51,7 @@ type ShowDetailScreenProps = {
   client?: PlixClient
 }
 
+// fallow-ignore-next-line complexity -- screen composes pairing, queries, and episode list; EpisodeRow handles row UI
 export function ShowDetailScreen({
   showId,
   onBack,
@@ -117,7 +124,7 @@ export function ShowDetailScreen({
   })
 
   const seasonNumbers = useMemo(() => {
-    const seasons = showQuery.data?.seasons ?? []
+    const seasons: SeasonSummaryDto[] = showQuery.data?.seasons ?? []
     if (seasons.length > 0) {
       return seasons.map((season) => season.seasonNumber)
     }
@@ -135,10 +142,14 @@ export function ShowDetailScreen({
     [episodesQuery.data, activeSeason],
   )
 
-  const resumeEpisode = findEpisodeById(
+  const resumeEpisodeCandidate = findEpisodeById(
     episodesQuery.data ?? [],
     showQuery.data?.resumeEpisodeId,
   )
+  const resumeEpisode =
+    resumeEpisodeCandidate !== null && isEpisodePlayable(resumeEpisodeCandidate)
+      ? resumeEpisodeCandidate
+      : null
 
   if (client === null) {
     return (
@@ -174,7 +185,11 @@ export function ShowDetailScreen({
   }
 
   const show = showQuery.data
-  const meta = formatShowMeta(show.seasonCount, show.episodeCount)
+  const meta = formatShowMeta(
+    show.seasonCount,
+    show.episodeCount,
+    show.expectedEpisodeCount,
+  )
 
   return (
     <ScrollView style={styles.container} contentContainerStyle={styles.content}>
@@ -265,7 +280,52 @@ function EpisodeRow({
   onPlay: ShowDetailScreenProps['onPlay']
   onPlayOnTv: ShowDetailScreenProps['onPlayOnTv']
 }) {
-  const tag = episodeProgressTag(episode)
+  const tag = episodeRowTag(episode)
+  const rowContent = (
+    <>
+      <Text
+        style={[styles.episodeCode, episode.missing ? styles.episodeTextMuted : null]}
+      >
+        E{episode.episodeNumber}
+      </Text>
+      <View style={styles.episodeMain}>
+        <Text
+          style={[styles.episodeTitle, episode.missing ? styles.episodeTextMuted : null]}
+        >
+          {episodeListHeading(episode)}
+        </Text>
+        <Text style={styles.episodeSubtitle}>{episodeRowTitle(episode)}</Text>
+      </View>
+      {tag !== null ? (
+        <Text
+          style={[
+            styles.episodeTag,
+            tag === 'Watched'
+              ? styles.episodeTagWatched
+              : tag === 'Missing'
+                ? styles.episodeTagMissing
+                : styles.episodeTagResume,
+          ]}
+        >
+          {tag}
+        </Text>
+      ) : null}
+    </>
+  )
+
+  if (!isEpisodePlayable(episode)) {
+    return (
+      <View
+        style={[styles.episodeRow, styles.episodeRowMissing]}
+        accessible
+        accessibilityLabel={`${episodeRowTitle(episode)}, Missing`}
+        accessibilityState={{ disabled: true }}
+      >
+        {rowContent}
+      </View>
+    )
+  }
+
   return (
     <Pressable
       style={styles.episodeRow}
@@ -277,21 +337,7 @@ function EpisodeRow({
         onPlayOnTv(episode.id, 'episode')
       }}
     >
-      <Text style={styles.episodeCode}>E{episode.episodeNumber}</Text>
-      <View style={styles.episodeMain}>
-        <Text style={styles.episodeTitle}>{episodeListHeading(episode)}</Text>
-        <Text style={styles.episodeSubtitle}>{episodeRowTitle(episode)}</Text>
-      </View>
-      {tag !== null ? (
-        <Text
-          style={[
-            styles.episodeTag,
-            tag === 'Watched' ? styles.episodeTagWatched : styles.episodeTagResume,
-          ]}
-        >
-          {tag}
-        </Text>
-      ) : null}
+      {rowContent}
     </Pressable>
   )
 }
@@ -395,6 +441,12 @@ const styles = StyleSheet.create({
     borderBottomColor: colors.border,
     gap: spacing.sm,
   },
+  episodeRowMissing: {
+    opacity: 0.85,
+  },
+  episodeTextMuted: {
+    color: colors.textMuted,
+  },
   episodeCode: {
     fontFamily: fonts.mono,
     fontSize: typography.size.caption,
@@ -426,5 +478,8 @@ const styles = StyleSheet.create({
   },
   episodeTagResume: {
     color: colors.accent,
+  },
+  episodeTagMissing: {
+    color: colors.textMuted,
   },
 })

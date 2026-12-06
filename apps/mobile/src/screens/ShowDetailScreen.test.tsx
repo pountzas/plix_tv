@@ -21,9 +21,10 @@ const showDetail: ShowDetailDto = {
   posterUrl: null,
   seasonCount: 2,
   episodeCount: 4,
+  expectedEpisodeCount: 5,
   seasons: [
-    { seasonNumber: 1, episodeCount: 2 },
-    { seasonNumber: 2, episodeCount: 2 },
+    { seasonNumber: 1, episodeCount: 2, expectedEpisodeCount: 2 },
+    { seasonNumber: 2, episodeCount: 2, expectedEpisodeCount: 3 },
   ],
   resumeEpisodeId: 'ep-s2e4',
 }
@@ -34,6 +35,7 @@ const episodes: EpisodeDto[] = [
     seasonNumber: 1,
     episodeNumber: 2,
     title: null,
+    missing: false,
     progressMs: 0,
     watched: true,
     durationMs: null,
@@ -43,21 +45,37 @@ const episodes: EpisodeDto[] = [
     seasonNumber: 2,
     episodeNumber: 4,
     title: 'Honeydew',
+    missing: false,
     progressMs: 120_000,
     watched: false,
     durationMs: 3_600_000,
   },
+  {
+    id: 'ep-s1e3',
+    seasonNumber: 1,
+    episodeNumber: 3,
+    title: 'Frozen Frames',
+    missing: true,
+    progressMs: 0,
+    watched: false,
+    durationMs: null,
+  },
 ]
 
-function mockClient(): PlixClient {
+function mockClient(overrides?: {
+  show?: ShowDetailDto
+  episodeList?: EpisodeDto[]
+}): PlixClient {
+  const show = overrides?.show ?? showDetail
+  const episodeList = overrides?.episodeList ?? episodes
   return {
     completePairing: vi.fn(),
     listLibraries: vi.fn(),
     listMovies: vi.fn(),
     getMovie: vi.fn(),
     listShows: vi.fn(),
-    getShow: vi.fn().mockResolvedValue(showDetail),
-    listShowEpisodes: vi.fn().mockResolvedValue(episodes),
+    getShow: vi.fn().mockResolvedValue(show),
+    listShowEpisodes: vi.fn().mockResolvedValue(episodeList),
     listTracks: vi.fn(),
     getContinueWatching: vi.fn(),
     createPlaybackSession: vi.fn(),
@@ -101,10 +119,93 @@ test('ShowDetailScreen renders meta, resume, season tabs, and progress tags', as
     })
     const json = JSON.stringify(tree.toJSON())
     if (json.includes('The Bear') && json.includes('Resume S2')) {
-      expect(json).toContain('2 seasons · 4 episodes')
+      expect(json).toContain('2 seasons · 4/5 episodes')
       expect(json).toContain("Resume S2 · E4 'Honeydew'")
       expect(json).toContain('Watched')
       expect(json).toContain('Season ')
+      return
+    }
+  }
+  expect(JSON.stringify(tree.toJSON())).toContain('The Bear')
+})
+
+test('ShowDetailScreen labels missing episodes and does not start playback', async () => {
+  const client = mockClient()
+  const onPlay = vi.fn()
+  const onPlayOnTv = vi.fn()
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  })
+  const tree = TestRenderer.create(
+    <QueryClientProvider client={queryClient}>
+      <ShowDetailScreen
+        showId="show-bear"
+        client={client}
+        onBack={() => undefined}
+        onNeedPair={() => undefined}
+        onPlay={onPlay}
+        onPlayOnTv={onPlayOnTv}
+      />
+    </QueryClientProvider>,
+  )
+  for (let attempt = 0; attempt < 30; attempt += 1) {
+    await new Promise((resolve) => {
+      setTimeout(resolve, 0)
+    })
+    const json = JSON.stringify(tree.toJSON())
+    if (json.includes('Missing') && json.includes('Frozen Frames')) {
+      const pressablesAroundMissing = tree.root.findAll(
+        (node) =>
+          typeof node.props.onPress === 'function' &&
+          node.findAll(
+            (child) =>
+              typeof child.props.children === 'string' &&
+              child.props.children.includes('Frozen Frames'),
+          ).length > 0,
+      )
+      expect(pressablesAroundMissing).toHaveLength(0)
+      const missingRow = tree.root.find(
+        (node) =>
+          node.props.accessible === true &&
+          node.props.accessibilityLabel === 'S1 E3 Frozen Frames, Missing' &&
+          node.props.accessibilityState?.disabled === true,
+      )
+      expect(missingRow).not.toBeNull()
+      expect(client.createPlaybackSession).not.toHaveBeenCalled()
+      expect(onPlay).not.toHaveBeenCalled()
+      expect(onPlayOnTv).not.toHaveBeenCalled()
+      return
+    }
+  }
+  expect(JSON.stringify(tree.toJSON())).toContain('Missing')
+})
+
+test('ShowDetailScreen hides resume when resumeEpisodeId points at a missing episode', async () => {
+  const client = mockClient({
+    show: { ...showDetail, resumeEpisodeId: 'ep-s1e3' },
+  })
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  })
+  const tree = TestRenderer.create(
+    <QueryClientProvider client={queryClient}>
+      <ShowDetailScreen
+        showId="show-bear"
+        client={client}
+        onBack={() => undefined}
+        onNeedPair={() => undefined}
+        onPlay={() => undefined}
+        onPlayOnTv={() => undefined}
+      />
+    </QueryClientProvider>,
+  )
+  for (let attempt = 0; attempt < 30; attempt += 1) {
+    await new Promise((resolve) => {
+      setTimeout(resolve, 0)
+    })
+    const json = JSON.stringify(tree.toJSON())
+    if (json.includes('The Bear') && json.includes('Frozen Frames')) {
+      expect(json).not.toContain('Resume S1')
       return
     }
   }
