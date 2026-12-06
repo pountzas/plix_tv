@@ -9,7 +9,10 @@ data class EpisodePlayRow(
     val label: String,
     val progressTag: String? = null,
     val startPositionMs: Long = 0L,
+    val missing: Boolean = false,
 )
+
+fun shouldRequestPlayback(row: EpisodePlayRow): Boolean = !row.missing
 
 data class SeasonSection(
     val seasonNumber: Int,
@@ -24,8 +27,18 @@ fun episodePlayRows(episodes: List<EpisodeDto>): List<EpisodePlayRow> =
             mediaKind = "episode",
             seasonNumber = episode.seasonNumber,
             label = episodeRowTitle(episode),
-            progressTag = episodeProgressTag(episode),
-            startPositionMs = episodeStartPositionMs(episode, fromStart = false),
+            progressTag =
+                when {
+                    episode.missing -> "Missing"
+                    else -> episodeProgressTag(episode)
+                },
+            startPositionMs =
+                if (episode.missing) {
+                    0L
+                } else {
+                    episodeStartPositionMs(episode, fromStart = false)
+                },
+            missing = episode.missing,
         )
     }
 

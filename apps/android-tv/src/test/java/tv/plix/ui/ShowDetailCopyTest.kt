@@ -35,7 +35,20 @@ class ShowDetailCopyTest {
     @Test
     fun formatShowMeta_combinesSeasonAndEpisodeCounts() {
         assertEquals("3 seasons · 28 episodes", formatShowMeta(3, 28))
+        assertEquals("3 seasons · 24/28 episodes", formatShowMeta(3, 24, 28))
         assertEquals("1 season · 1 episode", formatShowMeta(1, 1))
+    }
+
+    @Test
+    fun seasonTabLabel_mentionsMissingEpisodesInSeason() {
+        val season =
+            SeasonSummaryDto(
+                seasonNumber = 2,
+                episodeCount = 7,
+                expectedEpisodeCount = 8,
+            )
+        assertEquals("Season 2\n1 missing", seasonTabLabel(2, season))
+        assertEquals("Season 1", seasonTabLabel(1, season.copy(seasonNumber = 1, episodeCount = 8)))
     }
 
     @Test
@@ -61,6 +74,17 @@ class ShowDetailCopyTest {
         assertEquals(4, findEpisodeById(sampleEpisodes, "ep-s2e4")?.episodeNumber)
         assertNull(findEpisodeById(sampleEpisodes, "missing"))
         assertEquals("ep-s1e1", firstEpisode(sampleEpisodes)?.id)
+        val withMissing =
+            sampleEpisodes +
+                EpisodeDto(
+                    id = "ep-s1e3",
+                    seasonNumber = 1,
+                    episodeNumber = 3,
+                    title = "Gap",
+                    missing = true,
+                )
+        assertNull(findEpisodeById(withMissing, "ep-s1e3"))
+        assertEquals("ep-s1e1", firstEpisode(withMissing)?.id)
     }
 
     @Test

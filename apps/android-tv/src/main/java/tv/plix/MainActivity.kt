@@ -68,6 +68,7 @@ import tv.plix.player.MediaPlayer
 import tv.plix.player.RemotePlayerController
 import tv.plix.player.reportSessionProgress
 import tv.plix.ui.EpisodePlayRow
+import tv.plix.ui.shouldRequestPlayback
 import tv.plix.ui.HomeScreen
 import tv.plix.ui.HomeTab
 import tv.plix.ui.HomeTopTabs
@@ -833,6 +834,14 @@ fun PlixTvApp(
                 showTitle = screenTitle,
                 seasonCount = detail?.seasonCount ?: show.seasonCount,
                 episodeCount = detail?.episodeCount ?: show.episodeCount,
+                expectedEpisodeCount =
+                    detail?.let { showDetail ->
+                        if (showDetail.expectedEpisodeCount > 0) {
+                            showDetail.expectedEpisodeCount
+                        } else {
+                            showDetail.episodeCount
+                        }
+                    } ?: show.episodeCount,
                 posterUrl = detail?.posterUrl ?: show.posterUrl,
                 baseUrl = clients.baseUrl,
                 token = storedDevice?.token,
@@ -873,6 +882,9 @@ fun PlixTvApp(
                     )
                 },
                 onPlayEpisode = { row ->
+                    if (!shouldRequestPlayback(row)) {
+                        return@ShowEpisodesScreen
+                    }
                     playMedia(
                         scope = scope,
                         api = api,

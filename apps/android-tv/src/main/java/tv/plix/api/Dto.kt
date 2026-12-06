@@ -78,6 +78,7 @@ data class ContinueWatchingItemDto(
 data class SeasonSummaryDto(
     val seasonNumber: Int,
     val episodeCount: Int,
+    val expectedEpisodeCount: Int = 0,
 )
 
 @Serializable
@@ -88,6 +89,7 @@ data class ShowDetailDto(
     val posterUrl: String? = null,
     val seasonCount: Int = 0,
     val episodeCount: Int = 0,
+    val expectedEpisodeCount: Int = 0,
     val seasons: List<SeasonSummaryDto> = emptyList(),
     val resumeEpisodeId: String? = null,
 )
@@ -98,6 +100,7 @@ data class EpisodeDto(
     val seasonNumber: Int,
     val episodeNumber: Int,
     val title: String? = null,
+    val missing: Boolean = false,
     val progressMs: Long = 0,
     val watched: Boolean = false,
     val durationMs: Long? = null,
