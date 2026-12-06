@@ -30,6 +30,7 @@ pub async fn get_next_episode_handler(
                 season_number: rec.season_number,
                 episode_number: rec.episode_number,
                 title: rec.title,
+                missing: false,
                 progress_ms,
                 watched,
                 duration_ms,

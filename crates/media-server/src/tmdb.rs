@@ -152,6 +152,48 @@ impl TmdbClient {
             .poster_bytes
     }
 
+    pub async fn fetch_tv_season_numbers(&self, tmdb_id: i32) -> Option<Vec<i32>> {
+        let key = self.api_key.as_ref()?;
+        let url = reqwest::Url::parse(&format!("{}/tv/{}", self.api_base, tmdb_id)).ok()?;
+        let body = self.authorized_get(key, url).await?;
+        let parsed: TvDetailResponse = serde_json::from_str(&body).ok()?;
+        let mut seasons: Vec<i32> = parsed
+            .seasons
+            .into_iter()
+            .filter(|season| season.episode_count.unwrap_or(0) > 0)
+            .map(|season| season.season_number)
+            .collect();
+        seasons.sort_unstable();
+        seasons.dedup();
+        Some(seasons)
+    }
+
+    pub async fn fetch_tv_season_episodes(
+        &self,
+        tmdb_id: i32,
+        season_number: i32,
+    ) -> Option<Vec<TmdbSeasonEpisode>> {
+        let key = self.api_key.as_ref()?;
+        let url = reqwest::Url::parse(&format!(
+            "{}/tv/{tmdb_id}/season/{season_number}",
+            self.api_base
+        ))
+        .ok()?;
+        let body = self.authorized_get(key, url).await?;
+        let parsed: TvSeasonDetailResponse = serde_json::from_str(&body).ok()?;
+        let mut episodes: Vec<TmdbSeasonEpisode> = parsed
+            .episodes
+            .into_iter()
+            .map(|episode| TmdbSeasonEpisode {
+                episode_number: episode.episode_number,
+                name: episode.name.filter(|name| !name.trim().is_empty()),
+            })
+            .collect();
+        episodes.sort_by_key(|episode| episode.episode_number);
+        episodes.dedup_by_key(|episode| episode.episode_number);
+        Some(episodes)
+    }
+
     async fn authorized_get(&self, key: &str, url: reqwest::Url) -> Option<String> {
         let response = self
             .http
@@ -204,6 +246,34 @@ struct SearchHit {
     id: i32,
     release_date: Option<String>,
     poster_path: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TmdbSeasonEpisode {
+    pub episode_number: i32,
+    pub name: Option<String>,
+}
+
+#[derive(serde::Deserialize)]
+struct TvDetailResponse {
+    seasons: Vec<TvDetailSeason>,
+}
+
+#[derive(serde::Deserialize)]
+struct TvDetailSeason {
+    season_number: i32,
+    episode_count: Option<i32>,
+}
+
+#[derive(serde::Deserialize)]
+struct TvSeasonDetailResponse {
+    episodes: Vec<TvSeasonEpisodeHit>,
+}
+
+#[derive(serde::Deserialize)]
+struct TvSeasonEpisodeHit {
+    episode_number: i32,
+    name: Option<String>,
 }
 
 #[derive(serde::Deserialize)]

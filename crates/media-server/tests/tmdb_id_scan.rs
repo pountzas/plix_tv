@@ -174,7 +174,9 @@ async fn scan_stores_tmdb_id_when_poster_is_already_cached() {
     let mut state = AppState::new(pool);
     let heat_id = stable_movie_id(library_id, "Heat", Some(1995));
     state.posters.insert(heat_id.clone(), FAKE_JPEG.to_vec());
-    state.artwork = Arc::new(tmdb);
+    let tmdb = Arc::new(tmdb);
+    state.artwork = tmdb.clone();
+    state.tmdb = tmdb;
 
     let scan = app(state.clone())
         .oneshot(local(
