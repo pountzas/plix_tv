@@ -370,8 +370,7 @@ fn validate_lan_toggle_before_blocking(
     phase: sidecar::SidecarStartupPhase,
     external_server: bool,
 ) -> Result<(), String> {
-    sidecar::set_lan_enabled_precheck(phase, external_server)
-        .map_err(|message| message.to_string())
+    sidecar::set_lan_enabled_precheck(phase, external_server).map_err(|message| message.to_string())
 }
 
 fn set_sidecar_startup_failed(app: &tauri::AppHandle, message: String) {
