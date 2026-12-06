@@ -162,7 +162,7 @@ pub async fn upsert_show_tree(
     let mut tx = pool.begin().await?;
 
     sqlx::query(
-        "INSERT INTO shows (id, library_id, title) VALUES ($1, $2, $3)
+        "INSERT INTO shows (id, library_id, title, tmdb_id) VALUES ($1, $2, $3, $4)
          ON CONFLICT(id) DO UPDATE SET
            library_id = excluded.library_id,
            title = excluded.title",
@@ -170,6 +170,7 @@ pub async fn upsert_show_tree(
     .bind(&show.id)
     .bind(&show.library_id)
     .bind(&show.title)
+    .bind(show.tmdb_id)
     .execute(&mut *tx)
     .await?;
 
