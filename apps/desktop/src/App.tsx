@@ -64,6 +64,7 @@ export function App({
   const [lanEnabled, setLanEnabled] = useState(initialLanEnabled)
   const [lanChangePending, setLanChangePending] = useState(false)
   const [lanAddress, setLanAddress] = useState<string | null>(null)
+  const [lanChangeError, setLanChangeError] = useState<string | null>(null)
   const confirmedLanEnabledRef = useRef(initialLanEnabled)
   const [sidecarStartup, setSidecarStartup] = useState<SidecarStartupStatus | null>(
     null,
@@ -172,7 +173,9 @@ export function App({
             lanToggleDisabled={
               sidecarStartup?.phase === 'starting' || lanChangePending
             }
+            lanChangeError={lanChangeError}
             onLanEnabledChange={(enabled) => {
+              setLanChangeError(null)
               setLanEnabled(enabled)
               if (!enabled) {
                 setLanAddress(null)
@@ -182,7 +185,12 @@ export function App({
                 .then(() => {
                   confirmedLanEnabledRef.current = enabled
                 })
-                .catch(() => {
+                .catch((error: unknown) => {
+                  const message =
+                    error instanceof Error && error.message !== ''
+                      ? error.message
+                      : 'Could not update LAN mode'
+                  setLanChangeError(message)
                   void Promise.resolve(resolveLanEnabled?.())
                     .then((effective) => {
                       if (typeof effective === 'boolean') {
