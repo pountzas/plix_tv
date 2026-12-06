@@ -467,6 +467,78 @@ describe('browse and play UI', () => {
     expect(screen.getByLabelText('Allow devices on my network')).toBeDisabled()
   })
 
+  it('shows_lan_change_error_when_toggle_is_rejected_with_string', async () => {
+    const onLanEnabledChange = vi
+      .fn()
+      .mockRejectedValue('cannot save LAN preference')
+    const resolveLanEnabled = vi.fn().mockResolvedValue(false)
+    const client = createFakeClient()
+    render(
+      <QueryClientProvider
+        client={
+          new QueryClient({
+            defaultOptions: {
+              queries: { retry: false },
+              mutations: { retry: false },
+            },
+          })
+        }
+      >
+        <App
+          client={client}
+          baseUrl="http://127.0.0.1:32400"
+          onLanEnabledChange={onLanEnabledChange}
+          resolveLanEnabled={resolveLanEnabled}
+          resolveSidecarStartup={async () => ({ phase: 'ready_managed' })}
+        />
+      </QueryClientProvider>,
+    )
+
+    await openSidebarView(/Server & devices/)
+    fireEvent.click(screen.getByLabelText('Allow devices on my network'))
+
+    expect(
+      await screen.findByRole('alert', { name: '' }),
+    ).toHaveTextContent('cannot save LAN preference')
+  })
+
+  it('shows_lan_toggle_error_when_change_is_rejected', async () => {
+    const onLanEnabledChange = vi
+      .fn()
+      .mockRejectedValue(new Error('cannot save LAN preference'))
+    const client = createFakeClient()
+    render(
+      <QueryClientProvider
+        client={
+          new QueryClient({
+            defaultOptions: {
+              queries: { retry: false },
+              mutations: { retry: false },
+            },
+          })
+        }
+      >
+        <App
+          client={client}
+          baseUrl="http://127.0.0.1:32400"
+          onLanEnabledChange={onLanEnabledChange}
+          resolveSidecarStartup={async () => ({ phase: 'ready_managed' })}
+        />
+      </QueryClientProvider>,
+    )
+
+    await openSidebarView(/Server & devices/)
+    const lanToggle = screen.getByLabelText('Allow devices on my network')
+    fireEvent.click(lanToggle)
+
+    expect(
+      await screen.findByRole('alert', { name: '' }),
+    ).toHaveTextContent('cannot save LAN preference')
+    await waitFor(() => {
+      expect(lanToggle).not.toBeChecked()
+    })
+  })
+
   it('syncs_lan_toggle_to_effective_mode_when_change_is_rejected', async () => {
     const onLanEnabledChange = vi
       .fn()

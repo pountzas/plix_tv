@@ -17,6 +17,7 @@ export type ServerDevicesViewProps = {
   lanEnabled: boolean
   onLanEnabledChange: (enabled: boolean) => void
   lanToggleDisabled?: boolean
+  lanChangeError?: string | null
   lanAddress?: string | null
   nowMs?: number
 }
@@ -32,6 +33,7 @@ export function ServerDevicesView({
   lanEnabled,
   onLanEnabledChange,
   lanToggleDisabled = false,
+  lanChangeError = null,
   lanAddress = null,
   nowMs,
 }: ServerDevicesViewProps) {
@@ -120,6 +122,11 @@ export function ServerDevicesView({
           />{' '}
           Allow devices on my network
         </label>
+        {lanChangeError != null && lanChangeError !== '' ? (
+          <p className="server-devices-lan-error" role="alert">
+            {lanChangeError}
+          </p>
+        ) : null}
 
         <p className="server-devices-toggle server-devices-toggle--static">
           <input type="checkbox" checked readOnly disabled /> Keep server

@@ -538,35 +538,51 @@ pub fn emit_sidecar_startup(app: &AppHandle, status: &SidecarStartupStatus) {
     let _ = app.emit("sidecar-startup", status);
 }
 
-pub fn effective_lan_enabled_with_probe<C: Killable>(
-    app_data_dir: &Path,
-    manager: &SidecarManager<C>,
-    mut probe_lan: impl FnMut() -> Option<bool>,
-) -> bool {
-    let pref = read_lan_enabled(app_data_dir);
-    if manager.external_server {
-        return pref;
-    }
-    if !matches!(
-        manager.startup.phase,
-        SidecarStartupPhase::ReadyManaged | SidecarStartupPhase::ReadyExternal
-    ) {
-        return pref;
-    }
-    probe_lan().unwrap_or(pref)
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct EffectiveLanSnapshot {
+    pub pref: bool,
+    pub external_server: bool,
+    pub phase: SidecarStartupPhase,
 }
 
-pub fn effective_lan_enabled<C: Killable>(
+pub fn snapshot_effective_lan<C: Killable>(
     app_data_dir: &Path,
     manager: &SidecarManager<C>,
+) -> EffectiveLanSnapshot {
+    EffectiveLanSnapshot {
+        pref: read_lan_enabled(app_data_dir),
+        external_server: manager.external_server,
+        phase: manager.startup.phase,
+    }
+}
+
+pub fn effective_lan_enabled_from_snapshot(
+    snapshot: &EffectiveLanSnapshot,
+    mut probe_lan: impl FnMut() -> Option<bool>,
 ) -> bool {
-    effective_lan_enabled_with_probe(app_data_dir, manager, || {
-        let response = plix_health_response_once().ok()?;
-        if !plix_health_response_is_ok(&response) {
-            return None;
-        }
-        parse_plix_health_info(&response).ok().map(|info| info.lan)
-    })
+    if snapshot.external_server {
+        return snapshot.pref;
+    }
+    if !matches!(
+        snapshot.phase,
+        SidecarStartupPhase::ReadyManaged | SidecarStartupPhase::ReadyExternal
+    ) {
+        return snapshot.pref;
+    }
+    probe_lan().unwrap_or(snapshot.pref)
+}
+
+/// Managed-server LAN mode to restore when a toggle restart fails (`previous_lan` for respawn).
+pub fn managed_lan_rollback_mode(snapshot: &EffectiveLanSnapshot, probe_lan: Option<bool>) -> bool {
+    effective_lan_enabled_from_snapshot(snapshot, || probe_lan)
+}
+
+pub fn probe_managed_lan_from_health() -> Option<bool> {
+    let response = plix_health_response_once().ok()?;
+    if !plix_health_response_is_ok(&response) {
+        return None;
+    }
+    parse_plix_health_info(&response).ok().map(|info| info.lan)
 }
 
 pub fn set_lan_enabled_precheck(
@@ -903,6 +919,16 @@ mod tests {
     }
 
     #[test]
+    fn managed_lan_rollback_mode_uses_probe_when_pref_is_stale() {
+        let snapshot = EffectiveLanSnapshot {
+            pref: false,
+            external_server: false,
+            phase: SidecarStartupPhase::ReadyManaged,
+        };
+        assert!(managed_lan_rollback_mode(&snapshot, Some(true)));
+    }
+
+    #[test]
     fn restart_managed_lan_restores_previous_lan_when_respawn_fails() {
         let mut child = CountingFakeChild::default();
         let attempts = std::sync::Mutex::new(Vec::<bool>::new());
@@ -936,23 +962,29 @@ mod tests {
     #[test]
     fn effective_lan_enabled_uses_health_when_pref_is_stale() {
         let dir = tempfile::tempdir().expect("tempdir");
-        let mut manager = SidecarManager::new(FakeChild::default(), true);
-        manager.startup = SidecarStartupStatus::ready_managed();
-        let effective =
-            effective_lan_enabled_with_probe(dir.path(), &manager, || Some(true));
-        assert!(effective);
+        let snapshot = EffectiveLanSnapshot {
+            pref: read_lan_enabled(dir.path()),
+            external_server: false,
+            phase: SidecarStartupPhase::ReadyManaged,
+        };
+        assert!(effective_lan_enabled_from_snapshot(&snapshot, || Some(
+            true
+        )));
     }
 
+    #[test]
     fn effective_lan_enabled_falls_back_to_pref_when_health_is_unavailable() {
         let dir = tempfile::tempdir().expect("tempdir");
         write_lan_enabled(dir.path(), true).expect("write pref");
-        let mut manager = SidecarManager::new(FakeChild::default(), true);
-        manager.startup = SidecarStartupStatus::ready_managed();
-        let effective =
-            effective_lan_enabled_with_probe(dir.path(), &manager, || None);
-        assert!(effective);
+        let snapshot = EffectiveLanSnapshot {
+            pref: true,
+            external_server: false,
+            phase: SidecarStartupPhase::ReadyManaged,
+        };
+        assert!(effective_lan_enabled_from_snapshot(&snapshot, || None));
     }
 
+    #[test]
     fn set_lan_enabled_precheck_rejects_while_startup_is_starting() {
         assert!(set_lan_enabled_precheck(SidecarStartupPhase::Starting, false).is_err());
     }

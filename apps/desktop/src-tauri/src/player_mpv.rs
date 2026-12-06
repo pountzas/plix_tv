@@ -319,6 +319,7 @@ impl MpvPlayer {
     }
 }
 
+#[allow(clippy::needless_return)]
 fn connect_ipc(path: &str, on_line: LineHandler) -> std::io::Result<IpcClient> {
     let stop_drain = Arc::new(AtomicBool::new(false));
     #[cfg(unix)]
@@ -456,6 +457,7 @@ fn default_ipc_path() -> String {
 
 #[cfg(test)]
 mod tests {
+    #[cfg(windows)]
     use std::ffi::OsString;
     #[cfg(unix)]
     use std::io::{BufRead, BufReader, Read};
@@ -978,6 +980,7 @@ mod tests {
         let _ = std::fs::remove_file(path);
         let listener = UnixListener::bind(path)?;
         listener.set_nonblocking(true)?;
+        let socket_path = path.to_owned();
         std::thread::spawn(move || {
             loop {
                 if stop.load(std::sync::atomic::Ordering::Relaxed) {
@@ -996,7 +999,7 @@ mod tests {
                     Err(_) => break,
                 }
             }
-            let _ = std::fs::remove_file(path);
+            let _ = std::fs::remove_file(&socket_path);
         });
         Ok(())
     }
