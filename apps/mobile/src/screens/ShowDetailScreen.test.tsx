@@ -51,9 +51,9 @@ const episodes: EpisodeDto[] = [
     durationMs: 3_600_000,
   },
   {
-    id: 'ep-s2e5',
-    seasonNumber: 2,
-    episodeNumber: 5,
+    id: 'ep-s1e3',
+    seasonNumber: 1,
+    episodeNumber: 3,
     title: 'Frozen Frames',
     missing: true,
     progressMs: 0,
