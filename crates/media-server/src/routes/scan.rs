@@ -11,7 +11,8 @@ use media_core::{
 };
 use media_db::{
     get_library, get_library_scan, list_movies, list_shows, scan_music_library,
-    upsert_library_scan, LibraryRecord, LibraryScanRecord,
+    set_movie_tmdb_id_if_null, set_show_tmdb_id_if_null, upsert_library_scan, LibraryRecord,
+    LibraryScanRecord,
 };
 use serde::{Deserialize, Serialize};
 use time::format_description::well_known::Rfc3339;
@@ -321,14 +322,23 @@ async fn store_movie_posters(state: &AppState, library_id: &str) {
         .into_iter()
         .filter(|movie| movie.library_id == library_id)
     {
-        if state.posters.contains(&movie.id) {
+        let needs_tmdb_id = movie.tmdb_id.is_none();
+        let needs_poster = !state.posters.contains(&movie.id);
+        if !needs_tmdb_id && !needs_poster {
             continue;
         }
         let year = movie.year.and_then(|year| u16::try_from(year).ok());
-        let Some(bytes) = state.artwork.poster_bytes(&movie.title, year).await else {
-            continue;
-        };
-        state.posters.insert(movie.id, bytes);
+        let lookup = state.artwork.lookup_movie(&movie.title, year).await;
+        if needs_tmdb_id {
+            if let Some(tmdb_id) = lookup.tmdb_id {
+                let _ = set_movie_tmdb_id_if_null(&state.pool, &movie.id, tmdb_id).await;
+            }
+        }
+        if needs_poster {
+            if let Some(bytes) = lookup.poster_bytes {
+                state.posters.insert(movie.id, bytes);
+            }
+        }
     }
 }
 
@@ -340,13 +350,22 @@ async fn store_show_posters(state: &AppState, library_id: &str) {
         .into_iter()
         .filter(|show| show.library_id == library_id)
     {
-        if state.posters.contains(&show.id) {
+        let needs_tmdb_id = show.tmdb_id.is_none();
+        let needs_poster = !state.posters.contains(&show.id);
+        if !needs_tmdb_id && !needs_poster {
             continue;
         }
-        let Some(bytes) = state.artwork.show_poster_bytes(&show.title).await else {
-            continue;
-        };
-        state.posters.insert(show.id, bytes);
+        let lookup = state.artwork.lookup_show(&show.title).await;
+        if needs_tmdb_id {
+            if let Some(tmdb_id) = lookup.tmdb_id {
+                let _ = set_show_tmdb_id_if_null(&state.pool, &show.id, tmdb_id).await;
+            }
+        }
+        if needs_poster {
+            if let Some(bytes) = lookup.poster_bytes {
+                state.posters.insert(show.id, bytes);
+            }
+        }
     }
 }
 

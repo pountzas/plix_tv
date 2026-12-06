@@ -3,8 +3,49 @@ use std::pin::Pin;
 
 use media_core::{MetadataError, MetadataProvider};
 
+/// TMDB search match from an artwork provider: optional poster bytes and catalog id.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ArtworkLookup {
+    pub poster_bytes: Option<Vec<u8>>,
+    pub tmdb_id: Option<i32>,
+}
+
+impl ArtworkLookup {
+    pub fn empty() -> Self {
+        Self {
+            poster_bytes: None,
+            tmdb_id: None,
+        }
+    }
+}
+
 /// Poster bytes for a movie title. `None` means the scan should keep `posterUrl` null.
 pub trait ArtworkSource: Send + Sync {
+    fn lookup_movie<'a>(
+        &'a self,
+        title: &'a str,
+        year: Option<u16>,
+    ) -> Pin<Box<dyn Future<Output = ArtworkLookup> + Send + 'a>> {
+        Box::pin(async move {
+            ArtworkLookup {
+                poster_bytes: self.poster_bytes(title, year).await,
+                tmdb_id: None,
+            }
+        })
+    }
+
+    fn lookup_show<'a>(
+        &'a self,
+        title: &'a str,
+    ) -> Pin<Box<dyn Future<Output = ArtworkLookup> + Send + 'a>> {
+        Box::pin(async move {
+            ArtworkLookup {
+                poster_bytes: self.show_poster_bytes(title).await,
+                tmdb_id: None,
+            }
+        })
+    }
+
     fn poster_bytes<'a>(
         &'a self,
         title: &'a str,

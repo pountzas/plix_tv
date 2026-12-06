@@ -3,6 +3,7 @@ use media_core::{AudioStream, ProbeResult, SubtitleStream, VideoStream};
 use media_db::{
     delete_device, find_device_by_token_hash, get_album, get_artist_by_name, get_episode,
     get_media_info, get_movie, get_progress, get_season, get_show, get_track_by_title,
+    set_movie_tmdb_id_if_null, set_show_tmdb_id_if_null,
     insert_device, insert_library, list_albums, list_artists, list_continue_watching, list_devices,
     list_libraries, list_tracks, put_progress, replace_streams_for_file, scan_music_library,
     upsert_media_file, upsert_movie, upsert_parsed_track, upsert_show_tree, DeviceRecord,
@@ -49,6 +50,7 @@ async fn replace_streams_for_file_persists_duration_and_track_rows() {
             library_id: library.id.clone(),
             title: "Heat".to_string(),
             year: Some(1995),
+            tmdb_id: None,
         },
     )
     .await
@@ -126,6 +128,7 @@ async fn replace_streams_for_file_replaces_rows_on_rescan() {
             library_id: library.id.clone(),
             title: "Heat".to_string(),
             year: Some(1995),
+            tmdb_id: None,
         },
     )
     .await
@@ -235,11 +238,99 @@ async fn upsert_then_get_movie_heat() {
         library_id: library.id.clone(),
         title: "Heat".to_string(),
         year: Some(1995),
+        tmdb_id: None,
     };
     upsert_movie(&pool, &movie).await.expect("upsert movie");
 
     let got = get_movie(&pool, "movie-heat").await.expect("get movie");
     assert_eq!(got, Some(movie));
+}
+
+#[tokio::test]
+async fn movie_and_show_tmdb_id_round_trip_and_stays_null_until_set() {
+    let pool = temp_pool().await;
+    let library = LibraryRecord {
+        id: "lib-movies".to_string(),
+        name: "Movies".to_string(),
+        kind: LibraryKind::Movies,
+        path: "/media/movies".to_string(),
+    };
+    insert_library(&pool, &library)
+        .await
+        .expect("insert library");
+
+    let movie = MovieRecord {
+        id: "movie-tmdb".to_string(),
+        library_id: library.id.clone(),
+        title: "Heat".to_string(),
+        year: Some(1995),
+        tmdb_id: Some(949),
+    };
+    upsert_movie(&pool, &movie).await.expect("upsert movie");
+    assert_eq!(
+        get_movie(&pool, "movie-tmdb").await.expect("get"),
+        Some(movie.clone())
+    );
+    assert!(!set_movie_tmdb_id_if_null(&pool, "movie-tmdb", 1)
+        .await
+        .expect("set"));
+    assert_eq!(
+        get_movie(&pool, "movie-tmdb").await.expect("get"),
+        Some(movie)
+    );
+
+    upsert_movie(
+        &pool,
+        &MovieRecord {
+            id: "movie-tmdb".to_string(),
+            library_id: library.id.clone(),
+            title: "Heat (director's cut)".to_string(),
+            year: Some(1995),
+            tmdb_id: Some(999),
+        },
+    )
+    .await
+    .expect("rescan upsert");
+    let after_rescan = get_movie(&pool, "movie-tmdb").await.expect("get").expect("row");
+    assert_eq!(after_rescan.title, "Heat (director's cut)");
+    assert_eq!(after_rescan.tmdb_id, Some(949));
+
+    let tv_library = LibraryRecord {
+        id: "lib-tv".to_string(),
+        name: "TV".to_string(),
+        kind: LibraryKind::Tv,
+        path: "/media/shows".to_string(),
+    };
+    insert_library(&pool, &tv_library)
+        .await
+        .expect("insert tv library");
+    let show = ShowRecord {
+        id: "show-tmdb".to_string(),
+        library_id: tv_library.id.clone(),
+        title: "The Bear".to_string(),
+        tmdb_id: Some(136_315),
+    };
+    let season = SeasonRecord {
+        id: "season-tmdb-1".to_string(),
+        show_id: show.id.clone(),
+        season_number: 1,
+    };
+    let episode = EpisodeRecord {
+        id: "ep-tmdb-s01e01".to_string(),
+        season_id: season.id.clone(),
+        episode_number: 1,
+        title: None,
+    };
+    upsert_show_tree(&pool, &show, &season, &episode)
+        .await
+        .expect("upsert show tree");
+    assert_eq!(
+        get_show(&pool, "show-tmdb").await.expect("get"),
+        Some(show)
+    );
+    assert!(!set_show_tmdb_id_if_null(&pool, "show-tmdb", 1)
+        .await
+        .expect("set show"));
 }
 
 #[tokio::test]
@@ -259,6 +350,7 @@ async fn upsert_show_tree_lands_show_season_episode() {
         id: "show-bear".to_string(),
         library_id: library.id.clone(),
         title: "The Bear".to_string(),
+        tmdb_id: None,
     };
     let season = SeasonRecord {
         id: "season-bear-2".to_string(),
@@ -311,6 +403,7 @@ async fn upsert_show_tree_rolls_back_when_episode_insert_fails() {
         id: "show-rollback".to_string(),
         library_id: library.id.clone(),
         title: "Rollback Test".to_string(),
+        tmdb_id: None,
     };
     let season = SeasonRecord {
         id: "season-rollback-1".to_string(),
@@ -357,6 +450,7 @@ async fn continue_watching_lists_older_in_progress_behind_many_watched() {
             library_id: library.id.clone(),
             title: "Resume Me".to_string(),
             year: None,
+            tmdb_id: None,
         },
     )
     .await
@@ -386,6 +480,7 @@ async fn continue_watching_lists_older_in_progress_behind_many_watched() {
                 library_id: library.id.clone(),
                 title: format!("Watched {index}"),
                 year: None,
+                tmdb_id: None,
             },
         )
         .await

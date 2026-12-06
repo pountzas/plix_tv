@@ -310,6 +310,7 @@ async fn continue_watching_lists_in_progress_newest_first() {
             library_id: library_id.clone(),
             title: "Heat".to_string(),
             year: Some(1995),
+            tmdb_id: None,
         },
     )
     .await
@@ -338,6 +339,7 @@ async fn continue_watching_lists_in_progress_newest_first() {
                 library_id: library_id.clone(),
                 title: title.to_string(),
                 year,
+                tmdb_id: None,
             },
         )
         .await
@@ -360,6 +362,7 @@ async fn continue_watching_lists_in_progress_newest_first() {
         id: stable_show_id(&library_id, "The Bear"),
         library_id: library_id.clone(),
         title: "The Bear".to_string(),
+        tmdb_id: None,
     };
     let season = SeasonRecord {
         id: stable_season_id(&show.id, 2),
