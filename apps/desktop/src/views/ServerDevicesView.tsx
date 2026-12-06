@@ -16,6 +16,7 @@ export type ServerDevicesViewProps = {
   baseUrl: string
   lanEnabled: boolean
   onLanEnabledChange: (enabled: boolean) => void
+  lanToggleDisabled?: boolean
   lanAddress?: string | null
   nowMs?: number
 }
@@ -30,6 +31,7 @@ export function ServerDevicesView({
   baseUrl,
   lanEnabled,
   onLanEnabledChange,
+  lanToggleDisabled = false,
   lanAddress = null,
   nowMs,
 }: ServerDevicesViewProps) {
@@ -111,6 +113,7 @@ export function ServerDevicesView({
           <input
             type="checkbox"
             checked={lanEnabled}
+            disabled={lanToggleDisabled}
             onChange={(event) => {
               onLanEnabledChange(event.target.checked)
             }}

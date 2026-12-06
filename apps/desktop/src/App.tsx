@@ -165,12 +165,21 @@ export function App({
             baseUrl={baseUrl}
             lanEnabled={lanEnabled}
             lanAddress={lanEnabled ? lanAddress : null}
+            lanToggleDisabled={sidecarStartup?.phase === 'starting'}
             onLanEnabledChange={(enabled) => {
+              const previous = lanEnabled
               setLanEnabled(enabled)
               if (!enabled) {
                 setLanAddress(null)
               }
-              void onLanEnabledChange?.(enabled)
+              void Promise.resolve(onLanEnabledChange?.(enabled)).catch(() => {
+                setLanEnabled(previous)
+                if (previous) {
+                  void resolveLanAddress?.().then((address) => {
+                    setLanAddress(address)
+                  })
+                }
+              })
             }}
           />
         ) : null}

@@ -98,6 +98,18 @@ function tagCommit(tag) {
   }
 }
 
+function originTagCommit(tag) {
+  const peeled = git(['ls-remote', '--tags', 'origin', `refs/tags/${tag}^{}`]).trim()
+  if (peeled.length > 0) {
+    return peeled.split(/\s+/)[0]
+  }
+  const output = git(['ls-remote', '--tags', 'origin', `refs/tags/${tag}`]).trim()
+  if (output.length === 0) {
+    return null
+  }
+  return output.split('\n')[0].split(/\s+/)[0]
+}
+
 assertBootstrapAncestry(sha)
 
 if (push) {
@@ -118,10 +130,29 @@ for (const tag of tags) {
   created.push(tag)
 }
 
-if (push && created.length > 0) {
-  runGit(['push', 'origin', ...created])
-} else if (push && created.length === 0) {
-  console.log('no new tags to push')
+if (push) {
+  /** @type {string[]} */
+  const toPublish = []
+  for (const tag of tags) {
+    const local = tagCommit(tag)
+    if (local == null || local.length === 0) {
+      throw new Error(`${tag} is missing locally after tag creation`)
+    }
+    if (local !== sha) {
+      throw new Error(`${tag} points at ${local}, expected ${sha}`)
+    }
+    const remote = originTagCommit(tag)
+    if (remote == null) {
+      toPublish.push(tag)
+    } else if (remote !== sha) {
+      throw new Error(`${tag} on origin points at ${remote}, expected ${sha}`)
+    }
+  }
+  if (toPublish.length > 0) {
+    runGit(['push', 'origin', ...toPublish])
+  } else {
+    console.log('no new tags to push')
+  }
 } else if (!dryRun && created.length > 0) {
   console.log('tags created locally; re-run with --push to publish')
 }
