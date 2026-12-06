@@ -538,6 +538,37 @@ pub fn emit_sidecar_startup(app: &AppHandle, status: &SidecarStartupStatus) {
     let _ = app.emit("sidecar-startup", status);
 }
 
+pub fn effective_lan_enabled_with_probe<C: Killable>(
+    app_data_dir: &Path,
+    manager: &SidecarManager<C>,
+    mut probe_lan: impl FnMut() -> Option<bool>,
+) -> bool {
+    let pref = read_lan_enabled(app_data_dir);
+    if manager.external_server {
+        return pref;
+    }
+    if !matches!(
+        manager.startup.phase,
+        SidecarStartupPhase::ReadyManaged | SidecarStartupPhase::ReadyExternal
+    ) {
+        return pref;
+    }
+    probe_lan().unwrap_or(pref)
+}
+
+pub fn effective_lan_enabled<C: Killable>(
+    app_data_dir: &Path,
+    manager: &SidecarManager<C>,
+) -> bool {
+    effective_lan_enabled_with_probe(app_data_dir, manager, || {
+        let response = plix_health_response_once().ok()?;
+        if !plix_health_response_is_ok(&response) {
+            return None;
+        }
+        parse_plix_health_info(&response).ok().map(|info| info.lan)
+    })
+}
+
 pub fn set_lan_enabled_precheck(
     phase: SidecarStartupPhase,
     external_server: bool,
@@ -903,6 +934,25 @@ mod tests {
     }
 
     #[test]
+    fn effective_lan_enabled_uses_health_when_pref_is_stale() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let mut manager = SidecarManager::new(FakeChild::default(), true);
+        manager.startup = SidecarStartupStatus::ready_managed();
+        let effective =
+            effective_lan_enabled_with_probe(dir.path(), &manager, || Some(true));
+        assert!(effective);
+    }
+
+    fn effective_lan_enabled_falls_back_to_pref_when_health_is_unavailable() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        write_lan_enabled(dir.path(), true).expect("write pref");
+        let mut manager = SidecarManager::new(FakeChild::default(), true);
+        manager.startup = SidecarStartupStatus::ready_managed();
+        let effective =
+            effective_lan_enabled_with_probe(dir.path(), &manager, || None);
+        assert!(effective);
+    }
+
     fn set_lan_enabled_precheck_rejects_while_startup_is_starting() {
         assert!(set_lan_enabled_precheck(SidecarStartupPhase::Starting, false).is_err());
     }

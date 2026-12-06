@@ -98,6 +98,17 @@ function tagCommit(tag) {
   }
 }
 
+function localTagCommitAfterPlan(tag) {
+  const existing = tagCommit(tag)
+  if (existing != null) {
+    return existing
+  }
+  if (dryRun && created.includes(tag)) {
+    return sha
+  }
+  return null
+}
+
 function originTagCommit(tag) {
   const peeled = git(['ls-remote', '--tags', 'origin', `refs/tags/${tag}^{}`]).trim()
   if (peeled.length > 0) {
@@ -134,7 +145,7 @@ if (push) {
   /** @type {string[]} */
   const toPublish = []
   for (const tag of tags) {
-    const local = tagCommit(tag)
+    const local = localTagCommitAfterPlan(tag)
     if (local == null || local.length === 0) {
       throw new Error(`${tag} is missing locally after tag creation`)
     }

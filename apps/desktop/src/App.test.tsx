@@ -467,10 +467,55 @@ describe('browse and play UI', () => {
     expect(screen.getByLabelText('Allow devices on my network')).toBeDisabled()
   })
 
-  it('reverts_lan_toggle_when_change_is_rejected', async () => {
+  it('syncs_lan_toggle_to_effective_mode_when_change_is_rejected', async () => {
     const onLanEnabledChange = vi
       .fn()
-      .mockRejectedValue(new Error('cannot change LAN mode'))
+      .mockRejectedValue(new Error('cannot save LAN preference'))
+    const resolveLanEnabled = vi.fn().mockResolvedValue(true)
+    const client = createFakeClient()
+    render(
+      <QueryClientProvider
+        client={
+          new QueryClient({
+            defaultOptions: {
+              queries: { retry: false },
+              mutations: { retry: false },
+            },
+          })
+        }
+      >
+        <App
+          client={client}
+          baseUrl="http://127.0.0.1:32400"
+          onLanEnabledChange={onLanEnabledChange}
+          resolveLanEnabled={resolveLanEnabled}
+          resolveSidecarStartup={async () => ({ phase: 'ready_managed' })}
+        />
+      </QueryClientProvider>,
+    )
+
+    await openSidebarView(/Server & devices/)
+    const lanToggle = screen.getByLabelText('Allow devices on my network')
+    expect(lanToggle).not.toBeChecked()
+    fireEvent.click(lanToggle)
+
+    await waitFor(() => {
+      expect(onLanEnabledChange).toHaveBeenCalledWith(true)
+    })
+    await waitFor(() => {
+      expect(resolveLanEnabled).toHaveBeenCalledTimes(1)
+      expect(lanToggle).toBeChecked()
+    })
+  })
+
+  it('disables_lan_toggle_while_change_is_pending', async () => {
+    let resolveChange: (() => void) | undefined
+    const onLanEnabledChange = vi.fn(
+      () =>
+        new Promise<void>((resolve) => {
+          resolveChange = resolve
+        }),
+    )
     const client = createFakeClient()
     render(
       <QueryClientProvider
@@ -494,14 +539,15 @@ describe('browse and play UI', () => {
 
     await openSidebarView(/Server & devices/)
     const lanToggle = screen.getByLabelText('Allow devices on my network')
-    expect(lanToggle).not.toBeChecked()
     fireEvent.click(lanToggle)
 
     await waitFor(() => {
-      expect(onLanEnabledChange).toHaveBeenCalledWith(true)
+      expect(lanToggle).toBeDisabled()
     })
+
+    resolveChange?.()
     await waitFor(() => {
-      expect(lanToggle).not.toBeChecked()
+      expect(lanToggle).not.toBeDisabled()
     })
   })
 

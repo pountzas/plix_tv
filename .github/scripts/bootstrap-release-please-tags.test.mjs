@@ -194,6 +194,30 @@ test('bootstrap-release-please-tags dry-run exits 0 in a depth-1 clone', () => {
   }
 })
 
+test('bootstrap-release-please-tags dry-run with --push plans publication for new tags', () => {
+  const { miniRoot, componentTags: pinnedTags } = createMiniBootstrapRepoWithPinnedSha()
+  const bareRoot = mkdtempSync(join(tmpdir(), 'plix-bootstrap-dry-origin-'))
+  try {
+    execSync(`git init --bare -b main "${bareRoot}"`, { stdio: 'pipe' })
+    execSync(`git remote add origin "${bareRoot}"`, { cwd: miniRoot, stdio: 'pipe' })
+    execSync(`git push -u origin main`, { cwd: miniRoot, stdio: 'pipe' })
+
+    const result = spawnSync(process.execPath, [script, '--dry-run', '--push'], {
+      cwd: miniRoot,
+      encoding: 'utf8',
+      env: { ...process.env, PLIX_REPO_ROOT: miniRoot },
+    })
+    assert.equal(result.status, 0, result.stderr)
+    assert.match(result.stdout, /dry-run: git push origin/)
+    for (const tag of pinnedTags) {
+      assert.match(result.stdout, new RegExp(escapeRegExp(tag)))
+    }
+  } finally {
+    rmSync(miniRoot, { recursive: true, force: true })
+    rmSync(bareRoot, { recursive: true, force: true })
+  }
+})
+
 test('bootstrap-release-please-tags --push publishes tags from an earlier local-only run', () => {
   const { miniRoot, bootstrapSha: pinnedSha, componentTags: pinnedTags } =
     createMiniBootstrapRepoWithPinnedSha()

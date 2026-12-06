@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { createClient } from './api/client'
 import type { PlixClient } from './api/types'
 import type { PlayOptions } from './lib/playback'
@@ -28,6 +28,7 @@ export type AppProps = {
   client?: PlixClient
   onPlay?: (streamUrl: string, options?: PlayOptions) => void | Promise<void>
   onLanEnabledChange?: (enabled: boolean) => void | Promise<void>
+  resolveLanEnabled?: () => Promise<boolean>
   initialLanEnabled?: boolean
   baseUrl?: string
   resolveLanAddress?: () => Promise<string | null>
@@ -46,6 +47,7 @@ export function App({
   client,
   onPlay,
   onLanEnabledChange,
+  resolveLanEnabled,
   initialLanEnabled = false,
   baseUrl = MEDIA_SERVER_BASE_URL,
   resolveLanAddress,
@@ -60,7 +62,9 @@ export function App({
   const plixClient = client ?? createClient(baseUrl)
   const view = useAppViewStore((state) => state.view)
   const [lanEnabled, setLanEnabled] = useState(initialLanEnabled)
+  const [lanChangePending, setLanChangePending] = useState(false)
   const [lanAddress, setLanAddress] = useState<string | null>(null)
+  const confirmedLanEnabledRef = useRef(initialLanEnabled)
   const [sidecarStartup, setSidecarStartup] = useState<SidecarStartupStatus | null>(
     null,
   )
@@ -68,6 +72,11 @@ export function App({
   const applySidecarStartup = useCallback((status: SidecarStartupStatus) => {
     setSidecarStartup(status)
   }, [])
+
+  useEffect(() => {
+    confirmedLanEnabledRef.current = initialLanEnabled
+    setLanEnabled(initialLanEnabled)
+  }, [initialLanEnabled])
 
   useEffect(() => {
     if (resolveSidecarStartup == null) {
@@ -165,21 +174,39 @@ export function App({
             baseUrl={baseUrl}
             lanEnabled={lanEnabled}
             lanAddress={lanEnabled ? lanAddress : null}
-            lanToggleDisabled={sidecarStartup?.phase === 'starting'}
+            lanToggleDisabled={
+              sidecarStartup?.phase === 'starting' || lanChangePending
+            }
             onLanEnabledChange={(enabled) => {
-              const previous = lanEnabled
               setLanEnabled(enabled)
               if (!enabled) {
                 setLanAddress(null)
               }
-              void Promise.resolve(onLanEnabledChange?.(enabled)).catch(() => {
-                setLanEnabled(previous)
-                if (previous) {
-                  void resolveLanAddress?.().then((address) => {
-                    setLanAddress(address)
-                  })
-                }
-              })
+              setLanChangePending(true)
+              void Promise.resolve(onLanEnabledChange?.(enabled))
+                .then(() => {
+                  confirmedLanEnabledRef.current = enabled
+                })
+                .catch(() => {
+                  void Promise.resolve(resolveLanEnabled?.())
+                    .then((effective) => {
+                      if (typeof effective === 'boolean') {
+                        confirmedLanEnabledRef.current = effective
+                        setLanEnabled(effective)
+                        if (!effective) {
+                          setLanAddress(null)
+                        }
+                        return
+                      }
+                      setLanEnabled(confirmedLanEnabledRef.current)
+                    })
+                    .catch(() => {
+                      setLanEnabled(confirmedLanEnabledRef.current)
+                    })
+                })
+                .finally(() => {
+                  setLanChangePending(false)
+                })
             }}
           />
         ) : null}

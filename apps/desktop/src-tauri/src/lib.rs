@@ -348,7 +348,12 @@ fn get_sidecar_startup(app: tauri::AppHandle) -> Result<sidecar::SidecarStartupS
 #[tauri::command]
 fn get_lan_enabled(app: tauri::AppHandle) -> Result<bool, String> {
     let app_data = app.path().app_data_dir().map_err(|e| e.to_string())?;
-    Ok(sidecar::read_lan_enabled(&app_data))
+    let sidecar_state = app.state::<AppSidecar>();
+    let manager = sidecar_state
+        .0
+        .lock()
+        .map_err(|_| "sidecar lock poisoned".to_string())?;
+    Ok(sidecar::effective_lan_enabled(&app_data, &manager))
 }
 
 fn set_sidecar_startup_failed(app: &tauri::AppHandle, message: String) {
@@ -429,9 +434,6 @@ fn set_lan_enabled_blocking(app: tauri::AppHandle, enabled: bool) -> Result<(), 
 #[tauri::command]
 async fn set_lan_enabled(app: tauri::AppHandle, enabled: bool) -> Result<(), String> {
     let app_data = app.path().app_data_dir().map_err(|e| e.to_string())?;
-    if enabled == sidecar::read_lan_enabled(&app_data) {
-        return Ok(());
-    }
 
     {
         let sidecar_state = app.state::<AppSidecar>();
@@ -439,6 +441,9 @@ async fn set_lan_enabled(app: tauri::AppHandle, enabled: bool) -> Result<(), Str
             .0
             .lock()
             .map_err(|_| "sidecar lock poisoned".to_string())?;
+        if enabled == sidecar::effective_lan_enabled(&app_data, &manager) {
+            return Ok(());
+        }
         sidecar::set_lan_enabled_precheck(manager.startup.phase, manager.external_server)
             .map_err(|message| message.to_string())?;
     }
