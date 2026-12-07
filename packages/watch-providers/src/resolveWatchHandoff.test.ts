@@ -39,12 +39,26 @@ describe('resolveWatchHandoff', () => {
     const result = resolveWatchHandoff({
       providerId: 337,
       platform: 'desktop',
-      serviceTitleId: 'entity-abc123',
+      serviceTitleId: 'abc123',
       isPackageInstalled: true,
     })
     expect(result).toEqual({
       kind: 'titleLink',
       url: 'https://www.disneyplus.com/browse/entity-abc123',
+    })
+  })
+
+  it('on TV with a service title id reports not installed when the app package is missing', () => {
+    const result = resolveWatchHandoff({
+      providerId: 8,
+      platform: 'tv',
+      serviceTitleId: '60020623',
+      isPackageInstalled: false,
+    })
+    expect(result).toEqual({
+      kind: 'notInstalled',
+      homepage: 'https://www.netflix.com',
+      packageName: 'com.netflix.ninja',
     })
   })
 
@@ -82,7 +96,7 @@ describe('resolveWatchHandoff', () => {
       isPackageInstalled: true,
     })
     expect(result).toEqual({
-      kind: 'tmdbWatchUrl',
+      kind: 'homepage',
       url: 'https://tv.apple.com/',
     })
   })

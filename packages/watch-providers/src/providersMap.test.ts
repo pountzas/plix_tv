@@ -6,6 +6,7 @@ import {
   WATCH_PROVIDERS_V1_REPO_PATH,
   getWatchProvider,
   watchProvidersMapV1,
+  watchProvidersPending,
 } from './providersMap.js'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
@@ -26,23 +27,34 @@ describe('watchProvidersMapV1', () => {
     expect(watchProvidersMapV1).toEqual(fromDisk)
   })
 
-  it('covers launch-capable Greek operator and global streaming entries from the issue spec', () => {
+  it('covers TMDB-keyed global streamers and Greek launch-only pending entries from the issue spec', () => {
     const requiredIds = [
       8, // Netflix
       337, // Disney+
       119, // Prime Video
-      1899, // Max
-      350, // Apple TV+
-      192, // YouTube
-      1063, // ERTFLIX (GR TMDB id)
-      688, // Vodafone TV (GR)
-      447, // Nova (GR)
+      1899, // Max (HBO Max on TMDB GR)
+      350, // Apple TV
+      192, // YouTube (global id; used when TMDB lists it on a title)
     ]
     for (const id of requiredIds) {
       expect(getWatchProvider(id), `missing provider ${id}`).toBeDefined()
     }
-    expect(getWatchProvider(1063)?.packages.phone).toBe('com.ertflix.app')
-    expect(getWatchProvider(688)?.packageVerificationNote).toBeUndefined()
-    expect(getWatchProvider(999_001)?.packageVerificationNote).toMatch(/device/i)
+
+    const providerKeys = Object.keys(watchProvidersMapV1.providers)
+    expect(providerKeys.some((key) => key.startsWith('999'))).toBe(false)
+
+    const pendingNames = watchProvidersPending.map((entry) => entry.name)
+    expect(pendingNames).toEqual(
+      expect.arrayContaining(['ERTFLIX', 'Vodafone TV', 'Nova', 'Cosmote TV', 'EON TV']),
+    )
+
+    const cosmote = watchProvidersPending.find((entry) => entry.name === 'Cosmote TV')
+    const eon = watchProvidersPending.find((entry) => entry.name === 'EON TV')
+    expect(cosmote?.packageVerificationNote).toMatch(/device/i)
+    expect(eon?.packageVerificationNote).toMatch(/device/i)
+
+    const apple = getWatchProvider(350)
+    expect(apple?.packages.phone).toBeUndefined()
+    expect(apple?.packageVerificationNote).toMatch(/phone/i)
   })
 })
