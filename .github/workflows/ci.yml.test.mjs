@@ -89,6 +89,7 @@ test('PR ci.yml runs full checks on Linux only; macOS is workflow_dispatch only'
   assert.match(yaml, /apps\/mobile/)
   assert.match(yaml, /apps\/desktop/)
   assert.match(yaml, /packages\/api-spec/)
+  assert.match(yaml, /packages\/watch-providers/)
   assert.match(yaml, /npm test/)
   assert.match(yaml, /ci\.yml\.test\.mjs/)
 
