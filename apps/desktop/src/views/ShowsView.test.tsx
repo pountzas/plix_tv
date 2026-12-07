@@ -26,6 +26,12 @@ function baseClient(overrides: Partial<PlixClient> = {}): PlixClient {
     listDevices: vi.fn().mockResolvedValue([]),
     deleteDevice: vi.fn(),
     getServerInfo: vi.fn(),
+    getMovieWatchProviders: vi
+      .fn()
+      .mockResolvedValue({ region: 'GR', providers: [] }),
+    getShowWatchProviders: vi
+      .fn()
+      .mockResolvedValue({ region: 'GR', providers: [] }),
     ...overrides,
   }
 }

@@ -13,6 +13,10 @@ vi.mock('@tauri-apps/plugin-dialog', () => ({
   open: vi.fn().mockResolvedValue(null),
 }))
 
+vi.mock('@tauri-apps/plugin-shell', () => ({
+  open: vi.fn().mockResolvedValue(undefined),
+}))
+
 export function defaultAppWindow() {
   return {
     scaleFactor: vi.fn().mockResolvedValue(1),
