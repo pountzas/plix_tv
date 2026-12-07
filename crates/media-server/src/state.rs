@@ -13,6 +13,7 @@ use crate::poster_cache::PosterCache;
 use crate::scan_registry::LibraryScanRegistry;
 use crate::tmdb::TmdbClient;
 use crate::transcode::{CommandFfmpeg, Ffmpeg, FfmpegSession};
+use crate::watch_providers::DEFAULT_WATCH_PROVIDER_CACHE_TTL;
 use crate::ServerConfig;
 
 /// How long a playback session and its HLS job may sit with no playback
@@ -64,6 +65,7 @@ pub struct AppState {
     /// Last successful `last_seen_at` DB write per device, for throttling bearer traffic.
     pub device_last_seen_throttle: Arc<Mutex<HashMap<String, u64>>>,
     pub library_scans: LibraryScanRegistry,
+    pub watch_provider_cache_ttl: Duration,
 }
 
 impl AppState {
@@ -89,6 +91,7 @@ impl AppState {
             updates_dir: PathBuf::from("updates"),
             device_last_seen_throttle: Arc::new(Mutex::new(HashMap::new())),
             library_scans: LibraryScanRegistry::default(),
+            watch_provider_cache_ttl: DEFAULT_WATCH_PROVIDER_CACHE_TTL,
         }
     }
 
@@ -130,6 +133,7 @@ impl AppState {
             }),
             device_last_seen_throttle: Arc::new(Mutex::new(HashMap::new())),
             library_scans: LibraryScanRegistry::default(),
+            watch_provider_cache_ttl: DEFAULT_WATCH_PROVIDER_CACHE_TTL,
         }
     }
 

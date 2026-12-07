@@ -17,6 +17,7 @@ mod tmdb;
 mod tmdb_episodes;
 mod tools;
 mod transcode;
+mod watch_providers;
 
 pub use app::app;
 pub use artwork::{ArtworkLookup, ArtworkSource, ProviderArtwork};

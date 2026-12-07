@@ -1,0 +1,18 @@
+{
+  "movie": [
+    { "providerId": 8, "name": "Netflix" },
+    { "providerId": 531, "name": "Cosmote TV" },
+    { "providerId": 1904, "name": "ERTFLIX" }
+  ],
+  "tv": [
+    { "providerId": 8, "name": "Netflix" },
+    { "providerId": 531, "name": "Cosmote TV" },
+    { "providerId": 1904, "name": "ERTFLIX" }
+  ],
+  "greekOperators": {
+    "cosmoteTv": { "providerId": 531, "presentInMovieList": true, "presentInTvList": true },
+    "nova": { "presentInMovieList": false, "presentInTvList": false },
+    "vodafoneTv": { "presentInMovieList": false, "presentInTvList": false },
+    "ertflix": { "providerId": 1904, "presentInMovieList": true, "presentInTvList": true }
+  }
+}
