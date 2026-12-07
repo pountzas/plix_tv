@@ -1,8 +1,16 @@
 import { getWatchProvider } from './providersMap.js'
-import type { ResolveWatchHandoffInput, WatchHandoffResult, WatchPlatform } from './types.js'
+import type {
+  ResolveWatchHandoffInput,
+  WatchHandoffResult,
+  WatchPlatform,
+  WatchProviderEntry,
+} from './types.js'
 
-function packageForPlatform(platform: WatchPlatform, entry: NonNullable<ReturnType<typeof getWatchProvider>>) {
-  return platform === 'tv' ? entry.packages.tv : entry.packages.phone
+function packageForPlatform(platform: WatchPlatform, entry: WatchProviderEntry) {
+  if (platform === 'tv') {
+    return entry.packages.tv
+  }
+  return entry.packages.phone ?? entry.packages.tv
 }
 
 function buildTitleUrl(
@@ -31,6 +39,10 @@ export function resolveWatchHandoff(input: ResolveWatchHandoffInput): WatchHando
   const packageName = packageForPlatform(input.platform, provider)
   const installed = input.isPackageInstalled === true
 
+  if (input.platform === 'tv' && !installed) {
+    return { kind: 'notInstalled', homepage: provider.homepage, packageName }
+  }
+
   if (input.serviceTitleId && provider.titleLinks && !provider.launchOnly) {
     const titleUrl = buildTitleUrl(
       input.platform,
@@ -44,9 +56,6 @@ export function resolveWatchHandoff(input: ResolveWatchHandoffInput): WatchHando
   }
 
   if (input.platform === 'tv') {
-    if (!installed) {
-      return { kind: 'notInstalled', homepage: provider.homepage, packageName }
-    }
     return {
       kind: 'launchApp',
       packageName,
@@ -58,5 +67,5 @@ export function resolveWatchHandoff(input: ResolveWatchHandoffInput): WatchHando
     return { kind: 'tmdbWatchUrl', url: input.tmdbWatchUrl }
   }
 
-  return { kind: 'tmdbWatchUrl', url: provider.homepage }
+  return { kind: 'homepage', url: provider.homepage }
 }

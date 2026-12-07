@@ -14,10 +14,13 @@ Greek operator package names marked with `packageVerificationNote` still need co
 
 `resolveWatchHandoff` picks a hand-off in this order:
 
-1. **titleLink** when a caller-supplied service title id matches a known pattern (Netflix never uses `/watch/`).
-2. **tmdbWatchUrl** on phone/desktop when no title id exists (TMDB watch URL when provided, else official homepage).
-3. **launchApp** on TV when the official app is installed and no title id exists (optional `titleSearchHint` from the caller).
-4. **notInstalled** on TV when the package is not installed.
-5. **unavailable** for unknown provider ids.
+1. **titleLink** when a caller-supplied service title id matches a known pattern (Netflix never uses `/watch/`). On TV, **notInstalled** wins before a title link when the official app is missing.
+2. **tmdbWatchUrl** on phone/desktop when no title id exists and the caller supplies a TMDB watch URL.
+3. **homepage** on phone/desktop when no title id or TMDB URL exists (official site only).
+4. **launchApp** on TV when the official app is installed and no title id exists (optional `titleSearchHint` from the caller).
+5. **notInstalled** on TV when the package is not installed (including when a title id is known).
+6. **unavailable** for unknown provider ids.
+
+Greek operator apps without a confirmed TMDB `provider_id` for `watch_region=GR` live in `pendingProviders` until an id is verified via `GET /3/watch/providers/tv?watch_region=GR`.
 
 No scraping, no paid title-id APIs, and no secrets in this package.

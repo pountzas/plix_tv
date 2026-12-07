@@ -32,17 +32,17 @@
       },
       "homepage": "https://www.disneyplus.com",
       "titleLinks": {
-        "pattern": "https://www.disneyplus.com/browse/{id}"
+        "pattern": "https://www.disneyplus.com/browse/entity-{id}"
       }
     },
     "350": {
       "name": "Apple TV+",
       "packages": {
-        "phone": "com.apple.atve.androidtv.appletv",
         "tv": "com.apple.atve.androidtv.appletv"
       },
       "homepage": "https://tv.apple.com/",
-      "launchOnly": true
+      "launchOnly": true,
+      "packageVerificationNote": "Phone package name is unverified on Android devices; confirm the Google Play phone/tablet listing before install checks on phone."
     },
     "1899": {
       "name": "Max",
@@ -63,35 +63,40 @@
       "titleLinks": {
         "pattern": "https://www.youtube.com/watch?v={id}"
       }
-    },
-    "447": {
+    }
+  },
+  "pendingProviders": [
+    {
       "name": "Nova",
       "packages": {
         "phone": "uc.flex.gr.smarttv",
         "tv": "uc.flex.gr.smarttv"
       },
       "homepage": "https://www.nova.gr/nova-tv/",
-      "launchOnly": true
+      "launchOnly": true,
+      "packageVerificationNote": "Not listed in TMDB watch/providers for GR yet; add a providers entry when a provider_id is confirmed."
     },
-    "688": {
+    {
       "name": "Vodafone TV",
       "packages": {
         "phone": "com.vodafone.vtv.gr",
         "tv": "com.vodafone.vtv.gr"
       },
       "homepage": "https://www.vodafone.gr/tv/",
-      "launchOnly": true
+      "launchOnly": true,
+      "packageVerificationNote": "Not listed in TMDB watch/providers for GR yet; add a providers entry when a provider_id is confirmed."
     },
-    "1063": {
+    {
       "name": "ERTFLIX",
       "packages": {
         "phone": "com.ertflix.app",
         "tv": "com.ertflix.app"
       },
       "homepage": "https://www.ertflix.gr",
-      "launchOnly": true
+      "launchOnly": true,
+      "packageVerificationNote": "Not listed in TMDB watch/providers for GR yet; add a providers entry when a provider_id is confirmed."
     },
-    "999001": {
+    {
       "name": "Cosmote TV",
       "packages": {
         "phone": "com.cosmote.cosmotetv.android",
@@ -101,7 +106,7 @@
       "launchOnly": true,
       "packageVerificationNote": "Verify the Android package name on a Greek Cosmote TV device before treating install checks as certain."
     },
-    "999002": {
+    {
       "name": "EON TV",
       "packages": {
         "phone": "gr.eon.tv.android",
@@ -111,5 +116,5 @@
       "launchOnly": true,
       "packageVerificationNote": "Verify the EON TV package name on a Greek device before treating install checks as certain."
     }
-  }
+  ]
 }
