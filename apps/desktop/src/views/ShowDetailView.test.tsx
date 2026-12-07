@@ -11,9 +11,10 @@ const showDetail: ShowDetailDto = {
   posterUrl: null,
   seasonCount: 2,
   episodeCount: 4,
+  expectedEpisodeCount: 5,
   seasons: [
-    { seasonNumber: 1, episodeCount: 2 },
-    { seasonNumber: 2, episodeCount: 2 },
+    { seasonNumber: 1, episodeCount: 2, expectedEpisodeCount: 3 },
+    { seasonNumber: 2, episodeCount: 2, expectedEpisodeCount: 2 },
   ],
   resumeEpisodeId: 'ep-s2e4',
 }
@@ -24,6 +25,7 @@ const episodes: EpisodeDto[] = [
     seasonNumber: 1,
     episodeNumber: 1,
     title: 'Pilot',
+    missing: false,
     progressMs: 0,
     watched: false,
     durationMs: null,
@@ -33,8 +35,19 @@ const episodes: EpisodeDto[] = [
     seasonNumber: 1,
     episodeNumber: 2,
     title: null,
+    missing: false,
     progressMs: 0,
     watched: true,
+    durationMs: null,
+  },
+  {
+    id: 'ep-s1e3-missing',
+    seasonNumber: 1,
+    episodeNumber: 3,
+    title: 'Sundae',
+    missing: true,
+    progressMs: 0,
+    watched: false,
     durationMs: null,
   },
   {
@@ -42,6 +55,7 @@ const episodes: EpisodeDto[] = [
     seasonNumber: 2,
     episodeNumber: 3,
     title: 'Menus',
+    missing: false,
     progressMs: 0,
     watched: false,
     durationMs: null,
@@ -51,6 +65,7 @@ const episodes: EpisodeDto[] = [
     seasonNumber: 2,
     episodeNumber: 4,
     title: 'Forks',
+    missing: false,
     progressMs: 120_000,
     watched: false,
     durationMs: 3_600_000,
@@ -81,7 +96,11 @@ function baseClient(overrides: Partial<PlixClient> = {}): PlixClient {
     checkHealth: vi.fn(),
     listDevices: vi.fn().mockResolvedValue([]),
     deleteDevice: vi.fn(),
-    getServerInfo: vi.fn(),
+    getServerInfo: vi.fn().mockResolvedValue({
+      name: 'NIKOS-PC',
+      version: '0.1.0',
+      apiVersion: '1',
+    }),
     ...overrides,
   }
 }
@@ -112,7 +131,7 @@ describe('ShowDetailView', () => {
     renderShowDetail(baseClient())
 
     expect(await screen.findByRole('heading', { name: 'The Bear' })).toBeTruthy()
-    expect(screen.getByText('2 seasons · 4 episodes')).toBeTruthy()
+    expect(screen.getByText('2 seasons · 4/5 episodes')).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Resume S2 E4' })).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Play from start' })).toBeTruthy()
     expect(screen.getByRole('tab', { name: 'Season 1', selected: true })).toBeTruthy()
@@ -208,6 +227,86 @@ describe('ShowDetailView', () => {
     })
     await waitFor(() => {
       expect((playButton as HTMLButtonElement).disabled).toBe(false)
+    })
+  })
+
+  it('shows the new server name in missing copy after baseUrl changes', async () => {
+    const getServerInfo = vi
+      .fn()
+      .mockResolvedValueOnce({
+        name: 'NIKOS-PC',
+        version: '0.1.0',
+        apiVersion: '1',
+      })
+      .mockResolvedValueOnce({
+        name: 'OTHER-PC',
+        version: '0.1.0',
+        apiVersion: '1',
+      })
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    })
+    const client = baseClient({ getServerInfo })
+    const { rerender } = render(
+      <QueryClientProvider client={queryClient}>
+        <ShowDetailView
+          showId="show-bear"
+          client={client}
+          baseUrl="http://127.0.0.1:32400"
+          onBack={() => {}}
+          onPlay={vi.fn()}
+        />
+      </QueryClientProvider>,
+    )
+
+    expect(
+      await screen.findByText('Not on NIKOS-PC, from TMDB'),
+    ).toBeTruthy()
+
+    rerender(
+      <QueryClientProvider client={queryClient}>
+        <ShowDetailView
+          showId="show-bear"
+          client={client}
+          baseUrl="http://192.168.1.50:32400"
+          onBack={() => {}}
+          onPlay={vi.fn()}
+        />
+      </QueryClientProvider>,
+    )
+
+    expect(await screen.findByText('Not on OTHER-PC, from TMDB')).toBeTruthy()
+    expect(getServerInfo).toHaveBeenCalledTimes(2)
+  })
+
+  it('skips resume when resumeEpisodeId points at a missing episode', async () => {
+    const createPlaybackSession = vi.fn().mockResolvedValue({
+      mode: 'direct_play',
+      url: '/stream/ep-s1e1',
+      reason: null,
+    })
+    renderShowDetail(
+      baseClient({
+        getShow: vi.fn().mockResolvedValue({
+          ...showDetail,
+          resumeEpisodeId: 'ep-s1e3-missing',
+        }),
+        createPlaybackSession,
+      }),
+    )
+
+    expect(await screen.findByRole('heading', { name: 'The Bear' })).toBeTruthy()
+    expect(screen.getByText('2 seasons · 4/5 episodes')).toBeTruthy()
+    expect(screen.getByText('Missing')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: /Resume/ })).toBeNull()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Play from start' }))
+
+    await waitFor(() => {
+      expect(createPlaybackSession).toHaveBeenCalledWith({
+        mediaId: 'ep-s1e1',
+        mediaKind: 'episode',
+      })
     })
   })
 

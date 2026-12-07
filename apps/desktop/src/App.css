@@ -699,6 +699,34 @@ html.player-active .app-view[aria-label='Player'] {
   background: var(--color-surface);
 }
 
+.show-detail__episode--missing {
+  align-items: flex-start;
+  justify-content: flex-start;
+}
+
+.show-detail__episode-thumb {
+  width: 4.5rem;
+  aspect-ratio: 16 / 9;
+  flex-shrink: 0;
+  border-radius: var(--radius-sm);
+}
+
+.show-detail__episode-thumb--missing {
+  border: 1px dashed var(--color-border);
+  background: color-mix(in srgb, var(--color-text-muted) 8%, var(--color-bg));
+}
+
+.show-detail__episode-body {
+  flex: 1;
+  min-width: 0;
+}
+
+.show-detail__episode-missing-note {
+  margin: var(--space-1) 0 0;
+  font-size: 0.8125rem;
+  color: var(--color-text-muted);
+}
+
 .show-detail__episode-main {
   display: flex;
   flex-wrap: wrap;
@@ -720,6 +748,12 @@ html.player-active .app-view[aria-label='Player'] {
 
 .show-detail__tag--progress {
   color: var(--color-text-muted);
+  background: var(--color-bg);
+}
+
+.show-detail__tag--missing {
+  color: var(--color-text-muted);
+  border: 1px solid var(--color-border);
   background: var(--color-bg);
 }
 
