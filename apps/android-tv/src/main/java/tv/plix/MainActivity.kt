@@ -1,5 +1,6 @@
 package tv.plix
 
+import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
@@ -37,6 +38,7 @@ import tv.plix.api.PlixApi
 import tv.plix.api.PlixClients
 import tv.plix.api.ShowDetailDto
 import tv.plix.api.ShowDto
+import tv.plix.api.WatchProvidersDto
 import tv.plix.ui.continueWatchingResumeTitle
 import tv.plix.ui.episodeRowTitle
 import tv.plix.ui.episodeStartPositionMs
@@ -85,6 +87,7 @@ import tv.plix.ui.playbackModeJsonFromStreamUrl
 import tv.plix.ui.playbackModeLabel
 import tv.plix.ui.MovieDetailScreen
 import tv.plix.ui.ShowEpisodesScreen
+import tv.plix.ui.watchOnFocusHint
 import tv.plix.ui.showExpectedEpisodeCount
 import tv.plix.ui.movieStartPositionMs
 import tv.plix.ui.buildSettingsContent
@@ -102,6 +105,14 @@ import tv.plix.updates.initialSettingsUpdateState
 import tv.plix.updates.readInstalledVersionCode
 import tv.plix.updates.reduceSettingsUpdate
 import tv.plix.updates.updateNoticeForOutcome
+import tv.plix.watch.WatchHandoffStatus
+import tv.plix.watch.executeWatchHandoffAction
+import tv.plix.watch.fetchWatchProvidersOrNull
+import tv.plix.watch.loadWatchProviderCatalog
+import tv.plix.watch.readWatchOnPreferences
+import tv.plix.watch.splitWatchProvidersForDisplay
+import tv.plix.watch.watchHandoffActionForProvider
+import tv.plix.watch.watchTitleSearchHint
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -184,6 +195,25 @@ fun PlixTvApp(
     var homeLoadKey by remember { mutableIntStateOf(0) }
     var episodesLoadKey by remember { mutableIntStateOf(0) }
     var movieDetailLoadKey by remember { mutableIntStateOf(0) }
+    var movieWatchProviders by remember { mutableStateOf<WatchProvidersDto?>(null) }
+    var showWatchProviders by remember { mutableStateOf<WatchProvidersDto?>(null) }
+    var movieWatchProvidersLoading by remember { mutableStateOf(false) }
+    var showWatchProvidersLoading by remember { mutableStateOf(false) }
+    var watchHandoffStatus by remember { mutableStateOf<WatchHandoffStatus?>(null) }
+    var watchFocusHint by remember { mutableStateOf<String?>(null) }
+    val watchCatalog = remember { loadWatchProviderCatalog(context) }
+    val watchPrefs = remember { readWatchOnPreferences(context) }
+    val isTvPackageInstalled =
+        remember(context) {
+            { packageName: String ->
+                try {
+                    context.packageManager.getPackageInfo(packageName, 0)
+                    true
+                } catch (_: PackageManager.NameNotFoundException) {
+                    false
+                }
+            }
+        }
     var failureScreen by remember { mutableStateOf<FailureScreenState?>(null) }
     var homeTab by remember { mutableStateOf(HomeTab.Home) }
     var settingsCategory by remember { mutableStateOf(SettingsCategory.Server) }
@@ -686,6 +716,8 @@ fun PlixTvApp(
                 route = AppRoute.Pairing
             }
             LaunchedEffect(listing.id, movieDetailLoadKey) {
+                watchHandoffStatus = null
+                watchFocusHint = null
                 movieDetailLoading = true
                 try {
                     movieDetail = api.getMovie(listing.id)
@@ -709,9 +741,25 @@ fun PlixTvApp(
                     movieDetailLoading = false
                 }
             }
+            LaunchedEffect(listing.id, movieDetailLoadKey, watchPrefs.region) {
+                movieWatchProvidersLoading = true
+                movieWatchProviders = null
+                movieWatchProviders =
+                    fetchWatchProvidersOrNull {
+                        api.getMovieWatchProviders(listing.id, region = watchPrefs.region)
+                    }
+                movieWatchProvidersLoading = false
+            }
             BackHandler { route = AppRoute.Home }
             val storedDevice = tokenStore.read()
             val detail = movieDetail
+            val movieWatchSplit =
+                remember(movieWatchProviders, watchPrefs) {
+                    splitWatchProvidersForDisplay(
+                        movieWatchProviders?.providers.orEmpty(),
+                        watchPrefs,
+                    )
+                }
             Box(modifier = Modifier.fillMaxSize()) {
                 if (detail != null) {
                     MovieDetailScreen(
@@ -721,6 +769,25 @@ fun PlixTvApp(
                         certSha256 = storedDevice?.certSha256,
                         loading = movieDetailLoading,
                         error = null,
+                        watchVisibleProviders = movieWatchSplit.visible,
+                        watchHiddenProviderNames = movieWatchSplit.hiddenForNote.map { it.name },
+                        watchProvidersLoading = movieWatchProvidersLoading,
+                        watchHandoffStatus = watchHandoffStatus,
+                        watchFocusHint = watchFocusHint,
+                        isGreekOperatorProvider = watchCatalog::isGreekOperator,
+                        onWatchProviderFocus = { provider ->
+                            watchFocusHint = watchOnFocusHint(provider.name)
+                        },
+                        onWatchProviderSelect = { provider ->
+                            val action =
+                                watchHandoffActionForProvider(
+                                    catalog = watchCatalog,
+                                    provider = provider,
+                                    titleSearchHint = watchTitleSearchHint(detail.title, detail.year),
+                                    isPackageInstalled = isTvPackageInstalled,
+                                )
+                            watchHandoffStatus = executeWatchHandoffAction(context, action)
+                        },
                         onResume = {
                             playMedia(
                                 scope = scope,
@@ -800,6 +867,8 @@ fun PlixTvApp(
                 route = AppRoute.Pairing
             }
             LaunchedEffect(show.id, episodesLoadKey) {
+                watchHandoffStatus = null
+                watchFocusHint = null
                 episodesLoading = true
                 try {
                     showDetail = api.getShow(show.id)
@@ -825,11 +894,27 @@ fun PlixTvApp(
                     episodesLoading = false
                 }
             }
+            LaunchedEffect(show.id, episodesLoadKey, watchPrefs.region) {
+                showWatchProvidersLoading = true
+                showWatchProviders = null
+                showWatchProviders =
+                    fetchWatchProvidersOrNull {
+                        api.getShowWatchProviders(show.id, region = watchPrefs.region)
+                    }
+                showWatchProvidersLoading = false
+            }
             BackHandler { route = AppRoute.Home }
             val storedDevice = tokenStore.read()
             val detail = showDetail
             val screenTitle = detail?.title ?: show.title
             val resumeEpisode = findEpisodeById(episodeList, detail?.resumeEpisodeId)
+            val showWatchSplit =
+                remember(showWatchProviders, watchPrefs) {
+                    splitWatchProvidersForDisplay(
+                        showWatchProviders?.providers.orEmpty(),
+                        watchPrefs,
+                    )
+                }
             Box(modifier = Modifier.fillMaxSize()) {
             ShowEpisodesScreen(
                 showTitle = screenTitle,
@@ -849,6 +934,25 @@ fun PlixTvApp(
                 episodes = episodeList,
                 loading = episodesLoading,
                 error = null,
+                watchVisibleProviders = showWatchSplit.visible,
+                watchHiddenProviderNames = showWatchSplit.hiddenForNote.map { it.name },
+                watchProvidersLoading = showWatchProvidersLoading,
+                watchHandoffStatus = watchHandoffStatus,
+                watchFocusHint = watchFocusHint,
+                isGreekOperatorProvider = watchCatalog::isGreekOperator,
+                onWatchProviderFocus = { provider ->
+                    watchFocusHint = watchOnFocusHint(provider.name)
+                },
+                onWatchProviderSelect = { provider ->
+                    val action =
+                        watchHandoffActionForProvider(
+                            catalog = watchCatalog,
+                            provider = provider,
+                            titleSearchHint = watchTitleSearchHint(screenTitle),
+                            isPackageInstalled = isTvPackageInstalled,
+                        )
+                    watchHandoffStatus = executeWatchHandoffAction(context, action)
+                },
                 onResume = { episode ->
                     playShowEpisode(
                         scope = scope,

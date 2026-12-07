@@ -74,6 +74,18 @@ kotlin {
     jvmToolchain(21)
 }
 
+val watchProvidersSource =
+    rootProject.layout.projectDirectory.file("packages/watch-providers/providers.v1.json")
+
+tasks.register<Copy>("syncWatchProvidersV1") {
+    from(watchProvidersSource)
+    into(layout.projectDirectory.dir("src/main/assets/watch-providers"))
+}
+
+tasks.named("preBuild") {
+    dependsOn("syncWatchProvidersV1")
+}
+
 dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.7.3")

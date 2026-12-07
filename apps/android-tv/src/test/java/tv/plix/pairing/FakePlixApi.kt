@@ -13,6 +13,7 @@ import tv.plix.api.ServerInfoDto
 import tv.plix.api.ShowDetailDto
 import tv.plix.api.ShowDto
 import tv.plix.api.UpdateManifestDto
+import tv.plix.api.WatchProvidersDto
 import tv.plix.capabilities.ReportedCapabilities
 import java.io.OutputStream
 
@@ -59,6 +60,7 @@ class FakePlixApi(
     var apkDownloadFailure: Exception? = null
     var lastDownloadedApkName: String? = null
         private set
+    var watchProvidersFailure: Exception? = null
 
     override suspend fun completePairing(
         pin: String,
@@ -81,6 +83,22 @@ class FakePlixApi(
                 libraryId = "lib",
                 fileName = "movie.mkv",
             )
+
+    override suspend fun getMovieWatchProviders(
+        movieId: String,
+        region: String,
+    ): WatchProvidersDto {
+        watchProvidersFailure?.let { throw it }
+        return WatchProvidersDto(region = region)
+    }
+
+    override suspend fun getShowWatchProviders(
+        showId: String,
+        region: String,
+    ): WatchProvidersDto {
+        watchProvidersFailure?.let { throw it }
+        return WatchProvidersDto(region = region)
+    }
 
     override suspend fun listShows(): List<ShowDto> = shows
 

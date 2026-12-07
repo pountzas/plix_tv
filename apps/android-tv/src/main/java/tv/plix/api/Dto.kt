@@ -133,6 +133,24 @@ data class DeviceDto(
 )
 
 @Serializable
+data class WatchProviderDto(
+  val providerId: Int,
+  val name: String,
+  val logoUrl: String? = null,
+  val monetization: String,
+  val displayPriority: Int,
+)
+
+@Serializable
+data class WatchProvidersDto(
+  val region: String,
+  val tmdbWatchUrl: String? = null,
+  val justwatchUrl: String? = null,
+  val fetchedAt: String? = null,
+  val providers: List<WatchProviderDto> = emptyList(),
+)
+
+@Serializable
 data class PlaybackSessionDto(
     val mode: String,
     val url: String? = null,
@@ -156,3 +174,5 @@ fun decodeContinueWatchingList(json: String): List<ContinueWatchingItemDto> =
     Json.decodeFromString(json)
 
 fun decodePlaybackSession(json: String): PlaybackSessionDto = Json.decodeFromString(json)
+
+fun decodeWatchProviders(json: String): WatchProvidersDto = Json.decodeFromString(json)
