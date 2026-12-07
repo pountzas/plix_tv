@@ -6,20 +6,14 @@ import { Alert } from 'react-native'
 import { describe, expect, it, vi } from 'vitest'
 import type { PlixClient, WatchProvidersDto } from '../api/types'
 import type { KeyValueStore } from '../pairing/pairingStore'
-import { openURL } from '../../test/vitest.setup'
+import { getItemAsync, openURL } from '../../test/vitest.setup'
 import { WatchOnRow } from './WatchOnRow'
-
-const createSecureStoreAdapter = vi.fn(() => defaultStore)
 
 const defaultStore: KeyValueStore = {
   getItem: async (key: string) => (key === 'plix.watch.region' ? 'GR' : null),
   setItem: async () => undefined,
   deleteItem: async () => undefined,
 }
-
-vi.mock('../pairing/secureStoreAdapter', () => ({
-  createSecureStoreAdapter: () => createSecureStoreAdapter(),
-}))
 
 const providersDto: WatchProvidersDto = {
   region: 'GR',
@@ -69,9 +63,20 @@ const pairing = {
   certSha256: '',
 }
 
+async function waitForWatchOnRow(tree: TestRenderer.ReactTestRenderer): Promise<void> {
+  for (let attempt = 0; attempt < 30; attempt += 1) {
+    await new Promise((resolve) => {
+      setTimeout(resolve, 0)
+    })
+    if (JSON.stringify(tree.toJSON())?.includes('Watch on')) {
+      return
+    }
+  }
+}
+
 describe('WatchOnRow', () => {
-  it('loads prefs once when no store prop is passed', async () => {
-    createSecureStoreAdapter.mockClear()
+  it('loads prefs through SecureStore exactly once when no store prop is passed', async () => {
+    getItemAsync.mockClear()
     const client = mockClient()
     const queryClient = new QueryClient({
       defaultOptions: { queries: { retry: false } },
@@ -86,14 +91,7 @@ describe('WatchOnRow', () => {
         />
       </QueryClientProvider>,
     )
-    for (let attempt = 0; attempt < 30; attempt += 1) {
-      await new Promise((resolve) => {
-        setTimeout(resolve, 0)
-      })
-      if (JSON.stringify(tree.toJSON())?.includes('Watch on')) {
-        break
-      }
-    }
+    await waitForWatchOnRow(tree)
     tree.update(
       <QueryClientProvider client={queryClient}>
         <WatchOnRow
@@ -109,8 +107,9 @@ describe('WatchOnRow', () => {
         setTimeout(resolve, 0)
       })
     }
-    expect(createSecureStoreAdapter).toHaveBeenCalledTimes(1)
+    expect(getItemAsync).toHaveBeenCalledTimes(3)
   })
+
   it('renders Watch on with JustWatch and TMDB attribution when providers exist', async () => {
     const client = mockClient()
     const queryClient = new QueryClient({
@@ -127,19 +126,11 @@ describe('WatchOnRow', () => {
         />
       </QueryClientProvider>,
     )
-    for (let attempt = 0; attempt < 30; attempt += 1) {
-      await new Promise((resolve) => {
-        setTimeout(resolve, 0)
-      })
-      const json = JSON.stringify(tree.toJSON())
-      if (json.includes('Watch on')) {
-        expect(json).toContain('JustWatch')
-        expect(json).toContain('TMDB API')
-        expect(client.getMovieWatchProviders).toHaveBeenCalledWith('m-heat', 'GR')
-        return
-      }
-    }
-    expect(JSON.stringify(tree.toJSON())).toContain('Watch on')
+    await waitForWatchOnRow(tree)
+    const json = JSON.stringify(tree.toJSON())
+    expect(json).toContain('JustWatch')
+    expect(json).toContain('TMDB API')
+    expect(client.getMovieWatchProviders).toHaveBeenCalledWith('m-heat', 'GR')
   })
 
   it('alerts when JustWatch cannot be opened', async () => {
@@ -160,15 +151,7 @@ describe('WatchOnRow', () => {
         />
       </QueryClientProvider>,
     )
-    for (let attempt = 0; attempt < 30; attempt += 1) {
-      await new Promise((resolve) => {
-        setTimeout(resolve, 0)
-      })
-      const json = JSON.stringify(tree.toJSON())
-      if (json?.includes('JustWatch')) {
-        break
-      }
-    }
+    await waitForWatchOnRow(tree)
     const justWatch = tree.root.findByProps({ accessibilityLabel: 'JustWatch' })
     justWatch.props.onPress()
     await new Promise((resolve) => {
@@ -178,6 +161,40 @@ describe('WatchOnRow', () => {
     expect(alertSpy).toHaveBeenCalledWith(
       'JustWatch',
       'Could not open JustWatch. Try again later.',
+    )
+    alertSpy.mockRestore()
+    openURL.mockReset()
+    openURL.mockResolvedValue(undefined)
+  })
+
+  it('alerts when a provider link cannot be opened', async () => {
+    const alertSpy = vi.spyOn(Alert, 'alert')
+    openURL.mockRejectedValueOnce(new Error('cannot open'))
+    const client = mockClient()
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    })
+    const tree = TestRenderer.create(
+      <QueryClientProvider client={queryClient}>
+        <WatchOnRow
+          mediaKind="movie"
+          mediaId="m-heat"
+          client={client}
+          pairing={pairing}
+          store={defaultStore}
+        />
+      </QueryClientProvider>,
+    )
+    await waitForWatchOnRow(tree)
+    const provider = tree.root.findByProps({ accessibilityLabel: 'Watch on Netflix' })
+    provider.props.onPress()
+    await new Promise((resolve) => {
+      setTimeout(resolve, 0)
+    })
+    expect(openURL).toHaveBeenCalled()
+    expect(alertSpy).toHaveBeenCalledWith(
+      'Netflix',
+      expect.stringContaining('Could not open'),
     )
     alertSpy.mockRestore()
     openURL.mockReset()
