@@ -68,7 +68,8 @@ async function waitForWatchOnRow(tree: TestRenderer.ReactTestRenderer): Promise<
     await new Promise((resolve) => {
       setTimeout(resolve, 0)
     })
-    if (JSON.stringify(tree.toJSON())?.includes('Watch on')) {
+    const json = JSON.stringify(tree.toJSON())
+    if (json.includes('Watch on')) {
       return
     }
   }
@@ -152,6 +153,8 @@ describe('WatchOnRow', () => {
       </QueryClientProvider>,
     )
     await waitForWatchOnRow(tree)
+    // react-test-renderer findByProps is synchronous; rule targets RTL async queries
+    // eslint-disable-next-line testing-library/await-async-queries -- not RTL
     const justWatch = tree.root.findByProps({ accessibilityLabel: 'JustWatch' })
     justWatch.props.onPress()
     await new Promise((resolve) => {
@@ -186,6 +189,7 @@ describe('WatchOnRow', () => {
       </QueryClientProvider>,
     )
     await waitForWatchOnRow(tree)
+    // eslint-disable-next-line testing-library/await-async-queries -- not RTL
     const provider = tree.root.findByProps({ accessibilityLabel: 'Watch on Netflix' })
     provider.props.onPress()
     await new Promise((resolve) => {
