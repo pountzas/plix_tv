@@ -8,6 +8,7 @@ import type {
   PairingCompleteResponse,
   ServerInfoDto,
   ShowDetailDto,
+  WatchProvidersDto,
   ShowDto,
   TrackDto,
   PlaybackCommand,
@@ -117,6 +118,23 @@ export function createClient(opts: {
       }
       return (await response.json()) as MovieDetailDto
     },
+    getMovieWatchProviders: async (
+      movieId,
+      region,
+    ): Promise<WatchProvidersDto> => {
+      const query = new URLSearchParams({ region })
+      const response = await fetchFn(
+        joinUrl(
+          opts.baseUrl,
+          `/api/movies/${encodeURIComponent(movieId)}/watch-providers?${query.toString()}`,
+        ),
+        { headers: authHeaders() },
+      )
+      if (!response.ok) {
+        throw new Error(`getMovieWatchProviders failed: ${response.status}`)
+      }
+      return (await response.json()) as WatchProvidersDto
+    },
     listShows: async (): Promise<ShowDto[]> => {
       const response = await fetchFn(joinUrl(opts.baseUrl, '/api/shows'), {
         headers: authHeaders(),
@@ -135,6 +153,23 @@ export function createClient(opts: {
         throw new Error(`getShow failed: ${response.status}`)
       }
       return (await response.json()) as ShowDetailDto
+    },
+    getShowWatchProviders: async (
+      showId,
+      region,
+    ): Promise<WatchProvidersDto> => {
+      const query = new URLSearchParams({ region })
+      const response = await fetchFn(
+        joinUrl(
+          opts.baseUrl,
+          `/api/shows/${encodeURIComponent(showId)}/watch-providers?${query.toString()}`,
+        ),
+        { headers: authHeaders() },
+      )
+      if (!response.ok) {
+        throw new Error(`getShowWatchProviders failed: ${response.status}`)
+      }
+      return (await response.json()) as WatchProvidersDto
     },
     listShowEpisodes: async (showId): Promise<EpisodeDto[]> => {
       const response = await fetchFn(

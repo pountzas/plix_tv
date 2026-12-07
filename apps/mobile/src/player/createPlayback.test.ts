@@ -21,10 +21,16 @@ function fakeClient(session: PlaybackSessionResponse): {
     getMovie: async () => {
       throw new Error('not implemented')
     },
+    getMovieWatchProviders: async () => {
+      throw new Error('not implemented')
+    },
     listShows: async () => {
       throw new Error('not implemented')
     },
     getShow: async () => {
+      throw new Error('not implemented')
+    },
+    getShowWatchProviders: async () => {
       throw new Error('not implemented')
     },
     listShowEpisodes: async () => {
