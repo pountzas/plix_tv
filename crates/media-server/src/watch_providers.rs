@@ -151,7 +151,7 @@ async fn load_or_refresh(
 
 fn empty_watch_providers(region: &str) -> WatchProvidersDto {
     WatchProvidersDto {
-        region: parse_watch_region_query(Some(region)).unwrap_or_else(|_| region.to_uppercase()),
+        region: region.to_string(),
         tmdb_watch_url: None,
         justwatch_url: None,
         fetched_at: None,
@@ -280,20 +280,19 @@ fn provider_to_dto(state: &AppState, provider: StoredWatchProvider) -> WatchProv
 
 #[cfg(test)]
 mod tests {
-    use super::{is_stale, normalize_watch_region, DEFAULT_WATCH_PROVIDER_CACHE_TTL};
+    use super::{is_stale, parse_watch_region_query, DEFAULT_WATCH_PROVIDER_CACHE_TTL};
     use std::time::Duration;
     use time::{Duration as TimeDuration, OffsetDateTime};
 
     #[test]
     fn default_region_is_gr_when_query_omitted() {
-        assert_eq!(normalize_watch_region(None), "GR");
-        assert_eq!(normalize_watch_region(Some("")), "GR");
-        assert_eq!(normalize_watch_region(Some("us")), "US");
+        assert_eq!(parse_watch_region_query(None).unwrap(), "GR");
+        assert_eq!(parse_watch_region_query(Some("")).unwrap(), "GR");
+        assert_eq!(parse_watch_region_query(Some("us")).unwrap(), "US");
     }
 
     #[test]
     fn parse_watch_region_query_rejects_invalid_values() {
-        use super::parse_watch_region_query;
         use super::WatchProvidersError;
         assert!(matches!(
             parse_watch_region_query(Some("ZZZ")),
