@@ -153,9 +153,9 @@ describe('WatchOnRow', () => {
       </QueryClientProvider>,
     )
     await waitForWatchOnRow(tree)
-    // react-test-renderer findByProps is synchronous; rule targets RTL async queries
-    // eslint-disable-next-line testing-library/await-async-queries -- not RTL
-    const justWatch = tree.root.findByProps({ accessibilityLabel: 'JustWatch' })
+    const justWatch = tree.root.find(
+      (node) => node.props.accessibilityLabel === 'JustWatch',
+    )
     justWatch.props.onPress()
     await new Promise((resolve) => {
       setTimeout(resolve, 0)
@@ -189,8 +189,9 @@ describe('WatchOnRow', () => {
       </QueryClientProvider>,
     )
     await waitForWatchOnRow(tree)
-    // eslint-disable-next-line testing-library/await-async-queries -- not RTL
-    const provider = tree.root.findByProps({ accessibilityLabel: 'Watch on Netflix' })
+    const provider = tree.root.find(
+      (node) => node.props.accessibilityLabel === 'Watch on Netflix',
+    )
     provider.props.onPress()
     await new Promise((resolve) => {
       setTimeout(resolve, 0)
