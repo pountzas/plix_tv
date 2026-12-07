@@ -115,7 +115,7 @@ async fn load_or_refresh(
     if let Ok(Some(cached)) = get_watch_provider_cache(&state.pool, catalog_id, kind, &region).await
     {
         if !is_stale(&cached.fetched_at, state.watch_provider_cache_ttl) {
-            return Ok(record_to_dto(&state, cached));
+            return Ok(record_to_dto(state, cached));
         }
     }
     let payload = fetch_from_tmdb(state, kind, tmdb_id, &region)
