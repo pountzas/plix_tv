@@ -105,7 +105,9 @@ import tv.plix.updates.initialSettingsUpdateState
 import tv.plix.updates.readInstalledVersionCode
 import tv.plix.updates.reduceSettingsUpdate
 import tv.plix.updates.updateNoticeForOutcome
+import tv.plix.watch.WatchHandoffStatus
 import tv.plix.watch.executeWatchHandoffAction
+import tv.plix.watch.fetchWatchProvidersOrNull
 import tv.plix.watch.loadWatchProviderCatalog
 import tv.plix.watch.readWatchOnPreferences
 import tv.plix.watch.splitWatchProvidersForDisplay
@@ -197,7 +199,7 @@ fun PlixTvApp(
     var showWatchProviders by remember { mutableStateOf<WatchProvidersDto?>(null) }
     var movieWatchProvidersLoading by remember { mutableStateOf(false) }
     var showWatchProvidersLoading by remember { mutableStateOf(false) }
-    var watchHandoffStatus by remember { mutableStateOf<String?>(null) }
+    var watchHandoffStatus by remember { mutableStateOf<WatchHandoffStatus?>(null) }
     var watchFocusHint by remember { mutableStateOf<String?>(null) }
     val watchCatalog = remember { loadWatchProviderCatalog(context) }
     val watchPrefs = remember { readWatchOnPreferences(context) }
@@ -713,16 +715,12 @@ fun PlixTvApp(
                 selection.reset()
                 route = AppRoute.Pairing
             }
-            LaunchedEffect(listing.id, movieDetailLoadKey, watchPrefs.region) {
-                movieDetailLoading = true
-                movieWatchProvidersLoading = true
+            LaunchedEffect(listing.id, movieDetailLoadKey) {
                 watchHandoffStatus = null
                 watchFocusHint = null
-                movieWatchProviders = null
+                movieDetailLoading = true
                 try {
                     movieDetail = api.getMovie(listing.id)
-                    movieWatchProviders =
-                        api.getMovieWatchProviders(listing.id, region = watchPrefs.region)
                     if (failureScreen?.returnTo == movieReturn) {
                         failureScreen = null
                     }
@@ -730,7 +728,6 @@ fun PlixTvApp(
                     throw cancelled
                 } catch (e: Exception) {
                     movieDetail = null
-                    movieWatchProviders = null
                     failureScreen =
                         FailureScreenState(
                             description = describeLoadFailure(e, serverDisplayName),
@@ -742,8 +739,16 @@ fun PlixTvApp(
                         )
                 } finally {
                     movieDetailLoading = false
-                    movieWatchProvidersLoading = false
                 }
+            }
+            LaunchedEffect(listing.id, movieDetailLoadKey, watchPrefs.region) {
+                movieWatchProvidersLoading = true
+                movieWatchProviders = null
+                movieWatchProviders =
+                    fetchWatchProvidersOrNull {
+                        api.getMovieWatchProviders(listing.id, region = watchPrefs.region)
+                    }
+                movieWatchProvidersLoading = false
             }
             BackHandler { route = AppRoute.Home }
             val storedDevice = tokenStore.read()
@@ -861,17 +866,13 @@ fun PlixTvApp(
                 selection.reset()
                 route = AppRoute.Pairing
             }
-            LaunchedEffect(show.id, episodesLoadKey, watchPrefs.region) {
-                episodesLoading = true
-                showWatchProvidersLoading = true
+            LaunchedEffect(show.id, episodesLoadKey) {
                 watchHandoffStatus = null
                 watchFocusHint = null
-                showWatchProviders = null
+                episodesLoading = true
                 try {
                     showDetail = api.getShow(show.id)
                     episodeList = api.listShowEpisodes(show.id)
-                    showWatchProviders =
-                        api.getShowWatchProviders(show.id, region = watchPrefs.region)
                     if (failureScreen?.returnTo == episodesReturn) {
                         failureScreen = null
                     }
@@ -880,7 +881,6 @@ fun PlixTvApp(
                 } catch (e: Exception) {
                     showDetail = null
                     episodeList = emptyList()
-                    showWatchProviders = null
                     failureScreen =
                         FailureScreenState(
                             description = describeLoadFailure(e, serverDisplayName),
@@ -892,8 +892,16 @@ fun PlixTvApp(
                         )
                 } finally {
                     episodesLoading = false
-                    showWatchProvidersLoading = false
                 }
+            }
+            LaunchedEffect(show.id, episodesLoadKey, watchPrefs.region) {
+                showWatchProvidersLoading = true
+                showWatchProviders = null
+                showWatchProviders =
+                    fetchWatchProvidersOrNull {
+                        api.getShowWatchProviders(show.id, region = watchPrefs.region)
+                    }
+                showWatchProvidersLoading = false
             }
             BackHandler { route = AppRoute.Home }
             val storedDevice = tokenStore.read()

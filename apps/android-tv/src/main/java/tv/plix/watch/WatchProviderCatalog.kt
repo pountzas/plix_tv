@@ -50,10 +50,7 @@ data class WatchProviderCatalog(
         decoded.providers.mapKeys { (key, _) ->
           key.toIntOrNull() ?: error("Invalid provider id $key")
         }
-      val greekNames =
-        (decoded.pendingProviders.map { it.name } + byId.values.filter { entry ->
-          !entry.packageVerificationNote.isNullOrBlank()
-        }.map { it.name }).toSet()
+      val greekNames = decoded.pendingProviders.map { it.name }.toSet()
       return WatchProviderCatalog(byId, greekNames)
     }
   }

@@ -60,6 +60,7 @@ class FakePlixApi(
     var apkDownloadFailure: Exception? = null
     var lastDownloadedApkName: String? = null
         private set
+    var watchProvidersFailure: Exception? = null
 
     override suspend fun completePairing(
         pin: String,
@@ -86,12 +87,18 @@ class FakePlixApi(
     override suspend fun getMovieWatchProviders(
         movieId: String,
         region: String,
-    ): WatchProvidersDto = WatchProvidersDto(region = region)
+    ): WatchProvidersDto {
+        watchProvidersFailure?.let { throw it }
+        return WatchProvidersDto(region = region)
+    }
 
     override suspend fun getShowWatchProviders(
         showId: String,
         region: String,
-    ): WatchProvidersDto = WatchProvidersDto(region = region)
+    ): WatchProvidersDto {
+        watchProvidersFailure?.let { throw it }
+        return WatchProvidersDto(region = region)
+    }
 
     override suspend fun listShows(): List<ShowDto> = shows
 

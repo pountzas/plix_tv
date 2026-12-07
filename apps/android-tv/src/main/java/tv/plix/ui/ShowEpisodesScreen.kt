@@ -47,6 +47,7 @@ import kotlinx.coroutines.withContext
 import tv.plix.api.EpisodeDto
 import tv.plix.api.SeasonSummaryDto
 import tv.plix.api.WatchProviderDto
+import tv.plix.watch.WatchHandoffStatus
 import tv.plix.ui.theme.PlixDesignTokens
 import tv.plix.ui.theme.TvScreen
 import tv.plix.ui.theme.PlixFocusSpec
@@ -80,7 +81,7 @@ fun ShowEpisodesScreen(
     watchVisibleProviders: List<WatchProviderDto> = emptyList(),
     watchHiddenProviderNames: List<String> = emptyList(),
     watchProvidersLoading: Boolean = false,
-    watchHandoffStatus: String? = null,
+    watchHandoffStatus: WatchHandoffStatus? = null,
     watchFocusHint: String? = null,
     isGreekOperatorProvider: (String) -> Boolean = { false },
     onWatchProviderSelect: (WatchProviderDto) -> Unit = {},
@@ -197,7 +198,7 @@ fun ShowEpisodesScreen(
                     token = token,
                     certSha256 = certSha256,
                     loading = watchProvidersLoading,
-                    statusMessage = watchHandoffStatus,
+                    handoffStatus = watchHandoffStatus,
                     focusedHint = watchFocusHint,
                     greekOperatorNames =
                         watchVisibleProviders

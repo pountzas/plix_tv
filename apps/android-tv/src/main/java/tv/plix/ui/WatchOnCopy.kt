@@ -17,3 +17,5 @@ fun watchSearchForTitleMessage(title: String): String = "Search for $title in th
 
 fun watchProviderNotInstalledMessage(providerName: String): String =
   "$providerName is not installed on this TV."
+
+fun watchCouldNotOpenMessage(providerName: String): String = "Couldn't open $providerName."

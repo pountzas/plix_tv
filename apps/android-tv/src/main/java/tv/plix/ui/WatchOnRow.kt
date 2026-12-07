@@ -36,6 +36,7 @@ import androidx.tv.material3.Text
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import tv.plix.api.WatchProviderDto
+import tv.plix.watch.WatchHandoffStatus
 import tv.plix.ui.theme.PlixDesignTokens
 import tv.plix.ui.theme.PlixSafeInsets
 import tv.plix.ui.theme.plixCardBorder
@@ -51,7 +52,7 @@ fun WatchOnRow(
   token: String?,
   certSha256: String?,
   loading: Boolean,
-  statusMessage: String?,
+  handoffStatus: WatchHandoffStatus?,
   focusedHint: String?,
   greekOperatorNames: Set<String>,
   onProviderSelect: (WatchProviderDto) -> Unit,
@@ -94,8 +95,17 @@ fun WatchOnRow(
     focusedHint?.let { hint ->
       Text(text = hint, style = MaterialTheme.typography.bodyLarge)
     }
-    statusMessage?.let { message ->
-      Text(text = message, style = MaterialTheme.typography.bodyLarge, color = Color(PlixDesignTokens.Danger))
+    handoffStatus?.let { status ->
+      Text(
+        text = status.message,
+        style = MaterialTheme.typography.bodyLarge,
+        color =
+          if (status.isError) {
+            Color(PlixDesignTokens.Danger)
+          } else {
+            Color(PlixDesignTokens.TextPrimary)
+          },
+      )
     }
     Text(
       text = watchProvidersAttribution(),
