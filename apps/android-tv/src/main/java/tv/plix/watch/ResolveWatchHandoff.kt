@@ -1,7 +1,6 @@
 package tv.plix.watch
 
 import java.net.URLEncoder
-import java.nio.charset.StandardCharsets
 
 fun resolveWatchHandoff(
   input: ResolveWatchHandoffInput,
@@ -53,7 +52,8 @@ private fun buildTitleUrl(
       platform == WatchPlatform.Tv && !tvPattern.isNullOrBlank() -> tvPattern
       else -> pattern
     }
-  val encoded = URLEncoder.encode(serviceTitleId, StandardCharsets.UTF_8)
+  @Suppress("DEPRECATION")
+  val encoded = URLEncoder.encode(serviceTitleId, "UTF-8")
   if (encoded.isEmpty()) {
     return null
   }
