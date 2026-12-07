@@ -140,6 +140,13 @@ jobs:
           npm ci
           npm test
 
+      - name: npm test watch-providers
+        working-directory: packages/watch-providers
+        run: |
+          npm ci
+          npm run typecheck
+          npm test
+
   test-macos:
     if: github.event_name == 'workflow_dispatch'
     runs-on: macos-latest
