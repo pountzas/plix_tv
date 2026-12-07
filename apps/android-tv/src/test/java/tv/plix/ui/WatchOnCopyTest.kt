@@ -40,4 +40,9 @@ class WatchOnCopyTest {
       watchProviderNotInstalledMessage("Netflix"),
     )
   }
+
+  @Test
+  fun couldNotOpenMessageNamesProvider() {
+    assertEquals("Couldn't open ERTFLIX.", watchCouldNotOpenMessage("ERTFLIX"))
+  }
 }
