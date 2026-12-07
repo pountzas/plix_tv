@@ -41,6 +41,6 @@ pub use progress::{
     ContinueWatchingRecord,
 };
 pub use watch_providers::{
-    get_watch_provider_cache, upsert_watch_provider_cache, StoredWatchProvider,
-    WatchCatalogKind, WatchProviderCacheRecord,
+    get_watch_provider_cache, upsert_watch_provider_cache, StoredWatchProvider, WatchCatalogKind,
+    WatchProviderCacheRecord,
 };

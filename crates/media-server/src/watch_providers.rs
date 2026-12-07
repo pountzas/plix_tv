@@ -5,8 +5,8 @@ use std::time::Duration;
 
 use media_core::encode_path_segment;
 use media_db::{
-    get_watch_provider_cache, upsert_watch_provider_cache, StoredWatchProvider,
-    WatchCatalogKind, WatchProviderCacheRecord,
+    get_watch_provider_cache, upsert_watch_provider_cache, StoredWatchProvider, WatchCatalogKind,
+    WatchProviderCacheRecord,
 };
 use time::format_description::well_known::Rfc3339;
 use time::{OffsetDateTime, PrimitiveDateTime};
@@ -112,8 +112,7 @@ async fn load_or_refresh(
     region: &str,
 ) -> Result<WatchProvidersDto, WatchProvidersError> {
     let region = normalize_watch_region(Some(region));
-    if let Ok(Some(cached)) =
-        get_watch_provider_cache(&state.pool, catalog_id, kind, &region).await
+    if let Ok(Some(cached)) = get_watch_provider_cache(&state.pool, catalog_id, kind, &region).await
     {
         if !is_stale(&cached.fetched_at, state.watch_provider_cache_ttl) {
             return Ok(record_to_dto(&state, cached));

@@ -12,8 +12,8 @@ use crate::pairing_guard::{new_shared_pairing_guard, SharedPairingGuard};
 use crate::poster_cache::PosterCache;
 use crate::scan_registry::LibraryScanRegistry;
 use crate::tmdb::TmdbClient;
-use crate::watch_providers::DEFAULT_WATCH_PROVIDER_CACHE_TTL;
 use crate::transcode::{CommandFfmpeg, Ffmpeg, FfmpegSession};
+use crate::watch_providers::DEFAULT_WATCH_PROVIDER_CACHE_TTL;
 use crate::ServerConfig;
 
 /// How long a playback session and its HLS job may sit with no playback

@@ -8,9 +8,7 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::get;
 use axum::Router;
 use http_body_util::BodyExt;
-use media_core::{
-    encode_path_segment, stable_episode_id, stable_season_id, LibraryKind,
-};
+use media_core::{encode_path_segment, stable_episode_id, stable_season_id, LibraryKind};
 use media_db::{
     insert_library, upsert_movie, upsert_show_tree, EpisodeRecord, LibraryRecord, MovieRecord,
     SeasonRecord, ShowRecord,
@@ -226,8 +224,7 @@ async fn pair_token(state: &AppState) -> String {
         .unwrap();
     assert_eq!(response.status(), StatusCode::OK);
     let json: serde_json::Value =
-        serde_json::from_slice(&response.into_body().collect().await.unwrap().to_bytes())
-            .unwrap();
+        serde_json::from_slice(&response.into_body().collect().await.unwrap().to_bytes()).unwrap();
     json["token"].as_str().expect("token").to_string()
 }
 
@@ -262,10 +259,7 @@ async fn show_watch_providers_unknown_id_returns_404() {
     let (state, _) = lan_state_with_tmdb().await;
     let token = pair_token(&state).await;
     let response = app(state)
-        .oneshot(bearer(
-            "/api/shows/missing-show/watch-providers",
-            &token,
-        ))
+        .oneshot(bearer("/api/shows/missing-show/watch-providers", &token))
         .await
         .unwrap();
     assert_eq!(response.status(), StatusCode::NOT_FOUND);
@@ -277,16 +271,12 @@ async fn movie_without_tmdb_id_returns_empty_providers() {
     seed_movie(&state, "movie-local", None).await;
     let token = pair_token(&state).await;
     let response = app(state)
-        .oneshot(bearer(
-            "/api/movies/movie-local/watch-providers",
-            &token,
-        ))
+        .oneshot(bearer("/api/movies/movie-local/watch-providers", &token))
         .await
         .unwrap();
     assert_eq!(response.status(), StatusCode::OK);
     let body: serde_json::Value =
-        serde_json::from_slice(&response.into_body().collect().await.unwrap().to_bytes())
-            .unwrap();
+        serde_json::from_slice(&response.into_body().collect().await.unwrap().to_bytes()).unwrap();
     assert_eq!(body["region"], "GR");
     assert!(body["providers"].as_array().unwrap().is_empty());
     assert_eq!(hits.load(Ordering::SeqCst), 0);
@@ -298,18 +288,17 @@ async fn movie_watch_providers_default_region_gr_and_omits_rent_and_buy() {
     seed_movie(&state, "movie-heat", Some(TMDB_MOVIE_ID)).await;
     let token = pair_token(&state).await;
     let response = app(state.clone())
-        .oneshot(bearer(
-            "/api/movies/movie-heat/watch-providers",
-            &token,
-        ))
+        .oneshot(bearer("/api/movies/movie-heat/watch-providers", &token))
         .await
         .unwrap();
     assert_eq!(response.status(), StatusCode::OK);
     let body: serde_json::Value =
-        serde_json::from_slice(&response.into_body().collect().await.unwrap().to_bytes())
-            .unwrap();
+        serde_json::from_slice(&response.into_body().collect().await.unwrap().to_bytes()).unwrap();
     assert_eq!(body["region"], "GR");
-    assert_eq!(body["tmdbWatchUrl"], "https://www.themoviedb.org/movie/949-watch?locale=GR");
+    assert_eq!(
+        body["tmdbWatchUrl"],
+        "https://www.themoviedb.org/movie/949-watch?locale=GR"
+    );
     let providers = body["providers"].as_array().expect("providers");
     assert_eq!(providers.len(), 1);
     assert_eq!(providers[0]["name"], "Netflix");
@@ -323,10 +312,7 @@ async fn movie_watch_providers_default_region_gr_and_omits_rent_and_buy() {
     assert_eq!(hits.load(Ordering::SeqCst), 1);
 
     let cached = app(state)
-        .oneshot(bearer(
-            "/api/movies/movie-heat/watch-providers",
-            &token,
-        ))
+        .oneshot(bearer("/api/movies/movie-heat/watch-providers", &token))
         .await
         .unwrap();
     assert_eq!(cached.status(), StatusCode::OK);
@@ -347,8 +333,7 @@ async fn region_query_selects_cached_row() {
         .unwrap();
     assert_eq!(us.status(), StatusCode::OK);
     let us_body: serde_json::Value =
-        serde_json::from_slice(&us.into_body().collect().await.unwrap().to_bytes())
-            .unwrap();
+        serde_json::from_slice(&us.into_body().collect().await.unwrap().to_bytes()).unwrap();
     assert_eq!(us_body["region"], "US");
     assert_eq!(us_body["providers"][0]["name"], "Max");
     assert_eq!(hits.load(Ordering::SeqCst), 1);
@@ -365,8 +350,7 @@ async fn show_watch_providers_returns_camel_case_payload() {
         .unwrap();
     assert_eq!(response.status(), StatusCode::OK);
     let body: serde_json::Value =
-        serde_json::from_slice(&response.into_body().collect().await.unwrap().to_bytes())
-            .unwrap();
+        serde_json::from_slice(&response.into_body().collect().await.unwrap().to_bytes()).unwrap();
     assert_eq!(body["providers"][0]["providerId"], 119);
     assert_eq!(body["providers"][0]["displayPriority"], 3);
 }

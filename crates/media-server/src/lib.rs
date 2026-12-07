@@ -15,9 +15,9 @@ mod state;
 mod tls;
 mod tmdb;
 mod tmdb_episodes;
-mod watch_providers;
 mod tools;
 mod transcode;
+mod watch_providers;
 
 pub use app::app;
 pub use artwork::{ArtworkLookup, ArtworkSource, ProviderArtwork};

@@ -174,8 +174,11 @@ impl TmdbClient {
         region: &str,
     ) -> Option<TmdbWatchProvidersPayload> {
         let key = self.api_key.as_ref()?;
-        let url = reqwest::Url::parse(&format!("{}/movie/{tmdb_id}/watch/providers", self.api_base))
-            .ok()?;
+        let url = reqwest::Url::parse(&format!(
+            "{}/movie/{tmdb_id}/watch/providers",
+            self.api_base
+        ))
+        .ok()?;
         self.fetch_watch_providers_payload(key, url, region).await
     }
 
@@ -185,8 +188,8 @@ impl TmdbClient {
         region: &str,
     ) -> Option<TmdbWatchProvidersPayload> {
         let key = self.api_key.as_ref()?;
-        let url = reqwest::Url::parse(&format!("{}/tv/{tmdb_id}/watch/providers", self.api_base))
-            .ok()?;
+        let url =
+            reqwest::Url::parse(&format!("{}/tv/{tmdb_id}/watch/providers", self.api_base)).ok()?;
         self.fetch_watch_providers_payload(key, url, region).await
     }
 
@@ -384,7 +387,11 @@ fn parse_watch_providers_body(body: &str, region: &str) -> Option<TmdbWatchProvi
     let block = parsed.results.get(&region_key)?;
     let _ = (&block.rent, &block.buy);
     let mut providers = Vec::new();
-    append_offers(&mut providers, block.flatrate.as_ref(), WatchMonetization::Flatrate);
+    append_offers(
+        &mut providers,
+        block.flatrate.as_ref(),
+        WatchMonetization::Flatrate,
+    );
     append_offers(&mut providers, block.ads.as_ref(), WatchMonetization::Ads);
     append_offers(&mut providers, block.free.as_ref(), WatchMonetization::Free);
     providers.sort_by_key(|offer| offer.display_priority);
@@ -925,8 +932,7 @@ mod tests {
             }
           }
         }"#;
-        let payload =
-            super::parse_watch_providers_body(body, "GR").expect("payload");
+        let payload = super::parse_watch_providers_body(body, "GR").expect("payload");
         assert_eq!(payload.providers.len(), 2);
         assert!(payload
             .providers
@@ -947,10 +953,7 @@ mod tests {
             unauthorized: false,
         };
         let app = Router::new()
-            .route(
-                "/movie/{id}/watch/providers",
-                get(watch_providers_movie),
-            )
+            .route("/movie/{id}/watch/providers", get(watch_providers_movie))
             .route("/tv/{id}/watch/providers", get(watch_providers_tv))
             .route("/watch/providers/movie", get(watch_providers_movie_catalog))
             .route("/provider-logo.jpg", get(poster))
@@ -963,10 +966,7 @@ mod tests {
         (format!("http://{addr}"), hits)
     }
 
-    async fn watch_providers_movie(
-        State(state): State<FakeState>,
-        request: Request,
-    ) -> Response {
+    async fn watch_providers_movie(State(state): State<FakeState>, request: Request) -> Response {
         record_hit(&state, &request);
         let body = r#"{
           "id": 949,
@@ -990,10 +990,7 @@ mod tests {
             .into_response()
     }
 
-    async fn watch_providers_tv(
-        State(state): State<FakeState>,
-        request: Request,
-    ) -> Response {
+    async fn watch_providers_tv(State(state): State<FakeState>, request: Request) -> Response {
         record_hit(&state, &request);
         let body = r#"{"id":136315,"results":{"GR":{"link":"https://www.themoviedb.org/tv/136315/watch?locale=GR","flatrate":[]}}}"#;
         (
@@ -1057,7 +1054,9 @@ mod tests {
             .await
             .expect("list");
         assert_eq!(list.len(), 2);
-        assert!(hits.lock().expect("hits")[0].path.contains("watch_region=GR"));
+        assert!(hits.lock().expect("hits")[0]
+            .path
+            .contains("watch_region=GR"));
     }
 
     #[tokio::test]
