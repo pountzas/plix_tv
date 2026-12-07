@@ -32,6 +32,7 @@ import android.graphics.BitmapFactory
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import tv.plix.api.MovieDetailDto
+import tv.plix.api.WatchProviderDto
 import tv.plix.ui.theme.PlixDesignTokens
 import tv.plix.ui.theme.TvScreen
 import tv.plix.ui.theme.plixButtonBorder
@@ -49,6 +50,14 @@ fun MovieDetailScreen(
     error: String?,
     onResume: () -> Unit,
     onPlayFromStart: () -> Unit,
+    watchVisibleProviders: List<WatchProviderDto> = emptyList(),
+    watchHiddenProviderNames: List<String> = emptyList(),
+    watchProvidersLoading: Boolean = false,
+    watchHandoffStatus: String? = null,
+    watchFocusHint: String? = null,
+    isGreekOperatorProvider: (String) -> Boolean = { false },
+    onWatchProviderSelect: (WatchProviderDto) -> Unit = {},
+    onWatchProviderFocus: (WatchProviderDto) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val primaryAudio = movie.audioTracks.firstOrNull()
@@ -160,6 +169,26 @@ fun MovieDetailScreen(
                 subtitleLine?.let { line ->
                     Text(text = "Subtitles · $line", style = MaterialTheme.typography.bodyMedium)
                 }
+            }
+            if (watchProvidersLoading || watchVisibleProviders.isNotEmpty()) {
+                WatchOnRow(
+                    visibleProviders = watchVisibleProviders,
+                    hiddenProviderNames = watchHiddenProviderNames,
+                    baseUrl = baseUrl,
+                    token = token,
+                    certSha256 = certSha256,
+                    loading = watchProvidersLoading,
+                    statusMessage = watchHandoffStatus,
+                    focusedHint = watchFocusHint,
+                    greekOperatorNames =
+                        watchVisibleProviders
+                            .map { it.name }
+                            .filter(isGreekOperatorProvider)
+                            .toSet(),
+                    onProviderSelect = onWatchProviderSelect,
+                    onProviderFocus = onWatchProviderFocus,
+                    modifier = Modifier.padding(top = PlixDesignTokens.SpaceMd.dp),
+                )
             }
         }
     }

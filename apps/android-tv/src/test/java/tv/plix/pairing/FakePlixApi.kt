@@ -13,6 +13,7 @@ import tv.plix.api.ServerInfoDto
 import tv.plix.api.ShowDetailDto
 import tv.plix.api.ShowDto
 import tv.plix.api.UpdateManifestDto
+import tv.plix.api.WatchProvidersDto
 import tv.plix.capabilities.ReportedCapabilities
 import java.io.OutputStream
 
@@ -81,6 +82,16 @@ class FakePlixApi(
                 libraryId = "lib",
                 fileName = "movie.mkv",
             )
+
+    override suspend fun getMovieWatchProviders(
+        movieId: String,
+        region: String,
+    ): WatchProvidersDto = WatchProvidersDto(region = region)
+
+    override suspend fun getShowWatchProviders(
+        showId: String,
+        region: String,
+    ): WatchProvidersDto = WatchProvidersDto(region = region)
 
     override suspend fun listShows(): List<ShowDto> = shows
 

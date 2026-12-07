@@ -1,5 +1,6 @@
 # Gradle / Android TV
 .gradle/
+apps/android-tv/src/main/assets/watch-providers/
 **/build/
 !docs/**/build/
 local.properties

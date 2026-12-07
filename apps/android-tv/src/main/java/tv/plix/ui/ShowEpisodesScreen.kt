@@ -46,6 +46,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import tv.plix.api.EpisodeDto
 import tv.plix.api.SeasonSummaryDto
+import tv.plix.api.WatchProviderDto
 import tv.plix.ui.theme.PlixDesignTokens
 import tv.plix.ui.theme.TvScreen
 import tv.plix.ui.theme.PlixFocusSpec
@@ -76,6 +77,14 @@ fun ShowEpisodesScreen(
     onResume: (EpisodeDto) -> Unit,
     onPlayFromStart: (EpisodeDto) -> Unit,
     onPlayEpisode: (EpisodePlayRow) -> Unit,
+    watchVisibleProviders: List<WatchProviderDto> = emptyList(),
+    watchHiddenProviderNames: List<String> = emptyList(),
+    watchProvidersLoading: Boolean = false,
+    watchHandoffStatus: String? = null,
+    watchFocusHint: String? = null,
+    isGreekOperatorProvider: (String) -> Boolean = { false },
+    onWatchProviderSelect: (WatchProviderDto) -> Unit = {},
+    onWatchProviderFocus: (WatchProviderDto) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val seasonNumbers = remember(seasons, episodes) { seasonNumbersFromShow(seasons, episodes) }
@@ -178,6 +187,26 @@ fun ShowEpisodesScreen(
                         }
                     }
                 }
+            }
+
+            if (watchProvidersLoading || watchVisibleProviders.isNotEmpty()) {
+                WatchOnRow(
+                    visibleProviders = watchVisibleProviders,
+                    hiddenProviderNames = watchHiddenProviderNames,
+                    baseUrl = baseUrl,
+                    token = token,
+                    certSha256 = certSha256,
+                    loading = watchProvidersLoading,
+                    statusMessage = watchHandoffStatus,
+                    focusedHint = watchFocusHint,
+                    greekOperatorNames =
+                        watchVisibleProviders
+                            .map { it.name }
+                            .filter(isGreekOperatorProvider)
+                            .toSet(),
+                    onProviderSelect = onWatchProviderSelect,
+                    onProviderFocus = onWatchProviderFocus,
+                )
             }
 
             if (!loading && episodes.isEmpty() && error == null) {
