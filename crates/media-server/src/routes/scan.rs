@@ -310,6 +310,7 @@ async fn run_library_scan(
     tokio::spawn(async move {
         store_movie_posters(&poster_state, &poster_library_id).await;
         enrich_shows_from_tmdb(&poster_state, &poster_library_id).await;
+        prefetch_watch_providers_for_library(&poster_state, &poster_library_id).await;
     });
 
     Ok(dto)
@@ -347,6 +348,31 @@ async fn store_movie_posters(state: &AppState, library_id: &str) {
             if let Some(bytes) = lookup.poster_bytes {
                 state.posters.insert(movie.id, bytes);
             }
+        }
+    }
+}
+
+async fn prefetch_watch_providers_for_library(state: &AppState, library_id: &str) {
+    let Ok(movies) = list_movies(&state.pool).await else {
+        return;
+    };
+    for movie in movies
+        .into_iter()
+        .filter(|movie| movie.library_id == library_id)
+    {
+        if let Some(tmdb_id) = movie.tmdb_id {
+            crate::watch_providers::prefetch_movie_watch_providers(state, &movie.id, tmdb_id).await;
+        }
+    }
+    let Ok(shows) = list_shows(&state.pool).await else {
+        return;
+    };
+    for show in shows
+        .into_iter()
+        .filter(|show| show.library_id == library_id)
+    {
+        if let Some(tmdb_id) = show.tmdb_id {
+            crate::watch_providers::prefetch_show_watch_providers(state, &show.id, tmdb_id).await;
         }
     }
 }

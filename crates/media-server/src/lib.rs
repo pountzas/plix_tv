@@ -15,6 +15,7 @@ mod state;
 mod tls;
 mod tmdb;
 mod tmdb_episodes;
+mod watch_providers;
 mod tools;
 mod transcode;
 

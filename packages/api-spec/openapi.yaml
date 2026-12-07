@@ -280,6 +280,43 @@ paths:
         '500':
           $ref: '#/components/responses/InternalError'
 
+  /api/movies/{id}/watch-providers:
+    get:
+      operationId: getMovieWatchProviders
+      summary: Cached TMDB watch providers for a movie
+      description: |
+        Returns where to watch for the requested ISO 3166-1 alpha-2 `region` (default `GR`).
+        Only `flatrate`, `ads`, and `free` offers are included. Provider logos are served from
+        `/images/{id}` on this server, not from TMDB. TMDB / JustWatch attribution applies in clients.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: region
+          in: query
+          required: false
+          schema:
+            type: string
+            default: GR
+          description: ISO 3166-1 alpha-2 region code.
+      responses:
+        '200':
+          description: Watch providers (possibly empty when `tmdbId` was never resolved)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WatchProvidersDto'
+        '401':
+          description: Missing or invalid bearer (LAN on)
+        '404':
+          description: Unknown movie id
+        '500':
+          $ref: '#/components/responses/InternalError'
+
   /api/shows:
     get:
       operationId: listShows
@@ -326,6 +363,40 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ShowDetailDto'
+        '401':
+          description: Missing or invalid bearer (LAN on)
+        '404':
+          description: Unknown show id
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /api/shows/{id}/watch-providers:
+    get:
+      operationId: getShowWatchProviders
+      summary: Cached TMDB watch providers for a show
+      description: |
+        Same contract as `GET /api/movies/{id}/watch-providers`, keyed by show id and region.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: region
+          in: query
+          required: false
+          schema:
+            type: string
+            default: GR
+      responses:
+        '200':
+          description: Watch providers
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WatchProvidersDto'
         '401':
           description: Missing or invalid bearer (LAN on)
         '404':
@@ -1174,6 +1245,45 @@ components:
         language:
           type: string
           nullable: true
+
+    WatchProviderDto:
+      type: object
+      required: [providerId, name, monetization, displayPriority]
+      properties:
+        providerId:
+          type: integer
+        name:
+          type: string
+        logoUrl:
+          type: string
+          nullable: true
+          description: Server `/images/{id}` URL; never a TMDB host.
+        monetization:
+          type: string
+          enum: [flatrate, ads, free]
+        displayPriority:
+          type: integer
+
+    WatchProvidersDto:
+      type: object
+      required: [region, providers]
+      properties:
+        region:
+          type: string
+        tmdbWatchUrl:
+          type: string
+          nullable: true
+        justwatchUrl:
+          type: string
+          nullable: true
+        fetchedAt:
+          type: string
+          format: date-time
+          nullable: true
+        providers:
+          type: array
+          items:
+            $ref: '#/components/schemas/WatchProviderDto'
 
     MovieDetailDto:
       allOf:

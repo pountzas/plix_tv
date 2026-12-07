@@ -1050,6 +1050,8 @@ name = "media-db"
 version = "0.1.0"
 dependencies = [
  "media-core",
+ "serde",
+ "serde_json",
  "sqlx",
  "tempfile",
  "thiserror",
