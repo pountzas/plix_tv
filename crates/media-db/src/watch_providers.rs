@@ -32,6 +32,8 @@ pub struct StoredWatchProvider {
     pub provider_id: i32,
     pub name: String,
     pub logo_cache_id: String,
+    #[serde(default)]
+    pub logo_path: Option<String>,
     pub monetization: String,
     pub display_priority: i32,
 }

@@ -46,18 +46,24 @@ pub struct WatchProviderDto {
     pub display_priority: i32,
 }
 
-pub fn normalize_watch_region(region: Option<&str>) -> String {
-    region
-        .map(str::trim)
-        .filter(|value| !value.is_empty())
-        .map(|value| value.to_uppercase())
-        .unwrap_or_else(|| DEFAULT_WATCH_REGION.to_string())
+/// Validates the `region` query parameter (default `GR` when omitted).
+pub fn parse_watch_region_query(region: Option<&str>) -> Result<String, WatchProvidersError> {
+    match region.map(str::trim).filter(|value| !value.is_empty()) {
+        None => Ok(DEFAULT_WATCH_REGION.to_string()),
+        Some(value) => {
+            let chars: Vec<char> = value.chars().collect();
+            if chars.len() != 2 || !chars.iter().all(|ch| ch.is_ascii_alphabetic()) {
+                return Err(WatchProvidersError::BadRequest);
+            }
+            Ok(value.to_uppercase())
+        }
+    }
 }
 
 pub async fn movie_watch_providers(
     state: &AppState,
     movie_id: &str,
-    region: &str,
+    region: Option<&str>,
 ) -> Result<WatchProvidersDto, WatchProvidersError> {
     let movie = media_db::get_movie(&state.pool, movie_id)
         .await
@@ -65,16 +71,17 @@ pub async fn movie_watch_providers(
     let Some(movie) = movie else {
         return Err(WatchProvidersError::NotFound);
     };
+    let region = parse_watch_region_query(region)?;
     let Some(tmdb_id) = movie.tmdb_id else {
-        return Ok(empty_watch_providers(region));
+        return Ok(empty_watch_providers(&region));
     };
-    load_or_refresh(state, movie_id, WatchCatalogKind::Movie, tmdb_id, region).await
+    load_or_refresh(state, movie_id, WatchCatalogKind::Movie, tmdb_id, &region).await
 }
 
 pub async fn show_watch_providers(
     state: &AppState,
     show_id: &str,
-    region: &str,
+    region: Option<&str>,
 ) -> Result<WatchProvidersDto, WatchProvidersError> {
     let show = media_db::get_show(&state.pool, show_id)
         .await
@@ -82,10 +89,11 @@ pub async fn show_watch_providers(
     let Some(show) = show else {
         return Err(WatchProvidersError::NotFound);
     };
+    let region = parse_watch_region_query(region)?;
     let Some(tmdb_id) = show.tmdb_id else {
-        return Ok(empty_watch_providers(region));
+        return Ok(empty_watch_providers(&region));
     };
-    load_or_refresh(state, show_id, WatchCatalogKind::Show, tmdb_id, region).await
+    load_or_refresh(state, show_id, WatchCatalogKind::Show, tmdb_id, &region).await
 }
 
 pub async fn prefetch_movie_watch_providers(state: &AppState, movie_id: &str, tmdb_id: i32) {
@@ -101,6 +109,7 @@ pub async fn prefetch_show_watch_providers(state: &AppState, show_id: &str, tmdb
 #[derive(Debug)]
 pub enum WatchProvidersError {
     NotFound,
+    BadRequest,
     Internal,
 }
 
@@ -111,25 +120,38 @@ async fn load_or_refresh(
     tmdb_id: i32,
     region: &str,
 ) -> Result<WatchProvidersDto, WatchProvidersError> {
-    let region = normalize_watch_region(Some(region));
-    if let Ok(Some(cached)) = get_watch_provider_cache(&state.pool, catalog_id, kind, &region).await
-    {
-        if !is_stale(&cached.fetched_at, state.watch_provider_cache_ttl) {
-            return Ok(record_to_dto(state, cached));
+    let region = parse_watch_region_query(Some(region))?;
+    let cached = get_watch_provider_cache(&state.pool, catalog_id, kind, &region)
+        .await
+        .ok()
+        .flatten();
+    if let Some(ref row) = cached {
+        if !is_stale(&row.fetched_at, state.watch_provider_cache_ttl) {
+            let mut row = row.clone();
+            hydrate_logos(state, &mut row).await;
+            return Ok(record_to_dto(state, row));
         }
     }
-    let payload = fetch_from_tmdb(state, kind, tmdb_id, &region)
-        .await
-        .ok_or(WatchProvidersError::Internal)?;
-    let record = persist_payload(state, catalog_id, kind, &region, payload)
-        .await
-        .map_err(|_| WatchProvidersError::Internal)?;
-    Ok(record_to_dto(state, record))
+    match fetch_from_tmdb(state, kind, tmdb_id, &region).await {
+        Some(payload) => {
+            let record = persist_payload(state, catalog_id, kind, &region, payload)
+                .await
+                .map_err(|_| WatchProvidersError::Internal)?;
+            Ok(record_to_dto(state, record))
+        }
+        None => {
+            if let Some(mut stale) = cached {
+                hydrate_logos(state, &mut stale).await;
+                return Ok(record_to_dto(state, stale));
+            }
+            Err(WatchProvidersError::Internal)
+        }
+    }
 }
 
 fn empty_watch_providers(region: &str) -> WatchProvidersDto {
     WatchProvidersDto {
-        region: normalize_watch_region(Some(region)),
+        region: parse_watch_region_query(Some(region)).unwrap_or_else(|_| region.to_uppercase()),
         tmdb_watch_url: None,
         justwatch_url: None,
         fetched_at: None,
@@ -160,6 +182,19 @@ async fn fetch_from_tmdb(
                 .await
         }
         WatchCatalogKind::Show => state.tmdb.fetch_tv_watch_providers(tmdb_id, region).await,
+    }
+}
+
+async fn hydrate_logos(state: &AppState, record: &mut WatchProviderCacheRecord) {
+    for provider in &mut record.providers {
+        if state.posters.contains(&provider.logo_cache_id) {
+            continue;
+        }
+        if let Some(path) = provider.logo_path.as_deref() {
+            if let Some(bytes) = state.tmdb.download_provider_logo(path).await {
+                state.posters.insert(&provider.logo_cache_id, bytes);
+            }
+        }
     }
 }
 
@@ -201,6 +236,7 @@ fn stored_offer(offer: TmdbWatchProviderOffer, logo_cache_id: String) -> StoredW
         provider_id: offer.provider_id,
         name: offer.name,
         logo_cache_id,
+        logo_path: offer.logo_path,
         monetization: monetization_label(offer.monetization).to_string(),
         display_priority: offer.display_priority,
     }
@@ -253,6 +289,21 @@ mod tests {
         assert_eq!(normalize_watch_region(None), "GR");
         assert_eq!(normalize_watch_region(Some("")), "GR");
         assert_eq!(normalize_watch_region(Some("us")), "US");
+    }
+
+    #[test]
+    fn parse_watch_region_query_rejects_invalid_values() {
+        use super::parse_watch_region_query;
+        use super::WatchProvidersError;
+        assert!(matches!(
+            parse_watch_region_query(Some("ZZZ")),
+            Err(WatchProvidersError::BadRequest)
+        ));
+        assert!(matches!(
+            parse_watch_region_query(Some("G")),
+            Err(WatchProvidersError::BadRequest)
+        ));
+        assert_eq!(parse_watch_region_query(Some("de")).unwrap(), "DE");
     }
 
     #[test]

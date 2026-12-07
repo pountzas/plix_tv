@@ -312,6 +312,8 @@ paths:
                 $ref: '#/components/schemas/WatchProvidersDto'
         '401':
           description: Missing or invalid bearer (LAN on)
+        '400':
+          description: Invalid region query (must be two ASCII letters)
         '404':
           description: Unknown movie id
         '500':
@@ -399,6 +401,8 @@ paths:
                 $ref: '#/components/schemas/WatchProvidersDto'
         '401':
           description: Missing or invalid bearer (LAN on)
+        '400':
+          description: Invalid region query (must be two ASCII letters)
         '404':
           description: Unknown show id
         '500':

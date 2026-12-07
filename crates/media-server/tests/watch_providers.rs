@@ -369,15 +369,11 @@ async fn movie_watch_providers_missing_tmdb_region_returns_empty_and_caches() {
     assert!(body["providers"].as_array().unwrap().is_empty());
     assert!(body["fetchedAt"].is_string());
     assert_eq!(controls.watch_hits.load(Ordering::SeqCst), 1);
-    let cached_row = get_watch_provider_cache(
-        &state.pool,
-        "movie-heat",
-        WatchCatalogKind::Movie,
-        "DE",
-    )
-    .await
-    .expect("cache query")
-    .expect("DE row must be cached");
+    let cached_row =
+        get_watch_provider_cache(&state.pool, "movie-heat", WatchCatalogKind::Movie, "DE")
+            .await
+            .expect("cache query")
+            .expect("DE row must be cached");
     assert!(cached_row.providers.is_empty());
     let second = app(state.clone())
         .oneshot(bearer(de_uri, &token))
@@ -404,10 +400,7 @@ async fn movie_watch_providers_serves_stale_cache_when_tmdb_fails() {
     assert_eq!(first.status(), StatusCode::OK);
     state.watch_provider_cache_ttl = Duration::ZERO;
     controls.fail_watch_requests.store(true, Ordering::SeqCst);
-    let second = app(state)
-        .oneshot(bearer(gr_uri, &token))
-        .await
-        .unwrap();
+    let second = app(state).oneshot(bearer(gr_uri, &token)).await.unwrap();
     assert_eq!(second.status(), StatusCode::OK);
     let body: serde_json::Value =
         serde_json::from_slice(&second.into_body().collect().await.unwrap().to_bytes()).unwrap();
@@ -445,10 +438,7 @@ async fn same_region_second_request_uses_cache_without_tmdb() {
         .await
         .unwrap();
     assert_eq!(first.status(), StatusCode::OK);
-    let second = app(state)
-        .oneshot(bearer(us_uri, &token))
-        .await
-        .unwrap();
+    let second = app(state).oneshot(bearer(us_uri, &token)).await.unwrap();
     assert_eq!(second.status(), StatusCode::OK);
     assert_eq!(controls.watch_hits.load(Ordering::SeqCst), 1);
 }
@@ -464,10 +454,7 @@ async fn zero_ttl_refetches_from_tmdb_on_second_request() {
         .oneshot(bearer(gr_uri, &token))
         .await
         .unwrap();
-    app(state)
-        .oneshot(bearer(gr_uri, &token))
-        .await
-        .unwrap();
+    app(state).oneshot(bearer(gr_uri, &token)).await.unwrap();
     assert_eq!(controls.watch_hits.load(Ordering::SeqCst), 2);
 }
 
@@ -486,13 +473,13 @@ async fn failed_logo_download_retries_on_cache_hit() {
     let first_body: serde_json::Value =
         serde_json::from_slice(&first.into_body().collect().await.unwrap().to_bytes()).unwrap();
     assert!(first_body["providers"][0]["logoUrl"].is_null());
-    let second = app(state)
-        .oneshot(bearer(uri, &token))
-        .await
-        .unwrap();
+    let second = app(state).oneshot(bearer(uri, &token)).await.unwrap();
     let second_body: serde_json::Value =
         serde_json::from_slice(&second.into_body().collect().await.unwrap().to_bytes()).unwrap();
-    let logo_id = format!("watch-provider:{}", first_body["providers"][0]["providerId"]);
+    let logo_id = format!(
+        "watch-provider:{}",
+        first_body["providers"][0]["providerId"]
+    );
     assert_eq!(
         second_body["providers"][0]["logoUrl"],
         format!("/images/{}", encode_path_segment(&logo_id))

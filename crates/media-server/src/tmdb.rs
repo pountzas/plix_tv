@@ -384,7 +384,13 @@ impl<'de> serde::Deserialize<'de> for TmdbRegionProvider {
 fn parse_watch_providers_body(body: &str, region: &str) -> Option<TmdbWatchProvidersPayload> {
     let parsed: WatchProvidersResponse = serde_json::from_str(body).ok()?;
     let region_key = region.trim().to_uppercase();
-    let block = parsed.results.get(&region_key)?;
+    let Some(block) = parsed.results.get(&region_key) else {
+        return Some(TmdbWatchProvidersPayload {
+            tmdb_watch_url: None,
+            justwatch_url: None,
+            providers: Vec::new(),
+        });
+    };
     let _ = (&block.rent, &block.buy);
     let mut providers = Vec::new();
     append_offers(
@@ -915,6 +921,15 @@ mod tests {
         let client = TmdbClient::with_bases(&base, &base, Some("header-key".into()));
         assert!(client.fetch_show_poster("The Bear").await.is_none());
         assert_eq!(hits.lock().expect("hits").len(), 1);
+    }
+
+    #[test]
+    fn watch_providers_body_returns_empty_when_region_missing() {
+        let body = r#"{"id":949,"results":{"GR":{"link":"https://example","flatrate":[]}}}"#;
+        let payload =
+            super::parse_watch_providers_body(body, "DE").expect("missing region is empty");
+        assert!(payload.providers.is_empty());
+        assert!(payload.tmdb_watch_url.is_none());
     }
 
     #[test]
