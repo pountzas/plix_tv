@@ -53,7 +53,7 @@ export function WatchOnRow({
   store,
 }: WatchOnRowProps) {
   const [prefs, setPrefs] = useState<WatchOnPreferences | null>(null)
-  const kv = store ?? createSecureStoreAdapter()
+  const kv = useMemo(() => store ?? createSecureStoreAdapter(), [store])
   const prefsLoadAliveRef = useRef(true)
 
   useEffect(() => {
@@ -120,7 +120,12 @@ export function WatchOnRow({
           accessibilityRole="link"
           accessibilityLabel="JustWatch"
           onPress={() => {
-            void openExternalUrl(justWatchUrl)
+            void (async () => {
+              const opened = await openExternalUrl(justWatchUrl)
+              if (!opened) {
+                Alert.alert('JustWatch', 'Could not open JustWatch. Try again later.')
+              }
+            })()
           }}
         >
           <Text style={styles.justWatch}>JustWatch</Text>
@@ -169,10 +174,6 @@ export function WatchOnRow({
 
 async function openExternalUrl(url: string): Promise<boolean> {
   try {
-    const canOpen = await Linking.canOpenURL(url)
-    if (!canOpen) {
-      return false
-    }
     await Linking.openURL(url)
     return true
   } catch {

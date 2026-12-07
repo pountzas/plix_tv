@@ -90,7 +90,6 @@ export type TrackDto = {
 
 export type MediaKindDto = 'movie' | 'episode'
 
-// fallow-ignore-next-line unused-type -- OpenAPI enum; referenced by WatchProviderDto.monetization
 export type WatchProviderMonetizationDto = 'flatrate' | 'ads' | 'free'
 
 export type WatchProviderDto = {

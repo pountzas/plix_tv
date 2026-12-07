@@ -38,7 +38,8 @@
     "web": "expo start --web",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
-    "lint": "expo lint"
+    "lint": "expo lint",
+    "bundle:android": "expo export --platform android"
   },
   "private": true
 }
