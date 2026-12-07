@@ -101,6 +101,12 @@ function baseClient(overrides: Partial<PlixClient> = {}): PlixClient {
       version: '0.1.0',
       apiVersion: '1',
     }),
+    getMovieWatchProviders: vi
+      .fn()
+      .mockResolvedValue({ region: 'GR', providers: [] }),
+    getShowWatchProviders: vi
+      .fn()
+      .mockResolvedValue({ region: 'GR', providers: [] }),
     ...overrides,
   }
 }

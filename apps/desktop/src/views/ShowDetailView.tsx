@@ -5,6 +5,7 @@ import { episodePlaybackRequest } from '../lib/playEpisode'
 import { resolvePlayableUrl, type PlayOptions } from '../lib/playback'
 import { joinStreamUrl } from '../lib/urls'
 import { showTitleInitials } from './showBrowse'
+import { WatchOnRow } from './WatchOnRow'
 import {
   episodeMissingReason,
   episodeProgressTag,
@@ -295,6 +296,13 @@ export function ShowDetailView({
           </div>
         </div>
       </header>
+
+      <WatchOnRow
+        catalog="show"
+        catalogId={showId}
+        client={client}
+        baseUrl={baseUrl}
+      />
 
       {seasonNumbers.length > 0 ? (
         <div

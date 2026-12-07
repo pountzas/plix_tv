@@ -402,6 +402,42 @@ describe('PlixClient', () => {
     )
   })
 
+  it('getMovieWatchProviders passes region query default GR', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        region: 'GR',
+        providers: [],
+      }),
+    })
+    vi.stubGlobal('fetch', fetchMock)
+
+    const client = createClient('http://127.0.0.1:32400')
+    await client.getMovieWatchProviders('movie-heat', 'GR')
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      'http://127.0.0.1:32400/api/movies/movie-heat/watch-providers?region=GR',
+    )
+  })
+
+  it('getShowWatchProviders omits region query when not provided', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        region: 'GR',
+        providers: [],
+      }),
+    })
+    vi.stubGlobal('fetch', fetchMock)
+
+    const client = createClient('http://127.0.0.1:32400')
+    await client.getShowWatchProviders('show-bear')
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      'http://127.0.0.1:32400/api/shows/show-bear/watch-providers',
+    )
+  })
+
   it('getLibraryScanStatus', async () => {
     const fetchMock = vi.fn().mockResolvedValue({
       ok: true,
