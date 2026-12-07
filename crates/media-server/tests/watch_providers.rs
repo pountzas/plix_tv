@@ -1,5 +1,6 @@
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::Arc;
+use std::time::Duration;
 
 use axum::body::Body;
 use axum::extract::{Request, State};
@@ -10,8 +11,8 @@ use axum::Router;
 use http_body_util::BodyExt;
 use media_core::{encode_path_segment, stable_episode_id, stable_season_id, LibraryKind};
 use media_db::{
-    insert_library, upsert_movie, upsert_show_tree, EpisodeRecord, LibraryRecord, MovieRecord,
-    SeasonRecord, ShowRecord,
+    get_watch_provider_cache, insert_library, upsert_movie, upsert_show_tree, EpisodeRecord,
+    LibraryRecord, MovieRecord, SeasonRecord, ShowRecord, WatchCatalogKind,
 };
 use media_server::{app, AppState, TmdbClient};
 use sqlx::sqlite::{SqliteConnectOptions, SqlitePool};
@@ -28,13 +29,16 @@ const FAKE_LOGO: &[u8] = b"\xff\xd8provider-logo";
 #[derive(Clone)]
 struct FakeTmdb {
     watch_hits: Arc<AtomicUsize>,
+    logo_hits: Arc<AtomicUsize>,
     unauthorized: bool,
+    fail_watch_requests: Arc<AtomicBool>,
+    fail_first_logo: Arc<AtomicBool>,
 }
 
 async fn watch_movie(State(state): State<FakeTmdb>, request: Request) -> Response {
     state.watch_hits.fetch_add(1, Ordering::SeqCst);
-    if state.unauthorized {
-        return StatusCode::UNAUTHORIZED.into_response();
+    if state.unauthorized || state.fail_watch_requests.load(Ordering::SeqCst) {
+        return StatusCode::INTERNAL_SERVER_ERROR.into_response();
     }
     assert_eq!(
         request
@@ -68,6 +72,9 @@ async fn watch_movie(State(state): State<FakeTmdb>, request: Request) -> Respons
 
 async fn watch_tv(State(state): State<FakeTmdb>, request: Request) -> Response {
     state.watch_hits.fetch_add(1, Ordering::SeqCst);
+    if state.fail_watch_requests.load(Ordering::SeqCst) {
+        return StatusCode::INTERNAL_SERVER_ERROR.into_response();
+    }
     assert_eq!(
         request
             .headers()
@@ -84,7 +91,11 @@ async fn watch_tv(State(state): State<FakeTmdb>, request: Request) -> Response {
         .into_response()
 }
 
-async fn provider_logo() -> Response {
+async fn provider_logo(State(state): State<FakeTmdb>) -> Response {
+    let attempt = state.logo_hits.fetch_add(1, Ordering::SeqCst);
+    if state.fail_first_logo.load(Ordering::SeqCst) && attempt == 0 {
+        return StatusCode::NOT_FOUND.into_response();
+    }
     (
         StatusCode::OK,
         [(header::CONTENT_TYPE, "image/jpeg")],
@@ -93,11 +104,23 @@ async fn provider_logo() -> Response {
         .into_response()
 }
 
-async fn spawn_tmdb_fake() -> (TmdbClient, Arc<AtomicUsize>) {
+async fn spawn_tmdb_fake() -> (TmdbClient, FakeTmdbControls) {
     let watch_hits = Arc::new(AtomicUsize::new(0));
-    let state = FakeTmdb {
+    let logo_hits = Arc::new(AtomicUsize::new(0));
+    let fail_watch_requests = Arc::new(AtomicBool::new(false));
+    let fail_first_logo = Arc::new(AtomicBool::new(false));
+    let controls = FakeTmdbControls {
         watch_hits: watch_hits.clone(),
+        logo_hits: logo_hits.clone(),
+        fail_watch_requests: fail_watch_requests.clone(),
+        fail_first_logo: fail_first_logo.clone(),
+    };
+    let state = FakeTmdb {
+        watch_hits,
+        logo_hits,
         unauthorized: false,
+        fail_watch_requests,
+        fail_first_logo,
     };
     let app = Router::new()
         .route("/movie/{id}/watch/providers", get(watch_movie))
@@ -111,7 +134,15 @@ async fn spawn_tmdb_fake() -> (TmdbClient, Arc<AtomicUsize>) {
     });
     let base = format!("http://{addr}");
     let client = TmdbClient::with_bases(&base, &base, Some("test-tmdb-token".into()));
-    (client, watch_hits)
+    (client, controls)
+}
+
+#[derive(Clone)]
+struct FakeTmdbControls {
+    watch_hits: Arc<AtomicUsize>,
+    logo_hits: Arc<AtomicUsize>,
+    fail_watch_requests: Arc<AtomicBool>,
+    fail_first_logo: Arc<AtomicBool>,
 }
 
 async fn migrated_pool() -> SqlitePool {
@@ -132,14 +163,14 @@ async fn migrated_pool() -> SqlitePool {
     pool
 }
 
-async fn lan_state_with_tmdb() -> (AppState, Arc<AtomicUsize>) {
+async fn lan_state_with_tmdb() -> (AppState, FakeTmdbControls) {
     let pool = migrated_pool().await;
-    let (tmdb, hits) = spawn_tmdb_fake().await;
+    let (tmdb, controls) = spawn_tmdb_fake().await;
     let mut state = AppState::new(pool);
     state.lan_enabled = true;
     state.tmdb = Arc::new(tmdb);
     state.artwork = state.tmdb.clone();
-    (state, hits)
+    (state, controls)
 }
 
 async fn seed_movie(state: &AppState, movie_id: &str, tmdb_id: Option<i32>) {
@@ -267,7 +298,8 @@ async fn show_watch_providers_unknown_id_returns_404() {
 
 #[tokio::test]
 async fn movie_without_tmdb_id_returns_empty_providers() {
-    let (state, hits) = lan_state_with_tmdb().await;
+    let (state, controls) = lan_state_with_tmdb().await;
+    let hits = &controls.watch_hits;
     seed_movie(&state, "movie-local", None).await;
     let token = pair_token(&state).await;
     let response = app(state)
@@ -284,7 +316,8 @@ async fn movie_without_tmdb_id_returns_empty_providers() {
 
 #[tokio::test]
 async fn movie_watch_providers_default_region_gr_and_omits_rent_and_buy() {
-    let (state, hits) = lan_state_with_tmdb().await;
+    let (state, controls) = lan_state_with_tmdb().await;
+    let hits = &controls.watch_hits;
     seed_movie(&state, "movie-heat", Some(TMDB_MOVIE_ID)).await;
     let token = pair_token(&state).await;
     let response = app(state.clone())
@@ -320,23 +353,151 @@ async fn movie_watch_providers_default_region_gr_and_omits_rent_and_buy() {
 }
 
 #[tokio::test]
-async fn region_query_selects_cached_row() {
-    let (state, hits) = lan_state_with_tmdb().await;
+async fn movie_watch_providers_missing_tmdb_region_returns_empty_and_caches() {
+    let (state, controls) = lan_state_with_tmdb().await;
     seed_movie(&state, "movie-heat", Some(TMDB_MOVIE_ID)).await;
     let token = pair_token(&state).await;
-    let us = app(state.clone())
-        .oneshot(bearer(
-            "/api/movies/movie-heat/watch-providers?region=US",
-            &token,
-        ))
+    let de_uri = "/api/movies/movie-heat/watch-providers?region=DE";
+    let first = app(state.clone())
+        .oneshot(bearer(de_uri, &token))
         .await
         .unwrap();
-    assert_eq!(us.status(), StatusCode::OK);
-    let us_body: serde_json::Value =
-        serde_json::from_slice(&us.into_body().collect().await.unwrap().to_bytes()).unwrap();
-    assert_eq!(us_body["region"], "US");
-    assert_eq!(us_body["providers"][0]["name"], "Max");
-    assert_eq!(hits.load(Ordering::SeqCst), 1);
+    assert_eq!(first.status(), StatusCode::OK);
+    let body: serde_json::Value =
+        serde_json::from_slice(&first.into_body().collect().await.unwrap().to_bytes()).unwrap();
+    assert_eq!(body["region"], "DE");
+    assert!(body["providers"].as_array().unwrap().is_empty());
+    assert!(body["fetchedAt"].is_string());
+    assert_eq!(controls.watch_hits.load(Ordering::SeqCst), 1);
+    let cached_row = get_watch_provider_cache(
+        &state.pool,
+        "movie-heat",
+        WatchCatalogKind::Movie,
+        "DE",
+    )
+    .await
+    .expect("cache query")
+    .expect("DE row must be cached");
+    assert!(cached_row.providers.is_empty());
+    let second = app(state.clone())
+        .oneshot(bearer(de_uri, &token))
+        .await
+        .unwrap();
+    assert_eq!(second.status(), StatusCode::OK);
+    assert_eq!(
+        controls.watch_hits.load(Ordering::SeqCst),
+        1,
+        "cached empty DE must not call TMDB again"
+    );
+}
+
+#[tokio::test]
+async fn movie_watch_providers_serves_stale_cache_when_tmdb_fails() {
+    let (mut state, controls) = lan_state_with_tmdb().await;
+    seed_movie(&state, "movie-heat", Some(TMDB_MOVIE_ID)).await;
+    let token = pair_token(&state).await;
+    let gr_uri = "/api/movies/movie-heat/watch-providers?region=GR";
+    let first = app(state.clone())
+        .oneshot(bearer(gr_uri, &token))
+        .await
+        .unwrap();
+    assert_eq!(first.status(), StatusCode::OK);
+    state.watch_provider_cache_ttl = Duration::ZERO;
+    controls.fail_watch_requests.store(true, Ordering::SeqCst);
+    let second = app(state)
+        .oneshot(bearer(gr_uri, &token))
+        .await
+        .unwrap();
+    assert_eq!(second.status(), StatusCode::OK);
+    let body: serde_json::Value =
+        serde_json::from_slice(&second.into_body().collect().await.unwrap().to_bytes()).unwrap();
+    assert_eq!(body["providers"][0]["name"], "Netflix");
+    assert_eq!(controls.watch_hits.load(Ordering::SeqCst), 2);
+}
+
+#[tokio::test]
+async fn invalid_region_query_returns_400() {
+    let (state, controls) = lan_state_with_tmdb().await;
+    seed_movie(&state, "movie-heat", Some(TMDB_MOVIE_ID)).await;
+    let token = pair_token(&state).await;
+    for uri in [
+        "/api/movies/movie-heat/watch-providers?region=ZZZ",
+        "/api/movies/movie-heat/watch-providers?region=G",
+        "/api/movies/movie-heat/watch-providers?region=1",
+    ] {
+        let response = app(state.clone())
+            .oneshot(bearer(uri, &token))
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::BAD_REQUEST, "{uri}");
+    }
+    assert_eq!(controls.watch_hits.load(Ordering::SeqCst), 0);
+}
+
+#[tokio::test]
+async fn same_region_second_request_uses_cache_without_tmdb() {
+    let (state, controls) = lan_state_with_tmdb().await;
+    seed_movie(&state, "movie-heat", Some(TMDB_MOVIE_ID)).await;
+    let token = pair_token(&state).await;
+    let us_uri = "/api/movies/movie-heat/watch-providers?region=US";
+    let first = app(state.clone())
+        .oneshot(bearer(us_uri, &token))
+        .await
+        .unwrap();
+    assert_eq!(first.status(), StatusCode::OK);
+    let second = app(state)
+        .oneshot(bearer(us_uri, &token))
+        .await
+        .unwrap();
+    assert_eq!(second.status(), StatusCode::OK);
+    assert_eq!(controls.watch_hits.load(Ordering::SeqCst), 1);
+}
+
+#[tokio::test]
+async fn zero_ttl_refetches_from_tmdb_on_second_request() {
+    let (mut state, controls) = lan_state_with_tmdb().await;
+    state.watch_provider_cache_ttl = Duration::ZERO;
+    seed_movie(&state, "movie-heat", Some(TMDB_MOVIE_ID)).await;
+    let token = pair_token(&state).await;
+    let gr_uri = "/api/movies/movie-heat/watch-providers";
+    app(state.clone())
+        .oneshot(bearer(gr_uri, &token))
+        .await
+        .unwrap();
+    app(state)
+        .oneshot(bearer(gr_uri, &token))
+        .await
+        .unwrap();
+    assert_eq!(controls.watch_hits.load(Ordering::SeqCst), 2);
+}
+
+#[tokio::test]
+async fn failed_logo_download_retries_on_cache_hit() {
+    let (state, controls) = lan_state_with_tmdb().await;
+    controls.fail_first_logo.store(true, Ordering::SeqCst);
+    seed_movie(&state, "movie-heat", Some(TMDB_MOVIE_ID)).await;
+    let token = pair_token(&state).await;
+    let uri = "/api/movies/movie-heat/watch-providers?region=GR";
+    let first = app(state.clone())
+        .oneshot(bearer(uri, &token))
+        .await
+        .unwrap();
+    assert_eq!(first.status(), StatusCode::OK);
+    let first_body: serde_json::Value =
+        serde_json::from_slice(&first.into_body().collect().await.unwrap().to_bytes()).unwrap();
+    assert!(first_body["providers"][0]["logoUrl"].is_null());
+    let second = app(state)
+        .oneshot(bearer(uri, &token))
+        .await
+        .unwrap();
+    let second_body: serde_json::Value =
+        serde_json::from_slice(&second.into_body().collect().await.unwrap().to_bytes()).unwrap();
+    let logo_id = format!("watch-provider:{}", first_body["providers"][0]["providerId"]);
+    assert_eq!(
+        second_body["providers"][0]["logoUrl"],
+        format!("/images/{}", encode_path_segment(&logo_id))
+    );
+    assert_eq!(controls.watch_hits.load(Ordering::SeqCst), 1);
 }
 
 #[tokio::test]
