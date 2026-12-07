@@ -35,6 +35,7 @@ import {
   isEpisodePlayable,
   resumeButtonLabel,
 } from './showDetail'
+import { WatchOnRow } from './WatchOnRow'
 
 type ShowDetailScreenProps = {
   showId: string
@@ -230,6 +231,16 @@ export function ShowDetailScreen({
           ) : null}
         </View>
       </View>
+
+      {pairing !== undefined ? (
+        <WatchOnRow
+          mediaKind="show"
+          mediaId={showId}
+          client={client}
+          pairing={pairing}
+          store={store}
+        />
+      ) : null}
 
       {seasonNumbers.length > 0 ? (
         <View style={styles.seasonTabs}>

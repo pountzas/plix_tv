@@ -90,6 +90,25 @@ export type TrackDto = {
 
 export type MediaKindDto = 'movie' | 'episode'
 
+// fallow-ignore-next-line unused-type -- OpenAPI enum; referenced by WatchProviderDto.monetization
+export type WatchProviderMonetizationDto = 'flatrate' | 'ads' | 'free'
+
+export type WatchProviderDto = {
+  providerId: number
+  name: string
+  logoUrl?: string | null
+  monetization: WatchProviderMonetizationDto
+  displayPriority: number
+}
+
+export type WatchProvidersDto = {
+  region: string
+  providers: WatchProviderDto[]
+  tmdbWatchUrl?: string | null
+  justwatchUrl?: string | null
+  fetchedAt?: string | null
+}
+
 export type ContinueWatchingItemDto = {
   mediaId: string
   mediaKind: MediaKindDto
@@ -180,8 +199,16 @@ export type PlixClient = {
   listLibraries: () => Promise<LibraryDto[]>
   listMovies: () => Promise<MovieDto[]>
   getMovie: (movieId: string) => Promise<MovieDetailDto>
+  getMovieWatchProviders: (
+    movieId: string,
+    region: string,
+  ) => Promise<WatchProvidersDto>
   listShows: () => Promise<ShowDto[]>
   getShow: (showId: string) => Promise<ShowDetailDto>
+  getShowWatchProviders: (
+    showId: string,
+    region: string,
+  ) => Promise<WatchProvidersDto>
   listShowEpisodes: (showId: string) => Promise<EpisodeDto[]>
   listTracks: () => Promise<TrackDto[]>
   getContinueWatching: () => Promise<ContinueWatchingItemDto[]>

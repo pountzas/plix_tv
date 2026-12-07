@@ -11,6 +11,10 @@ export default defineConfig({
   },
   resolve: {
     alias: {
+      '@plix/watch-providers': path.resolve(
+        here,
+        '../../packages/watch-providers/src/index.ts',
+      ),
       'plix-pinned-http': path.resolve(here, 'test/mocks/plix-pinned-http.ts'),
       'react-native': path.resolve(here, 'test/mocks/react-native.tsx'),
     },

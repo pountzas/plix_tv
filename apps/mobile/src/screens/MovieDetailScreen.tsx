@@ -31,6 +31,7 @@ import {
   resolveLibraryName,
   shouldShowMovieResume,
 } from './movieDetail'
+import { WatchOnRow } from './WatchOnRow'
 
 type MovieDetailScreenProps = {
   movieId: string
@@ -235,6 +236,16 @@ export function MovieDetailScreen({
           <Text style={styles.secondaryButtonText}>Play on TV</Text>
         </Pressable>
       </View>
+
+      {pairing !== undefined ? (
+        <WatchOnRow
+          mediaKind="movie"
+          mediaId={movieId}
+          client={client}
+          pairing={pairing}
+          store={store}
+        />
+      ) : null}
 
       <View style={styles.fileSection}>
         <Text style={styles.sectionTitle}>File</Text>
