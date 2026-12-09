@@ -40,3 +40,23 @@ fun readWatchOnPreferences(context: Context): WatchOnPreferences {
     showAllServices = showAll,
   )
 }
+
+fun writeWatchOnPreferences(
+  context: Context,
+  preferences: WatchOnPreferences,
+) {
+  val prefs =
+    context.applicationContext.getSharedPreferences(
+      WatchOnPreferenceKeys.PREFS_NAME,
+      Context.MODE_PRIVATE,
+    )
+  prefs
+    .edit()
+    .putString(WatchOnPreferenceKeys.REGION, preferences.region.uppercase())
+    .putStringSet(
+      WatchOnPreferenceKeys.SUBSCRIBED_PROVIDER_IDS,
+      preferences.subscribedProviderIds.map { id -> id.toString() }.toSet(),
+    )
+    .putBoolean(WatchOnPreferenceKeys.SHOW_ALL_SERVICES, preferences.showAllServices)
+    .apply()
+}

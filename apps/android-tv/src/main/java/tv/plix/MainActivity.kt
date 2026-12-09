@@ -16,6 +16,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -91,6 +92,14 @@ import tv.plix.ui.watchOnFocusHint
 import tv.plix.ui.showExpectedEpisodeCount
 import tv.plix.ui.movieStartPositionMs
 import tv.plix.ui.buildSettingsContent
+import tv.plix.ui.buildSettingsPlaybackContent
+import tv.plix.watch.SettingsProviderOption
+import tv.plix.watch.fallbackSettingsProviderOptions
+import tv.plix.api.WatchProviderDto
+import tv.plix.watch.probeSettingsWatchProviders
+import tv.plix.watch.mergeSettingsProviderOptions
+import tv.plix.watch.toggleSubscribedProviderId
+import tv.plix.watch.writeWatchOnPreferences
 import tv.plix.updates.ApkDownloader
 import tv.plix.updates.ApkInstaller
 import tv.plix.updates.FileUpdatesDir
@@ -202,7 +211,11 @@ fun PlixTvApp(
     var watchHandoffStatus by remember { mutableStateOf<WatchHandoffStatus?>(null) }
     var watchFocusHint by remember { mutableStateOf<String?>(null) }
     val watchCatalog = remember { loadWatchProviderCatalog(context) }
-    val watchPrefs = remember { readWatchOnPreferences(context) }
+    var watchPrefs by remember { mutableStateOf(readWatchOnPreferences(context)) }
+    var settingsProviderOptions by remember {
+        mutableStateOf<List<SettingsProviderOption>>(fallbackSettingsProviderOptions(watchCatalog))
+    }
+    var settingsRegionPickerOpen by remember { mutableStateOf(false) }
     val isTvPackageInstalled =
         remember(context) {
             { packageName: String ->
@@ -493,6 +506,29 @@ fun PlixTvApp(
                         ),
                     )
             }
+            // First-title probe results per region; reset when the server URL changes.
+            val settingsWatchProvidersByRegion =
+                remember(clients.baseUrl) { mutableStateMapOf<String, List<WatchProviderDto>>() }
+            LaunchedEffect(homeTab, settingsCategory, watchPrefs.region, clients.baseUrl) {
+                if (homeTab != HomeTab.Settings || settingsCategory != SettingsCategory.Playback) {
+                    return@LaunchedEffect
+                }
+                val regionKey = watchPrefs.region.uppercase()
+                val fromServer =
+                    settingsWatchProvidersByRegion[regionKey]
+                        ?: run {
+                            val probe = probeSettingsWatchProviders(api, regionKey)
+                            if (probe.cacheable) {
+                                settingsWatchProvidersByRegion[regionKey] = probe.providers
+                            }
+                            probe.providers
+                        }
+                settingsProviderOptions = mergeSettingsProviderOptions(fromServer, watchCatalog)
+            }
+            val settingsPlaybackContent =
+                remember(watchPrefs, settingsProviderOptions) {
+                    buildSettingsPlaybackContent(watchPrefs, settingsProviderOptions)
+                }
             LaunchedEffect(clients.baseUrl, homeTab) {
                 if (homeTab != HomeTab.Settings) {
                     return@LaunchedEffect
@@ -613,6 +649,35 @@ fun PlixTvApp(
                             } else {
                                 SettingsScreen(
                                     content = content,
+                                    playback = settingsPlaybackContent,
+                                    regionPickerOpen = settingsRegionPickerOpen,
+                                    onOpenRegionPicker = { settingsRegionPickerOpen = true },
+                                    onDismissRegionPicker = { settingsRegionPickerOpen = false },
+                                    onSelectRegion = { region ->
+                                        val next = watchPrefs.copy(region = region.uppercase())
+                                        watchPrefs = next
+                                        writeWatchOnPreferences(context, next)
+                                    },
+                                    onTogglePlaybackProvider = { providerId ->
+                                        val next =
+                                            watchPrefs.copy(
+                                                subscribedProviderIds =
+                                                    toggleSubscribedProviderId(
+                                                        watchPrefs.subscribedProviderIds,
+                                                        providerId,
+                                                    ),
+                                            )
+                                        watchPrefs = next
+                                        writeWatchOnPreferences(context, next)
+                                    },
+                                    onToggleShowAllServices = {
+                                        val next =
+                                            watchPrefs.copy(
+                                                showAllServices = !watchPrefs.showAllServices,
+                                            )
+                                        watchPrefs = next
+                                        writeWatchOnPreferences(context, next)
+                                    },
                                     category = settingsCategory,
                                     onCategory = { settingsCategory = it },
                                     updateState = settingsUpdateState,
