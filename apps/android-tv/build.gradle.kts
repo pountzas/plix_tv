@@ -86,6 +86,17 @@ tasks.named("preBuild") {
     dependsOn("syncWatchProvidersV1")
 }
 
+tasks.register<Copy>("syncSvgFlagsFromSvgFlagsPackage") {
+    val svgFlagsDir =
+        providers.gradleProperty("svgFlagsPackageDir")
+            .map { rootProject.layout.projectDirectory.dir(it) }
+            .orElse(rootProject.layout.projectDirectory.dir("node_modules/svg-flags/flags"))
+    from(svgFlagsDir) {
+        include("gr.svg", "cy.svg", "de.svg", "it.svg", "gb.svg", "us.svg")
+    }
+    into(layout.projectDirectory.dir("src/main/assets/flags"))
+}
+
 dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.7.3")
@@ -115,6 +126,10 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.7")
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.7")
+
+    val coil = "2.7.0"
+    implementation("io.coil-kt:coil-compose:$coil")
+    implementation("io.coil-kt:coil-svg:$coil")
 
     testImplementation(kotlin("test"))
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.9.0")
