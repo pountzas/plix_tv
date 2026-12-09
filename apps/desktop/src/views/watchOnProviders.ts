@@ -7,6 +7,14 @@ const ALLOWED_MONETIZATION = new Set<WatchProviderDto['monetization']>([
   'free',
 ])
 
+export function filterAllowedWatchProviders(
+  providers: WatchProviderDto[],
+): WatchProviderDto[] {
+  return providers.filter((provider) =>
+    ALLOWED_MONETIZATION.has(provider.monetization),
+  )
+}
+
 export function justWatchLinkUrl(
   region: string,
   justwatchUrl: string | null | undefined,

@@ -2,6 +2,10 @@ const REGION_KEY = 'plix.desktop.watchRegion'
 const SUBSCRIBED_KEY = 'plix.desktop.watchSubscribedProviderIds'
 const SHOW_ALL_KEY = 'plix.desktop.watchShowAllServices'
 
+export const DESKTOP_WATCH_REGION_KEY = REGION_KEY
+export const DESKTOP_SUBSCRIBED_PROVIDER_IDS_KEY = SUBSCRIBED_KEY
+export const DESKTOP_SHOW_ALL_SERVICES_KEY = SHOW_ALL_KEY
+
 const DEFAULT_WATCH_REGION = 'GR'
 
 export type WatchOnPreferences = {
@@ -16,7 +20,7 @@ export const DEFAULT_WATCH_ON_PREFERENCES: WatchOnPreferences = {
   showAllServices: false,
 }
 
-function readStorage(): Storage | null {
+function readStorageBacking(): Storage | null {
   if (typeof globalThis.localStorage === 'undefined') {
     return null
   }
@@ -24,7 +28,7 @@ function readStorage(): Storage | null {
 }
 
 export function readWatchOnPreferences(
-  storage: Storage | null = readStorage(),
+  storage: Storage | null = readStorageBacking(),
 ): WatchOnPreferences {
   if (storage == null) {
     return DEFAULT_WATCH_ON_PREFERENCES
@@ -59,4 +63,48 @@ export function readWatchOnPreferences(
     subscribedProviderIds,
     showAllServices,
   }
+}
+
+export function writeWatchRegion(
+  region: string,
+  storage: Storage | null = readStorageBacking(),
+): void {
+  if (storage == null) {
+    return
+  }
+  storage.setItem(REGION_KEY, region.trim().toUpperCase())
+}
+
+export function writeSubscribedProviderIds(
+  subscribedProviderIds: ReadonlySet<number>,
+  storage: Storage | null = readStorageBacking(),
+): void {
+  if (storage == null) {
+    return
+  }
+  const sorted = [...subscribedProviderIds].sort((left, right) => left - right)
+  storage.setItem(SUBSCRIBED_KEY, JSON.stringify(sorted))
+}
+
+export function writeShowAllServices(
+  showAllServices: boolean,
+  storage: Storage | null = readStorageBacking(),
+): void {
+  if (storage == null) {
+    return
+  }
+  storage.setItem(SHOW_ALL_KEY, showAllServices ? 'true' : 'false')
+}
+
+export function toggleSubscribedProviderId(
+  subscribedProviderIds: ReadonlySet<number>,
+  providerId: number,
+): Set<number> {
+  const next = new Set(subscribedProviderIds)
+  if (next.has(providerId)) {
+    next.delete(providerId)
+  } else {
+    next.add(providerId)
+  }
+  return next
 }

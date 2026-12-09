@@ -28,7 +28,7 @@ const rent = {
   logoUrl: null,
   monetization: 'rent',
   displayPriority: 0,
-} as WatchProviderDto
+} as unknown as WatchProviderDto
 
 function prefs(
   overrides: Partial<WatchOnPreferences> = {},

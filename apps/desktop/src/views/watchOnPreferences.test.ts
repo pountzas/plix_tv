@@ -17,9 +17,9 @@ function memoryStorage(initial: Record<string, string> = {}): Storage {
       return Object.keys(data).length
     },
     clear() {
-      for (const key of Object.keys(data)) {
-        delete data[key]
-      }
+      Object.keys(data).forEach((key) => {
+        Reflect.deleteProperty(data, key)
+      })
     },
     getItem(key: string) {
       return data[key] ?? null
@@ -28,7 +28,7 @@ function memoryStorage(initial: Record<string, string> = {}): Storage {
       return Object.keys(data)[index] ?? null
     },
     removeItem(key: string) {
-      delete data[key]
+      Reflect.deleteProperty(data, key)
     },
     setItem(key: string, value: string) {
       data[key] = value

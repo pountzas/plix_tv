@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { useMemo, useState } from 'react'
+import { useWatchOnPreferencesStore } from '../stores/watchOnPreferencesStore'
 import type { PlixClient } from '../api/types'
 import {
   openWatchHandoffInBrowser,
@@ -8,7 +9,6 @@ import {
 import { openExternalUrl } from '../lib/openExternalUrl'
 import { joinStreamUrl } from '../lib/urls'
 import { filterVisibleWatchProviders, justWatchLinkUrl } from './watchOnProviders'
-import { readWatchOnPreferences } from './watchOnPreferences'
 
 export const TMDB_ATTRIBUTION =
   'This product uses the TMDB API but is not endorsed or certified by TMDB.'
@@ -28,7 +28,7 @@ export function WatchOnRow({
   baseUrl,
   openExternal = openExternalUrl,
 }: WatchOnRowProps) {
-  const prefs = useMemo(() => readWatchOnPreferences(), [])
+  const prefs = useWatchOnPreferencesStore((state) => state.prefs)
   const [openError, setOpenError] = useState<string | null>(null)
 
   const watchQuery = useQuery({

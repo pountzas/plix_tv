@@ -1,8 +1,10 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { fireEvent, render, screen } from '@testing-library/react'
 import type { ComponentProps } from 'react'
-import { describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { PlixClient } from '../api/types'
+import { useWatchOnPreferencesStore } from '../stores/watchOnPreferencesStore'
+import { readWatchOnPreferences } from './watchOnPreferences'
 import { SettingsView } from './SettingsView'
 
 const paths = {
@@ -15,7 +17,7 @@ function createClient(): PlixClient {
   return {
     listLibraries: vi.fn(),
     createLibrary: vi.fn(),
-    listMovies: vi.fn(),
+    listMovies: vi.fn().mockResolvedValue([]),
     getMovie: vi.fn(),
     listShows: vi.fn(),
     getShow: vi.fn(),
@@ -66,6 +68,12 @@ function renderView(
 }
 
 describe('SettingsView', () => {
+  beforeEach(() => {
+    useWatchOnPreferencesStore.setState({
+      prefs: readWatchOnPreferences(),
+    })
+  })
+
   it('shows_server_playback_metadata_and_app_rows', async () => {
     renderView()
 
@@ -124,7 +132,9 @@ describe('SettingsView', () => {
         this.data[key] = value
       },
       removeItem(key: string) {
-        delete this.data[key]
+        const next = { ...this.data }
+        Reflect.deleteProperty(next, key)
+        this.data = next
       },
       clear() {
         this.data = {}
@@ -137,11 +147,14 @@ describe('SettingsView', () => {
       },
     }
     vi.stubGlobal('localStorage', storage)
+    useWatchOnPreferencesStore.setState({
+      prefs: readWatchOnPreferences(storage),
+    })
 
     renderView()
 
     fireEvent.click(await screen.findByRole('button', { name: /Watch region/i }))
-    fireEvent.click(screen.getByRole('option', { name: /DE.*Germany/i }))
+    fireEvent.click(screen.getByRole('button', { name: 'DE Germany' }))
     fireEvent.click(screen.getByRole('checkbox', { name: 'Netflix' }))
     fireEvent.click(screen.getByRole('switch', { name: 'Show all services' }))
 
