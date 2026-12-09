@@ -90,6 +90,7 @@ export function SettingsWhereToWatchSection({
           <Text style={styles.rowLabel}>Show all services</Text>
           <Switch
             accessibilityRole="switch"
+            accessibilityLabel="Show all services"
             value={section.prefs.showAllServices}
             onValueChange={(value) => void section.setShowAllServices(value)}
             trackColor={{ false: colors.border, true: colors.accent }}

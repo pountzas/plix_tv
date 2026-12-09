@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { PlixClient } from '../api/types'
 import type { KeyValueStore } from '../pairing/pairingStore'
 import { createEffectAliveToken } from '../lib/effectAlive'
@@ -23,10 +23,15 @@ export function useSettingsWatchSection(input: {
 }) {
   const { client, store } = input
   const [prefs, setPrefs] = useState<WatchOnPreferences | null>(null)
+  const prefsRef = useRef<WatchOnPreferences | null>(null)
   const [providerOptions, setProviderOptions] = useState<SettingsProviderOption[]>(
     fallbackSettingsProviderOptions,
   )
   const fallback = useMemo(() => fallbackSettingsProviderOptions(), [])
+
+  useEffect(() => {
+    prefsRef.current = prefs
+  }, [prefs])
 
   useEffect(() => {
     const alive = createEffectAliveToken()
@@ -36,19 +41,22 @@ export function useSettingsWatchSection(input: {
         return
       }
       setPrefs(loaded)
+      prefsRef.current = loaded
     })()
     return () => {
       alive.dispose()
     }
   }, [store])
 
+  const region = prefs?.region ?? null
+
   useEffect(() => {
-    if (client === null || prefs === null) {
+    if (client === null || region === null) {
       return
     }
     const alive = createEffectAliveToken()
     void (async () => {
-      const fromServer = await fetchSettingsWatchProviders(client, prefs.region)
+      const fromServer = await fetchSettingsWatchProviders(client, region)
       if (!alive.isAlive()) {
         return
       }
@@ -57,46 +65,74 @@ export function useSettingsWatchSection(input: {
     return () => {
       alive.dispose()
     }
-  }, [client, fallback, prefs])
+  }, [client, fallback, region])
 
-  const setRegion = useCallback(
-    async (region: string) => {
-      if (prefs === null) {
+  const persistPrefs = useCallback(
+    async (
+      next: WatchOnPreferences,
+      save: (value: WatchOnPreferences) => Promise<void>,
+    ) => {
+      const previous = prefsRef.current
+      if (previous === null) {
         return
       }
-      const next = { ...prefs, region: region.toUpperCase() }
       setPrefs(next)
-      await saveWatchRegion(store, region)
+      prefsRef.current = next
+      try {
+        await save(next)
+      } catch {
+        setPrefs(previous)
+        prefsRef.current = previous
+      }
     },
-    [prefs, store],
+    [],
+  )
+
+  const setRegion = useCallback(
+    async (nextRegion: string) => {
+      const current = prefsRef.current
+      if (current === null) {
+        return
+      }
+      const normalized = nextRegion.trim().toUpperCase()
+      const next = { ...current, region: normalized }
+      await persistPrefs(next, async () => {
+        await saveWatchRegion(store, normalized)
+      })
+    },
+    [persistPrefs, store],
   )
 
   const toggleProvider = useCallback(
     async (providerId: number) => {
-      if (prefs === null) {
+      const current = prefsRef.current
+      if (current === null) {
         return
       }
       const subscribedProviderIds = toggleSubscribedProviderId(
-        prefs.subscribedProviderIds,
+        current.subscribedProviderIds,
         providerId,
       )
-      const next = { ...prefs, subscribedProviderIds }
-      setPrefs(next)
-      await saveSubscribedProviderIds(store, subscribedProviderIds)
+      const next = { ...current, subscribedProviderIds }
+      await persistPrefs(next, async () => {
+        await saveSubscribedProviderIds(store, subscribedProviderIds)
+      })
     },
-    [prefs, store],
+    [persistPrefs, store],
   )
 
   const setShowAllServices = useCallback(
     async (showAllServices: boolean) => {
-      if (prefs === null) {
+      const current = prefsRef.current
+      if (current === null) {
         return
       }
-      const next = { ...prefs, showAllServices }
-      setPrefs(next)
-      await saveShowAllServices(store, showAllServices)
+      const next = { ...current, showAllServices }
+      await persistPrefs(next, async () => {
+        await saveShowAllServices(store, showAllServices)
+      })
     },
-    [prefs, store],
+    [persistPrefs, store],
   )
 
   return {
