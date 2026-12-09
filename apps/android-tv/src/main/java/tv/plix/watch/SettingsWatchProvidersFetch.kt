@@ -32,7 +32,7 @@ suspend fun probeSettingsWatchProviders(
     }
   val probe = movies.firstOrNull()
   if (probe == null) {
-    return SettingsWatchProvidersProbeResult(providers = emptyList(), cacheable = true)
+    return SettingsWatchProvidersProbeResult(providers = emptyList(), cacheable = false)
   }
   return try {
     val dto = api.getMovieWatchProviders(probe.id, region = region)
