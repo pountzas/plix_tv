@@ -77,9 +77,8 @@ describe('SettingsWhereToWatchSection region dialog', () => {
     renderSection()
 
     fireEvent.click(await screen.findByRole('button', { name: /Watch region/i }))
-    const dialog = document.querySelector('dialog.settings-watch-region-dialog')
-    expect(dialog).toBeTruthy()
-    fireEvent(dialog!, new Event('cancel', { bubbles: true, cancelable: true }))
+    const dialog = await screen.findByRole('dialog', { name: 'Watch region' })
+    fireEvent(dialog, new Event('cancel', { bubbles: true, cancelable: true }))
 
     await waitFor(() => {
       expect(close).toHaveBeenCalled()

@@ -1,5 +1,5 @@
 import { Flag } from 'svg-flags'
-import { useId, useMemo, useState } from 'react'
+import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import type { PlixClient } from '../api/types'
 import {
   filterWatchRegions,
@@ -17,23 +17,39 @@ export function SettingsWhereToWatchSection({
   const section = useSettingsWatchSection(client)
   const [regionPickerOpen, setRegionPickerOpen] = useState(false)
   const [regionQuery, setRegionQuery] = useState('')
+  const dialogRef = useRef<HTMLDialogElement>(null)
   const titleId = useId()
   const filteredRegions = useMemo(
     () => filterWatchRegions(regionQuery),
     [regionQuery],
   )
 
+  useEffect(() => {
+    const dialog = dialogRef.current
+    if (!regionPickerOpen || dialog == null) {
+      return
+    }
+    if (typeof dialog.showModal === 'function') {
+      dialog.showModal()
+    }
+  }, [regionPickerOpen])
+
   const regionName =
     watchRegionDisplayName(section.prefs.region) ?? section.prefs.region
   const ticked = section.prefs.subscribedProviderIds
 
+  const closeRegionPicker = () => {
+    const dialog = dialogRef.current
+    if (dialog != null && dialog.open && typeof dialog.close === 'function') {
+      dialog.close()
+      return
+    }
+    setRegionPickerOpen(false)
+  }
+
   const openRegionPicker = () => {
     setRegionQuery('')
     setRegionPickerOpen(true)
-  }
-
-  const closeRegionPicker = () => {
-    setRegionPickerOpen(false)
   }
 
   return (
@@ -93,57 +109,61 @@ export function SettingsWhereToWatchSection({
       </section>
 
       <dialog
-        open={regionPickerOpen}
+        ref={dialogRef}
         className="settings-watch-region-dialog"
         aria-labelledby={titleId}
         onClose={() => {
           setRegionPickerOpen(false)
         }}
+        onCancel={(event) => {
+          event.preventDefault()
+          closeRegionPicker()
+        }}
       >
         {regionPickerOpen ? (
           <div className="settings-watch-region-dialog__body">
-            <h3 id={titleId}>Watch region</h3>
-            <input
-              type="search"
-              className="settings-watch-region-dialog__search"
-              aria-label="Search regions"
-              placeholder="Search by code or name"
-              value={regionQuery}
-              onChange={(event) => {
-                setRegionQuery(event.target.value)
-              }}
-            />
-            <ul className="settings-watch-region-dialog__list">
-              {filteredRegions.map((entry) => (
-                <li key={entry.code}>
-                  <button
-                    type="button"
-                    className="settings-watch-region-dialog__option"
-                    aria-label={`${entry.code} ${entry.name}`}
-                    onClick={() => {
-                      section.setRegion(entry.code)
-                      closeRegionPicker()
-                    }}
-                  >
-                    <span className="settings-watch-region-dialog__code">{entry.code}</span>
-                    <Flag country={entry.code.toLowerCase()} height={24} />
-                    <span className="settings-watch-region-dialog__name">{entry.name}</span>
-                  </button>
-                </li>
-              ))}
-            </ul>
-            {filteredRegions.length === 0 ? (
-              <p className="settings-watch-region-dialog__empty">
-                No regions match your search.
-              </p>
-            ) : null}
-            <button
-              type="button"
-              className="settings-open-folder"
-              onClick={closeRegionPicker}
-            >
-              Close
-            </button>
+          <h3 id={titleId}>Watch region</h3>
+          <input
+            type="search"
+            className="settings-watch-region-dialog__search"
+            aria-label="Search regions"
+            placeholder="Search by code or name"
+            value={regionQuery}
+            onChange={(event) => {
+              setRegionQuery(event.target.value)
+            }}
+          />
+          <ul className="settings-watch-region-dialog__list">
+            {filteredRegions.map((entry) => (
+              <li key={entry.code}>
+                <button
+                  type="button"
+                  className="settings-watch-region-dialog__option"
+                  aria-label={`${entry.code} ${entry.name}`}
+                  onClick={() => {
+                    section.setRegion(entry.code)
+                    closeRegionPicker()
+                  }}
+                >
+                  <span className="settings-watch-region-dialog__code">{entry.code}</span>
+                  <Flag country={entry.code.toLowerCase()} height={24} />
+                  <span className="settings-watch-region-dialog__name">{entry.name}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+          {filteredRegions.length === 0 ? (
+            <p className="settings-watch-region-dialog__empty">
+              No regions match your search.
+            </p>
+          ) : null}
+          <button
+            type="button"
+            className="settings-open-folder"
+            onClick={closeRegionPicker}
+          >
+            Close
+          </button>
           </div>
         ) : null}
       </dialog>
