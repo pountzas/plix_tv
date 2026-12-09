@@ -5,6 +5,7 @@ import {
   formatDesktopAboutVersion,
   tmdbConfiguredLabel,
 } from './settingsCopy'
+import { SettingsWhereToWatchSection } from './SettingsWhereToWatchSection'
 
 export type AppPathsDto = {
   databasePath: string
@@ -127,6 +128,8 @@ export function SettingsView({
           />
         </div>
       </section>
+
+      <SettingsWhereToWatchSection client={client} />
 
       <section className="settings-section" aria-label="Metadata">
         <h2>Metadata</h2>
