@@ -23,7 +23,7 @@ suspend fun fetchSettingsWatchProviders(
     }
   val probe = movies.firstOrNull() ?: return emptyList()
   return try {
-  val dto = api.getMovieWatchProviders(probe.id, region = region)
+    val dto = api.getMovieWatchProviders(probe.id, region = region)
     filterAllowedWatchProviders(dto.providers)
   } catch (cancelled: CancellationException) {
     throw cancelled

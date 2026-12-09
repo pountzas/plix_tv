@@ -41,7 +41,9 @@ fun mergeProviderOptionsById(vararg lists: List<SettingsProviderOption>): List<S
   val byId = linkedMapOf<Int, SettingsProviderOption>()
   for (list in lists) {
     for (option in list) {
-      byId.putIfAbsent(option.providerId, option)
+      if (!byId.containsKey(option.providerId)) {
+        byId[option.providerId] = option
+      }
     }
   }
   return byId.values.toList()
