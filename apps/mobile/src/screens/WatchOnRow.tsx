@@ -8,19 +8,14 @@ import { createSecureStoreAdapter } from '../pairing/secureStoreAdapter'
 import { colors, fonts, radius, spacing, typography } from '../theme/tokens'
 import { openWatchHandoff } from './watchHandoff'
 import {
-  parseShowAllServices,
-  parseSubscribedProviderIds,
-  parseWatchRegion,
   resolveJustWatchUrl,
-  SHOW_ALL_SERVICES_STORAGE_KEY,
-  SUBSCRIBED_PROVIDER_IDS_STORAGE_KEY,
   TMDB_ATTRIBUTION,
   visibleWatchProviders,
   watchProviderLogoUri,
-  WATCH_REGION_STORAGE_KEY,
   type WatchOnPreferences,
   shouldShowWatchOnRow,
 } from './watchOn'
+import { loadWatchOnPreferences } from './watchOnPreferences'
 
 type WatchOnMediaKind = 'movie' | 'show'
 
@@ -30,19 +25,6 @@ type WatchOnRowProps = {
   client: PlixClient
   pairing: StoredPairing
   store?: KeyValueStore
-}
-
-async function loadWatchOnPreferences(store: KeyValueStore): Promise<WatchOnPreferences> {
-  const [regionRaw, subscribedRaw, showAllRaw] = await Promise.all([
-    store.getItem(WATCH_REGION_STORAGE_KEY),
-    store.getItem(SUBSCRIBED_PROVIDER_IDS_STORAGE_KEY),
-    store.getItem(SHOW_ALL_SERVICES_STORAGE_KEY),
-  ])
-  return {
-    region: parseWatchRegion(regionRaw),
-    subscribedProviderIds: parseSubscribedProviderIds(subscribedRaw),
-    showAllServices: parseShowAllServices(showAllRaw),
-  }
 }
 
 export function WatchOnRow({
