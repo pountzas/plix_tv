@@ -16,6 +16,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -94,7 +95,8 @@ import tv.plix.ui.buildSettingsContent
 import tv.plix.ui.buildSettingsPlaybackContent
 import tv.plix.watch.SettingsProviderOption
 import tv.plix.watch.fallbackSettingsProviderOptions
-import tv.plix.watch.fetchSettingsWatchProviders
+import tv.plix.api.WatchProviderDto
+import tv.plix.watch.probeSettingsWatchProviders
 import tv.plix.watch.mergeSettingsProviderOptions
 import tv.plix.watch.toggleSubscribedProviderId
 import tv.plix.watch.writeWatchOnPreferences
@@ -504,11 +506,23 @@ fun PlixTvApp(
                         ),
                     )
             }
+            // First-title probe results per region; reset when the server URL changes.
+            val settingsWatchProvidersByRegion =
+                remember(clients.baseUrl) { mutableStateMapOf<String, List<WatchProviderDto>>() }
             LaunchedEffect(homeTab, settingsCategory, watchPrefs.region, clients.baseUrl) {
                 if (homeTab != HomeTab.Settings || settingsCategory != SettingsCategory.Playback) {
                     return@LaunchedEffect
                 }
-                val fromServer = fetchSettingsWatchProviders(api, watchPrefs.region)
+                val regionKey = watchPrefs.region.uppercase()
+                val fromServer =
+                    settingsWatchProvidersByRegion[regionKey]
+                        ?: run {
+                            val probe = probeSettingsWatchProviders(api, regionKey)
+                            if (probe.cacheable) {
+                                settingsWatchProvidersByRegion[regionKey] = probe.providers
+                            }
+                            probe.providers
+                        }
                 settingsProviderOptions = mergeSettingsProviderOptions(fromServer, watchCatalog)
             }
             val settingsPlaybackContent =

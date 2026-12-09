@@ -117,7 +117,7 @@ class SettingsContentTest {
     }
 
     @Test
-    fun buildSettingsPlaybackContent_neverExposesTokenValue() {
+    fun buildSettingsContent_neverExposesTokenValue() {
         val server =
             buildSettingsContent(
                 serverUrl = "https://192.168.1.9:32400",

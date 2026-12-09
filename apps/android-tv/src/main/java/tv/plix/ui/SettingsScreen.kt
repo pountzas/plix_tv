@@ -28,7 +28,7 @@ import tv.plix.updates.SettingsUpdateUiState
 @Composable
 fun SettingsScreen(
     content: SettingsContent,
-    playback: SettingsPlaybackContent?,
+    playback: SettingsPlaybackContent,
     regionPickerOpen: Boolean,
     onOpenRegionPicker: () -> Unit,
     onDismissRegionPicker: () -> Unit,
@@ -127,17 +127,12 @@ fun SettingsScreen(
                     }
                 }
                 SettingsCategory.Playback -> {
-                    val section = playback
-                    if (section == null) {
-                        Text(text = "Loading watch settings…", style = MaterialTheme.typography.bodyLarge)
-                    } else {
-                        SettingsPlaybackSection(
-                            playback = section,
-                            onOpenRegionPicker = onOpenRegionPicker,
-                            onToggleProvider = onTogglePlaybackProvider,
-                            onToggleShowAll = onToggleShowAllServices,
-                        )
-                    }
+                    SettingsPlaybackSection(
+                        playback = playback,
+                        onOpenRegionPicker = onOpenRegionPicker,
+                        onToggleProvider = onTogglePlaybackProvider,
+                        onToggleShowAll = onToggleShowAllServices,
+                    )
                 }
                 SettingsCategory.Devices -> {
                     Text(
@@ -176,7 +171,7 @@ fun SettingsScreen(
             }
         }
     }
-    if (regionPickerOpen && playback != null) {
+    if (regionPickerOpen) {
         SettingsRegionPickerDialog(
             currentRegionCode = playback.regionCode,
             onSelect = onSelectRegion,

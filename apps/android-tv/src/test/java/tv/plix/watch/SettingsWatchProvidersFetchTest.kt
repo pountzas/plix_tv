@@ -42,4 +42,32 @@ class SettingsWatchProvidersFetchTest {
     val providers = fetchSettingsWatchProviders(api, "GR")
     assertEquals(listOf(8), providers.map { it.providerId })
   }
+
+  @Test
+  fun probeSettingsWatchProviders_notCacheableWhenWatchProvidersFails() = runTest {
+    val api =
+      FakePlixApi(
+        response = PairingComplete(deviceId = "tv", token = "tok", certSha256 = "abc"),
+        movies =
+          listOf(
+            MovieDto(id = "m-1", title = "Heat", year = 1995, libraryId = "lib"),
+          ),
+      )
+    api.watchProvidersFailure = IllegalStateException("offline")
+    val probe = probeSettingsWatchProviders(api, "GR")
+    kotlin.test.assertFalse(probe.cacheable)
+    assertEquals(emptyList(), probe.providers)
+  }
+
+  @Test
+  fun probeSettingsWatchProviders_cacheableWhenLibraryEmpty() = runTest {
+    val api =
+      FakePlixApi(
+        response = PairingComplete(deviceId = "tv", token = "tok", certSha256 = "abc"),
+        movies = emptyList(),
+      )
+    val probe = probeSettingsWatchProviders(api, "GR")
+    kotlin.test.assertTrue(probe.cacheable)
+    assertEquals(emptyList(), probe.providers)
+  }
 }
