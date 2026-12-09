@@ -1,4 +1,4 @@
-export type WatchRegionOption = {
+type WatchRegionOption = {
   code: string
   name: string
 }
