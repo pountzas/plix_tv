@@ -368,6 +368,7 @@ test('SettingsScreen persists Show all services locally', async () => {
     const switches = tree.root.findAll(
       (node) =>
         String(node.type) === 'Switch' &&
+        node.props.accessibilityLabel === 'Show all services' &&
         typeof node.props.onValueChange === 'function',
     )
     if (switches.length > 0) {
@@ -379,4 +380,37 @@ test('SettingsScreen persists Show all services locally', async () => {
     }
   }
   throw new Error('Show all services switch not found')
+})
+
+test('SettingsScreen persists provider subscription ticks locally', async () => {
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  })
+  const tree = TestRenderer.create(
+    <QueryClientProvider client={client}>
+      <SettingsScreen onNeedPair={() => undefined} store={stableAdapter} />
+    </QueryClientProvider>,
+  )
+  for (let attempt = 0; attempt < 30; attempt += 1) {
+    await new Promise((resolve) => {
+      setTimeout(resolve, 0)
+    })
+    const netflixTick = tree.root.findAll(
+      (node) =>
+        node.props.accessibilityRole === 'checkbox' &&
+        node.props.accessibilityLabel === 'Netflix' &&
+        typeof node.props.onPress === 'function',
+    )
+    if (netflixTick.length > 0) {
+      await TestRenderer.act(async () => {
+        netflixTick[0].props.onPress()
+      })
+      expect(stableAdapter.setItem).toHaveBeenCalledWith(
+        'plix.watch.subscribedProviderIds',
+        '[8]',
+      )
+      return
+    }
+  }
+  throw new Error('Netflix provider checkbox not found')
 })
