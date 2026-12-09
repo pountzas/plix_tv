@@ -15,6 +15,7 @@ import {
   subtitleModeLabel,
 } from './settingsCopy'
 import { serverConnectionStyles as shared } from './serverConnectionStyles'
+import { SettingsWhereToWatchSection } from './SettingsWhereToWatchSection'
 import { useSettingsScreenState } from './useSettingsScreenState'
 
 type SettingsScreenProps = {
@@ -96,6 +97,10 @@ export function SettingsScreen({ onNeedPair, store, updatesClient }: SettingsScr
           </Text>
         </View>
       </View>
+
+      {state.client !== null ? (
+        <SettingsWhereToWatchSection client={state.client} store={state.kvStore} />
+      ) : null}
 
       <Text style={shared.sectionTitle}>About</Text>
       <View style={shared.card}>
