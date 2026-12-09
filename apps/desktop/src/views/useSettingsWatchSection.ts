@@ -9,7 +9,7 @@ import {
 } from './settingsWatchProviderOptions'
 import { TMDB_ATTRIBUTION } from './WatchOnRow'
 
-export const SETTINGS_WATCH_PROVIDERS_STALE_MS = 5 * 60 * 1000
+const SETTINGS_WATCH_PROVIDERS_STALE_MS = 5 * 60 * 1000
 
 export function useSettingsWatchSection(client: PlixClient) {
   const prefs = useWatchOnPreferencesStore((state) => state.prefs)
