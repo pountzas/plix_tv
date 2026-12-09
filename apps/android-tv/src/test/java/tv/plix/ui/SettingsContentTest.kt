@@ -6,6 +6,10 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import tv.plix.api.DeviceDto
 import tv.plix.api.ServerInfoDto
+import tv.plix.watch.SettingsProviderOption
+import tv.plix.watch.WatchOnPreferences
+import tv.plix.watch.splitWatchProvidersForDisplay
+import tv.plix.api.WatchProviderDto
 
 class SettingsContentTest {
     @Test
@@ -73,5 +77,84 @@ class SettingsContentTest {
         assertFalse(content.serverConnected)
         assertEquals("Unknown", content.serverName)
         assertEquals("Saved on this TV", content.tokenStatus)
+    }
+
+    @Test
+    fun buildSettingsPlaybackContent_defaultsRegionGrAndShowAllOff() {
+        val playback =
+            buildSettingsPlaybackContent(
+                prefs = WatchOnPreferences(),
+                providerOptions =
+                    listOf(
+                        SettingsProviderOption(providerId = 8, name = "Netflix"),
+                        SettingsProviderOption(providerId = 531, name = "Cosmote TV"),
+                    ),
+            )
+        assertEquals("GR", playback.regionCode)
+        assertEquals("Greece", playback.regionName)
+        assertFalse(playback.showAllServices)
+        assertEquals("None ticked", playback.tickedSummary)
+    }
+
+    @Test
+    fun buildSettingsPlaybackContent_marksCosmotePaidAndFourTickedSummary() {
+        val playback =
+            buildSettingsPlaybackContent(
+                prefs =
+                    WatchOnPreferences(
+                        subscribedProviderIds = setOf(8, 119, 337, 531),
+                    ),
+                providerOptions =
+                    listOf(
+                        SettingsProviderOption(providerId = 8, name = "Netflix"),
+                        SettingsProviderOption(providerId = 531, name = "Cosmote TV"),
+                    ),
+            )
+        assertEquals("4 ticked", playback.tickedSummary)
+        val cosmote = playback.providerRows.single { it.providerId == 531 }
+        assertTrue(cosmote.isPaid)
+        assertEquals("Cosmote TV · Paid", providerRowLabel(cosmote))
+    }
+
+    @Test
+    fun buildSettingsPlaybackContent_neverExposesTokenValue() {
+        val server =
+            buildSettingsContent(
+                serverUrl = "https://192.168.1.9:32400",
+                serverInfo = null,
+                ownDevice = null,
+                appVersion = "0.4.0",
+                hasToken = true,
+                serverReachable = false,
+            )
+        assertFalse(server.tokenValueVisible)
+    }
+
+    @Test
+    fun watchPrefs_hideUntickedWhenTicksExistAndShowAllOff() {
+        val netflix =
+            WatchProviderDto(
+                providerId = 8,
+                name = "Netflix",
+                monetization = "flatrate",
+                displayPriority = 1,
+            )
+        val cosmote =
+            WatchProviderDto(
+                providerId = 531,
+                name = "Cosmote TV",
+                monetization = "flatrate",
+                displayPriority = 2,
+            )
+        val split =
+            splitWatchProvidersForDisplay(
+                listOf(netflix, cosmote),
+                WatchOnPreferences(
+                    subscribedProviderIds = setOf(8),
+                    showAllServices = false,
+                ),
+            )
+        assertEquals(listOf(netflix), split.visible)
+        assertEquals(listOf("Cosmote TV"), split.hiddenForNote.map { it.name })
     }
 }

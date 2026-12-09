@@ -40,6 +40,11 @@ data class WatchProviderCatalog(
 
   fun isGreekOperator(name: String): Boolean = greekOperatorNames.contains(name)
 
+  fun knownProviderOptions(): List<SettingsProviderOption> =
+    providers.map { (providerId, entry) ->
+      SettingsProviderOption(providerId = providerId, name = entry.name)
+    }
+
   companion object {
     private val json = Json { ignoreUnknownKeys = true }
 
