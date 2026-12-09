@@ -100,4 +100,53 @@ describe('SettingsView', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Open folder' }))
     expect(onOpenLogFolder).toHaveBeenCalledTimes(1)
   })
+
+  it('shows_where_to_watch_region_ticks_and_show_all_toggle', async () => {
+    renderView()
+
+    expect(await screen.findByRole('heading', { name: 'Where to watch' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: /Watch region/i })).toBeTruthy()
+    expect(screen.getByText('GR')).toBeTruthy()
+    expect(screen.getByText('Greece')).toBeTruthy()
+    expect(screen.getByRole('checkbox', { name: 'Netflix' })).toBeTruthy()
+    expect(screen.getByRole('checkbox', { name: 'Cosmote TV' })).toBeTruthy()
+    expect(screen.getByRole('switch', { name: 'Show all services' })).toBeTruthy()
+    expect(screen.getByRole('switch', { name: 'Show all services' })).not.toBeChecked()
+  })
+
+  it('persists_region_and_ticks_in_desktop_local_storage', async () => {
+    const storage = {
+      data: {} as Record<string, string>,
+      getItem(key: string) {
+        return this.data[key] ?? null
+      },
+      setItem(key: string, value: string) {
+        this.data[key] = value
+      },
+      removeItem(key: string) {
+        delete this.data[key]
+      },
+      clear() {
+        this.data = {}
+      },
+      key() {
+        return null
+      },
+      get length() {
+        return 0
+      },
+    }
+    vi.stubGlobal('localStorage', storage)
+
+    renderView()
+
+    fireEvent.click(await screen.findByRole('button', { name: /Watch region/i }))
+    fireEvent.click(screen.getByRole('option', { name: /DE.*Germany/i }))
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Netflix' }))
+    fireEvent.click(screen.getByRole('switch', { name: 'Show all services' }))
+
+    expect(storage.data['plix.desktop.watchRegion']).toBe('DE')
+    expect(storage.data['plix.desktop.watchSubscribedProviderIds']).toBe('[8]')
+    expect(storage.data['plix.desktop.watchShowAllServices']).toBe('true')
+  })
 })
