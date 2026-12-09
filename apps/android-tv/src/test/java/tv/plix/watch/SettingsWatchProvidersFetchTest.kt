@@ -60,14 +60,14 @@ class SettingsWatchProvidersFetchTest {
   }
 
   @Test
-  fun probeSettingsWatchProviders_cacheableWhenLibraryEmpty() = runTest {
+  fun probeSettingsWatchProviders_notCacheableWhenLibraryEmpty() = runTest {
     val api =
       FakePlixApi(
         response = PairingComplete(deviceId = "tv", token = "tok", certSha256 = "abc"),
         movies = emptyList(),
       )
     val probe = probeSettingsWatchProviders(api, "GR")
-    kotlin.test.assertTrue(probe.cacheable)
+    kotlin.test.assertFalse(probe.cacheable)
     assertEquals(emptyList(), probe.providers)
   }
 }
