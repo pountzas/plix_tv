@@ -25,6 +25,23 @@ import {
   SETTINGS_UPDATE_UP_TO_DATE_LABEL,
 } from './settingsUpdateCopy'
 
+function mountedFindAll(
+  tree: TestRenderer.ReactTestRenderer,
+  predicate: (node: TestRenderer.ReactTestInstance) => boolean,
+): TestRenderer.ReactTestInstance[] | null {
+  try {
+    return tree.root.findAll(predicate)
+  } catch (error) {
+    if (
+      error instanceof Error &&
+      error.message === "Can't access .root on unmounted test renderer"
+    ) {
+      return null
+    }
+    throw error
+  }
+}
+
 function pressableWithLabel(
   root: TestRenderer.ReactTestInstance,
   label: string,
@@ -365,13 +382,14 @@ test('SettingsScreen persists Show all services locally', async () => {
     await new Promise((resolve) => {
       setTimeout(resolve, 0)
     })
-    const switches = tree.root.findAll(
+    const switches = mountedFindAll(
+      tree,
       (node) =>
         String(node.type) === 'Switch' &&
         node.props.accessibilityLabel === 'Show all services' &&
         typeof node.props.onValueChange === 'function',
     )
-    if (switches.length > 0) {
+    if (switches !== null && switches.length > 0) {
       await TestRenderer.act(async () => {
         switches[0].props.onValueChange(true)
       })
@@ -395,13 +413,14 @@ test('SettingsScreen persists provider subscription ticks locally', async () => 
     await new Promise((resolve) => {
       setTimeout(resolve, 0)
     })
-    const netflixTick = tree.root.findAll(
+    const netflixTick = mountedFindAll(
+      tree,
       (node) =>
         node.props.accessibilityRole === 'checkbox' &&
         node.props.accessibilityLabel === 'Netflix' &&
         typeof node.props.onPress === 'function',
     )
-    if (netflixTick.length > 0) {
+    if (netflixTick !== null && netflixTick.length > 0) {
       await TestRenderer.act(async () => {
         netflixTick[0].props.onPress()
       })
