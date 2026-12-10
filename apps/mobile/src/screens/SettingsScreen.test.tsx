@@ -71,6 +71,10 @@ vi.mock('react-native-safe-area-context', () => ({
   SafeAreaProvider: ({ children }: { children: React.ReactNode }) => children,
 }))
 
+vi.mock('svg-flags', () => ({
+  Flag: () => null,
+}))
+
 vi.mock('../api/client', () => ({
   createClient: () => ({
     getServerInfo: async () => ({
@@ -80,6 +84,21 @@ vi.mock('../api/client', () => ({
     }),
     probeServerHealth: async () => ({ online: true, latencyMs: 5 }),
     deleteDevice: async () => undefined,
+    listMovies: async () => [
+      { id: 'm-1', title: 'Heat', year: 1995, libraryId: 'lib-1' },
+    ],
+    getMovieWatchProviders: async () => ({
+      region: 'GR',
+      providers: [
+        {
+          providerId: 8,
+          name: 'Netflix',
+          monetization: 'flatrate',
+          displayPriority: 1,
+          logoUrl: null,
+        },
+      ],
+    }),
   }),
 }))
 
@@ -308,4 +327,90 @@ test('SettingsScreen loads pairing once across three parent rerenders', async ()
   }
   const pairingReads = getItemMock.mock.calls.filter(([key]) => key === PAIRING_KEY)
   expect(pairingReads.length).toBe(1)
+})
+
+test('SettingsScreen shows Where to watch with GR default and TMDB attribution', async () => {
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  })
+  const tree = TestRenderer.create(
+    <QueryClientProvider client={client}>
+      <SettingsScreen onNeedPair={() => undefined} store={stableAdapter} />
+    </QueryClientProvider>,
+  )
+  for (let attempt = 0; attempt < 30; attempt += 1) {
+    await new Promise((resolve) => {
+      setTimeout(resolve, 0)
+    })
+    const json = JSON.stringify(tree.toJSON())
+    if (json.includes('Where to watch') && json.includes('Greece')) {
+      expect(json).toContain('Show all services')
+      expect(json).toMatch(/TMDB API/)
+      return
+    }
+  }
+  throw new Error('Where to watch section did not render')
+})
+
+test('SettingsScreen persists Show all services locally', async () => {
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  })
+  const tree = TestRenderer.create(
+    <QueryClientProvider client={client}>
+      <SettingsScreen onNeedPair={() => undefined} store={stableAdapter} />
+    </QueryClientProvider>,
+  )
+  for (let attempt = 0; attempt < 30; attempt += 1) {
+    await new Promise((resolve) => {
+      setTimeout(resolve, 0)
+    })
+    const switches = tree.root.findAll(
+      (node) =>
+        String(node.type) === 'Switch' &&
+        node.props.accessibilityLabel === 'Show all services' &&
+        typeof node.props.onValueChange === 'function',
+    )
+    if (switches.length > 0) {
+      await TestRenderer.act(async () => {
+        switches[0].props.onValueChange(true)
+      })
+      expect(stableAdapter.setItem).toHaveBeenCalledWith('plix.watch.showAllServices', 'true')
+      return
+    }
+  }
+  throw new Error('Show all services switch not found')
+})
+
+test('SettingsScreen persists provider subscription ticks locally', async () => {
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  })
+  const tree = TestRenderer.create(
+    <QueryClientProvider client={client}>
+      <SettingsScreen onNeedPair={() => undefined} store={stableAdapter} />
+    </QueryClientProvider>,
+  )
+  for (let attempt = 0; attempt < 30; attempt += 1) {
+    await new Promise((resolve) => {
+      setTimeout(resolve, 0)
+    })
+    const netflixTick = tree.root.findAll(
+      (node) =>
+        node.props.accessibilityRole === 'checkbox' &&
+        node.props.accessibilityLabel === 'Netflix' &&
+        typeof node.props.onPress === 'function',
+    )
+    if (netflixTick.length > 0) {
+      await TestRenderer.act(async () => {
+        netflixTick[0].props.onPress()
+      })
+      expect(stableAdapter.setItem).toHaveBeenCalledWith(
+        'plix.watch.subscribedProviderIds',
+        '[8]',
+      )
+      return
+    }
+  }
+  throw new Error('Netflix provider checkbox not found')
 })

@@ -10,8 +10,9 @@ use media_core::{
     ScanSummary,
 };
 use media_db::{
-    get_library, get_library_scan, list_movies, list_shows, scan_music_library,
-    upsert_library_scan, LibraryRecord, LibraryScanRecord,
+    get_library, get_library_scan, get_show, list_movies, list_shows, scan_music_library,
+    set_movie_tmdb_id_if_null, set_show_tmdb_id_if_null, upsert_library_scan, LibraryRecord,
+    LibraryScanRecord,
 };
 use serde::{Deserialize, Serialize};
 use time::format_description::well_known::Rfc3339;
@@ -20,6 +21,7 @@ use time::OffsetDateTime;
 use crate::auth::{require_trusted_local, TrustedLocal};
 use crate::db_catalog::DbCatalog;
 use crate::scan_registry::ScanGuard;
+use crate::tmdb_episodes::sync_show_episodes_from_tmdb;
 use crate::AppState;
 
 #[derive(Debug, Serialize, PartialEq, Eq)]
@@ -307,7 +309,8 @@ async fn run_library_scan(
     let poster_library_id = library_id.clone();
     tokio::spawn(async move {
         store_movie_posters(&poster_state, &poster_library_id).await;
-        store_show_posters(&poster_state, &poster_library_id).await;
+        enrich_shows_from_tmdb(&poster_state, &poster_library_id).await;
+        prefetch_watch_providers_for_library(&poster_state, &poster_library_id).await;
     });
 
     Ok(dto)
@@ -321,18 +324,46 @@ async fn store_movie_posters(state: &AppState, library_id: &str) {
         .into_iter()
         .filter(|movie| movie.library_id == library_id)
     {
-        if state.posters.contains(&movie.id) {
+        let needs_tmdb_id = movie.tmdb_id.is_none();
+        let needs_poster = !state.posters.contains(&movie.id);
+        if !needs_tmdb_id && !needs_poster {
             continue;
         }
         let year = movie.year.and_then(|year| u16::try_from(year).ok());
-        let Some(bytes) = state.artwork.poster_bytes(&movie.title, year).await else {
-            continue;
-        };
-        state.posters.insert(movie.id, bytes);
+        let lookup = state
+            .artwork
+            .lookup_movie(&movie.title, year, needs_poster)
+            .await;
+        if needs_tmdb_id {
+            if let Some(tmdb_id) = lookup.tmdb_id {
+                if let Err(err) = set_movie_tmdb_id_if_null(&state.pool, &movie.id, tmdb_id).await {
+                    eprintln!(
+                        "failed to store movie tmdb_id during library scan: movie_id={} tmdb_id={tmdb_id} error={err}",
+                        movie.id
+                    );
+                }
+            }
+        }
+        if needs_poster {
+            if let Some(bytes) = lookup.poster_bytes {
+                state.posters.insert(movie.id, bytes);
+            }
+        }
     }
 }
 
-async fn store_show_posters(state: &AppState, library_id: &str) {
+async fn prefetch_watch_providers_for_library(state: &AppState, library_id: &str) {
+    let Ok(movies) = list_movies(&state.pool).await else {
+        return;
+    };
+    for movie in movies
+        .into_iter()
+        .filter(|movie| movie.library_id == library_id)
+    {
+        if let Some(tmdb_id) = movie.tmdb_id {
+            crate::watch_providers::prefetch_movie_watch_providers(state, &movie.id, tmdb_id).await;
+        }
+    }
     let Ok(shows) = list_shows(&state.pool).await else {
         return;
     };
@@ -340,13 +371,47 @@ async fn store_show_posters(state: &AppState, library_id: &str) {
         .into_iter()
         .filter(|show| show.library_id == library_id)
     {
-        if state.posters.contains(&show.id) {
-            continue;
+        if let Some(tmdb_id) = show.tmdb_id {
+            crate::watch_providers::prefetch_show_watch_providers(state, &show.id, tmdb_id).await;
         }
-        let Some(bytes) = state.artwork.show_poster_bytes(&show.title).await else {
+    }
+}
+
+async fn enrich_shows_from_tmdb(state: &AppState, library_id: &str) {
+    let Ok(shows) = list_shows(&state.pool).await else {
+        return;
+    };
+    for show in shows
+        .into_iter()
+        .filter(|show| show.library_id == library_id)
+    {
+        let needs_tmdb_id = show.tmdb_id.is_none();
+        let needs_poster = !state.posters.contains(&show.id);
+        if needs_tmdb_id || needs_poster {
+            let lookup = state.artwork.lookup_show(&show.title, needs_poster).await;
+            if needs_tmdb_id {
+                if let Some(tmdb_id) = lookup.tmdb_id {
+                    if let Err(err) = set_show_tmdb_id_if_null(&state.pool, &show.id, tmdb_id).await
+                    {
+                        eprintln!(
+                            "failed to store show tmdb_id during library scan: show_id={} tmdb_id={tmdb_id} error={err}",
+                            show.id
+                        );
+                    }
+                }
+            }
+            if needs_poster {
+                if let Some(bytes) = lookup.poster_bytes {
+                    state.posters.insert(show.id.clone(), bytes);
+                }
+            }
+        }
+        let Ok(Some(current)) = get_show(&state.pool, &show.id).await else {
             continue;
         };
-        state.posters.insert(show.id, bytes);
+        if current.tmdb_id.is_some() {
+            sync_show_episodes_from_tmdb(&state.pool, state.tmdb.as_ref(), &current).await;
+        }
     }
 }
 

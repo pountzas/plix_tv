@@ -8,11 +8,14 @@ pub mod library_scans;
 pub mod media_info;
 pub mod music;
 pub mod progress;
+pub mod watch_providers;
 
 pub use catalog::{
-    get_episode, get_movie, get_next_episode, get_season, get_show, list_all_show_aggregate_counts,
-    list_episodes_for_show, list_movies, list_season_episode_counts_for_show, list_shows,
-    upsert_media_file, upsert_movie, upsert_show_tree, EpisodeRecord, MediaFileRecord, MovieRecord,
+    episode_has_media_file, get_episode, get_movie, get_next_episode, get_season, get_show,
+    list_all_show_aggregate_counts, list_episodes_for_show, list_movies,
+    list_season_episode_counts_for_show, list_shows, set_movie_tmdb_id_if_null,
+    set_show_tmdb_id_if_null, upsert_media_file, upsert_movie, upsert_show_tree,
+    upsert_tmdb_episode_placeholder, EpisodeRecord, MediaFileRecord, MovieRecord,
     SeasonEpisodeCount, SeasonRecord, ShowAggregateCounts, ShowEpisodeRecord, ShowRecord,
 };
 pub use devices::{
@@ -36,4 +39,8 @@ pub use progress::{
     effective_duration_ms, get_progress, get_progress_for_media, is_in_progress, is_watched,
     list_continue_watching, put_progress, resume_episode_id_for_show, ContinueWatchingKind,
     ContinueWatchingRecord,
+};
+pub use watch_providers::{
+    get_watch_provider_cache, upsert_watch_provider_cache, StoredWatchProvider, WatchCatalogKind,
+    WatchProviderCacheRecord,
 };

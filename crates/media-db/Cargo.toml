@@ -7,8 +7,10 @@ edition.workspace = true
 path = "src/lib.rs"
 
 [dependencies]
-media-core = { version = "0.1.0", path = "../media-core" }
+media-core = { path = "../media-core" }
 sqlx = { version = "0.9.0", default-features = false, features = ["runtime-tokio", "sqlite", "migrate", "macros"] }
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.157"
 thiserror = "2.0.20"
 
 [dev-dependencies]

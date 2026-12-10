@@ -28,6 +28,11 @@ export const Image = simple('Image')
 export const ActivityIndicator = simple('ActivityIndicator')
 export const Modal = simple('Modal')
 export const ScrollView = simple('ScrollView')
+export const Switch = simple('Switch')
+
+export const Alert = {
+  alert: (..._args: unknown[]) => undefined,
+}
 
 export const FlatList = <T,>({
   data,

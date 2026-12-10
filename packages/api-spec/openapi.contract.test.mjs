@@ -14,8 +14,10 @@ const REQUIRED_PATHS = new Set([
   '/api/libraries/{id}/scan',
   '/api/movies',
   '/api/movies/{id}',
+  '/api/movies/{id}/watch-providers',
   '/api/shows',
   '/api/shows/{id}',
+  '/api/shows/{id}/watch-providers',
   '/api/shows/{id}/episodes',
   '/api/music/artists',
   '/api/music/albums',
@@ -52,6 +54,8 @@ const REQUIRED_SCHEMAS = new Set([
   'LibraryScanStatusDto',
   'MovieDto',
   'MovieDetailDto',
+  'WatchProvidersDto',
+  'WatchProviderDto',
   'EpisodeDetailDto',
   'VideoSummaryDto',
   'AudioTrackDto',
@@ -131,12 +135,14 @@ test('openapi documents Slice 1–3 routes with shared DTO schemas', () => {
   ])
   assert.deepEqual(Object.keys(schemas.SeasonSummaryDto?.properties ?? {}).sort(), [
     'episodeCount',
+    'expectedEpisodeCount',
     'seasonNumber',
   ])
   assert.deepEqual(Object.keys(schemas.EpisodeDto?.properties ?? {}).sort(), [
     'durationMs',
     'episodeNumber',
     'id',
+    'missing',
     'progressMs',
     'seasonNumber',
     'title',
@@ -146,6 +152,7 @@ test('openapi documents Slice 1–3 routes with shared DTO schemas', () => {
     'durationMs',
     'episodeNumber',
     'id',
+    'missing',
     'progressMs',
     'seasonNumber',
     'title',

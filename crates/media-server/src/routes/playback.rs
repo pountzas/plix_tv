@@ -10,7 +10,7 @@ use media_core::{
     decide, decide_direct_play, ClientCapabilities, DeviceEvent, DeviceKind, PlaybackMode,
     PlaybackPlan,
 };
-use media_db::get_device;
+use media_db::{episode_has_media_file, get_device};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use uuid::Uuid;
@@ -108,7 +108,13 @@ pub async fn create_playback_session(
     State(state): State<AppState>,
     Json(body): Json<PlaybackSessionRequest>,
 ) -> Result<Json<PlaybackSessionResponse>, StatusCode> {
-    let _kind = body.media_kind;
+    if body.media_kind == MediaKindDto::Episode
+        && !episode_has_media_file(&state.pool, &body.media_id)
+            .await
+            .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
+    {
+        return Err(StatusCode::NOT_FOUND);
+    }
     let capabilities = body.client_capabilities;
     if let Some(device_id) = body.target_device_id.as_deref() {
         let device = get_device(&state.pool, device_id)

@@ -13,4 +13,7 @@ pub enum DbError {
 
     #[error("invalid device kind: {0}")]
     InvalidDeviceKind(String),
+
+    #[error("invalid stored data: {0}")]
+    InvalidData(String),
 }

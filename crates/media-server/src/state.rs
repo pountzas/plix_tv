@@ -13,6 +13,7 @@ use crate::poster_cache::PosterCache;
 use crate::scan_registry::LibraryScanRegistry;
 use crate::tmdb::TmdbClient;
 use crate::transcode::{CommandFfmpeg, Ffmpeg, FfmpegSession};
+use crate::watch_providers::DEFAULT_WATCH_PROVIDER_CACHE_TTL;
 use crate::ServerConfig;
 
 /// How long a playback session and its HLS job may sit with no playback
@@ -55,6 +56,7 @@ pub struct AppState {
     pub hls_jobs: HlsJobs,
     pub posters: PosterCache,
     pub artwork: Arc<dyn ArtworkSource>,
+    pub tmdb: Arc<TmdbClient>,
     pub hw_accel: HwAccel,
     /// Idle time before a session and its HLS job are stopped and removed.
     pub session_idle_timeout: Duration,
@@ -63,10 +65,12 @@ pub struct AppState {
     /// Last successful `last_seen_at` DB write per device, for throttling bearer traffic.
     pub device_last_seen_throttle: Arc<Mutex<HashMap<String, u64>>>,
     pub library_scans: LibraryScanRegistry,
+    pub watch_provider_cache_ttl: Duration,
 }
 
 impl AppState {
     pub fn new(pool: SqlitePool) -> Self {
+        let tmdb = Arc::new(TmdbClient::from_key(None));
         Self {
             pool,
             lan_enabled: false,
@@ -80,12 +84,14 @@ impl AppState {
             ffmpeg: Arc::new(CommandFfmpeg::new()),
             hls_jobs: Arc::new(Mutex::new(HashMap::new())),
             posters: PosterCache::new(),
-            artwork: Arc::new(TmdbClient::from_key(None)),
+            artwork: tmdb.clone(),
+            tmdb,
             hw_accel: HwAccel::None,
             session_idle_timeout: SESSION_IDLE_TIMEOUT,
             updates_dir: PathBuf::from("updates"),
             device_last_seen_throttle: Arc::new(Mutex::new(HashMap::new())),
             library_scans: LibraryScanRegistry::default(),
+            watch_provider_cache_ttl: DEFAULT_WATCH_PROVIDER_CACHE_TTL,
         }
     }
 
@@ -98,6 +104,7 @@ impl AppState {
         cfg: &ServerConfig,
         lan_cert_sha256: Option<String>,
     ) -> Self {
+        let tmdb = Arc::new(TmdbClient::from_key(cfg.tmdb_api_key.clone()));
         Self {
             pool,
             lan_enabled: cfg.lan_enabled,
@@ -114,7 +121,8 @@ impl AppState {
                 Some(dir) => PosterCache::open(dir),
                 None => PosterCache::new(),
             },
-            artwork: Arc::new(TmdbClient::from_key(cfg.tmdb_api_key.clone())),
+            artwork: tmdb.clone(),
+            tmdb,
             hw_accel: crate::tools::server_hw_accel(),
             session_idle_timeout: SESSION_IDLE_TIMEOUT,
             updates_dir: cfg.updates_dir.clone().unwrap_or_else(|| {
@@ -125,6 +133,7 @@ impl AppState {
             }),
             device_last_seen_throttle: Arc::new(Mutex::new(HashMap::new())),
             library_scans: LibraryScanRegistry::default(),
+            watch_provider_cache_ttl: DEFAULT_WATCH_PROVIDER_CACHE_TTL,
         }
     }
 

@@ -57,9 +57,11 @@ export type ShowDto = {
 export type SeasonSummaryDto = {
   seasonNumber: number
   episodeCount: number
+  expectedEpisodeCount: number
 }
 
 export type ShowDetailDto = ShowDto & {
+  expectedEpisodeCount: number
   seasons: SeasonSummaryDto[]
   resumeEpisodeId: string | null
 }
@@ -69,6 +71,7 @@ export type EpisodeDto = {
   seasonNumber: number
   episodeNumber: number
   title: string | null
+  missing: boolean
   progressMs: number
   watched: boolean
   durationMs: number | null
@@ -162,6 +165,22 @@ export type ServerInfoDto = {
   apiVersion: string
 }
 
+export type WatchProviderDto = {
+  providerId: number
+  name: string
+  logoUrl: string | null
+  monetization: 'flatrate' | 'ads' | 'free'
+  displayPriority: number
+}
+
+export type WatchProvidersDto = {
+  region: string
+  tmdbWatchUrl?: string | null
+  justwatchUrl?: string | null
+  fetchedAt?: string | null
+  providers: WatchProviderDto[]
+}
+
 export type PlixClient = {
   listLibraries: () => Promise<LibraryDto[]>
   createLibrary: (input: {
@@ -188,4 +207,12 @@ export type PlixClient = {
   listDevices: () => Promise<DeviceDto[]>
   deleteDevice: (deviceId: string) => Promise<void>
   getServerInfo: () => Promise<ServerInfoDto>
+  getMovieWatchProviders: (
+    movieId: string,
+    region?: string,
+  ) => Promise<WatchProvidersDto>
+  getShowWatchProviders: (
+    showId: string,
+    region?: string,
+  ) => Promise<WatchProvidersDto>
 }

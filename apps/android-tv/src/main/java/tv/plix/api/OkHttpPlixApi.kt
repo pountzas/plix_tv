@@ -73,6 +73,34 @@ class OkHttpPlixApi(
             execute(request) { text -> json.decodeFromString(text) }
         }
 
+    override suspend fun getMovieWatchProviders(
+        movieId: String,
+        region: String,
+    ): WatchProvidersDto =
+        withContext(Dispatchers.IO) {
+            val request =
+                Request.Builder()
+                    .url(watchProvidersUrl(region, "api", "movies", movieId))
+                    .get()
+                    .applyAuth()
+                    .build()
+            execute(request) { text -> json.decodeFromString(text) }
+        }
+
+    override suspend fun getShowWatchProviders(
+        showId: String,
+        region: String,
+    ): WatchProvidersDto =
+        withContext(Dispatchers.IO) {
+            val request =
+                Request.Builder()
+                    .url(watchProvidersUrl(region, "api", "shows", showId))
+                    .get()
+                    .applyAuth()
+                    .build()
+            execute(request) { text -> json.decodeFromString(text) }
+        }
+
     override suspend fun listShows(): List<ShowDto> =
         withContext(Dispatchers.IO) {
             val request =
@@ -309,6 +337,21 @@ class OkHttpPlixApi(
                 ?: throw IllegalArgumentException("Invalid Plix base URL: $baseUrl")
         val builder = root.newBuilder()
         pathSegments.forEach { builder.addPathSegment(it) }
+        return builder.build().toString()
+    }
+
+    private fun watchProvidersUrl(
+        region: String,
+        vararg pathSegments: String,
+    ): String {
+        val root =
+            baseUrl.trimEnd('/').toHttpUrlOrNull()
+                ?: throw IllegalArgumentException("Invalid Plix base URL: $baseUrl")
+        val builder = root.newBuilder()
+        pathSegments.forEach { builder.addPathSegment(it) }
+        builder.addPathSegment("watch-providers")
+        val normalizedRegion = region.trim().ifBlank { "GR" }.uppercase()
+        builder.addQueryParameter("region", normalizedRegion)
         return builder.build().toString()
     }
 

@@ -28,6 +28,13 @@ import tv.plix.updates.SettingsUpdateUiState
 @Composable
 fun SettingsScreen(
     content: SettingsContent,
+    playback: SettingsPlaybackContent,
+    regionPickerOpen: Boolean,
+    onOpenRegionPicker: () -> Unit,
+    onDismissRegionPicker: () -> Unit,
+    onSelectRegion: (String) -> Unit,
+    onTogglePlaybackProvider: (Int) -> Unit,
+    onToggleShowAllServices: () -> Unit,
     category: SettingsCategory,
     onCategory: (SettingsCategory) -> Unit,
     onUnpair: () -> Unit,
@@ -120,9 +127,11 @@ fun SettingsScreen(
                     }
                 }
                 SettingsCategory.Playback -> {
-                    Text(
-                        text = "Playback preferences are not available yet.",
-                        style = MaterialTheme.typography.bodyLarge,
+                    SettingsPlaybackSection(
+                        playback = playback,
+                        onOpenRegionPicker = onOpenRegionPicker,
+                        onToggleProvider = onTogglePlaybackProvider,
+                        onToggleShowAll = onToggleShowAllServices,
                     )
                 }
                 SettingsCategory.Devices -> {
@@ -161,6 +170,13 @@ fun SettingsScreen(
                 }
             }
         }
+    }
+    if (regionPickerOpen) {
+        SettingsRegionPickerDialog(
+            currentRegionCode = playback.regionCode,
+            onSelect = onSelectRegion,
+            onDismiss = onDismissRegionPicker,
+        )
     }
 }
 

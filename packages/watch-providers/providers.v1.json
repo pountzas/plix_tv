@@ -1,0 +1,120 @@
+{
+  "schemaVersion": 1,
+  "providers": {
+    "8": {
+      "name": "Netflix",
+      "packages": {
+        "phone": "com.netflix.mediaclient",
+        "tv": "com.netflix.ninja"
+      },
+      "homepage": "https://www.netflix.com",
+      "titleLinks": {
+        "pattern": "https://www.netflix.com/title/{id}",
+        "tvPattern": "https://www.netflix.com/title/{id}?source=30"
+      }
+    },
+    "119": {
+      "name": "Amazon Prime Video",
+      "packages": {
+        "phone": "com.amazon.avod.thirdpartyclient",
+        "tv": "com.amazon.amazonvideo.livingroom"
+      },
+      "homepage": "https://app.primevideo.com",
+      "titleLinks": {
+        "pattern": "https://app.primevideo.com/detail?gti={id}"
+      }
+    },
+    "337": {
+      "name": "Disney+",
+      "packages": {
+        "phone": "com.disney.disneyplus",
+        "tv": "com.disney.disneyplus"
+      },
+      "homepage": "https://www.disneyplus.com",
+      "titleLinks": {
+        "pattern": "https://www.disneyplus.com/browse/entity-{id}"
+      }
+    },
+    "350": {
+      "name": "Apple TV+",
+      "packages": {
+        "tv": "com.apple.atve.androidtv.appletv"
+      },
+      "homepage": "https://tv.apple.com/",
+      "launchOnly": true,
+      "packageVerificationNote": "Phone package name is unverified on Android devices; confirm the Google Play phone/tablet listing before install checks on phone."
+    },
+    "1899": {
+      "name": "Max",
+      "packages": {
+        "phone": "com.wbd.stream",
+        "tv": "com.wbd.stream"
+      },
+      "homepage": "https://play.max.com",
+      "launchOnly": true
+    },
+    "192": {
+      "name": "YouTube",
+      "packages": {
+        "phone": "com.google.android.youtube",
+        "tv": "com.google.android.youtube.tv"
+      },
+      "homepage": "https://www.youtube.com",
+      "titleLinks": {
+        "pattern": "https://www.youtube.com/watch?v={id}"
+      }
+    }
+  },
+  "pendingProviders": [
+    {
+      "name": "Nova",
+      "packages": {
+        "phone": "uc.flex.gr.smarttv",
+        "tv": "uc.flex.gr.smarttv"
+      },
+      "homepage": "https://www.nova.gr/nova-tv/",
+      "launchOnly": true,
+      "packageVerificationNote": "Not listed in TMDB watch/providers for GR yet; add a providers entry when a provider_id is confirmed."
+    },
+    {
+      "name": "Vodafone TV",
+      "packages": {
+        "phone": "com.vodafone.vtv.gr",
+        "tv": "com.vodafone.vtv.gr"
+      },
+      "homepage": "https://www.vodafone.gr/tv/",
+      "launchOnly": true,
+      "packageVerificationNote": "Not listed in TMDB watch/providers for GR yet; add a providers entry when a provider_id is confirmed."
+    },
+    {
+      "name": "ERTFLIX",
+      "packages": {
+        "phone": "com.ertflix.app",
+        "tv": "com.ertflix.app"
+      },
+      "homepage": "https://www.ertflix.gr",
+      "launchOnly": true,
+      "packageVerificationNote": "Not listed in TMDB watch/providers for GR yet; add a providers entry when a provider_id is confirmed."
+    },
+    {
+      "name": "Cosmote TV",
+      "packages": {
+        "phone": "com.cosmote.cosmotetv.android",
+        "tv": "com.cosmote.cosmotetv.android"
+      },
+      "homepage": "https://www.cosmote.gr/gr/otelikoi-cosmote-tv/",
+      "launchOnly": true,
+      "packageVerificationNote": "Verify the Android package name on a Greek Cosmote TV device before treating install checks as certain."
+    },
+    {
+      "name": "EON TV",
+      "packages": {
+        "phone": "gr.eon.tv.android",
+        "tv": "gr.eon.tv.android"
+      },
+      "homepage": "https://www.eon.tv/",
+      "launchOnly": true,
+      "packageVerificationNote": "Verify the EON TV package name on a Greek device before treating install checks as certain."
+    }
+  ]
+}

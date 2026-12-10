@@ -37,9 +37,11 @@ export function useSettingsScreenState(input: {
   )
   const appUpdates = useSettingsAppUpdates(input.updatesClient ?? runtimeUpdatesClient)
   return {
+    client,
     ready: bootstrap.ready,
     pairing: bootstrap.pairing,
     prefs: bootstrap.prefs,
+    kvStore: bootstrap.kvStore,
     serverInfo: server.serverInfo,
     serverConnected: server.serverConnected,
     connectionLine: server.connectionLine,

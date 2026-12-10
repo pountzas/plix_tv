@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -23,13 +24,21 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.Image
 import androidx.tv.material3.Button
+import androidx.tv.material3.Card
+import androidx.tv.material3.CardDefaults
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import android.graphics.BitmapFactory
@@ -37,18 +46,26 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import tv.plix.api.EpisodeDto
 import tv.plix.api.SeasonSummaryDto
+import tv.plix.api.WatchProviderDto
+import tv.plix.watch.WatchHandoffStatus
 import tv.plix.ui.theme.PlixDesignTokens
 import tv.plix.ui.theme.TvScreen
+import tv.plix.ui.theme.PlixFocusSpec
 import tv.plix.ui.theme.plixButtonBorder
 import tv.plix.ui.theme.plixButtonGlow
 import tv.plix.ui.theme.plixButtonScale
 import tv.plix.ui.theme.plixButtonShape
+import tv.plix.ui.theme.plixCardBorder
+import tv.plix.ui.theme.plixCardGlow
+import tv.plix.ui.theme.plixCardScale
+import tv.plix.ui.theme.plixCardShape
 
 @Composable
 fun ShowEpisodesScreen(
     showTitle: String,
     seasonCount: Int,
     episodeCount: Int,
+    expectedEpisodeCount: Int = episodeCount,
     posterUrl: String?,
     baseUrl: String,
     token: String?,
@@ -61,6 +78,14 @@ fun ShowEpisodesScreen(
     onResume: (EpisodeDto) -> Unit,
     onPlayFromStart: (EpisodeDto) -> Unit,
     onPlayEpisode: (EpisodePlayRow) -> Unit,
+    watchVisibleProviders: List<WatchProviderDto> = emptyList(),
+    watchHiddenProviderNames: List<String> = emptyList(),
+    watchProvidersLoading: Boolean = false,
+    watchHandoffStatus: WatchHandoffStatus? = null,
+    watchFocusHint: String? = null,
+    isGreekOperatorProvider: (String) -> Boolean = { false },
+    onWatchProviderSelect: (WatchProviderDto) -> Unit = {},
+    onWatchProviderFocus: (WatchProviderDto) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val seasonNumbers = remember(seasons, episodes) { seasonNumbersFromShow(seasons, episodes) }
@@ -76,13 +101,14 @@ fun ShowEpisodesScreen(
             episodePlayRows(episodesForSeason(episodes, selectedSeason))
         }
     val startEpisode = remember(episodes) { firstEpisode(episodes) }
-    val meta = formatShowMeta(seasonCount, episodeCount)
+    val meta = formatShowMeta(seasonCount, episodeCount, expectedEpisodeCount)
+    val firstPlayableRow = remember(visibleRows) { visibleRows.firstOrNull { !it.missing } }
     val firstFocus = remember { FocusRequester() }
     val firstFocusKey =
         when {
             resumeEpisode != null -> "resume"
             startEpisode != null -> "play-from-start"
-            visibleRows.isNotEmpty() -> visibleRows.first().mediaId
+            firstPlayableRow != null -> firstPlayableRow.mediaId
             seasonNumbers.isNotEmpty() -> "season-${seasonNumbers.first()}"
             else -> null
         }
@@ -164,6 +190,26 @@ fun ShowEpisodesScreen(
                 }
             }
 
+            if (watchProvidersLoading || watchVisibleProviders.isNotEmpty()) {
+                WatchOnRow(
+                    visibleProviders = watchVisibleProviders,
+                    hiddenProviderNames = watchHiddenProviderNames,
+                    baseUrl = baseUrl,
+                    token = token,
+                    certSha256 = certSha256,
+                    loading = watchProvidersLoading,
+                    handoffStatus = watchHandoffStatus,
+                    focusedHint = watchFocusHint,
+                    greekOperatorNames =
+                        watchVisibleProviders
+                            .map { it.name }
+                            .filter(isGreekOperatorProvider)
+                            .toSet(),
+                    onProviderSelect = onWatchProviderSelect,
+                    onProviderFocus = onWatchProviderFocus,
+                )
+            }
+
             if (!loading && episodes.isEmpty() && error == null) {
                 Text(text = "No episodes yet", style = MaterialTheme.typography.bodyLarge)
             } else if (seasonNumbers.isNotEmpty()) {
@@ -177,6 +223,7 @@ fun ShowEpisodesScreen(
                     ) {
                         items(seasonNumbers, key = { it }) { seasonNumber ->
                             val selected = seasonNumber == selectedSeason
+                            val seasonSummary = seasonSummaryFor(seasons, seasonNumber)
                             Button(
                                 onClick = { selectedSeason = seasonNumber },
                                 modifier =
@@ -191,7 +238,7 @@ fun ShowEpisodesScreen(
                                 glow = plixButtonGlow(),
                             ) {
                                 Text(
-                                    text = if (selected) "Season $seasonNumber" else "Season $seasonNumber",
+                                    text = seasonTabLabel(seasonNumber, seasonSummary),
                                     style =
                                         if (selected) {
                                             MaterialTheme.typography.titleMedium
@@ -207,33 +254,108 @@ fun ShowEpisodesScreen(
                         verticalArrangement = Arrangement.spacedBy(PlixDesignTokens.SpaceSm.dp),
                     ) {
                         items(visibleRows, key = { it.mediaId }) { episode ->
-                            Button(
-                                onClick = { onPlayEpisode(episode) },
-                                modifier =
-                                    if (firstFocusKey == episode.mediaId) {
-                                        Modifier.focusRequester(firstFocus)
-                                    } else {
-                                        Modifier
-                                    },
-                                scale = plixButtonScale(),
-                                shape = plixButtonShape(),
-                                border = plixButtonBorder(),
-                                glow = plixButtonGlow(),
-                            ) {
-                                Column {
-                                    Text(episode.label)
-                                    val tag = episode.progressTag
-                                    if (tag != null) {
-                                        Text(
-                                            text = tag,
-                                            style = MaterialTheme.typography.bodyMedium,
-                                        )
-                                    }
+                            val rowModifier =
+                                if (firstFocusKey == episode.mediaId) {
+                                    Modifier.focusRequester(firstFocus)
+                                } else {
+                                    Modifier
+                                }
+                            if (episode.missing) {
+                                MissingEpisodeRow(
+                                    label = episode.label,
+                                    tag = episode.progressTag,
+                                    modifier = rowModifier,
+                                )
+                            } else {
+                                Button(
+                                    onClick = { onPlayEpisode(episode) },
+                                    modifier = rowModifier,
+                                    scale = plixButtonScale(),
+                                    shape = plixButtonShape(),
+                                    border = plixButtonBorder(),
+                                    glow = plixButtonGlow(),
+                                ) {
+                                    EpisodeRowText(episode.label, episode.progressTag)
                                 }
                             }
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun EpisodeRowText(
+    label: String,
+    progressTag: String?,
+) {
+    Column {
+        Text(label)
+        if (progressTag != null) {
+            Text(
+                text = progressTag,
+                style = MaterialTheme.typography.bodyMedium,
+            )
+        }
+    }
+}
+
+@Composable
+private fun MissingEpisodeRow(
+    label: String,
+    tag: String?,
+    modifier: Modifier = Modifier,
+) {
+    val cornerRadius = PlixFocusSpec.containerCornerRadiusDp.dp
+    val rowShape = RoundedCornerShape(cornerRadius)
+    val dashEffect = PathEffect.dashPathEffect(floatArrayOf(12f, 8f))
+    Card(
+        onClick = {},
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .drawBehind {
+                    val strokeWidth = 1.dp.toPx()
+                    val inset = strokeWidth / 2f
+                    drawRoundRect(
+                        color = Color(PlixDesignTokens.Border),
+                        topLeft = Offset(inset, inset),
+                        size =
+                            Size(
+                                size.width - strokeWidth,
+                                size.height - strokeWidth,
+                            ),
+                        cornerRadius = CornerRadius(cornerRadius.toPx()),
+                        style =
+                            Stroke(
+                                width = strokeWidth,
+                                pathEffect = dashEffect,
+                            ),
+                    )
+                },
+        scale = plixCardScale(),
+        shape = plixCardShape(),
+        border = plixCardBorder(),
+        glow = plixCardGlow(),
+        colors =
+            CardDefaults.colors(
+                containerColor = Color(PlixDesignTokens.Surface),
+            ),
+    ) {
+        Column(modifier = Modifier.padding(PlixDesignTokens.SpaceMd.dp)) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.bodyLarge,
+                color = Color(PlixDesignTokens.TextSecondary),
+            )
+            if (tag != null) {
+                Text(
+                    text = tag,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = Color(PlixDesignTokens.TextMuted),
+                )
             }
         }
     }

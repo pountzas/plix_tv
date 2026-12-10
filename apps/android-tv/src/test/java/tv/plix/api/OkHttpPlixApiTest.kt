@@ -223,7 +223,7 @@ class OkHttpPlixApiTest {
         server.enqueue(
             MockResponse()
                 .setResponseCode(200)
-                .setBody("""[{"id":"ep-bear","seasonNumber":2,"episodeNumber":4,"title":null}]"""),
+                .setBody("""[{"id":"ep-bear","seasonNumber":2,"episodeNumber":4,"title":null,"missing":false,"progressMs":0,"watched":false,"durationMs":null}]"""),
         )
 
         val episodes = api.listShowEpisodes("show/bear")

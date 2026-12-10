@@ -23,8 +23,9 @@ info:
     (newest first). `PUT /api/progress/{mediaId}` accepts optional `durationMs`.
 
     **Shows:** `GET /api/shows` lists scanned shows (`ShowDto`). `GET /api/shows/{id}` returns one
-    show with per-season episode counts (`ShowDetailDto`) and optional `resumeEpisodeId`.
-    `GET /api/shows/{id}/episodes` lists episodes (`EpisodeDto`) with `progressMs` and `watched`.
+    show with per-season on-disk and expected episode counts (`ShowDetailDto`) and optional
+    `resumeEpisodeId`. `GET /api/shows/{id}/episodes` lists episodes (`EpisodeDto`) with
+    `missing`, `progressMs`, and `watched`.
     `GET /api/episodes/{id}/next` returns the next episode or `204` after the finale. Percent-encode
     `id` (ids contain `:` and may contain spaces). Play an episode with
     `POST /api/playback/session` and `mediaKind: episode`, using the episode `id` as `mediaId`.
@@ -279,6 +280,45 @@ paths:
         '500':
           $ref: '#/components/responses/InternalError'
 
+  /api/movies/{id}/watch-providers:
+    get:
+      operationId: getMovieWatchProviders
+      summary: Cached TMDB watch providers for a movie
+      description: |
+        Returns where to watch for the requested ISO 3166-1 alpha-2 `region` (default `GR`).
+        Only `flatrate`, `ads`, and `free` offers are included. Provider logos are served from
+        `/images/{id}` on this server, not from TMDB. TMDB / JustWatch attribution applies in clients.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: region
+          in: query
+          required: false
+          schema:
+            type: string
+            default: GR
+          description: ISO 3166-1 alpha-2 region code.
+      responses:
+        '200':
+          description: Watch providers (possibly empty when `tmdbId` was never resolved)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WatchProvidersDto'
+        '401':
+          description: Missing or invalid bearer (LAN on)
+        '400':
+          description: Invalid region query (must be two ASCII letters)
+        '404':
+          description: Unknown movie id
+        '500':
+          $ref: '#/components/responses/InternalError'
+
   /api/shows:
     get:
       operationId: listShows
@@ -327,6 +367,42 @@ paths:
                 $ref: '#/components/schemas/ShowDetailDto'
         '401':
           description: Missing or invalid bearer (LAN on)
+        '404':
+          description: Unknown show id
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /api/shows/{id}/watch-providers:
+    get:
+      operationId: getShowWatchProviders
+      summary: Cached TMDB watch providers for a show
+      description: |
+        Same contract as `GET /api/movies/{id}/watch-providers`, keyed by show id and region.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: region
+          in: query
+          required: false
+          schema:
+            type: string
+            default: GR
+      responses:
+        '200':
+          description: Watch providers
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WatchProvidersDto'
+        '401':
+          description: Missing or invalid bearer (LAN on)
+        '400':
+          description: Invalid region query (must be two ASCII letters)
         '404':
           description: Unknown show id
         '500':
@@ -388,7 +464,9 @@ paths:
         '401':
           description: Missing or invalid bearer (LAN on)
         '404':
-          description: Unknown targetDeviceId
+          description: >
+            Unknown targetDeviceId, unknown media id, or episode id with no media file on disk
+            (for example a TMDB placeholder episode that is marked missing).
         '500':
           $ref: '#/components/responses/InternalError'
 
@@ -1172,6 +1250,45 @@ components:
           type: string
           nullable: true
 
+    WatchProviderDto:
+      type: object
+      required: [providerId, name, monetization, displayPriority]
+      properties:
+        providerId:
+          type: integer
+        name:
+          type: string
+        logoUrl:
+          type: string
+          nullable: true
+          description: Server `/images/{id}` URL; never a TMDB host.
+        monetization:
+          type: string
+          enum: [flatrate, ads, free]
+        displayPriority:
+          type: integer
+
+    WatchProvidersDto:
+      type: object
+      required: [region, providers]
+      properties:
+        region:
+          type: string
+        tmdbWatchUrl:
+          type: string
+          nullable: true
+        justwatchUrl:
+          type: string
+          nullable: true
+        fetchedAt:
+          type: string
+          format: date-time
+          nullable: true
+        providers:
+          type: array
+          items:
+            $ref: '#/components/schemas/WatchProviderDto'
+
     MovieDetailDto:
       allOf:
         - $ref: '#/components/schemas/MovieDto'
@@ -1238,15 +1355,21 @@ components:
           example: 3
         episodeCount:
           type: integer
-          description: Total episodes across all seasons.
-          example: 28
+          description: Episodes with a playable media file on disk.
+          example: 24
 
     ShowDetailDto:
       allOf:
         - $ref: '#/components/schemas/ShowDto'
         - type: object
-          required: [seasons, resumeEpisodeId]
+          required: [expectedEpisodeCount, seasons, resumeEpisodeId]
           properties:
+            expectedEpisodeCount:
+              type: integer
+              description: >
+                Total episodes expected for the show, including TMDB placeholders without files.
+                Matches on-disk totals when the show has no `tmdbId` or TMDB sync has not run.
+              example: 28
             seasons:
               type: array
               items:
@@ -1258,13 +1381,18 @@ components:
 
     SeasonSummaryDto:
       type: object
-      required: [seasonNumber, episodeCount]
+      required: [seasonNumber, episodeCount, expectedEpisodeCount]
       properties:
         seasonNumber:
           type: integer
           example: 1
         episodeCount:
           type: integer
+          description: Episodes in this season with a playable media file on disk.
+          example: 7
+        expectedEpisodeCount:
+          type: integer
+          description: Total episodes expected for this season, including TMDB placeholders.
           example: 8
 
     EpisodeDetailDto:
@@ -1326,7 +1454,8 @@ components:
 
     EpisodeDto:
       type: object
-      required: [id, seasonNumber, episodeNumber, title, progressMs, watched, durationMs]
+      required:
+        [id, seasonNumber, episodeNumber, title, missing, progressMs, watched, durationMs]
       properties:
         id:
           type: string
@@ -1342,6 +1471,11 @@ components:
           type: string
           nullable: true
           description: Null when the filename scan did not include an episode title.
+        missing:
+          type: boolean
+          description: >
+            True when TMDB expects this episode but no media file is attached. Always false when
+            the show has no `tmdbId` or TMDB sync has not run.
         progressMs:
           type: integer
           minimum: 0

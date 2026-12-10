@@ -192,9 +192,10 @@ describe('PlixClient', () => {
         posterUrl: '/images/show-bear',
         seasonCount: 2,
         episodeCount: 18,
+        expectedEpisodeCount: 18,
         seasons: [
-          { seasonNumber: 1, episodeCount: 8 },
-          { seasonNumber: 2, episodeCount: 10 },
+          { seasonNumber: 1, episodeCount: 8, expectedEpisodeCount: 8 },
+          { seasonNumber: 2, episodeCount: 10, expectedEpisodeCount: 10 },
         ],
         resumeEpisodeId: 'ep-s2e4',
       }),
@@ -221,6 +222,7 @@ describe('PlixClient', () => {
           seasonNumber: 2,
           episodeNumber: 4,
           title: 'Forks',
+          missing: false,
           progressMs: 90_000,
           watched: false,
           durationMs: 3_600_000,
@@ -397,6 +399,42 @@ describe('PlixClient', () => {
     expect(info.name).toBe('NIKOS-PC')
     expect(fetchMock).toHaveBeenCalledWith(
       'http://127.0.0.1:32400/api/server',
+    )
+  })
+
+  it('getMovieWatchProviders passes region query default GR', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        region: 'GR',
+        providers: [],
+      }),
+    })
+    vi.stubGlobal('fetch', fetchMock)
+
+    const client = createClient('http://127.0.0.1:32400')
+    await client.getMovieWatchProviders('movie-heat', 'GR')
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      'http://127.0.0.1:32400/api/movies/movie-heat/watch-providers?region=GR',
+    )
+  })
+
+  it('getShowWatchProviders omits region query when not provided', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        region: 'GR',
+        providers: [],
+      }),
+    })
+    vi.stubGlobal('fetch', fetchMock)
+
+    const client = createClient('http://127.0.0.1:32400')
+    await client.getShowWatchProviders('show-bear')
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      'http://127.0.0.1:32400/api/shows/show-bear/watch-providers',
     )
   })
 

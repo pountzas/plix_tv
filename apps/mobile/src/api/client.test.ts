@@ -362,9 +362,10 @@ test('getShow GETs show detail with seasons and resume episode', async () => {
         posterUrl: '/images/show-bear',
         seasonCount: 2,
         episodeCount: 4,
+        expectedEpisodeCount: 4,
         seasons: [
-          { seasonNumber: 1, episodeCount: 2 },
-          { seasonNumber: 2, episodeCount: 2 },
+          { seasonNumber: 1, episodeCount: 2, expectedEpisodeCount: 2 },
+          { seasonNumber: 2, episodeCount: 2, expectedEpisodeCount: 2 },
         ],
         resumeEpisodeId: 'ep-s2e4',
       }),
@@ -396,6 +397,7 @@ test('listShowEpisodes GETs episodes for a show', async () => {
           seasonNumber: 2,
           episodeNumber: 4,
           title: null,
+          missing: false,
           progressMs: 90_000,
           watched: false,
           durationMs: 3_600_000,
@@ -418,6 +420,7 @@ test('listShowEpisodes GETs episodes for a show', async () => {
       seasonNumber: 2,
       episodeNumber: 4,
       title: null,
+      missing: false,
       progressMs: 90_000,
       watched: false,
       durationMs: 3_600_000,
@@ -610,6 +613,69 @@ test('deleteDevice throws PlixHttpError on 500', async () => {
     token: 'tok_abc',
   })
   await expect(client.deleteDevice('phone-self')).rejects.toMatchObject({ status: 500 })
+})
+
+test('getMovieWatchProviders GETs region query with bearer', async () => {
+  let url = ''
+  let authHeader: string | null = null
+  const fetchImpl: typeof fetch = async (input, init) => {
+    url = fetchRequestUrl(input)
+    authHeader = new Headers(init?.headers).get('Authorization')
+    return new Response(
+      JSON.stringify({
+        region: 'GR',
+        tmdbWatchUrl: 'https://www.themoviedb.org/movie/949-watch?locale=GR',
+        justwatchUrl: 'https://www.justwatch.com/gr/movie/heat',
+        providers: [
+          {
+            providerId: 8,
+            name: 'Netflix',
+            monetization: 'flatrate',
+            displayPriority: 1,
+            logoUrl: '/images/watch-provider:8',
+          },
+        ],
+      }),
+      { status: 200 },
+    )
+  }
+  const client = createClient({
+    baseUrl: 'http://192.168.1.5:32400',
+    fetchImpl,
+    token: 'tok_abc',
+  })
+  const dto = await client.getMovieWatchProviders('m-heat', 'GR')
+  expect(url).toBe(
+    'http://192.168.1.5:32400/api/movies/m-heat/watch-providers?region=GR',
+  )
+  expect(authHeader).toBe('Bearer tok_abc')
+  expect(dto.providers[0]?.name).toBe('Netflix')
+})
+
+test('getShowWatchProviders GETs show watch providers', async () => {
+  let url = ''
+  const fetchImpl: typeof fetch = async (input) => {
+    url = fetchRequestUrl(input)
+    return new Response(
+      JSON.stringify({
+        region: 'US',
+        providers: [],
+        justwatchUrl: null,
+      }),
+      { status: 200 },
+    )
+  }
+  const client = createClient({
+    baseUrl: 'http://192.168.1.5:32400',
+    fetchImpl,
+    token: 'tok_abc',
+  })
+  const dto = await client.getShowWatchProviders('show/bear', 'US')
+  expect(url).toBe(
+    'http://192.168.1.5:32400/api/shows/show%2Fbear/watch-providers?region=US',
+  )
+  expect(dto.region).toBe('US')
+  expect(dto.providers).toEqual([])
 })
 
 test('deletePlaybackSession sends DELETE', async () => {

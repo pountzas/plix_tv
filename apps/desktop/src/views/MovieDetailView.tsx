@@ -5,6 +5,7 @@ import type { PlayOptions } from '../lib/playback'
 import { resolvePlayableUrl } from '../lib/playback'
 import { joinStreamUrl } from '../lib/urls'
 import { showTitleInitials } from './showBrowse'
+import { WatchOnRow } from './WatchOnRow'
 import {
   canResumeMovie,
   formatFileAudioLines,
@@ -191,6 +192,13 @@ export function MovieDetailView({
           </div>
         </div>
       </header>
+
+      <WatchOnRow
+        catalog="movie"
+        catalogId={movieId}
+        client={client}
+        baseUrl={baseUrl}
+      />
 
       <section className="movie-detail__card" aria-labelledby="movie-overview-heading">
         <h2 id="movie-overview-heading">Overview</h2>

@@ -5,9 +5,11 @@
   "dependencies": {
     "@expo-google-fonts/inter": "^0.4.2",
     "@expo-google-fonts/roboto-mono": "^0.4.1",
+    "@plix/watch-providers": "file:../../packages/watch-providers",
     "@tanstack/react-query": "^5.104.1",
     "expo": "~57.0.26",
     "expo-font": "~57.0.4",
+    "expo-linking": "~57.0.14",
     "expo-secure-store": "~57.0.4",
     "expo-status-bar": "~57.0.1",
     "expo-updates": "~57.0.28",
@@ -16,7 +18,9 @@
     "react": "19.2.3",
     "react-native": "0.86.3",
     "react-native-safe-area-context": "~5.7.0",
-    "react-native-zeroconf": "^0.17.7"
+    "react-native-svg": "^15.12.1",
+    "react-native-zeroconf": "^0.17.7",
+    "svg-flags": "^1.1.1"
   },
   "devDependencies": {
     "@pountzas/eslint-config": "^1.0.2",
@@ -36,7 +40,8 @@
     "web": "expo start --web",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
-    "lint": "expo lint"
+    "lint": "expo lint",
+    "bundle:android": "expo export --platform android"
   },
   "private": true
 }

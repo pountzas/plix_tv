@@ -52,6 +52,12 @@ function createFakeClient(overrides: Partial<PlixClient> = {}): PlixClient {
       version: '0.4.0',
       apiVersion: '0.3.0-slice3',
     }),
+    getMovieWatchProviders: vi
+      .fn()
+      .mockResolvedValue({ region: 'GR', providers: [] }),
+    getShowWatchProviders: vi
+      .fn()
+      .mockResolvedValue({ region: 'GR', providers: [] }),
     ...overrides,
   }
 }
@@ -505,7 +511,7 @@ describe('browse and play UI', () => {
   it('shows_lan_toggle_error_when_change_is_rejected', async () => {
     const onLanEnabledChange = vi
       .fn()
-      .mockRejectedValue(new Error('cannot save LAN preference'))
+      .mockRejectedValue('cannot save LAN preference')
     const client = createFakeClient()
     render(
       <QueryClientProvider
@@ -586,7 +592,7 @@ describe('browse and play UI', () => {
     )
     const onLanEnabledChange = vi
       .fn()
-      .mockRejectedValue(new Error('cannot save LAN preference'))
+      .mockRejectedValue('cannot save LAN preference')
     const client = createFakeClient()
     render(
       <QueryClientProvider
@@ -627,7 +633,7 @@ describe('browse and play UI', () => {
   it('syncs_lan_toggle_to_effective_enabled_when_rejected_starting_from_enabled', async () => {
     const onLanEnabledChange = vi
       .fn()
-      .mockRejectedValue(new Error('cannot save LAN preference'))
+      .mockRejectedValue('cannot save LAN preference')
     const resolveLanEnabled = vi.fn().mockResolvedValue(true)
     const client = createFakeClient()
     render(
@@ -669,7 +675,7 @@ describe('browse and play UI', () => {
   it('syncs_lan_toggle_to_effective_mode_when_change_is_rejected', async () => {
     const onLanEnabledChange = vi
       .fn()
-      .mockRejectedValue(new Error('cannot save LAN preference'))
+      .mockRejectedValue('cannot save LAN preference')
     const resolveLanEnabled = vi.fn().mockResolvedValue(true)
     const client = createFakeClient()
     render(

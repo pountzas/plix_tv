@@ -59,6 +59,7 @@ data class ShowDto(
     val posterUrl: String? = null,
     val seasonCount: Int = 0,
     val episodeCount: Int = 0,
+    val expectedEpisodeCount: Int = 0,
 )
 
 @Serializable
@@ -78,6 +79,7 @@ data class ContinueWatchingItemDto(
 data class SeasonSummaryDto(
     val seasonNumber: Int,
     val episodeCount: Int,
+    val expectedEpisodeCount: Int = 0,
 )
 
 @Serializable
@@ -88,6 +90,7 @@ data class ShowDetailDto(
     val posterUrl: String? = null,
     val seasonCount: Int = 0,
     val episodeCount: Int = 0,
+    val expectedEpisodeCount: Int = 0,
     val seasons: List<SeasonSummaryDto> = emptyList(),
     val resumeEpisodeId: String? = null,
 )
@@ -98,6 +101,7 @@ data class EpisodeDto(
     val seasonNumber: Int,
     val episodeNumber: Int,
     val title: String? = null,
+    val missing: Boolean = false,
     val progressMs: Long = 0,
     val watched: Boolean = false,
     val durationMs: Long? = null,
@@ -129,6 +133,24 @@ data class DeviceDto(
 )
 
 @Serializable
+data class WatchProviderDto(
+  val providerId: Int,
+  val name: String,
+  val logoUrl: String? = null,
+  val monetization: String,
+  val displayPriority: Int,
+)
+
+@Serializable
+data class WatchProvidersDto(
+  val region: String,
+  val tmdbWatchUrl: String? = null,
+  val justwatchUrl: String? = null,
+  val fetchedAt: String? = null,
+  val providers: List<WatchProviderDto> = emptyList(),
+)
+
+@Serializable
 data class PlaybackSessionDto(
     val mode: String,
     val url: String? = null,
@@ -152,3 +174,5 @@ fun decodeContinueWatchingList(json: String): List<ContinueWatchingItemDto> =
     Json.decodeFromString(json)
 
 fun decodePlaybackSession(json: String): PlaybackSessionDto = Json.decodeFromString(json)
+
+fun decodeWatchProviders(json: String): WatchProvidersDto = Json.decodeFromString(json)

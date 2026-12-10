@@ -2,7 +2,7 @@ use std::future::Future;
 use std::pin::Pin;
 use std::time::Duration;
 
-use crate::artwork::ArtworkSource;
+use crate::artwork::{ArtworkLookup, ArtworkSource};
 
 /// Environment variable for the TMDB v4 API Read Access Token.
 ///
@@ -60,9 +60,19 @@ impl TmdbClient {
         self
     }
 
-    pub async fn fetch_poster(&self, title: &str, year: Option<u16>) -> Option<Vec<u8>> {
-        let key = self.api_key.as_ref()?;
-        let mut url = reqwest::Url::parse(&format!("{}/search/movie", self.api_base)).ok()?;
+    pub async fn fetch_movie_lookup(
+        &self,
+        title: &str,
+        year: Option<u16>,
+        want_poster: bool,
+    ) -> ArtworkLookup {
+        let Some(key) = self.api_key.as_ref() else {
+            return ArtworkLookup::empty();
+        };
+        let mut url = match reqwest::Url::parse(&format!("{}/search/movie", self.api_base)) {
+            Ok(url) => url,
+            Err(_) => return ArtworkLookup::empty(),
+        };
         {
             let mut pairs = url.query_pairs_mut();
             pairs.append_pair("query", title);
@@ -70,23 +80,191 @@ impl TmdbClient {
                 pairs.append_pair("year", &year.to_string());
             }
         }
-        let body = self.authorized_get(key, url).await?;
-        let parsed: SearchResponse = serde_json::from_str(&body).ok()?;
-        let poster_path = choose_poster_path(parsed.results, year)?;
-        self.download_poster(poster_path).await
+        let Some(body) = self.authorized_get(key, url).await else {
+            return ArtworkLookup::empty();
+        };
+        let parsed: SearchResponse = match serde_json::from_str(&body) {
+            Ok(parsed) => parsed,
+            Err(_) => return ArtworkLookup::empty(),
+        };
+        let Some((tmdb_id, poster_path)) = choose_movie_hit(parsed.results, year) else {
+            return ArtworkLookup::empty();
+        };
+        let poster_bytes = if want_poster {
+            match poster_path {
+                Some(path) => self.download_poster(path).await,
+                None => None,
+            }
+        } else {
+            None
+        };
+        ArtworkLookup {
+            poster_bytes,
+            tmdb_id: Some(tmdb_id),
+        }
     }
 
-    pub async fn fetch_show_poster(&self, title: &str) -> Option<Vec<u8>> {
-        let key = self.api_key.as_ref()?;
-        let mut url = reqwest::Url::parse(&format!("{}/search/tv", self.api_base)).ok()?;
+    pub async fn fetch_show_lookup(&self, title: &str, want_poster: bool) -> ArtworkLookup {
+        let Some(key) = self.api_key.as_ref() else {
+            return ArtworkLookup::empty();
+        };
+        let mut url = match reqwest::Url::parse(&format!("{}/search/tv", self.api_base)) {
+            Ok(url) => url,
+            Err(_) => return ArtworkLookup::empty(),
+        };
         {
             let mut pairs = url.query_pairs_mut();
             pairs.append_pair("query", title);
         }
+        let Some(body) = self.authorized_get(key, url).await else {
+            return ArtworkLookup::empty();
+        };
+        let parsed: TvSearchResponse = match serde_json::from_str(&body) {
+            Ok(parsed) => parsed,
+            Err(_) => return ArtworkLookup::empty(),
+        };
+        let Some((tmdb_id, poster_path)) = choose_tv_hit(parsed.results) else {
+            return ArtworkLookup::empty();
+        };
+        let poster_bytes = if want_poster {
+            match poster_path {
+                Some(path) => self.download_poster(path).await,
+                None => None,
+            }
+        } else {
+            None
+        };
+        ArtworkLookup {
+            poster_bytes,
+            tmdb_id: Some(tmdb_id),
+        }
+    }
+
+    pub async fn fetch_poster(&self, title: &str, year: Option<u16>) -> Option<Vec<u8>> {
+        ArtworkSource::lookup_movie(self, title, year, true)
+            .await
+            .poster_bytes
+    }
+
+    pub async fn fetch_show_poster(&self, title: &str) -> Option<Vec<u8>> {
+        ArtworkSource::lookup_show(self, title, true)
+            .await
+            .poster_bytes
+    }
+
+    pub async fn fetch_tv_season_numbers(&self, tmdb_id: i32) -> Option<Vec<i32>> {
+        let key = self.api_key.as_ref()?;
+        let url = reqwest::Url::parse(&format!("{}/tv/{}", self.api_base, tmdb_id)).ok()?;
         let body = self.authorized_get(key, url).await?;
-        let parsed: TvSearchResponse = serde_json::from_str(&body).ok()?;
-        let poster_path = choose_tv_poster_path(parsed.results)?;
-        self.download_poster(poster_path).await
+        let parsed: TvDetailResponse = serde_json::from_str(&body).ok()?;
+        let mut seasons: Vec<i32> = parsed
+            .seasons
+            .into_iter()
+            .filter(|season| season.episode_count.unwrap_or(0) > 0)
+            .map(|season| season.season_number)
+            .collect();
+        seasons.sort_unstable();
+        seasons.dedup();
+        Some(seasons)
+    }
+
+    pub async fn fetch_movie_watch_providers(
+        &self,
+        tmdb_id: i32,
+        region: &str,
+    ) -> Option<TmdbWatchProvidersPayload> {
+        let key = self.api_key.as_ref()?;
+        let url = reqwest::Url::parse(&format!(
+            "{}/movie/{tmdb_id}/watch/providers",
+            self.api_base
+        ))
+        .ok()?;
+        self.fetch_watch_providers_payload(key, url, region).await
+    }
+
+    pub async fn fetch_tv_watch_providers(
+        &self,
+        tmdb_id: i32,
+        region: &str,
+    ) -> Option<TmdbWatchProvidersPayload> {
+        let key = self.api_key.as_ref()?;
+        let url =
+            reqwest::Url::parse(&format!("{}/tv/{tmdb_id}/watch/providers", self.api_base)).ok()?;
+        self.fetch_watch_providers_payload(key, url, region).await
+    }
+
+    pub async fn fetch_movie_watch_providers_catalog(
+        &self,
+        region: &str,
+    ) -> Option<Vec<TmdbRegionProvider>> {
+        let key = self.api_key.as_ref()?;
+        let mut url =
+            reqwest::Url::parse(&format!("{}/watch/providers/movie", self.api_base)).ok()?;
+        {
+            let mut pairs = url.query_pairs_mut();
+            pairs.append_pair("watch_region", region);
+        }
+        let body = self.authorized_get(key, url).await?;
+        let parsed: RegionProvidersResponse = serde_json::from_str(&body).ok()?;
+        Some(parsed.results)
+    }
+
+    pub async fn fetch_tv_watch_providers_catalog(
+        &self,
+        region: &str,
+    ) -> Option<Vec<TmdbRegionProvider>> {
+        let key = self.api_key.as_ref()?;
+        let mut url = reqwest::Url::parse(&format!("{}/watch/providers/tv", self.api_base)).ok()?;
+        {
+            let mut pairs = url.query_pairs_mut();
+            pairs.append_pair("watch_region", region);
+        }
+        let body = self.authorized_get(key, url).await?;
+        let parsed: RegionProvidersResponse = serde_json::from_str(&body).ok()?;
+        Some(parsed.results)
+    }
+
+    async fn fetch_watch_providers_payload(
+        &self,
+        key: &str,
+        url: reqwest::Url,
+        region: &str,
+    ) -> Option<TmdbWatchProvidersPayload> {
+        let body = self.authorized_get(key, url).await?;
+        parse_watch_providers_body(&body, region)
+    }
+
+    pub(crate) async fn download_provider_logo(&self, logo_path: &str) -> Option<Vec<u8>> {
+        if !poster_path_ok(logo_path) {
+            return None;
+        }
+        self.download_poster(logo_path.to_string()).await
+    }
+
+    pub async fn fetch_tv_season_episodes(
+        &self,
+        tmdb_id: i32,
+        season_number: i32,
+    ) -> Option<Vec<TmdbSeasonEpisode>> {
+        let key = self.api_key.as_ref()?;
+        let url = reqwest::Url::parse(&format!(
+            "{}/tv/{tmdb_id}/season/{season_number}",
+            self.api_base
+        ))
+        .ok()?;
+        let body = self.authorized_get(key, url).await?;
+        let parsed: TvSeasonDetailResponse = serde_json::from_str(&body).ok()?;
+        let mut episodes: Vec<TmdbSeasonEpisode> = parsed
+            .episodes
+            .into_iter()
+            .map(|episode| TmdbSeasonEpisode {
+                episode_number: episode.episode_number,
+                name: episode.name.filter(|name| !name.trim().is_empty()),
+            })
+            .collect();
+        episodes.sort_by_key(|episode| episode.episode_number);
+        episodes.dedup_by_key(|episode| episode.episode_number);
+        Some(episodes)
     }
 
     async fn authorized_get(&self, key: &str, url: reqwest::Url) -> Option<String> {
@@ -126,6 +304,153 @@ impl TmdbClient {
     }
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TmdbWatchProvidersPayload {
+    pub tmdb_watch_url: Option<String>,
+    pub justwatch_url: Option<String>,
+    pub providers: Vec<TmdbWatchProviderOffer>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TmdbWatchProviderOffer {
+    pub provider_id: i32,
+    pub name: String,
+    pub logo_path: Option<String>,
+    pub monetization: WatchMonetization,
+    pub display_priority: i32,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WatchMonetization {
+    Flatrate,
+    Ads,
+    Free,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TmdbRegionProvider {
+    pub provider_id: i32,
+    pub provider_name: String,
+}
+
+#[derive(serde::Deserialize)]
+struct WatchProvidersResponse {
+    results: std::collections::HashMap<String, WatchRegionBlock>,
+}
+
+#[derive(serde::Deserialize)]
+struct WatchRegionBlock {
+    link: Option<String>,
+    flatrate: Option<Vec<WatchProviderHit>>,
+    #[serde(default)]
+    rent: Option<Vec<WatchProviderHit>>,
+    #[serde(default)]
+    buy: Option<Vec<WatchProviderHit>>,
+    ads: Option<Vec<WatchProviderHit>>,
+    free: Option<Vec<WatchProviderHit>>,
+}
+
+#[derive(serde::Deserialize)]
+struct WatchProviderHit {
+    provider_id: i32,
+    provider_name: String,
+    logo_path: Option<String>,
+    display_priority: Option<i32>,
+}
+
+#[derive(serde::Deserialize)]
+struct RegionProvidersResponse {
+    results: Vec<TmdbRegionProvider>,
+}
+
+impl<'de> serde::Deserialize<'de> for TmdbRegionProvider {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: serde::Deserializer<'de>,
+    {
+        #[derive(serde::Deserialize)]
+        struct Raw {
+            provider_id: i32,
+            provider_name: String,
+        }
+        let raw = Raw::deserialize(deserializer)?;
+        Ok(Self {
+            provider_id: raw.provider_id,
+            provider_name: raw.provider_name,
+        })
+    }
+}
+
+fn parse_watch_providers_body(body: &str, region: &str) -> Option<TmdbWatchProvidersPayload> {
+    let parsed: WatchProvidersResponse = serde_json::from_str(body).ok()?;
+    let region_key = region.trim().to_uppercase();
+    let Some(block) = parsed.results.get(&region_key) else {
+        return Some(TmdbWatchProvidersPayload {
+            tmdb_watch_url: None,
+            justwatch_url: None,
+            providers: Vec::new(),
+        });
+    };
+    let _ = (&block.rent, &block.buy);
+    let mut providers = Vec::new();
+    append_offers(
+        &mut providers,
+        block.flatrate.as_ref(),
+        WatchMonetization::Flatrate,
+    );
+    append_offers(&mut providers, block.ads.as_ref(), WatchMonetization::Ads);
+    append_offers(&mut providers, block.free.as_ref(), WatchMonetization::Free);
+    providers.sort_by_key(|offer| offer.display_priority);
+    Some(TmdbWatchProvidersPayload {
+        tmdb_watch_url: sanitize_tmdb_watch_url(block.link.as_deref()),
+        justwatch_url: derive_justwatch_url(block.link.as_deref()),
+        providers,
+    })
+}
+
+fn append_offers(
+    out: &mut Vec<TmdbWatchProviderOffer>,
+    hits: Option<&Vec<WatchProviderHit>>,
+    monetization: WatchMonetization,
+) {
+    let Some(hits) = hits else {
+        return;
+    };
+    for hit in hits {
+        out.push(TmdbWatchProviderOffer {
+            provider_id: hit.provider_id,
+            name: hit.provider_name.clone(),
+            logo_path: hit.logo_path.clone(),
+            monetization,
+            display_priority: hit.display_priority.unwrap_or(i32::MAX),
+        });
+    }
+}
+
+fn host_matches_suffix(host: &str, domain: &str) -> bool {
+    host == domain || host.ends_with(&format!(".{domain}"))
+}
+
+fn https_url_with_host(raw: &str, host_ok: impl Fn(&str) -> bool) -> Option<String> {
+    let url = reqwest::Url::parse(raw.trim()).ok()?;
+    let host = url.host_str()?;
+    (url.scheme() == "https" && host_ok(host)).then(|| url.to_string())
+}
+
+fn derive_justwatch_url(tmdb_link: Option<&str>) -> Option<String> {
+    https_url_with_host(tmdb_link?, |host| {
+        host_matches_suffix(host, "justwatch.com")
+    })
+}
+
+fn sanitize_tmdb_watch_url(link: Option<&str>) -> Option<String> {
+    https_url_with_host(link?, |host| host_matches_suffix(host, "themoviedb.org"))
+}
+
+pub fn watch_provider_logo_cache_id(provider_id: i32) -> String {
+    format!("watch-provider:{provider_id}")
+}
+
 #[derive(serde::Deserialize)]
 struct SearchResponse {
     results: Vec<SearchHit>,
@@ -138,15 +463,68 @@ struct TvSearchResponse {
 
 #[derive(serde::Deserialize)]
 struct SearchHit {
+    id: i32,
     release_date: Option<String>,
     poster_path: Option<String>,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TmdbSeasonEpisode {
+    pub episode_number: i32,
+    pub name: Option<String>,
+}
+
+#[derive(serde::Deserialize)]
+struct TvDetailResponse {
+    seasons: Vec<TvDetailSeason>,
+}
+
+#[derive(serde::Deserialize)]
+struct TvDetailSeason {
+    season_number: i32,
+    episode_count: Option<i32>,
+}
+
+#[derive(serde::Deserialize)]
+struct TvSeasonDetailResponse {
+    episodes: Vec<TvSeasonEpisodeHit>,
+}
+
+#[derive(serde::Deserialize)]
+struct TvSeasonEpisodeHit {
+    episode_number: i32,
+    name: Option<String>,
+}
+
 #[derive(serde::Deserialize)]
 struct TvSearchHit {
+    id: i32,
     #[serde(rename = "first_air_date")]
     _first_air_date: Option<String>,
     poster_path: Option<String>,
+}
+
+fn choose_movie_hit(results: Vec<SearchHit>, year: Option<u16>) -> Option<(i32, Option<String>)> {
+    let tmdb_id = choose_movie_tmdb_id(&results, year)?;
+    let poster_path = choose_poster_path(results, year);
+    Some((tmdb_id, poster_path))
+}
+
+fn choose_movie_tmdb_id(results: &[SearchHit], year: Option<u16>) -> Option<i32> {
+    if results.is_empty() {
+        return None;
+    }
+    if let Some(year) = year {
+        let prefix = year.to_string();
+        if let Some(hit) = results.iter().find(|hit| {
+            hit.release_date
+                .as_ref()
+                .is_some_and(|value| value.starts_with(&prefix))
+        }) {
+            return Some(hit.id);
+        }
+    }
+    Some(results[0].id)
 }
 
 fn choose_poster_path(results: Vec<SearchHit>, year: Option<u16>) -> Option<String> {
@@ -167,6 +545,15 @@ fn choose_poster_path(results: Vec<SearchHit>, year: Option<u16>) -> Option<Stri
         }
     }
     with_poster.into_iter().next().map(|(_, path)| path)
+}
+
+fn choose_tv_hit(results: Vec<TvSearchHit>) -> Option<(i32, Option<String>)> {
+    if results.is_empty() {
+        return None;
+    }
+    let tmdb_id = results[0].id;
+    let poster_path = choose_tv_poster_path(results);
+    Some((tmdb_id, poster_path))
 }
 
 fn choose_tv_poster_path(results: Vec<TvSearchHit>) -> Option<String> {
@@ -204,6 +591,23 @@ fn http_client_with(timeout: Duration) -> reqwest::Client {
 }
 
 impl ArtworkSource for TmdbClient {
+    fn lookup_movie<'a>(
+        &'a self,
+        title: &'a str,
+        year: Option<u16>,
+        want_poster: bool,
+    ) -> Pin<Box<dyn Future<Output = ArtworkLookup> + Send + 'a>> {
+        Box::pin(async move { self.fetch_movie_lookup(title, year, want_poster).await })
+    }
+
+    fn lookup_show<'a>(
+        &'a self,
+        title: &'a str,
+        want_poster: bool,
+    ) -> Pin<Box<dyn Future<Output = ArtworkLookup> + Send + 'a>> {
+        Box::pin(async move { self.fetch_show_lookup(title, want_poster).await })
+    }
+
     fn poster_bytes<'a>(
         &'a self,
         title: &'a str,
@@ -349,7 +753,7 @@ mod tests {
             return StatusCode::INTERNAL_SERVER_ERROR.into_response();
         }
         let body = if path.contains("The+Bear") || path.contains("The%20Bear") {
-            r#"{"results":[{"name":"The Bear","first_air_date":"2022-06-23","poster_path":"/tv-poster.jpg"}]}"#
+            r#"{"results":[{"id":136315,"name":"The Bear","first_air_date":"2022-06-23","poster_path":"/tv-poster.jpg"}]}"#
         } else {
             r#"{"results":[]}"#
         };
@@ -382,7 +786,7 @@ mod tests {
             return StatusCode::INTERNAL_SERVER_ERROR.into_response();
         }
         let body = if path.contains("query=Heat") {
-            r#"{"results":[{"title":"Heat","release_date":"1995-12-15","poster_path":"/poster.jpg"}]}"#
+            r#"{"results":[{"id":949,"title":"Heat","release_date":"1995-12-15","poster_path":"/poster.jpg"}]}"#
         } else {
             r#"{"results":[]}"#
         };
@@ -529,6 +933,157 @@ mod tests {
         let client = TmdbClient::with_bases(&base, &base, Some("header-key".into()));
         assert!(client.fetch_show_poster("The Bear").await.is_none());
         assert_eq!(hits.lock().expect("hits").len(), 1);
+    }
+
+    #[test]
+    fn watch_providers_body_returns_empty_when_region_missing() {
+        let body = r#"{"id":949,"results":{"GR":{"link":"https://example","flatrate":[]}}}"#;
+        let payload =
+            super::parse_watch_providers_body(body, "DE").expect("missing region is empty");
+        assert!(payload.providers.is_empty());
+        assert!(payload.tmdb_watch_url.is_none());
+    }
+
+    #[test]
+    fn watch_providers_body_omits_rent_and_buy() {
+        let body = r#"{
+          "id": 949,
+          "results": {
+            "GR": {
+              "link": "https://www.themoviedb.org/movie/949-watch?locale=GR",
+              "flatrate": [{"logo_path": "/netflix.jpg","provider_id":8,"provider_name":"Netflix","display_priority":1}],
+              "rent": [{"logo_path": "/apple.jpg","provider_id":2,"provider_name":"Apple TV","display_priority":4}],
+              "buy": [{"logo_path": "/amazon.jpg","provider_id":9,"provider_name":"Amazon","display_priority":5}],
+              "ads": [{"logo_path": "/ads.jpg","provider_id":300,"provider_name":"Freevee","display_priority":20}],
+              "free": []
+            }
+          }
+        }"#;
+        let payload = super::parse_watch_providers_body(body, "GR").expect("payload");
+        assert_eq!(payload.providers.len(), 2);
+        assert!(payload
+            .providers
+            .iter()
+            .all(|offer| offer.name == "Netflix" || offer.name == "Freevee"));
+        assert_eq!(
+            payload.tmdb_watch_url.as_deref(),
+            Some("https://www.themoviedb.org/movie/949-watch?locale=GR")
+        );
+    }
+
+    async fn spawn_watch_providers_fake() -> (String, Arc<Mutex<Vec<Hit>>>) {
+        let hits = Arc::new(Mutex::new(Vec::new()));
+        let state = FakeState {
+            hits: hits.clone(),
+            fail_search: false,
+            delay: None,
+            unauthorized: false,
+        };
+        let app = Router::new()
+            .route("/movie/{id}/watch/providers", get(watch_providers_movie))
+            .route("/tv/{id}/watch/providers", get(watch_providers_tv))
+            .route("/watch/providers/movie", get(watch_providers_movie_catalog))
+            .route("/provider-logo.jpg", get(poster))
+            .with_state(state);
+        let listener = TcpListener::bind("127.0.0.1:0").await.expect("bind");
+        let addr = listener.local_addr().expect("addr");
+        tokio::spawn(async move {
+            let _ = axum::serve(listener, app).await;
+        });
+        (format!("http://{addr}"), hits)
+    }
+
+    async fn watch_providers_movie(State(state): State<FakeState>, request: Request) -> Response {
+        record_hit(&state, &request);
+        let body = r#"{
+          "id": 949,
+          "results": {
+            "GR": {
+              "link": "https://www.themoviedb.org/movie/949-watch?locale=GR",
+              "flatrate": [{"logo_path": "/provider-logo.jpg","provider_id":8,"provider_name":"Netflix","display_priority":1}],
+              "rent": [{"provider_id": 2, "provider_name": "Apple TV"}]
+            },
+            "US": {
+              "link": "https://www.themoviedb.org/movie/949-watch?locale=US",
+              "flatrate": [{"logo_path": "/provider-logo.jpg","provider_id": 384,"provider_name":"HBO Max","display_priority": 2}]
+            }
+          }
+        }"#;
+        (
+            StatusCode::OK,
+            [(header::CONTENT_TYPE, "application/json")],
+            Body::from(body),
+        )
+            .into_response()
+    }
+
+    async fn watch_providers_tv(State(state): State<FakeState>, request: Request) -> Response {
+        record_hit(&state, &request);
+        let body = r#"{"id":136315,"results":{"GR":{"link":"https://www.themoviedb.org/tv/136315/watch?locale=GR","flatrate":[]}}}"#;
+        (
+            StatusCode::OK,
+            [(header::CONTENT_TYPE, "application/json")],
+            Body::from(body),
+        )
+            .into_response()
+    }
+
+    async fn watch_providers_movie_catalog(
+        State(state): State<FakeState>,
+        request: Request,
+    ) -> Response {
+        record_hit(&state, &request);
+        let body = r#"{"results":[{"provider_id":8,"provider_name":"Netflix"},{"provider_id":531,"provider_name":"Cosmote TV"}]}"#;
+        (
+            StatusCode::OK,
+            [(header::CONTENT_TYPE, "application/json")],
+            Body::from(body),
+        )
+            .into_response()
+    }
+
+    fn record_hit(state: &FakeState, request: &Request) {
+        state.hits.lock().expect("hits").push(Hit {
+            path: request.uri().to_string(),
+            authorization: request
+                .headers()
+                .get(header::AUTHORIZATION)
+                .and_then(|value| value.to_str().ok())
+                .map(str::to_string),
+        });
+    }
+
+    #[tokio::test]
+    async fn watch_providers_fetches_use_bearer_and_skip_rent() {
+        let (base, hits) = spawn_watch_providers_fake().await;
+        let client = TmdbClient::with_bases(&base, &base, Some("header-key".into()));
+        let payload = client
+            .fetch_movie_watch_providers(949, "GR")
+            .await
+            .expect("payload");
+        assert_eq!(payload.providers.len(), 1);
+        assert_eq!(payload.providers[0].name, "Netflix");
+        let recorded = hits.lock().expect("hits");
+        assert_eq!(recorded.len(), 1);
+        assert_eq!(
+            recorded[0].authorization.as_deref(),
+            Some("Bearer header-key")
+        );
+        assert!(recorded[0].path.contains("/movie/949/watch/providers"));
+    }
+
+    #[tokio::test]
+    async fn watch_providers_catalog_lists_gr_movie_providers() {
+        let (base, hits) = spawn_watch_providers_fake().await;
+        let client = TmdbClient::with_bases(&base, &base, Some("header-key".into()));
+        let list = client
+            .fetch_movie_watch_providers_catalog("GR")
+            .await
+            .expect("list");
+        assert_eq!(list.len(), 2);
+        assert!(hits.lock().expect("hits")[0]
+            .path
+            .contains("watch_region=GR"));
     }
 
     #[tokio::test]

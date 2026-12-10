@@ -1,3 +1,4 @@
+// fallow-ignore-next-line unused-type -- OpenAPI enum; referenced structurally by LibraryDto.kind
 export type LibraryKindDto = 'movies' | 'tv'
 
 export type LibraryDto = {
@@ -57,9 +58,11 @@ export type ShowDto = {
 export type SeasonSummaryDto = {
   seasonNumber: number
   episodeCount: number
+  expectedEpisodeCount: number
 }
 
 export type ShowDetailDto = ShowDto & {
+  expectedEpisodeCount: number
   seasons: SeasonSummaryDto[]
   resumeEpisodeId: string | null
 }
@@ -69,6 +72,7 @@ export type EpisodeDto = {
   seasonNumber: number
   episodeNumber: number
   title: string | null
+  missing: boolean
   progressMs: number
   watched: boolean
   durationMs: number | null
@@ -85,6 +89,24 @@ export type TrackDto = {
 }
 
 export type MediaKindDto = 'movie' | 'episode'
+
+export type WatchProviderMonetizationDto = 'flatrate' | 'ads' | 'free'
+
+export type WatchProviderDto = {
+  providerId: number
+  name: string
+  logoUrl?: string | null
+  monetization: WatchProviderMonetizationDto
+  displayPriority: number
+}
+
+export type WatchProvidersDto = {
+  region: string
+  providers: WatchProviderDto[]
+  tmdbWatchUrl?: string | null
+  justwatchUrl?: string | null
+  fetchedAt?: string | null
+}
 
 export type ContinueWatchingItemDto = {
   mediaId: string
@@ -176,8 +198,16 @@ export type PlixClient = {
   listLibraries: () => Promise<LibraryDto[]>
   listMovies: () => Promise<MovieDto[]>
   getMovie: (movieId: string) => Promise<MovieDetailDto>
+  getMovieWatchProviders: (
+    movieId: string,
+    region: string,
+  ) => Promise<WatchProvidersDto>
   listShows: () => Promise<ShowDto[]>
   getShow: (showId: string) => Promise<ShowDetailDto>
+  getShowWatchProviders: (
+    showId: string,
+    region: string,
+  ) => Promise<WatchProvidersDto>
   listShowEpisodes: (showId: string) => Promise<EpisodeDto[]>
   listTracks: () => Promise<TrackDto[]>
   getContinueWatching: () => Promise<ContinueWatchingItemDto[]>

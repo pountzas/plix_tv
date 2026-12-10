@@ -2,7 +2,9 @@ package tv.plix.ui
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 import tv.plix.api.EpisodeDto
 
 class EpisodePlayRowsTest {
@@ -45,6 +47,26 @@ class EpisodePlayRowsTest {
 
         assertEquals("11:20 left", rows.single().progressTag)
         assertEquals(680_000L, rows.single().startPositionMs)
+    }
+
+    @Test
+    fun episodePlayRows_marksMissingEpisodeWithoutPlayback() {
+        val rows =
+            episodePlayRows(
+                listOf(
+                    EpisodeDto(
+                        id = "ep-missing",
+                        seasonNumber = 2,
+                        episodeNumber = 5,
+                        title = "Braciole",
+                        missing = true,
+                    ),
+                ),
+            )
+
+        assertEquals("Missing", rows.single().progressTag)
+        assertTrue(rows.single().missing)
+        assertFalse(shouldRequestPlayback(rows.single()))
     }
 
     @Test

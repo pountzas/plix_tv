@@ -15,6 +15,7 @@ import type {
   ServerInfoDto,
   PlaybackSessionResponse,
   PlixClient,
+  WatchProvidersDto,
   LibraryScanStatusDto,
   ScanSummaryDto,
   TrackDto,
@@ -22,6 +23,20 @@ import type {
 
 function joinUrl(baseUrl: string, path: string): string {
   return `${baseUrl.replace(/\/$/, '')}${path}`
+}
+
+function watchProvidersPath(
+  catalog: 'movies' | 'shows',
+  catalogId: string,
+  region?: string,
+): string {
+  const encodedId = encodeURIComponent(catalogId)
+  const base = `/api/${catalog}/${encodedId}/watch-providers`
+  const trimmedRegion = region?.trim()
+  if (trimmedRegion == null || trimmedRegion === '') {
+    return base
+  }
+  return `${base}?region=${encodeURIComponent(trimmedRegion.toUpperCase())}`
 }
 
 export function createClient(baseUrl: string): PlixClient {
@@ -192,6 +207,30 @@ export function createClient(baseUrl: string): PlixClient {
         throw new Error(`getServerInfo failed: ${response.status}`)
       }
       return (await response.json()) as ServerInfoDto
+    },
+    getMovieWatchProviders: async (
+      movieId: string,
+      region?: string,
+    ): Promise<WatchProvidersDto> => {
+      const response = await fetch(
+        joinUrl(baseUrl, watchProvidersPath('movies', movieId, region)),
+      )
+      if (!response.ok) {
+        throw new Error(`getMovieWatchProviders failed: ${response.status}`)
+      }
+      return (await response.json()) as WatchProvidersDto
+    },
+    getShowWatchProviders: async (
+      showId: string,
+      region?: string,
+    ): Promise<WatchProvidersDto> => {
+      const response = await fetch(
+        joinUrl(baseUrl, watchProvidersPath('shows', showId, region)),
+      )
+      if (!response.ok) {
+        throw new Error(`getShowWatchProviders failed: ${response.status}`)
+      }
+      return (await response.json()) as WatchProvidersDto
     },
   }
 }

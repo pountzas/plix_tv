@@ -699,6 +699,34 @@ html.player-active .app-view[aria-label='Player'] {
   background: var(--color-surface);
 }
 
+.show-detail__episode--missing {
+  align-items: flex-start;
+  justify-content: flex-start;
+}
+
+.show-detail__episode-thumb {
+  width: 4.5rem;
+  aspect-ratio: 16 / 9;
+  flex-shrink: 0;
+  border-radius: var(--radius-sm);
+}
+
+.show-detail__episode-thumb--missing {
+  border: 1px dashed var(--color-border);
+  background: color-mix(in srgb, var(--color-text-muted) 8%, var(--color-bg));
+}
+
+.show-detail__episode-body {
+  flex: 1;
+  min-width: 0;
+}
+
+.show-detail__episode-missing-note {
+  margin: var(--space-1) 0 0;
+  font-size: 0.8125rem;
+  color: var(--color-text-muted);
+}
+
 .show-detail__episode-main {
   display: flex;
   flex-wrap: wrap;
@@ -723,6 +751,12 @@ html.player-active .app-view[aria-label='Player'] {
   background: var(--color-bg);
 }
 
+.show-detail__tag--missing {
+  color: var(--color-text-muted);
+  border: 1px solid var(--color-border);
+  background: var(--color-bg);
+}
+
 .movie-detail__chips {
   list-style: none;
   padding: 0;
@@ -740,6 +774,88 @@ html.player-active .app-view[aria-label='Player'] {
   border: 1px solid var(--color-border);
   color: var(--color-text-muted);
   background: var(--color-bg);
+}
+
+.watch-on {
+  margin-bottom: var(--space-5);
+  padding: var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+}
+
+.watch-on__header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin-bottom: var(--space-3);
+}
+
+.watch-on__header h2 {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.watch-on__justwatch {
+  font-size: 0.875rem;
+  color: var(--color-accent);
+  text-decoration: none;
+}
+
+.watch-on__justwatch:hover {
+  text-decoration: underline;
+}
+
+.watch-on__error {
+  margin: 0 0 var(--space-3);
+  color: var(--color-danger);
+}
+
+.watch-on__providers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.watch-on__provider {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 4.5rem;
+  height: 4.5rem;
+  padding: var(--space-2);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-raised);
+  cursor: pointer;
+}
+
+.watch-on__provider:hover {
+  border-color: var(--color-accent);
+}
+
+.watch-on__logo {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+  border-radius: var(--radius-sm);
+}
+
+.watch-on__logo-fallback {
+  font-size: 0.625rem;
+  text-align: center;
+  color: var(--color-text-muted);
+  line-height: 1.2;
+}
+
+.watch-on__attribution {
+  margin: var(--space-3) 0 0;
+  font-size: 0.75rem;
+  color: var(--color-text-subtle);
 }
 
 .movie-detail__card {
@@ -965,4 +1081,164 @@ html.player-active .app-view[aria-label='Player'] {
 .settings-open-folder:disabled {
   opacity: 0.5;
   cursor: not-allowed;
+}
+
+.settings-card--watch {
+  gap: var(--space-3);
+}
+
+.settings-watch-region {
+  display: grid;
+  grid-template-columns: minmax(8rem, 11rem) 1fr;
+  gap: var(--space-3);
+  align-items: center;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.settings-watch-region__label {
+  color: var(--color-text-muted);
+}
+
+.settings-watch-region__value {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--color-text);
+}
+
+.settings-watch-region__code {
+  font-family: var(--font-mono);
+  font-weight: 600;
+}
+
+.settings-watch-services-label {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: 0.875rem;
+}
+
+.settings-watch-services {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--space-2);
+}
+
+.settings-watch-service {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  cursor: pointer;
+}
+
+.settings-watch-service input {
+  width: 1.1rem;
+  height: 1.1rem;
+  accent-color: var(--color-accent);
+}
+
+.settings-watch-show-all {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-3);
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--color-border);
+  color: var(--color-text);
+  cursor: pointer;
+}
+
+.settings-watch-show-all input {
+  width: 2.5rem;
+  height: 1.35rem;
+  accent-color: var(--color-accent);
+}
+
+.settings-watch-attribution {
+  margin: 0;
+  font-size: 0.75rem;
+  color: var(--color-text-subtle);
+  line-height: 1.4;
+}
+
+.settings-watch-region-dialog {
+  max-width: 28rem;
+  width: calc(100% - var(--space-6));
+  padding: 0;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  color: var(--color-text);
+}
+
+.settings-watch-region-dialog::backdrop {
+  background: rgb(0 0 0 / 55%);
+}
+
+.settings-watch-region-dialog__body {
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-4);
+}
+
+.settings-watch-region-dialog__body h3 {
+  margin: 0;
+  font-size: 1.125rem;
+}
+
+.settings-watch-region-dialog__search {
+  width: 100%;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-raised);
+  color: var(--color-text);
+  font: inherit;
+}
+
+.settings-watch-region-dialog__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 16rem;
+  overflow: auto;
+}
+
+.settings-watch-region-dialog__option {
+  display: grid;
+  grid-template-columns: 2.5rem auto 1fr;
+  gap: var(--space-3);
+  align-items: center;
+  width: 100%;
+  padding: var(--space-2) 0;
+  border: 0;
+  border-bottom: 1px solid var(--color-border);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.settings-watch-region-dialog__option:hover {
+  background: var(--color-surface-raised);
+}
+
+.settings-watch-region-dialog__code {
+  font-family: var(--font-mono);
+  font-weight: 600;
+}
+
+.settings-watch-region-dialog__empty {
+  margin: 0;
+  color: var(--color-text-muted);
 }

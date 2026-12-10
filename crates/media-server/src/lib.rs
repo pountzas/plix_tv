@@ -14,11 +14,13 @@ mod server_identity;
 mod state;
 mod tls;
 mod tmdb;
+mod tmdb_episodes;
 mod tools;
 mod transcode;
+mod watch_providers;
 
 pub use app::app;
-pub use artwork::{ArtworkSource, ProviderArtwork};
+pub use artwork::{ArtworkLookup, ArtworkSource, ProviderArtwork};
 pub use config::{
     default_lan_bind_host, detect_lan_bind_ipv4, poster_dir_for, updates_dir_for, ServerConfig,
 };
@@ -36,6 +38,7 @@ pub use tls::{
     cert_sha256_hex, lan_tls_paths, load_or_generate_lan_tls, rustls_client_config_pinned,
     LanTlsIdentity,
 };
-pub use tmdb::{api_key_from_env, TmdbClient, TMDB_API_KEY_ENV};
+pub use tmdb::{api_key_from_env, TmdbClient, TmdbSeasonEpisode, TMDB_API_KEY_ENV};
+pub use tmdb_episodes::sync_show_episodes_from_tmdb;
 pub use tools::{bundled_dir, encoders_from_ffmpeg_list, resolve_tool};
 pub use transcode::{FakeFfmpeg, Ffmpeg, FfmpegError, FfmpegSession, FfmpegStatus};

@@ -54,6 +54,12 @@ function createClient(overrides: Partial<PlixClient> = {}): PlixClient {
       version: '0.4.0',
       apiVersion: '0.3.0-slice3',
     }),
+    getMovieWatchProviders: vi
+      .fn()
+      .mockResolvedValue({ region: 'GR', providers: [] }),
+    getShowWatchProviders: vi
+      .fn()
+      .mockResolvedValue({ region: 'GR', providers: [] }),
     ...overrides,
   }
 }
