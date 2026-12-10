@@ -1032,7 +1032,7 @@ dependencies = [
 
 [[package]]
 name = "media-core"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "getrandom 0.4.3",
  "media-db",
@@ -1047,7 +1047,7 @@ dependencies = [
 
 [[package]]
 name = "media-db"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "media-core",
  "serde",
@@ -1060,7 +1060,7 @@ dependencies = [
 
 [[package]]
 name = "media-server"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "axum",
