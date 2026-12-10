@@ -1,5 +1,5 @@
-use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::Arc;
 
 use axum::body::Body;
 use axum::extract::{Request, State};
@@ -13,6 +13,7 @@ use media_db::{insert_library, upsert_movie, LibraryRecord, MovieRecord};
 use media_server::{app, AppState, TmdbClient};
 use sqlx::sqlite::{SqliteConnectOptions, SqlitePool};
 use tokio::net::TcpListener;
+use tower::ServiceExt;
 
 mod common;
 use common::lan_peer;
@@ -37,7 +38,7 @@ async fn watch_movie(State(state): State<LinkFake>, request: Request) -> Respons
     (
         StatusCode::OK,
         [(header::CONTENT_TYPE, "application/json")],
-        Body::from(state.body.as_str()),
+        Body::from((*state.body).clone()),
     )
         .into_response()
 }
@@ -147,8 +148,8 @@ fn bearer(uri: &str, token: &str) -> Request<Body> {
     )
 }
 
-async fn watch_provider_json(state: AppState, token: &str) -> serde_json::Value {
-    let response = app(state)
+async fn watch_provider_json(state: &AppState, token: &str) -> serde_json::Value {
+    let response = app(state.clone())
         .oneshot(bearer(
             "/api/movies/movie-heat/watch-providers?region=GR",
             token,
@@ -173,9 +174,12 @@ async fn movie_watch_providers_reject_unsafe_links() {
         let state = lan_state_for_link(link).await;
         seed_movie(&state, "movie-heat").await;
         let token = pair_token(&state).await;
-        let body = watch_provider_json(state, &token).await;
+        let body = watch_provider_json(&state, &token).await;
         assert!(body["tmdbWatchUrl"].is_null(), "reject tmdb url for {link}");
-        assert!(body["justwatchUrl"].is_null(), "reject justwatch for {link}");
+        assert!(
+            body["justwatchUrl"].is_null(),
+            "reject justwatch for {link}"
+        );
     }
 }
 
@@ -185,7 +189,7 @@ async fn movie_watch_providers_keep_trusted_https_links() {
     let state = lan_state_for_link(tmdb).await;
     seed_movie(&state, "movie-heat").await;
     let token = pair_token(&state).await;
-    let body = watch_provider_json(state, &token).await;
+    let body = watch_provider_json(&state, &token).await;
     assert_eq!(body["tmdbWatchUrl"], tmdb);
     assert!(body["justwatchUrl"].is_null());
 
@@ -193,7 +197,7 @@ async fn movie_watch_providers_keep_trusted_https_links() {
     let state = lan_state_for_link(justwatch).await;
     seed_movie(&state, "movie-heat").await;
     let token = pair_token(&state).await;
-    let body = watch_provider_json(state, &token).await;
+    let body = watch_provider_json(&state, &token).await;
     assert_eq!(body["justwatchUrl"], justwatch);
     assert!(body["tmdbWatchUrl"].is_null());
 }

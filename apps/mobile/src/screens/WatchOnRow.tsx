@@ -156,6 +156,9 @@ export function WatchOnRow({
 
 async function openExternalUrl(url: string): Promise<boolean> {
   try {
+    if (new URL(url).protocol !== 'https:') {
+      return false
+    }
     await Linking.openURL(url)
     return true
   } catch {
