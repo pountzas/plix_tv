@@ -7,7 +7,7 @@
     "@expo-google-fonts/roboto-mono": "^0.4.1",
     "@plix/watch-providers": "file:../../packages/watch-providers",
     "@tanstack/react-query": "^5.104.1",
-    "expo": "~57.0.26",
+    "expo": "~58.1.1",
     "expo-font": "~57.0.4",
     "expo-linking": "~57.0.14",
     "expo-secure-store": "~57.0.4",
