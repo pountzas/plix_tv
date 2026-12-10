@@ -24,6 +24,11 @@
       "csp": "default-src 'self'; connect-src 'self' ipc: http://ipc.localhost http://127.0.0.1:* http://localhost:* http://tauri.localhost https://tauri.localhost; img-src 'self' asset: http://asset.localhost data: blob: http://127.0.0.1:* http://localhost:*; media-src 'self' asset: http://asset.localhost blob: http://127.0.0.1:* http://localhost:*; style-src 'self' 'unsafe-inline'"
     }
   },
+  "plugins": {
+    "shell": {
+      "open": "https://[^\\s]+"
+    }
+  },
   "bundle": {
     "active": true,
     "createUpdaterArtifacts": true,

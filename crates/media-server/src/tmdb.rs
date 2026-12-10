@@ -402,7 +402,7 @@ fn parse_watch_providers_body(body: &str, region: &str) -> Option<TmdbWatchProvi
     append_offers(&mut providers, block.free.as_ref(), WatchMonetization::Free);
     providers.sort_by_key(|offer| offer.display_priority);
     Some(TmdbWatchProvidersPayload {
-        tmdb_watch_url: block.link.clone(),
+        tmdb_watch_url: sanitize_tmdb_watch_url(block.link.as_deref()),
         justwatch_url: derive_justwatch_url(block.link.as_deref()),
         providers,
     })
@@ -427,12 +427,24 @@ fn append_offers(
     }
 }
 
+fn host_matches_suffix(host: &str, domain: &str) -> bool {
+    host == domain || host.ends_with(&format!(".{domain}"))
+}
+
+fn https_url_with_host(raw: &str, host_ok: impl Fn(&str) -> bool) -> Option<String> {
+    let url = reqwest::Url::parse(raw.trim()).ok()?;
+    let host = url.host_str()?;
+    (url.scheme() == "https" && host_ok(host)).then(|| url.to_string())
+}
+
 fn derive_justwatch_url(tmdb_link: Option<&str>) -> Option<String> {
-    let link = tmdb_link?.trim();
-    if link.contains("justwatch.com") {
-        return Some(link.to_string());
-    }
-    None
+    https_url_with_host(tmdb_link?, |host| {
+        host_matches_suffix(host, "justwatch.com")
+    })
+}
+
+fn sanitize_tmdb_watch_url(link: Option<&str>) -> Option<String> {
+    https_url_with_host(link?, |host| host_matches_suffix(host, "themoviedb.org"))
 }
 
 pub fn watch_provider_logo_cache_id(provider_id: i32) -> String {

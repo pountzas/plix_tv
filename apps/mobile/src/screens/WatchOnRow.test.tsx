@@ -170,6 +170,125 @@ describe('WatchOnRow', () => {
     openURL.mockResolvedValue(undefined)
   })
 
+  it('does not open file, intent, or javascript tmdb watch URLs from a provider tap', async () => {
+    const alertSpy = vi.spyOn(Alert, 'alert')
+    for (const tmdbWatchUrl of [
+      'javascript:alert(1)',
+      'file:///etc/passwd',
+      'intent://scan/#Intent;scheme=zxing;end',
+    ]) {
+      openURL.mockClear()
+      const client = mockClient({
+        ...providersDto,
+        tmdbWatchUrl,
+      })
+      const queryClient = new QueryClient({
+        defaultOptions: { queries: { retry: false } },
+      })
+      const tree = TestRenderer.create(
+        <QueryClientProvider client={queryClient}>
+          <WatchOnRow
+            mediaKind="movie"
+            mediaId="m-heat"
+            client={client}
+            pairing={pairing}
+            store={defaultStore}
+          />
+        </QueryClientProvider>,
+      )
+      await waitForWatchOnRow(tree)
+      const provider = tree.root.find(
+        (node) => node.props.accessibilityLabel === 'Watch on Netflix',
+      )
+      provider.props.onPress()
+      await new Promise((resolve) => {
+        setTimeout(resolve, 0)
+      })
+      expect(openURL).not.toHaveBeenCalled()
+      expect(alertSpy).toHaveBeenCalledWith(
+        'Netflix',
+        expect.stringContaining('Could not open'),
+      )
+      alertSpy.mockClear()
+    }
+    alertSpy.mockRestore()
+    openURL.mockReset()
+    openURL.mockResolvedValue(undefined)
+  })
+
+  it('does not open http tmdb watch URLs from a provider tap', async () => {
+    const alertSpy = vi.spyOn(Alert, 'alert')
+    openURL.mockClear()
+    const client = mockClient({
+      ...providersDto,
+      tmdbWatchUrl: 'http://www.themoviedb.org/movie/949-watch?locale=GR',
+    })
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    })
+    const tree = TestRenderer.create(
+      <QueryClientProvider client={queryClient}>
+        <WatchOnRow
+          mediaKind="movie"
+          mediaId="m-heat"
+          client={client}
+          pairing={pairing}
+          store={defaultStore}
+        />
+      </QueryClientProvider>,
+    )
+    await waitForWatchOnRow(tree)
+    const provider = tree.root.find(
+      (node) => node.props.accessibilityLabel === 'Watch on Netflix',
+    )
+    provider.props.onPress()
+    await new Promise((resolve) => {
+      setTimeout(resolve, 0)
+    })
+    expect(openURL).not.toHaveBeenCalled()
+    expect(alertSpy).toHaveBeenCalledWith(
+      'Netflix',
+      expect.stringContaining('Could not open'),
+    )
+    alertSpy.mockRestore()
+    openURL.mockReset()
+    openURL.mockResolvedValue(undefined)
+  })
+
+  it('opens https tmdb watch URLs from a provider tap', async () => {
+    openURL.mockClear()
+    const tmdbWatchUrl = 'https://www.themoviedb.org/movie/949-watch?locale=GR'
+    const client = mockClient({
+      ...providersDto,
+      tmdbWatchUrl,
+    })
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    })
+    const tree = TestRenderer.create(
+      <QueryClientProvider client={queryClient}>
+        <WatchOnRow
+          mediaKind="movie"
+          mediaId="m-heat"
+          client={client}
+          pairing={pairing}
+          store={defaultStore}
+        />
+      </QueryClientProvider>,
+    )
+    await waitForWatchOnRow(tree)
+    const provider = tree.root.find(
+      (node) => node.props.accessibilityLabel === 'Watch on Netflix',
+    )
+    provider.props.onPress()
+    await new Promise((resolve) => {
+      setTimeout(resolve, 0)
+    })
+    expect(openURL).toHaveBeenCalledWith(tmdbWatchUrl)
+    openURL.mockReset()
+    openURL.mockResolvedValue(undefined)
+  })
+
   it('alerts when a provider link cannot be opened', async () => {
     const alertSpy = vi.spyOn(Alert, 'alert')
     openURL.mockRejectedValueOnce(new Error('cannot open'))
