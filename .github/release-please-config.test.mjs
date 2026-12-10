@@ -56,7 +56,35 @@ test('release-please config lists each app with a component tag', () => {
 test('release-please manifest records the current app versions', () => {
   assert.equal(existsSync(manifestPath), true, '.release-please-manifest.json must exist')
   const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'))
-  assert.equal(manifest['apps/desktop'], '0.2.0')
-  assert.equal(manifest['apps/mobile'], '1.0.0')
-  assert.equal(manifest['apps/android-tv'], '0.4.0')
+  const root = join(here, '..')
+  const read = (path) => readFileSync(join(root, path), 'utf8')
+  const jsonAt = (path, pick) => pick(JSON.parse(read(path)))
+  const versionLine = (path, pattern) => {
+    const match = read(path).match(pattern)
+    assert.ok(match, `${path} must contain a version`)
+    return match[1]
+  }
+
+  assert.equal(manifest['apps/desktop'], jsonAt('apps/desktop/package.json', (pkg) => pkg.version))
+  assert.equal(
+    manifest['apps/desktop'],
+    jsonAt('apps/desktop/src-tauri/tauri.conf.json', (cfg) => cfg.version),
+  )
+  assert.equal(
+    manifest['apps/desktop'],
+    versionLine('apps/desktop/src-tauri/Cargo.toml', /^version = "([^"]+)"/m),
+  )
+  assert.equal(
+    manifest['apps/desktop'],
+    versionLine('Cargo.toml', /\[workspace\.package\]\r?\nversion = "([^"]+)"/),
+  )
+
+  assert.equal(manifest['apps/mobile'], jsonAt('apps/mobile/package.json', (pkg) => pkg.version))
+  assert.equal(manifest['apps/mobile'], jsonAt('apps/mobile/app.json', (cfg) => cfg.expo.version))
+
+  assert.equal(manifest['apps/android-tv'], read('apps/android-tv/version.txt').trim())
+  assert.equal(
+    manifest['apps/android-tv'],
+    versionLine('apps/android-tv/build.gradle.kts', /versionName = "([^"]+)"/),
+  )
 })
