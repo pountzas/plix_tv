@@ -56,7 +56,7 @@ test('release-please config lists each app with a component tag', () => {
 test('release-please manifest records the current app versions', () => {
   assert.equal(existsSync(manifestPath), true, '.release-please-manifest.json must exist')
   const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'))
-  assert.equal(manifest['apps/desktop'], '0.1.0')
+  assert.equal(manifest['apps/desktop'], '0.2.0')
   assert.equal(manifest['apps/mobile'], '1.0.0')
   assert.equal(manifest['apps/android-tv'], '0.4.0')
 })
