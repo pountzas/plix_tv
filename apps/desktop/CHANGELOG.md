@@ -1,5 +1,27 @@
 # Changelog
 
+## [0.3.0](https://github.com/pountzas/plix_tv/compare/desktop-v0.2.0...desktop-v0.3.0) (2026-12-10)
+
+
+### Features
+
+* **desktop:** add Watch on row to movie and show detail ([7e8aa72](https://github.com/pountzas/plix_tv/commit/7e8aa728a738d7e9a2daf7c925f2315b62a9b2f7)), closes [#165](https://github.com/pountzas/plix_tv/issues/165)
+* **desktop:** add watch region and subscription settings ([94ddf2f](https://github.com/pountzas/plix_tv/commit/94ddf2f04bfaf38310f603f1450dac4c9b055ca0))
+* **desktop:** show TMDB missing episodes on show detail ([9266805](https://github.com/pountzas/plix_tv/commit/92668056adc0e4f75b7f7d6af77637804840732d))
+* **desktop:** Watch on row on title detail ([22ff93b](https://github.com/pountzas/plix_tv/commit/22ff93be7f53f91639c1df66f0ab8b0da4405e0b))
+* **desktop:** watch region and subscription settings ([7b7e345](https://github.com/pountzas/plix_tv/commit/7b7e3459cbcac02686d6c68dc920ea1be4446175))
+
+
+### Bug Fixes
+
+* **desktop:** centralize Tauri invoke rejection messages ([dd3c8d0](https://github.com/pountzas/plix_tv/commit/dd3c8d028fc94bea7815e7d3efd03e7d93b2344e))
+* **desktop:** modal region picker and cached settings providers ([ba1d160](https://github.com/pountzas/plix_tv/commit/ba1d160ad1d68e72434cea898a2cb8546548f516))
+* **desktop:** scope show-detail server-info cache by baseUrl ([1bfebca](https://github.com/pountzas/plix_tv/commit/1bfebca2ce629fe83bece28bf326800abf17379e))
+* merge main and drop path-dep version pins ([#170](https://github.com/pountzas/plix_tv/issues/170)) ([ec17755](https://github.com/pountzas/plix_tv/commit/ec17755a2beb2492cfa9e130b557080816f2acf2))
+* require https for watch URLs before store and open ([e66a286](https://github.com/pountzas/plix_tv/commit/e66a2867fd022d63839e6696dd2e6cbd1bff850c))
+* require https for watch URLs before store and open ([ad42ceb](https://github.com/pountzas/plix_tv/commit/ad42ceb042c720d99acd3a94b9921d83d1157fae)), closes [#170](https://github.com/pountzas/plix_tv/issues/170)
+* satisfy desktop eslint in shell open scope test ([55d0b3b](https://github.com/pountzas/plix_tv/commit/55d0b3bb5130dcaadda4b1da7dd23a2bec340da5)), closes [#170](https://github.com/pountzas/plix_tv/issues/170)
+
 ## [0.2.0](https://github.com/pountzas/plix_tv/compare/desktop-v0.1.0...desktop-v0.2.0) (2026-12-06)
 
 
