@@ -18,13 +18,13 @@ describe('desktop shell open scope', () => {
     const capability = JSON.parse(
       readFileSync(join(tauriDir, 'capabilities/default.json'), 'utf8'),
     ) as {
-      permissions: Array<
+      permissions: (
         | string
         | {
             identifier: string
-            allow?: Array<{ url: string }>
+            allow?: { url: string }[]
           }
-      >
+      )[]
     }
     const shellOpen = capability.permissions.find(
       (entry) =>
