@@ -34,10 +34,16 @@ pub fn cert_sha256_hex(der: &[u8]) -> String {
     hex::encode(digest)
 }
 
+/// Ring's default provider is deprecated in rustls 0.23.48+ (PQ algorithms); keep ring until we migrate.
+#[allow(deprecated)]
+fn ring_crypto_provider() -> rustls::crypto::CryptoProvider {
+    rustls::crypto::ring::default_provider()
+}
+
 fn ensure_rustls_provider() {
     static INSTALLED: OnceLock<()> = OnceLock::new();
     INSTALLED.get_or_init(|| {
-        rustls::crypto::ring::default_provider()
+        ring_crypto_provider()
             .install_default()
             .expect("install rustls ring provider");
     });
@@ -184,7 +190,7 @@ impl rustls::client::danger::ServerCertVerifier for PinnedCertVerifier {
             message,
             cert,
             dss,
-            &rustls::crypto::ring::default_provider().signature_verification_algorithms,
+            &ring_crypto_provider().signature_verification_algorithms,
         )
     }
 
@@ -198,12 +204,12 @@ impl rustls::client::danger::ServerCertVerifier for PinnedCertVerifier {
             message,
             cert,
             dss,
-            &rustls::crypto::ring::default_provider().signature_verification_algorithms,
+            &ring_crypto_provider().signature_verification_algorithms,
         )
     }
 
     fn supported_verify_schemes(&self) -> Vec<rustls::SignatureScheme> {
-        rustls::crypto::ring::default_provider()
+        ring_crypto_provider()
             .signature_verification_algorithms
             .supported_schemes()
     }
@@ -212,6 +218,12 @@ impl rustls::client::danger::ServerCertVerifier for PinnedCertVerifier {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn ensure_rustls_provider_is_idempotent() {
+        super::ensure_rustls_provider();
+        super::ensure_rustls_provider();
+    }
 
     #[test]
     fn load_or_generate_writes_pem_and_stable_pin() {
