@@ -383,17 +383,12 @@ test('SettingsScreen persists Show all services locally', async () => {
 })
 
 test('SettingsScreen persists provider subscription ticks locally', async () => {
-  const client = new QueryClient({
-    defaultOptions: { queries: { retry: false } },
-  })
-  const tree = TestRenderer.create(
-    <QueryClientProvider client={client}>
-      <SettingsScreen onNeedPair={() => undefined} store={stableAdapter} />
-    </QueryClientProvider>,
-  )
+  const { tree } = await renderSettingsScreen()
   for (let attempt = 0; attempt < 30; attempt += 1) {
-    await new Promise((resolve) => {
-      setTimeout(resolve, 0)
+    await TestRenderer.act(async () => {
+      await new Promise((resolve) => {
+        setTimeout(resolve, 0)
+      })
     })
     const netflixTick = tree.root.findAll(
       (node) =>

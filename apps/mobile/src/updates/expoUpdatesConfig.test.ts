@@ -24,8 +24,14 @@ const packageJson = JSON.parse(readFileSync(join(mobileRoot, 'package.json'), 'u
   dependencies?: Record<string, string>
 }
 
+test('mobile targets Expo SDK 58 with matching React Native and React', () => {
+  expect(packageJson.dependencies?.expo).toMatch(/^~58\./)
+  expect(packageJson.dependencies?.['react-native']).toBe('0.88.2')
+  expect(packageJson.dependencies?.react).toBe('19.3.0')
+})
+
 test('expo-updates is installed at the SDK-compatible version', () => {
-  expect(packageJson.dependencies?.['expo-updates']).toMatch(/^~/)
+  expect(packageJson.dependencies?.['expo-updates']).toMatch(/^~58\./)
 })
 
 test('android package matches the iOS bundle identifier for native builds', () => {
