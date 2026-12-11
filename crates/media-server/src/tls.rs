@@ -223,6 +223,7 @@ mod tests {
     fn ensure_rustls_provider_is_idempotent() {
         super::ensure_rustls_provider();
         super::ensure_rustls_provider();
+        assert!(rustls::crypto::CryptoProvider::get_default().is_some());
     }
 
     #[test]
