@@ -2,6 +2,7 @@ version: 2
 updates:
   - package-ecosystem: npm
     directory: "/apps/desktop"
+    target-branch: dev
     schedule:
       interval: weekly
     groups:
@@ -14,6 +15,7 @@ updates:
 
   - package-ecosystem: npm
     directory: "/apps/mobile"
+    target-branch: dev
     schedule:
       interval: weekly
     groups:
@@ -26,6 +28,7 @@ updates:
 
   - package-ecosystem: npm
     directory: "/packages/api-spec"
+    target-branch: dev
     schedule:
       interval: weekly
     groups:
@@ -38,6 +41,7 @@ updates:
 
   - package-ecosystem: npm
     directory: "/packages/watch-providers"
+    target-branch: dev
     schedule:
       interval: weekly
     groups:
@@ -50,6 +54,7 @@ updates:
 
   - package-ecosystem: cargo
     directory: "/"
+    target-branch: dev
     schedule:
       interval: weekly
     groups:
@@ -63,6 +68,7 @@ updates:
   # Excluded from the workspace Cargo.lock.
   - package-ecosystem: cargo
     directory: "/apps/desktop/src-tauri"
+    target-branch: dev
     schedule:
       interval: weekly
     groups:
@@ -75,6 +81,7 @@ updates:
 
   - package-ecosystem: github-actions
     directory: "/"
+    target-branch: dev
     schedule:
       interval: weekly
     groups:
