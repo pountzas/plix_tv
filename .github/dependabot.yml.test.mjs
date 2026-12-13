@@ -26,6 +26,7 @@ test('dependabot.yml groups weekly minor and patch updates for npm, cargo, and g
   const blocks = yaml.split(/^\s*- package-ecosystem:/m).slice(1)
   assert.equal(blocks.length, 7, 'expected seven update entries')
   for (const block of blocks) {
+    assert.match(block, /target-branch:\s*dev/)
     assert.match(block, /interval:\s*weekly/)
     assert.match(block, /groups:/)
     assert.match(block, /update-types:/)
