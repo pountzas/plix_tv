@@ -250,6 +250,7 @@ async fn seed_photo_rows(pool: &SqlitePool, count: usize) {
                 height: None,
                 duration_ms: None,
             },
+            1,
         )
         .await
         .expect("upsert memory");
