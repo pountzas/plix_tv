@@ -172,7 +172,7 @@ export function MemoriesBrowseScreen({
     )
   }
 
-  const libraryChips =
+  const libraryChipsHeader =
     memoryLibraries.length > 1 ? (
       <ScrollView
         horizontal
@@ -197,12 +197,12 @@ export function MemoriesBrowseScreen({
       <View style={styles.singleChipRow}>
         <Text style={styles.libraryLabel}>{memoryLibraries[0].name}</Text>
       </View>
-    ) : null
+    ) : undefined
 
   if (filteredItems.length === 0) {
     return (
       <View style={styles.listRoot}>
-        {libraryChips}
+        {libraryChipsHeader}
         <StateView title={emptyCopy.title} body={emptyCopy.body} />
       </View>
     )
@@ -214,7 +214,7 @@ export function MemoriesBrowseScreen({
       sections={sections}
       keyExtractor={(row) => row.key}
       stickySectionHeadersEnabled={false}
-      ListHeaderComponent={libraryChips}
+      ListHeaderComponent={libraryChipsHeader}
       renderSectionHeader={({ section }) => (
         <Text style={styles.sectionHeading} accessibilityRole="header">
           {section.heading}
