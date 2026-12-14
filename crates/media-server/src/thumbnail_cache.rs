@@ -21,6 +21,12 @@ pub struct ThumbnailCache {
     gen_permits: Arc<Semaphore>,
 }
 
+impl Default for ThumbnailCache {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl ThumbnailCache {
     pub fn new() -> Self {
         Self {

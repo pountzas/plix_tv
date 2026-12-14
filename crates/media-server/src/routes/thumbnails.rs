@@ -83,7 +83,7 @@ async fn get_thumbnail_inner(
         let ffmpeg = state
             .thumbnail_ffmpeg_bin
             .clone()
-            .unwrap_or_else(|| PathBuf::from(resolve_tool("ffmpeg", bundled_dir().as_deref())));
+            .unwrap_or_else(|| resolve_tool("ffmpeg", bundled_dir().as_deref()));
         ffmpeg_frame_bytes(&ffmpeg, &path).await
     } else {
         None
