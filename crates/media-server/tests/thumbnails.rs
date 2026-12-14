@@ -168,6 +168,104 @@ fn slow_ffmpeg_stub(
 }
 
 #[tokio::test]
+async fn get_thumbnail_limits_concurrent_ffmpeg_extractions() {
+    let (mut state, dir) = test_state_with_thumbnails().await;
+    let frame = dir.path().join("frame.jpg");
+    write_tiny_jpeg(&frame);
+    let wrapper = slow_ffmpeg_stub(dir.path(), &frame, Duration::from_secs(3));
+    state.thumbnail_ffmpeg_bin = Some(wrapper);
+
+    let video = dir.path().join("slow-clip.mp4");
+    std::fs::copy(memories_fixture("clip.mp4"), &video).expect("copy");
+    let photo = dir.path().join("holiday.jpg");
+    std::fs::copy(memories_fixture("holiday.jpg"), &photo).expect("copy");
+    let video_path = video.to_str().expect("utf8 path").to_string();
+    seed_memory_item(&state, "mem-ffmpeg-cap-0", &video, MemoryMediaKind::Video).await;
+    for i in 1..3 {
+        upsert_memory_item(
+            &state.pool,
+            &MemoryItemRecord {
+                id: format!("mem-ffmpeg-cap-{i}"),
+                library_id: "lib-mem".to_string(),
+                path: video_path.clone(),
+                media_kind: MemoryMediaKind::Video,
+                taken_at: None,
+                width: None,
+                height: None,
+                duration_ms: None,
+            },
+        )
+        .await
+        .expect("extra video memory");
+    }
+    upsert_memory_item(
+        &state.pool,
+        &MemoryItemRecord {
+            id: "mem-photo-during-ffmpeg-cap".to_string(),
+            library_id: "lib-mem".to_string(),
+            path: photo.to_str().expect("utf8 path").to_string(),
+            media_kind: MemoryMediaKind::Photo,
+            taken_at: None,
+            width: None,
+            height: None,
+            duration_ms: None,
+        },
+    )
+    .await
+    .expect("photo memory");
+
+    let state = Arc::new(state);
+    let mut video_handles = Vec::new();
+    for i in 0..3 {
+        let app_state = (*state).clone();
+        video_handles.push(tokio::spawn(async move {
+            app(app_state)
+                .oneshot(local(
+                    Request::builder()
+                        .uri(format!("/thumbnails/mem-ffmpeg-cap-{i}?size=256"))
+                        .body(Body::empty())
+                        .unwrap(),
+                ))
+                .await
+                .expect("video thumbnail")
+        }));
+    }
+
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    assert_eq!(
+        state.thumbnails.ffmpeg_permits().available_permits(),
+        0,
+        "three concurrent video extractions must exhaust ffmpeg permits (limit 2)"
+    );
+
+    let started = Instant::now();
+    let photo_response = app((*state).clone())
+        .oneshot(local(
+            Request::builder()
+                .uri("/thumbnails/mem-photo-during-ffmpeg-cap?size=256")
+                .body(Body::empty())
+                .unwrap(),
+        ))
+        .await
+        .expect("photo thumbnail");
+    let photo_elapsed = started.elapsed();
+
+    assert_eq!(photo_response.status(), StatusCode::OK);
+    assert!(
+        photo_elapsed < Duration::from_secs(2),
+        "photo thumbnail waited {photo_elapsed:?} while ffmpeg work runs"
+    );
+
+    for handle in video_handles {
+        let response = tokio::time::timeout(Duration::from_secs(30), handle)
+            .await
+            .expect("video thumbnail timed out")
+            .expect("video join");
+        assert_eq!(response.status(), StatusCode::OK);
+    }
+}
+
+#[tokio::test]
 async fn get_thumbnail_slow_video_ffmpeg_does_not_hold_generation_permit() {
     let (mut state, dir) = test_state_with_thumbnails().await;
     let frame = dir.path().join("frame.jpg");
