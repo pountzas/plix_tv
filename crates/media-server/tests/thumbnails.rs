@@ -13,7 +13,7 @@ use media_db::{insert_library, upsert_memory_item, LibraryRecord, MemoryItemReco
 use media_server::{
     app, is_placeholder_thumbnail_jpeg, thumbnail_cache_key, AppState, ThumbnailCache,
 };
-use sqlx::sqlite::{SqliteConnectOptions, SqlitePool};
+use sqlx::sqlite::{SqliteConnectOptions, SqlitePoolOptions};
 use tower::ServiceExt;
 
 mod common;
@@ -31,7 +31,9 @@ async fn test_state_with_thumbnails() -> (AppState, tempfile::TempDir) {
     let options = SqliteConnectOptions::new()
         .filename(&db_path)
         .create_if_missing(true);
-    let pool = SqlitePool::connect_with(options)
+    let pool = SqlitePoolOptions::new()
+        .max_connections(5)
+        .connect_with(options)
         .await
         .expect("connect sqlite");
     sqlx::migrate!("../media-db/migrations")
@@ -136,58 +138,63 @@ fn write_tiny_jpeg(path: &std::path::Path) {
 }
 
 fn slow_ffmpeg_stub(
-    dir: &std::path::Path,
+    stub_path: &std::path::Path,
     frame_jpeg: &std::path::Path,
     delay: Duration,
 ) -> std::path::PathBuf {
     #[cfg(windows)]
     {
-        let wrapper = dir.join("slow-ffmpeg.cmd");
         let pings = delay.as_secs().saturating_add(2).max(3);
         let script = format!(
             "@echo off\r\nping -n {pings} 127.0.0.1 >nul\r\ntype \"{}\"\r\n",
             frame_jpeg.display()
         );
-        std::fs::write(&wrapper, script).expect("slow ffmpeg stub");
-        wrapper
+        std::fs::write(stub_path, script).expect("slow ffmpeg stub");
+        stub_path.to_path_buf()
     }
     #[cfg(not(windows))]
     {
         use std::os::unix::fs::PermissionsExt;
-        let wrapper = dir.join("slow-ffmpeg.sh");
         let script = format!(
             "#!/bin/sh\nsleep {}\ncat \"{}\"\n",
             delay.as_secs().max(1),
             frame_jpeg.display()
         );
-        std::fs::write(&wrapper, script).expect("slow ffmpeg stub");
-        std::fs::set_permissions(&wrapper, std::fs::Permissions::from_mode(0o755))
+        std::fs::write(stub_path, script).expect("slow ffmpeg stub");
+        std::fs::set_permissions(stub_path, std::fs::Permissions::from_mode(0o755))
             .expect("chmod slow ffmpeg stub");
-        wrapper
+        stub_path.to_path_buf()
     }
 }
 
-#[tokio::test]
-async fn get_thumbnail_limits_concurrent_ffmpeg_extractions() {
-    let (mut state, dir) = test_state_with_thumbnails().await;
+#[test]
+fn get_thumbnail_limits_concurrent_ffmpeg_extractions() {
+    tokio::runtime::Builder::new_multi_thread()
+        .worker_threads(8)
+        .enable_all()
+        .build()
+        .expect("tokio runtime")
+        .block_on(get_thumbnail_limits_concurrent_ffmpeg_extractions_async());
+}
+
+async fn get_thumbnail_limits_concurrent_ffmpeg_extractions_async() {
+    let (state, dir) = test_state_with_thumbnails().await;
     let frame = dir.path().join("frame.jpg");
     write_tiny_jpeg(&frame);
-    let wrapper = slow_ffmpeg_stub(dir.path(), &frame, Duration::from_secs(3));
-    state.thumbnail_ffmpeg_bin = Some(wrapper);
-
-    let video = dir.path().join("slow-clip.mp4");
-    std::fs::copy(memories_fixture("clip.mp4"), &video).expect("copy");
     let photo = dir.path().join("holiday.jpg");
     std::fs::copy(memories_fixture("holiday.jpg"), &photo).expect("copy");
-    let video_path = video.to_str().expect("utf8 path").to_string();
-    seed_memory_item(&state, "mem-ffmpeg-cap-0", &video, MemoryMediaKind::Video).await;
+    let first_video = dir.path().join("slow-clip-0.mp4");
+    std::fs::copy(memories_fixture("clip.mp4"), &first_video).expect("copy");
+    seed_memory_item(&state, "mem-ffmpeg-cap-0", &first_video, MemoryMediaKind::Video).await;
     for i in 1..3 {
+        let video = dir.path().join(format!("slow-clip-{i}.mp4"));
+        std::fs::copy(memories_fixture("clip.mp4"), &video).expect("copy");
         upsert_memory_item(
             &state.pool,
             &MemoryItemRecord {
                 id: format!("mem-ffmpeg-cap-{i}"),
                 library_id: "lib-mem".to_string(),
-                path: video_path.clone(),
+                path: video.to_str().expect("utf8 path").to_string(),
                 media_kind: MemoryMediaKind::Video,
                 taken_at: None,
                 width: None,
@@ -214,12 +221,34 @@ async fn get_thumbnail_limits_concurrent_ffmpeg_extractions() {
     .await
     .expect("photo memory");
 
-    let state = Arc::new(state);
+    let mut shared_state = state;
+    shared_state.thumbnail_ffmpeg_bin = Some(slow_ffmpeg_stub(
+        &dir.path().join("slow-ffmpeg-shared.cmd"),
+        &frame,
+        Duration::from_secs(3),
+    ));
+    let permit_cache = shared_state.thumbnails.clone();
+    let service = app(shared_state);
+
+    let monitor_cache = permit_cache.clone();
+    let permit_monitor = tokio::spawn(async move {
+        let mut min_available = 2usize;
+        let deadline = Instant::now() + Duration::from_secs(15);
+        while Instant::now() < deadline {
+            min_available = min_available.min(monitor_cache.ffmpeg_permits().available_permits());
+            if min_available == 0 {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(25)).await;
+        }
+        min_available
+    });
+
     let mut video_handles = Vec::new();
     for i in 0..3 {
-        let app_state = (*state).clone();
+        let service = service.clone();
         video_handles.push(tokio::spawn(async move {
-            app(app_state)
+            service
                 .oneshot(local(
                     Request::builder()
                         .uri(format!("/thumbnails/mem-ffmpeg-cap-{i}?size=256"))
@@ -231,15 +260,20 @@ async fn get_thumbnail_limits_concurrent_ffmpeg_extractions() {
         }));
     }
 
-    tokio::time::sleep(Duration::from_millis(500)).await;
+    let ffmpeg_permits = permit_cache.ffmpeg_permits();
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while ffmpeg_permits.available_permits() != 0 && Instant::now() < deadline {
+        tokio::task::yield_now().await;
+        tokio::time::sleep(Duration::from_millis(25)).await;
+    }
     assert_eq!(
-        state.thumbnails.ffmpeg_permits().available_permits(),
+        ffmpeg_permits.available_permits(),
         0,
         "three concurrent video extractions must exhaust ffmpeg permits (limit 2)"
     );
 
     let started = Instant::now();
-    let photo_response = app((*state).clone())
+    let photo_response = service
         .oneshot(local(
             Request::builder()
                 .uri("/thumbnails/mem-photo-during-ffmpeg-cap?size=256")
@@ -263,6 +297,12 @@ async fn get_thumbnail_limits_concurrent_ffmpeg_extractions() {
             .expect("video join");
         assert_eq!(response.status(), StatusCode::OK);
     }
+
+    let min_available = permit_monitor.await.expect("permit monitor join");
+    assert_eq!(
+        min_available, 0,
+        "three concurrent video extractions must exhaust ffmpeg permits (limit 2)"
+    );
 }
 
 #[tokio::test]
@@ -270,8 +310,11 @@ async fn get_thumbnail_slow_video_ffmpeg_does_not_hold_generation_permit() {
     let (mut state, dir) = test_state_with_thumbnails().await;
     let frame = dir.path().join("frame.jpg");
     write_tiny_jpeg(&frame);
-    let wrapper = slow_ffmpeg_stub(dir.path(), &frame, Duration::from_secs(3));
-    state.thumbnail_ffmpeg_bin = Some(wrapper);
+    state.thumbnail_ffmpeg_bin = Some(slow_ffmpeg_stub(
+        &dir.path().join("slow-ffmpeg.cmd"),
+        &frame,
+        Duration::from_secs(3),
+    ));
 
     let video = dir.path().join("slow-clip.mp4");
     std::fs::copy(memories_fixture("clip.mp4"), &video).expect("copy");

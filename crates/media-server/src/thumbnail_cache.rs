@@ -61,6 +61,7 @@ impl ThumbnailCache {
         &self.ffmpeg_permits
     }
 
+
     pub fn cache_path(&self, cache_key: &str) -> Option<PathBuf> {
         self.dir.as_ref().map(|dir| thumbnail_path(dir, cache_key))
     }
