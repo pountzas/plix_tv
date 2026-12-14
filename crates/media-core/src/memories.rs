@@ -159,20 +159,18 @@ fn exif_taken_at(path: &Path) -> Option<String> {
     let field = exif
         .get_field(exif::Tag::DateTimeOriginal, exif::In::PRIMARY)
         .or_else(|| exif.get_field(exif::Tag::DateTime, exif::In::PRIMARY))?;
-    let raw = field.display_value().to_string();
-    parse_exif_datetime(&raw)
-}
-
-fn parse_exif_datetime(raw: &str) -> Option<String> {
-    let trimmed = raw.trim();
-    let mut parts = trimmed.split(' ');
-    let date = parts.next()?;
-    let time = parts.next().unwrap_or("00:00:00");
-    let mut date_parts = date.split(':');
-    let year = date_parts.next()?;
-    let month = date_parts.next()?;
-    let day = date_parts.next()?;
-    Some(format!("{year}-{month}-{day}T{time}Z"))
+    let exif::Value::Ascii(values) = &field.value else {
+        return None;
+    };
+    let raw = values.first()?;
+    let dt = exif::DateTime::from_ascii(raw).ok()?;
+    if !(1..=12).contains(&dt.month) || !(1..=31).contains(&dt.day) {
+        return None;
+    }
+    Some(format!(
+        "{:04}-{:02}-{:02}T{:02}:{:02}:{:02}Z",
+        dt.year, dt.month, dt.day, dt.hour, dt.minute, dt.second
+    ))
 }
 
 fn file_mtime_rfc3339(path: &Path) -> Option<String> {
