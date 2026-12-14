@@ -245,10 +245,7 @@ async fn seed_photo_rows(pool: &SqlitePool, count: usize) {
                 library_id: "lib-seed".to_string(),
                 path: format!("/photos/item-{i:04}.jpg"),
                 media_kind: MemoryMediaKind::Photo,
-                taken_at: Some(format!(
-                    "2025-06-{:02}T12:00:00Z",
-                    (i % 28) + 1
-                )),
+                taken_at: Some(format!("2025-06-{:02}T12:00:00Z", (i % 28) + 1)),
                 width: None,
                 height: None,
                 duration_ms: None,
