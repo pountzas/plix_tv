@@ -208,6 +208,7 @@ async fn get_thumbnail_limits_concurrent_ffmpeg_extractions_async() {
                 height: None,
                 duration_ms: None,
             },
+            1,
         )
         .await
         .expect("extra video memory");
@@ -224,6 +225,7 @@ async fn get_thumbnail_limits_concurrent_ffmpeg_extractions_async() {
             height: None,
             duration_ms: None,
         },
+        1,
     )
     .await
     .expect("photo memory");
@@ -340,6 +342,7 @@ async fn get_thumbnail_slow_video_ffmpeg_does_not_hold_generation_permit() {
             height: None,
             duration_ms: None,
         },
+        1,
     )
     .await
     .expect("photo memory");
