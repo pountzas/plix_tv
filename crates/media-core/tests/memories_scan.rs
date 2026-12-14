@@ -285,6 +285,64 @@ async fn scan_memories_ignores_heic_and_heif_files() {
 
 #[cfg(unix)]
 #[tokio::test]
+async fn scan_memories_does_not_prune_after_partial_walk() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let dir = tempfile::tempdir().expect("tempdir");
+    let hidden = dir.path().join("private");
+    std::fs::create_dir(&hidden).expect("mkdir private");
+    let inner_path = hidden.join("inner.jpg");
+    std::fs::copy(fixture_root().join("holiday.jpg"), &inner_path).expect("copy inner");
+
+    let library = ScanLibrary {
+        id: "lib-mem".to_string(),
+        kind: LibraryKind::Memories,
+        path: dir.path().display().to_string(),
+    };
+    let catalog = RecordingCatalog::new();
+    let probe = FakeProbe::new(ProbeResult {
+        container: String::new(),
+        duration_ms: None,
+        video: vec![],
+        audio: vec![],
+        subtitles: vec![],
+    });
+
+    scan_memories_library(&catalog, &library, &probe, None)
+        .await
+        .expect("first scan");
+    {
+        let items = catalog.items.lock().await;
+        assert_eq!(items.len(), 1);
+        assert!(items[0].item.path.ends_with("inner.jpg"));
+    }
+
+    let mut perms = std::fs::metadata(&hidden)
+        .expect("hidden metadata")
+        .permissions();
+    perms.set_mode(0o000);
+    std::fs::set_permissions(&hidden, perms).expect("chmod private");
+
+    scan_memories_library(&catalog, &library, &probe, None)
+        .await
+        .expect("partial rescan");
+
+    let mut restore = std::fs::metadata(&hidden)
+        .expect("hidden metadata")
+        .permissions();
+    restore.set_mode(0o700);
+    std::fs::set_permissions(&hidden, restore).expect("restore private");
+
+    let items = catalog.items.lock().await;
+    assert_eq!(items.len(), 1);
+    assert!(
+        items[0].item.path.ends_with("inner.jpg"),
+        "partial walk must not prune rows under skipped directories"
+    );
+}
+
+#[cfg(unix)]
+#[tokio::test]
 async fn scan_memories_skips_unreadable_subdirectory() {
     use std::os::unix::fs::PermissionsExt;
 
