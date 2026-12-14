@@ -13,12 +13,17 @@ fn thumbnail_gen_permits() -> Arc<Semaphore> {
     Arc::new(Semaphore::new(permits))
 }
 
+fn thumbnail_ffmpeg_permits() -> Arc<Semaphore> {
+    Arc::new(Semaphore::new(2))
+}
+
 #[derive(Clone)]
 pub struct ThumbnailCache {
     dir: Option<PathBuf>,
     /// In-memory fallback when no disk dir (tests without persistence).
     memory: Arc<Mutex<InMemoryThumbnails>>,
     gen_permits: Arc<Semaphore>,
+    ffmpeg_permits: Arc<Semaphore>,
 }
 
 impl Default for ThumbnailCache {
@@ -33,6 +38,7 @@ impl ThumbnailCache {
             dir: None,
             memory: Arc::new(Mutex::new(Vec::new())),
             gen_permits: thumbnail_gen_permits(),
+            ffmpeg_permits: thumbnail_ffmpeg_permits(),
         }
     }
 
@@ -43,11 +49,16 @@ impl ThumbnailCache {
             dir: Some(dir),
             memory: Arc::new(Mutex::new(Vec::new())),
             gen_permits: thumbnail_gen_permits(),
+            ffmpeg_permits: thumbnail_ffmpeg_permits(),
         }
     }
 
     pub fn gen_permits(&self) -> &Semaphore {
         &self.gen_permits
+    }
+
+    pub fn ffmpeg_permits(&self) -> &Semaphore {
+        &self.ffmpeg_permits
     }
 
     pub fn cache_path(&self, cache_key: &str) -> Option<PathBuf> {
