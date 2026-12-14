@@ -131,10 +131,7 @@ pub async fn scan_library_with_progress<P: Probe, C: Catalog>(
     probe: &P,
     on_progress: Option<&(dyn Fn(u32, u32) + Send + Sync)>,
 ) -> Result<ScanSummary, ScanError> {
-    if matches!(
-        library.kind,
-        LibraryKind::Music | LibraryKind::Memories
-    ) {
+    if matches!(library.kind, LibraryKind::Music | LibraryKind::Memories) {
         return Ok(ScanSummary {
             files_seen: 0,
             movies_upserted: 0,

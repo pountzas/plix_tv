@@ -77,9 +77,15 @@ async fn create_memories_library_scan_and_list_items() {
         .await
         .unwrap();
     assert_eq!(scan_response.status(), StatusCode::OK);
-    let scan: serde_json::Value =
-        serde_json::from_slice(&scan_response.into_body().collect().await.unwrap().to_bytes())
-            .unwrap();
+    let scan: serde_json::Value = serde_json::from_slice(
+        &scan_response
+            .into_body()
+            .collect()
+            .await
+            .unwrap()
+            .to_bytes(),
+    )
+    .unwrap();
     assert_eq!(scan["filesSeen"], 2);
     assert_eq!(scan["moviesUpserted"], 0);
 
@@ -93,9 +99,15 @@ async fn create_memories_library_scan_and_list_items() {
         .await
         .unwrap();
     assert_eq!(list_response.status(), StatusCode::OK);
-    let items: serde_json::Value =
-        serde_json::from_slice(&list_response.into_body().collect().await.unwrap().to_bytes())
-            .unwrap();
+    let items: serde_json::Value = serde_json::from_slice(
+        &list_response
+            .into_body()
+            .collect()
+            .await
+            .unwrap()
+            .to_bytes(),
+    )
+    .unwrap();
     let items = items.as_array().expect("array");
     assert_eq!(items.len(), 2);
     let kinds: Vec<_> = items
@@ -122,9 +134,15 @@ async fn create_memories_library_scan_and_list_items() {
         .await
         .unwrap();
     assert_eq!(movies_response.status(), StatusCode::OK);
-    let movies: serde_json::Value =
-        serde_json::from_slice(&movies_response.into_body().collect().await.unwrap().to_bytes())
-            .unwrap();
+    let movies: serde_json::Value = serde_json::from_slice(
+        &movies_response
+            .into_body()
+            .collect()
+            .await
+            .unwrap()
+            .to_bytes(),
+    )
+    .unwrap();
     assert!(movies.as_array().expect("movies").is_empty());
 }
 

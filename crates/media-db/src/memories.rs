@@ -1,6 +1,6 @@
 use media_core::{
-    scan_memories_library, MemoryCatalog, MemoryItemUpsert, MemoryMediaKind, MemoriesScanError,
-    MemoriesScanSummary, Probe, ScanLibrary,
+    scan_memories_library, MemoriesScanError, MemoriesScanSummary, MemoryCatalog, MemoryItemUpsert,
+    MemoryMediaKind, Probe, ScanLibrary,
 };
 use sqlx::SqlitePool;
 
@@ -34,10 +34,7 @@ fn media_kind_from_db(value: &str) -> Result<MemoryMediaKind, DbError> {
     }
 }
 
-pub async fn upsert_memory_item(
-    pool: &SqlitePool,
-    item: &MemoryItemRecord,
-) -> Result<(), DbError> {
+pub async fn upsert_memory_item(pool: &SqlitePool, item: &MemoryItemRecord) -> Result<(), DbError> {
     sqlx::query(
         "INSERT INTO memory_items (
             id, library_id, path, media_kind, taken_at, width, height, duration_ms
@@ -94,7 +91,10 @@ struct PoolMemoryCatalog<'a> {
 }
 
 impl MemoryCatalog for PoolMemoryCatalog<'_> {
-    async fn upsert_memory_item(&self, item: &MemoryItemUpsert) -> Result<(), media_core::CatalogError> {
+    async fn upsert_memory_item(
+        &self,
+        item: &MemoryItemUpsert,
+    ) -> Result<(), media_core::CatalogError> {
         upsert_memory_item(
             self.pool,
             &MemoryItemRecord {

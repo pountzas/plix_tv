@@ -2,8 +2,8 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use media_core::{
-    scan_memories_library, FakeProbe, LibraryKind, MemoryCatalog, MemoryItemUpsert, MemoryMediaKind,
-    ProbeResult, ScanLibrary,
+    scan_memories_library, FakeProbe, LibraryKind, MemoryCatalog, MemoryItemUpsert,
+    MemoryMediaKind, ProbeResult, ScanLibrary,
 };
 use tokio::sync::Mutex;
 
@@ -20,7 +20,10 @@ impl RecordingCatalog {
 }
 
 impl MemoryCatalog for RecordingCatalog {
-    async fn upsert_memory_item(&self, item: &MemoryItemUpsert) -> Result<(), media_core::CatalogError> {
+    async fn upsert_memory_item(
+        &self,
+        item: &MemoryItemUpsert,
+    ) -> Result<(), media_core::CatalogError> {
         self.items.lock().await.push(item.clone());
         Ok(())
     }
@@ -33,8 +36,11 @@ fn fixture_root() -> PathBuf {
 #[tokio::test]
 async fn scan_memories_indexes_photo_and_video_without_movie_parser() {
     let dir = tempfile::tempdir().expect("tempdir");
-    std::fs::copy(fixture_root().join("holiday.jpg"), dir.path().join("holiday.jpg"))
-        .expect("copy jpg");
+    std::fs::copy(
+        fixture_root().join("holiday.jpg"),
+        dir.path().join("holiday.jpg"),
+    )
+    .expect("copy jpg");
     std::fs::copy(fixture_root().join("clip.mp4"), dir.path().join("clip.mp4")).expect("copy mp4");
     std::fs::write(dir.path().join("notes.txt"), b"skip me").expect("txt");
 
@@ -83,8 +89,11 @@ async fn scan_memories_indexes_photo_and_video_without_movie_parser() {
 #[tokio::test]
 async fn scan_memories_is_idempotent_on_rescan() {
     let dir = tempfile::tempdir().expect("tempdir");
-    std::fs::copy(fixture_root().join("holiday.jpg"), dir.path().join("holiday.jpg"))
-        .expect("copy jpg");
+    std::fs::copy(
+        fixture_root().join("holiday.jpg"),
+        dir.path().join("holiday.jpg"),
+    )
+    .expect("copy jpg");
 
     let library = ScanLibrary {
         id: "lib-mem".to_string(),

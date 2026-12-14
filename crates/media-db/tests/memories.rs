@@ -13,9 +13,7 @@ async fn test_pool() -> SqlitePool {
     let options = SqliteConnectOptions::new()
         .filename(&db_path)
         .create_if_missing(true);
-    let pool = SqlitePool::connect_with(options)
-        .await
-        .expect("connect");
+    let pool = SqlitePool::connect_with(options).await.expect("connect");
     sqlx::migrate!("./migrations")
         .run(&pool)
         .await

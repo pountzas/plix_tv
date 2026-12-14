@@ -4,9 +4,9 @@ pub mod capabilities;
 pub mod events;
 pub mod filename;
 pub mod filename_music;
+pub mod memories;
 pub mod metadata;
 pub mod pairing;
-pub mod memories;
 pub mod playback;
 pub mod probe;
 pub mod scan;
@@ -16,11 +16,11 @@ pub use events::DeviceEvent;
 pub use filename::{
     parse_media_file_name, LibraryKind, ParsedEpisode, ParsedMediaName, ParsedMovie,
 };
-pub use memories::{
-    scan_memories_library, stable_memory_item_id, MemoryCatalog, MemoryItemUpsert,
-    MemoryMediaKind, MemoriesScanError, MemoriesScanSummary,
-};
 pub use filename_music::{parse_music_file_name, ParsedTrack};
+pub use memories::{
+    scan_memories_library, stable_memory_item_id, MemoriesScanError, MemoriesScanSummary,
+    MemoryCatalog, MemoryItemUpsert, MemoryMediaKind,
+};
 pub use metadata::{FakeMetadataProvider, MetadataError, MetadataMatch, MetadataProvider};
 pub use pairing::{new_pairing_pin, pin_matches, DeviceKind, PairingError, PairingPin};
 pub use playback::{

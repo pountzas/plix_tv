@@ -132,11 +132,13 @@ fn video_metadata(probe: Option<&ProbeResult>) -> (Option<i32>, Option<i32>, Opt
         return (None, None, None);
     };
     let video = probe.video.first();
-    let width = video.and_then(|v| v.width).map(|w| i32::try_from(w).unwrap_or(0));
-    let height = video.and_then(|v| v.height).map(|h| i32::try_from(h).unwrap_or(0));
-    let duration_ms = probe
-        .duration_ms
-        .and_then(|ms| i64::try_from(ms).ok());
+    let width = video
+        .and_then(|v| v.width)
+        .map(|w| i32::try_from(w).unwrap_or(0));
+    let height = video
+        .and_then(|v| v.height)
+        .map(|h| i32::try_from(h).unwrap_or(0));
+    let duration_ms = probe.duration_ms.and_then(|ms| i64::try_from(ms).ok());
     (width, height, duration_ms)
 }
 
@@ -151,7 +153,9 @@ fn photo_metadata(path: &Path) -> (Option<i32>, Option<i32>, Option<String>) {
 fn exif_taken_at(path: &Path) -> Option<String> {
     let file = std::fs::File::open(path).ok()?;
     let mut bufreader = BufReader::new(file);
-    let exif = exif::Reader::new().read_from_container(&mut bufreader).ok()?;
+    let exif = exif::Reader::new()
+        .read_from_container(&mut bufreader)
+        .ok()?;
     let field = exif
         .get_field(exif::Tag::DateTimeOriginal, exif::In::PRIMARY)
         .or_else(|| exif.get_field(exif::Tag::DateTime, exif::In::PRIMARY))?;
