@@ -3,6 +3,7 @@ pub enum LibraryKind {
     Movies,
     Tv,
     Music,
+    Memories,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

@@ -38,6 +38,7 @@ pub enum LibraryKindDto {
     Movies,
     Tv,
     Music,
+    Memories,
 }
 
 impl From<LibraryKind> for LibraryKindDto {
@@ -46,6 +47,7 @@ impl From<LibraryKind> for LibraryKindDto {
             LibraryKind::Movies => LibraryKindDto::Movies,
             LibraryKind::Tv => LibraryKindDto::Tv,
             LibraryKind::Music => LibraryKindDto::Music,
+            LibraryKind::Memories => LibraryKindDto::Memories,
         }
     }
 }
@@ -56,6 +58,7 @@ impl From<LibraryKindDto> for LibraryKind {
             LibraryKindDto::Movies => LibraryKind::Movies,
             LibraryKindDto::Tv => LibraryKind::Tv,
             LibraryKindDto::Music => LibraryKind::Music,
+            LibraryKindDto::Memories => LibraryKind::Memories,
         }
     }
 }

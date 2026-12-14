@@ -231,6 +231,26 @@ paths:
         '500':
           $ref: '#/components/responses/InternalError'
 
+  /api/memories:
+    get:
+      operationId: listMemories
+      summary: Memories library items (photos and videos)
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Memory items sorted newest first
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/MemoryItemDto'
+        '401':
+          description: Missing or invalid bearer (LAN on)
+        '500':
+          $ref: '#/components/responses/InternalError'
+
   /api/movies:
     get:
       operationId: listMovies
@@ -1071,7 +1091,7 @@ components:
 
     LibraryKind:
       type: string
-      enum: [movies, tv]
+      enum: [movies, tv, music, memories]
 
     LibraryDto:
       type: object
@@ -1152,6 +1172,32 @@ components:
         episodesUpserted:
           type: integer
         tracksUpserted:
+          type: integer
+
+    MemoryMediaKind:
+      type: string
+      enum: [photo, video]
+
+    MemoryItemDto:
+      type: object
+      required: [id, libraryId, path, mediaKind]
+      properties:
+        id:
+          type: string
+        libraryId:
+          type: string
+        path:
+          type: string
+        mediaKind:
+          $ref: '#/components/schemas/MemoryMediaKind'
+        takenAt:
+          type: string
+          format: date-time
+        width:
+          type: integer
+        height:
+          type: integer
+        durationMs:
           type: integer
 
     ArtistDto:

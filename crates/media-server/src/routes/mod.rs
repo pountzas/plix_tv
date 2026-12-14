@@ -7,6 +7,7 @@ pub mod images;
 pub mod libraries;
 pub mod media_detail;
 pub mod media_path;
+pub mod memories;
 pub mod music;
 pub mod pairing;
 pub mod playback;

@@ -1,0 +1,160 @@
+use media_core::{
+    scan_memories_library, MemoriesScanError, MemoriesScanSummary, MemoryCatalog, MemoryItemUpsert,
+    MemoryMediaKind, Probe, ScanLibrary,
+};
+use sqlx::SqlitePool;
+
+use crate::error::DbError;
+use crate::libraries::LibraryRecord;
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MemoryItemRecord {
+    pub id: String,
+    pub library_id: String,
+    pub path: String,
+    pub media_kind: MemoryMediaKind,
+    pub taken_at: Option<String>,
+    pub width: Option<i32>,
+    pub height: Option<i32>,
+    pub duration_ms: Option<i64>,
+}
+
+fn media_kind_to_db(kind: MemoryMediaKind) -> &'static str {
+    match kind {
+        MemoryMediaKind::Photo => "photo",
+        MemoryMediaKind::Video => "video",
+    }
+}
+
+fn media_kind_from_db(value: &str) -> Result<MemoryMediaKind, DbError> {
+    match value {
+        "photo" => Ok(MemoryMediaKind::Photo),
+        "video" => Ok(MemoryMediaKind::Video),
+        other => Err(DbError::InvalidData(format!("memory media kind: {other}"))),
+    }
+}
+
+pub async fn upsert_memory_item(pool: &SqlitePool, item: &MemoryItemRecord) -> Result<(), DbError> {
+    sqlx::query(
+        "INSERT INTO memory_items (
+            id, library_id, path, media_kind, taken_at, width, height, duration_ms
+        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+        ON CONFLICT(library_id, path) DO UPDATE SET
+            media_kind = excluded.media_kind,
+            taken_at = excluded.taken_at,
+            width = excluded.width,
+            height = excluded.height,
+            duration_ms = excluded.duration_ms",
+    )
+    .bind(&item.id)
+    .bind(&item.library_id)
+    .bind(&item.path)
+    .bind(media_kind_to_db(item.media_kind))
+    .bind(&item.taken_at)
+    .bind(item.width)
+    .bind(item.height)
+    .bind(item.duration_ms)
+    .execute(pool)
+    .await?;
+    Ok(())
+}
+
+pub async fn list_memory_items(pool: &SqlitePool) -> Result<Vec<MemoryItemRecord>, DbError> {
+    let rows = sqlx::query_as::<_, MemoryItemRow>(
+        "SELECT id, library_id, path, media_kind, taken_at, width, height, duration_ms
+         FROM memory_items
+         ORDER BY taken_at DESC, path DESC",
+    )
+    .fetch_all(pool)
+    .await?;
+
+    rows.into_iter().map(TryInto::try_into).collect()
+}
+
+pub async fn get_memory_item(
+    pool: &SqlitePool,
+    id: &str,
+) -> Result<Option<MemoryItemRecord>, DbError> {
+    let row = sqlx::query_as::<_, MemoryItemRow>(
+        "SELECT id, library_id, path, media_kind, taken_at, width, height, duration_ms
+         FROM memory_items
+         WHERE id = $1",
+    )
+    .bind(id)
+    .fetch_optional(pool)
+    .await?;
+    row.map(TryInto::try_into).transpose()
+}
+
+struct PoolMemoryCatalog<'a> {
+    pool: &'a SqlitePool,
+}
+
+impl MemoryCatalog for PoolMemoryCatalog<'_> {
+    async fn upsert_memory_item(
+        &self,
+        item: &MemoryItemUpsert,
+    ) -> Result<(), media_core::CatalogError> {
+        upsert_memory_item(
+            self.pool,
+            &MemoryItemRecord {
+                id: item.id.clone(),
+                library_id: item.library_id.clone(),
+                path: item.path.clone(),
+                media_kind: item.media_kind,
+                taken_at: item.taken_at.clone(),
+                width: item.width,
+                height: item.height,
+                duration_ms: item.duration_ms,
+            },
+        )
+        .await
+        .map_err(|e| media_core::CatalogError::Message(e.to_string()))
+    }
+}
+
+pub async fn scan_memories_library_for_record<P: Probe + ?Sized>(
+    pool: &SqlitePool,
+    library: &LibraryRecord,
+    probe: &P,
+    on_progress: Option<&(dyn Fn(u32, u32) + Send + Sync)>,
+) -> Result<MemoriesScanSummary, DbError> {
+    let scan_lib = ScanLibrary {
+        id: library.id.clone(),
+        kind: library.kind,
+        path: library.path.clone(),
+    };
+    let catalog = PoolMemoryCatalog { pool };
+    scan_memories_library(&catalog, &scan_lib, probe, on_progress)
+        .await
+        .map_err(|e: MemoriesScanError| DbError::InvalidData(e.to_string()))
+}
+
+#[derive(sqlx::FromRow)]
+struct MemoryItemRow {
+    id: String,
+    library_id: String,
+    path: String,
+    media_kind: String,
+    taken_at: Option<String>,
+    width: Option<i32>,
+    height: Option<i32>,
+    duration_ms: Option<i64>,
+}
+
+impl TryFrom<MemoryItemRow> for MemoryItemRecord {
+    type Error = DbError;
+
+    fn try_from(row: MemoryItemRow) -> Result<Self, Self::Error> {
+        Ok(MemoryItemRecord {
+            id: row.id,
+            library_id: row.library_id,
+            path: row.path,
+            media_kind: media_kind_from_db(&row.media_kind)?,
+            taken_at: row.taken_at,
+            width: row.width,
+            height: row.height,
+            duration_ms: row.duration_ms,
+        })
+    }
+}
