@@ -138,6 +138,33 @@ class OkHttpPlixApiTest {
     }
 
     @Test
+    fun listMemories_sendsBearerAndDecodesItems() = runTest {
+        tokenStore.save(
+            StoredDevice(
+                baseUrl = "http://localhost",
+                token = "secret-token",
+                deviceId = "dev1",
+                certSha256 = "a".repeat(64),
+            ),
+        )
+        server.enqueue(
+            MockResponse()
+                .setResponseCode(200)
+                .setBody(
+                    """[{"id":"memory:lib:holiday.jpg","libraryId":"lib","path":"/trips/holiday.jpg","mediaKind":"photo","takenAt":"2025-06-01T12:00:00Z"}]""",
+                ),
+        )
+
+        val items = api.listMemories()
+
+        assertEquals("photo", items.single().mediaKind.name.lowercase())
+        val recorded = server.takeRequest()
+        assertEquals("GET", recorded.method)
+        assertEquals("/api/memories", recorded.path)
+        assertEquals("Bearer secret-token", recorded.getHeader("Authorization"))
+    }
+
+    @Test
     fun getMovie_sendsBearerAndDecodesDetail() = runTest {
         tokenStore.save(
             StoredDevice(
