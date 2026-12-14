@@ -1,0 +1,139 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { describe, expect, it, vi } from 'vitest'
+import type { MemoryItemDto, PlixClient } from '../api/types'
+import { MemoriesView } from './MemoriesView'
+
+const memoriesSample: MemoryItemDto[] = [
+  {
+    id: 'photo-1',
+    libraryId: 'lib-mem',
+    path: '/pics/a.jpg',
+    mediaKind: 'photo',
+    takenAt: '2024-06-01T10:00:00Z',
+  },
+  {
+    id: 'video-1',
+    libraryId: 'lib-mem',
+    path: '/pics/b.mp4',
+    mediaKind: 'video',
+    takenAt: '2024-06-02T10:00:00Z',
+  },
+]
+
+function createClient(
+  overrides: Partial<PlixClient> = {},
+): PlixClient {
+  return {
+    listLibraries: vi.fn(),
+    createLibrary: vi.fn(),
+    listMovies: vi.fn(),
+    getMovie: vi.fn(),
+    listShows: vi.fn(),
+    getShow: vi.fn(),
+    listShowEpisodes: vi.fn(),
+    listArtists: vi.fn(),
+    listAlbums: vi.fn(),
+    listTracks: vi.fn(),
+    listMemories: vi.fn().mockResolvedValue(memoriesSample),
+    createPlaybackSession: vi.fn().mockResolvedValue({
+      mode: 'direct_play',
+      url: '/stream/video-1',
+      reason: null,
+    }),
+    scanLibrary: vi.fn(),
+    getLibraryScanStatus: vi.fn(),
+    getContinueWatching: vi.fn(),
+    startPairing: vi.fn(),
+    checkHealth: vi.fn(),
+    listDevices: vi.fn(),
+    deleteDevice: vi.fn(),
+    getServerInfo: vi.fn(),
+    getMovieWatchProviders: vi.fn(),
+    getShowWatchProviders: vi.fn(),
+    ...overrides,
+  }
+}
+
+function renderMemoriesView(
+  client: PlixClient,
+  onPlay = vi.fn(),
+) {
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+  })
+  return render(
+    <QueryClientProvider client={queryClient}>
+      <MemoriesView
+        client={client}
+        baseUrl="http://127.0.0.1:32400"
+        onPlay={onPlay}
+      />
+    </QueryClientProvider>,
+  )
+}
+
+describe('MemoriesView', () => {
+  it('shows month groups and media filters', async () => {
+    renderMemoriesView(createClient())
+
+    expect(await screen.findByRole('heading', { name: 'Memories' })).toBeInTheDocument()
+    expect(screen.getByRole('tab', { name: 'All' })).toBeInTheDocument()
+    expect(screen.getByRole('tab', { name: 'Photos' })).toBeInTheDocument()
+    expect(screen.getByRole('tab', { name: 'Videos' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'June 2024' })).toBeInTheDocument()
+  })
+
+  it('filters the grid to photos only', async () => {
+    renderMemoriesView(createClient())
+
+    await screen.findByRole('heading', { name: 'June 2024' })
+    fireEvent.click(screen.getByRole('tab', { name: 'Photos' }))
+
+    const june = screen.getByRole('region', { name: 'June 2024' })
+    expect(within(june).getByRole('button', { name: /Photo a\.jpg/i })).toBeInTheDocument()
+    expect(
+      within(june).queryByRole('button', { name: /Video b\.mp4/i }),
+    ).not.toBeInTheDocument()
+  })
+
+  it('opens a photo in a lightbox without starting mpv playback', async () => {
+    const createPlaybackSession = vi.fn()
+    const onPlay = vi.fn()
+    renderMemoriesView(createClient({ createPlaybackSession }), onPlay)
+
+    await screen.findByRole('heading', { name: 'June 2024' })
+    fireEvent.click(screen.getByRole('button', { name: /Photo a\.jpg/i }))
+
+    const dialog = await screen.findByRole('dialog', { name: 'Photo preview' })
+    expect(dialog).toHaveAttribute(
+      'open',
+    )
+    expect(createPlaybackSession).not.toHaveBeenCalled()
+    expect(onPlay).not.toHaveBeenCalled()
+  })
+
+  it('plays videos through the desktop player path', async () => {
+    const createPlaybackSession = vi.fn().mockResolvedValue({
+      mode: 'direct_play',
+      url: '/stream/video-1',
+      reason: null,
+    })
+    const onPlay = vi.fn()
+    renderMemoriesView(createClient({ createPlaybackSession }), onPlay)
+
+    await screen.findByRole('heading', { name: 'June 2024' })
+    fireEvent.click(screen.getByRole('button', { name: /Video b\.mp4/i }))
+
+    await waitFor(() => {
+      expect(createPlaybackSession).toHaveBeenCalledWith({
+        mediaId: 'video-1',
+        mediaKind: 'movie',
+      })
+    })
+    expect(onPlay).toHaveBeenCalledTimes(1)
+    expect(onPlay.mock.calls[0]?.[0]).toBe(
+      'http://127.0.0.1:32400/stream/video-1',
+    )
+  })
+})
