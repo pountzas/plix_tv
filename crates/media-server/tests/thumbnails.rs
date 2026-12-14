@@ -185,7 +185,13 @@ async fn get_thumbnail_limits_concurrent_ffmpeg_extractions_async() {
     std::fs::copy(memories_fixture("holiday.jpg"), &photo).expect("copy");
     let first_video = dir.path().join("slow-clip-0.mp4");
     std::fs::copy(memories_fixture("clip.mp4"), &first_video).expect("copy");
-    seed_memory_item(&state, "mem-ffmpeg-cap-0", &first_video, MemoryMediaKind::Video).await;
+    seed_memory_item(
+        &state,
+        "mem-ffmpeg-cap-0",
+        &first_video,
+        MemoryMediaKind::Video,
+    )
+    .await;
     for i in 1..3 {
         let video = dir.path().join(format!("slow-clip-{i}.mp4"));
         std::fs::copy(memories_fixture("clip.mp4"), &video).expect("copy");
