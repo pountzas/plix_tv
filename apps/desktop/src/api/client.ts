@@ -146,7 +146,8 @@ export function createClient(baseUrl: string): PlixClient {
     listMemories: async (): Promise<MemoryItemDto[]> => {
       const items: MemoryItemDto[] = []
       let offset = 0
-      while (true) {
+      let hasMore = true
+      while (hasMore) {
         const response = await fetch(
           memoriesPageUrl(baseUrl, MEMORIES_PAGE_SIZE, offset),
         )
@@ -155,10 +156,10 @@ export function createClient(baseUrl: string): PlixClient {
         }
         const page = (await response.json()) as MemoryItemDto[]
         items.push(...page)
-        if (page.length < MEMORIES_PAGE_SIZE) {
-          break
+        hasMore = page.length >= MEMORIES_PAGE_SIZE
+        if (hasMore) {
+          offset += page.length
         }
-        offset += page.length
       }
       return items
     },

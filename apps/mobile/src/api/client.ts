@@ -208,7 +208,8 @@ export function createClient(opts: {
     listMemories: async (): Promise<MemoryItemDto[]> => {
       const items: MemoryItemDto[] = []
       let offset = 0
-      while (true) {
+      let hasMore = true
+      while (hasMore) {
         const response = await fetchFn(
           memoriesPageUrl(opts.baseUrl, MEMORIES_PAGE_SIZE, offset),
           { headers: authHeaders() },
@@ -218,10 +219,10 @@ export function createClient(opts: {
         }
         const page = (await response.json()) as MemoryItemDto[]
         items.push(...page)
-        if (page.length < MEMORIES_PAGE_SIZE) {
-          break
+        hasMore = page.length >= MEMORIES_PAGE_SIZE
+        if (hasMore) {
+          offset += page.length
         }
-        offset += page.length
       }
       return items
     },
