@@ -1,5 +1,10 @@
-use std::path::PathBuf;
+use std::io::Cursor;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::time::SystemTime;
+
+use exif::experimental::Writer;
+use exif::{Field, In, Tag, Value};
 
 use media_core::{
     scan_memories_library, FakeProbe, LibraryKind, MemoryCatalog, MemoryItemUpsert,
@@ -31,6 +36,46 @@ impl MemoryCatalog for RecordingCatalog {
 
 fn fixture_root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/memories")
+}
+
+fn write_jpeg_with_datetime_original(dest: &Path, base_jpeg: &Path, datetime_original: &str) {
+    let exif_ver = Field {
+        tag: Tag::ExifVersion,
+        ifd_num: In::PRIMARY,
+        value: Value::Undefined(b"0231".to_vec(), 0),
+    };
+    let taken = Field {
+        tag: Tag::DateTimeOriginal,
+        ifd_num: In::PRIMARY,
+        value: Value::Ascii(vec![datetime_original.as_bytes().to_vec()]),
+    };
+    let mut writer = Writer::new();
+    writer.push_field(&exif_ver);
+    writer.push_field(&taken);
+    let mut tiff = Cursor::new(Vec::new());
+    writer.write(&mut tiff, true).expect("write exif");
+    let mut app1_payload = b"Exif\0\0".to_vec();
+    app1_payload.extend_from_slice(&tiff.into_inner());
+    let seg_len = app1_payload.len() + 2;
+    let base = std::fs::read(base_jpeg).expect("read base jpeg");
+    assert!(base.starts_with(&[0xff, 0xd8]), "jpeg SOI");
+    let mut out = vec![0xff, 0xd8];
+    out.extend_from_slice(&[0xff, 0xe1]);
+    out.extend_from_slice(&(u16::try_from(seg_len).expect("segment size") as u16).to_be_bytes());
+    out.extend_from_slice(&app1_payload);
+    out.extend_from_slice(&base[2..]);
+    std::fs::write(dest, out).expect("write jpeg");
+}
+
+fn rfc3339_mtime(path: &Path) -> String {
+    let modified = std::fs::metadata(path)
+        .expect("metadata")
+        .modified()
+        .expect("mtime");
+    let datetime: time::OffsetDateTime = modified.into();
+    datetime
+        .format(&time::format_description::well_known::Rfc3339)
+        .expect("format mtime")
 }
 
 #[tokio::test]
@@ -117,4 +162,60 @@ async fn scan_memories_is_idempotent_on_rescan() {
         .expect("second");
     assert_eq!(second.files_seen, 1);
     assert_eq!(second.items_upserted, 1);
+}
+
+#[tokio::test]
+async fn scan_memories_photo_taken_at_comes_from_exif() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let exif_photo = dir.path().join("dated.jpg");
+    write_jpeg_with_datetime_original(
+        &exif_photo,
+        &fixture_root().join("holiday.jpg"),
+        "2019:07:04 18:30:00",
+    );
+    let no_exif_photo = dir.path().join("holiday.jpg");
+    std::fs::copy(fixture_root().join("holiday.jpg"), &no_exif_photo).expect("copy jpg");
+    let fixed_mtime =
+        SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(1_567_664_400); // 2019-09-05T10:00:00Z
+    std::fs::OpenOptions::new()
+        .write(true)
+        .open(&no_exif_photo)
+        .expect("open for mtime")
+        .set_modified(fixed_mtime)
+        .expect("set mtime");
+    let expected_mtime = rfc3339_mtime(&no_exif_photo);
+
+    let library = ScanLibrary {
+        id: "lib-mem".to_string(),
+        kind: LibraryKind::Memories,
+        path: dir.path().display().to_string(),
+    };
+    let catalog = RecordingCatalog::new();
+    let probe = FakeProbe::new(ProbeResult {
+        container: String::new(),
+        duration_ms: None,
+        video: vec![],
+        audio: vec![],
+        subtitles: vec![],
+    });
+
+    scan_memories_library(&catalog, &library, &probe, None)
+        .await
+        .expect("scan");
+
+    let items = catalog.items.lock().await;
+    assert_eq!(items.len(), 2);
+    let dated = items
+        .iter()
+        .find(|i| i.path.ends_with("dated.jpg"))
+        .expect("dated photo");
+    assert_eq!(
+        dated.taken_at.as_deref(),
+        Some("2019-07-04T18:30:00Z")
+    );
+    let plain = items
+        .iter()
+        .find(|i| i.path.ends_with("holiday.jpg"))
+        .expect("plain photo");
+    assert_eq!(plain.taken_at.as_deref(), Some(expected_mtime.as_str()));
 }
