@@ -24,9 +24,10 @@ internal fun MoviePoster(
     certSha256: String?,
     contentDescription: String,
     modifier: Modifier = Modifier,
+    maxDecodeDimensionPx: Int? = null,
 ) {
-    var bitmap by remember(request) { mutableStateOf<ImageBitmap?>(null) }
-    LaunchedEffect(request, certSha256) {
+    var bitmap by remember(request, maxDecodeDimensionPx) { mutableStateOf<ImageBitmap?>(null) }
+    LaunchedEffect(request, certSha256, maxDecodeDimensionPx) {
         bitmap =
             if (request == null) {
                 null
@@ -34,7 +35,7 @@ internal fun MoviePoster(
                 withContext(Dispatchers.IO) {
                     runCatching {
                         fetchPosterBytes(request, certSha256)
-                            ?.let { BitmapFactory.decodeByteArray(it, 0, it.size) }
+                            ?.let { bytes -> decodePosterBytes(bytes, maxDecodeDimensionPx) }
                             ?.asImageBitmap()
                     }.getOrNull()
                 }
@@ -52,3 +53,13 @@ internal fun MoviePoster(
         Box(modifier = modifier.background(Color.DarkGray))
     }
 }
+
+internal fun decodePosterBytes(
+    bytes: ByteArray,
+    maxDecodeDimensionPx: Int?,
+) =
+    if (maxDecodeDimensionPx != null) {
+        decodeImageBytesForDisplay(bytes, maxDecodeDimensionPx)
+    } else {
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+    }

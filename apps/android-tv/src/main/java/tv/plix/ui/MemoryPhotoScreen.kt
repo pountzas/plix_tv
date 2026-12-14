@@ -1,6 +1,5 @@
 package tv.plix.ui
 
-import android.graphics.BitmapFactory
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -18,6 +17,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.dp
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import kotlinx.coroutines.Dispatchers
@@ -35,10 +37,15 @@ fun MemoryPhotoScreen(
     modifier: Modifier = Modifier,
 ) {
     val request = remember(mediaId, baseUrl, token) { moviePosterRequest(streamUrlPath(mediaId), baseUrl, token) }
-    var bitmap by remember(request) { mutableStateOf<ImageBitmap?>(null) }
+    val configuration = LocalConfiguration.current
+    val maxDecodePx =
+        with(LocalDensity.current) {
+            maxOf(configuration.screenWidthDp, configuration.screenHeightDp).dp.roundToPx()
+        }
+    var bitmap by remember(request, maxDecodePx) { mutableStateOf<ImageBitmap?>(null) }
     var loadFailed by remember(request) { mutableStateOf(false) }
 
-    LaunchedEffect(request, certSha256) {
+    LaunchedEffect(request, certSha256, maxDecodePx) {
         loadFailed = false
         bitmap =
             if (request == null) {
@@ -47,7 +54,7 @@ fun MemoryPhotoScreen(
                 withContext(Dispatchers.IO) {
                     runCatching {
                         fetchPosterBytes(request, certSha256)
-                            ?.let { BitmapFactory.decodeByteArray(it, 0, it.size) }
+                            ?.let { bytes -> decodePosterBytes(bytes, maxDecodePx) }
                             ?.asImageBitmap()
                     }.getOrNull()
                 }

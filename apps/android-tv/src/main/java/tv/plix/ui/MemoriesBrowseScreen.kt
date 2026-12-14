@@ -3,7 +3,6 @@ package tv.plix.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -21,6 +20,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.Card
 import androidx.tv.material3.CardDefaults
@@ -34,8 +34,8 @@ import tv.plix.ui.theme.plixCardGlow
 import tv.plix.ui.theme.plixCardScale
 import tv.plix.ui.theme.plixCardShape
 
-private const val MEMORIES_GRID_COLUMNS = 6
-private val memoryTileSize = 148.dp
+const val MEMORIES_GRID_COLUMNS = 6
+val memoryTileSize = 148.dp
 
 @Composable
 fun MemoriesBrowseScreen(
@@ -48,6 +48,8 @@ fun MemoriesBrowseScreen(
     modifier: Modifier = Modifier,
 ) {
     val sections = remember(items) { groupMemoryItemsByMonth(items) }
+    val lazyEntries =
+        remember(sections) { buildMemoriesBrowseLazyItems(sections, MEMORIES_GRID_COLUMNS) }
     val firstFocus = remember { FocusRequester() }
     val firstItemId = sections.firstOrNull()?.items?.firstOrNull()?.id
     LaunchedEffect(firstItemId) {
@@ -67,21 +69,22 @@ fun MemoriesBrowseScreen(
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
-        verticalArrangement = Arrangement.spacedBy(PlixDesignTokens.SpaceLg.dp),
+        verticalArrangement = Arrangement.spacedBy(PlixDesignTokens.SpaceMd.dp),
         contentPadding =
             PaddingValues(
                 horizontal = PlixSafeInsets.lazyRowHorizontalContentPaddingDp.dp,
             ),
     ) {
-        items(sections, key = { section -> section.label }) { section ->
-            Column(verticalArrangement = Arrangement.spacedBy(PlixDesignTokens.SpaceMd.dp)) {
-                Text(text = section.label, style = MaterialTheme.typography.headlineSmall)
-                section.items.chunked(MEMORIES_GRID_COLUMNS).forEach { row ->
+        items(lazyEntries, key = { entry -> entry.lazyKey }) { entry ->
+            when (entry) {
+                is MemoriesBrowseLazyItem.MonthHeader ->
+                    Text(text = entry.label, style = MaterialTheme.typography.headlineSmall)
+                is MemoriesBrowseLazyItem.TileRow ->
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(PlixDesignTokens.SpaceMd.dp),
                         modifier = Modifier.fillMaxWidth(),
                     ) {
-                        row.forEach { item ->
+                        entry.items.forEach { item ->
                             val requestFocus = item.id == firstItemId
                             MemoryTile(
                                 item = item,
@@ -104,7 +107,6 @@ fun MemoriesBrowseScreen(
                             )
                         }
                     }
-                }
             }
         }
     }
@@ -120,6 +122,7 @@ private fun MemoryTile(
     modifier: Modifier = Modifier,
 ) {
     val title = memoryDisplayTitle(item)
+    val tileDecodePx = with(LocalDensity.current) { memoryTileSize.roundToPx() }
     Card(
         onClick = onClick,
         modifier = modifier.width(memoryTileSize).height(memoryTileSize),
@@ -133,11 +136,18 @@ private fun MemoryTile(
             ),
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
+            val thumbnailRequest =
+                if (isMemoryVideo(item)) {
+                    null
+                } else {
+                    memoryThumbnailRequest(item, baseUrl, token)
+                }
             MoviePoster(
-                request = memoryThumbnailRequest(item, baseUrl, token),
+                request = thumbnailRequest,
                 certSha256 = certSha256,
                 contentDescription = title,
                 modifier = Modifier.width(memoryTileSize).height(memoryTileSize),
+                maxDecodeDimensionPx = if (isMemoryVideo(item)) null else tileDecodePx,
             )
             if (isMemoryVideo(item)) {
                 Box(

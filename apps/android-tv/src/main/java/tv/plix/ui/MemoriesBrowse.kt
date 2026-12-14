@@ -101,7 +101,7 @@ fun encodePathSegment(id: String): String {
             '.'.code,
             '~'.code,
             -> out.append(byte.toInt().toChar())
-            else -> out.append(String.format(java.util.Locale.ROOT, "%%%02X", byte))
+            else -> out.append(String.format(java.util.Locale.ROOT, "%%%02X", byte.toInt() and 0xFF))
         }
     }
     return out.toString()
@@ -113,7 +113,11 @@ fun memoryThumbnailRequest(
     item: MemoryItemDto,
     baseUrl: String,
     token: String,
-): MoviePosterRequest? =
-    moviePosterRequest(streamUrlPath(item.id), baseUrl, token)
+): MoviePosterRequest? {
+    if (isMemoryVideo(item)) {
+        return null
+    }
+    return moviePosterRequest(streamUrlPath(item.id), baseUrl, token)
+}
 
 fun isMemoryVideo(item: MemoryItemDto): Boolean = item.mediaKind == MemoryMediaKind.Video
