@@ -75,6 +75,7 @@ async fn seed_memory_item(
             height: None,
             duration_ms: None,
         },
+        1,
     )
     .await
     .expect("memory item");

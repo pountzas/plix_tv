@@ -1,0 +1,1 @@
+ALTER TABLE memory_items ADD COLUMN seen_at INTEGER;
