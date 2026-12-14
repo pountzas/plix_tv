@@ -112,6 +112,17 @@ class OkHttpPlixApi(
             execute(request) { text -> json.decodeFromString(text) }
         }
 
+    override suspend fun listMemories(): List<MemoryItemDto> =
+        withContext(Dispatchers.IO) {
+            val request =
+                Request.Builder()
+                    .url(joinUrl("/api/memories"))
+                    .get()
+                    .applyAuth()
+                    .build()
+            execute(request) { text -> json.decodeFromString(text) }
+        }
+
     override suspend fun getShow(showId: String): ShowDetailDto =
         withContext(Dispatchers.IO) {
             val request =
