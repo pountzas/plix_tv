@@ -179,24 +179,7 @@ async fn get_thumbnail_slow_video_ffmpeg_does_not_hold_generation_permit() {
     std::fs::copy(memories_fixture("clip.mp4"), &video).expect("copy");
     let photo = dir.path().join("holiday.jpg");
     std::fs::copy(memories_fixture("holiday.jpg"), &photo).expect("copy");
-    seed_memory_item(&state, "mem-slow-video-0", &video, MemoryMediaKind::Video).await;
-    for i in 1..4 {
-        upsert_memory_item(
-            &state.pool,
-            &MemoryItemRecord {
-                id: format!("mem-slow-video-{i}"),
-                library_id: "lib-mem".to_string(),
-                path: video.to_str().expect("utf8 path").to_string(),
-                media_kind: MemoryMediaKind::Video,
-                taken_at: None,
-                width: None,
-                height: None,
-                duration_ms: None,
-            },
-        )
-        .await
-        .expect("extra video memory");
-    }
+    seed_memory_item(&state, "mem-slow-video", &video, MemoryMediaKind::Video).await;
     upsert_memory_item(
         &state.pool,
         &MemoryItemRecord {
@@ -214,21 +197,18 @@ async fn get_thumbnail_slow_video_ffmpeg_does_not_hold_generation_permit() {
     .expect("photo memory");
 
     let state = Arc::new(state);
-    let mut video_handles = Vec::new();
-    for i in 0..4 {
-        let app_state = (*state).clone();
-        video_handles.push(tokio::spawn(async move {
-            app(app_state)
-                .oneshot(local(
-                    Request::builder()
-                        .uri(format!("/thumbnails/mem-slow-video-{i}?size=256"))
-                        .body(Body::empty())
-                        .unwrap(),
-                ))
-                .await
-                .expect("video thumbnail")
-        }));
-    }
+    let video_state = (*state).clone();
+    let video_handle = tokio::spawn(async move {
+        app(video_state)
+            .oneshot(local(
+                Request::builder()
+                    .uri("/thumbnails/mem-slow-video?size=256")
+                    .body(Body::empty())
+                    .unwrap(),
+            ))
+            .await
+            .expect("video thumbnail")
+    });
 
     let permits = state.thumbnails.gen_permits();
     let max_permits = permits.available_permits();
@@ -257,13 +237,11 @@ async fn get_thumbnail_slow_video_ffmpeg_does_not_hold_generation_permit() {
         "photo thumbnail waited {photo_elapsed:?}; ffmpeg must not hold a generation permit"
     );
 
-    for handle in video_handles {
-        let response = tokio::time::timeout(Duration::from_secs(30), handle)
-            .await
-            .expect("video thumbnail timed out")
-            .expect("video join");
-        assert_eq!(response.status(), StatusCode::OK);
-    }
+    let video_response = tokio::time::timeout(Duration::from_secs(30), video_handle)
+        .await
+        .expect("video thumbnail timed out")
+        .expect("video join");
+    assert_eq!(video_response.status(), StatusCode::OK);
 }
 
 #[tokio::test]

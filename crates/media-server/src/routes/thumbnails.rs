@@ -68,6 +68,16 @@ async fn get_thumbnail_inner(
         return Ok(jpeg_response(bytes));
     }
 
+    let video_frame = if item.media_kind == MemoryMediaKind::Video {
+        let ffmpeg = state
+            .thumbnail_ffmpeg_bin
+            .clone()
+            .unwrap_or_else(|| resolve_tool("ffmpeg", bundled_dir().as_deref()));
+        ffmpeg_frame_bytes(&ffmpeg, &path).await
+    } else {
+        None
+    };
+
     let _permit = state
         .thumbnails
         .gen_permits()
@@ -78,16 +88,6 @@ async fn get_thumbnail_inner(
     if let Some(bytes) = state.thumbnails.get(&cache_key) {
         return Ok(jpeg_response(bytes));
     }
-
-    let video_frame = if item.media_kind == MemoryMediaKind::Video {
-        let ffmpeg = state
-            .thumbnail_ffmpeg_bin
-            .clone()
-            .unwrap_or_else(|| resolve_tool("ffmpeg", bundled_dir().as_deref()));
-        ffmpeg_frame_bytes(&ffmpeg, &path).await
-    } else {
-        None
-    };
 
     let media_kind = item.media_kind;
     let path_for_blocking = path.clone();
@@ -244,21 +244,37 @@ fn encode_jpeg(img: &DynamicImage) -> Result<Vec<u8>, ()> {
     Ok(out)
 }
 
+fn thumbnail_ffmpeg_command(ffmpeg: &Path) -> std::process::Command {
+    #[cfg(windows)]
+    {
+        if matches!(
+            ffmpeg.extension().and_then(|e| e.to_str()),
+            Some("cmd" | "bat")
+        ) {
+            let mut cmd = std::process::Command::new("cmd");
+            cmd.arg("/C").arg(ffmpeg);
+            return cmd;
+        }
+    }
+    std::process::Command::new(ffmpeg)
+}
+
 pub async fn ffmpeg_frame_bytes(ffmpeg: &Path, video_path: &Path) -> Option<Vec<u8>> {
-    let run = tokio::process::Command::new(ffmpeg)
-        .args([
-            "-hide_banner",
-            "-loglevel",
-            "error",
-            "-nostdin",
-            "-ss",
-            "0",
-            "-i",
-        ])
-        .arg(video_path)
-        .args(["-vframes", "1", "-f", "image2pipe", "-vcodec", "mjpeg", "-"])
-        .kill_on_drop(true)
-        .output();
+    let mut command = thumbnail_ffmpeg_command(ffmpeg);
+    command.args([
+        "-hide_banner",
+        "-loglevel",
+        "error",
+        "-nostdin",
+        "-ss",
+        "0",
+        "-i",
+    ]);
+    command.arg(video_path);
+    command.args(["-vframes", "1", "-f", "image2pipe", "-vcodec", "mjpeg", "-"]);
+    let mut run = tokio::process::Command::from(command);
+    run.kill_on_drop(true);
+    let run = run.output();
     match tokio::time::timeout(FFMPEG_FRAME_TIMEOUT, run).await {
         Ok(Ok(out)) if out.status.success() && !out.stdout.is_empty() => Some(out.stdout),
         _ => None,
@@ -272,7 +288,7 @@ fn decode_video_frame_bytes(bytes: &[u8]) -> Result<DynamicImage, ()> {
 /// Synchronous ffmpeg frame extract for tests and diagnostics.
 #[allow(clippy::result_unit_err)]
 pub fn extract_video_frame_with(ffmpeg: &Path, video_path: &Path) -> Result<DynamicImage, ()> {
-    let output = std::process::Command::new(ffmpeg)
+    let output = thumbnail_ffmpeg_command(ffmpeg)
         .args([
             "-hide_banner",
             "-loglevel",
