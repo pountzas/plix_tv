@@ -1,5 +1,16 @@
 // fallow-ignore-next-line unused-type -- OpenAPI enum; referenced structurally by LibraryDto.kind
-export type LibraryKindDto = 'movies' | 'tv'
+export type LibraryKindDto = 'movies' | 'tv' | 'music' | 'memories'
+
+export type MemoryItemDto = {
+  id: string
+  libraryId: string
+  path: string
+  mediaKind: 'photo' | 'video'
+  takenAt?: string | null
+  width?: number | null
+  height?: number | null
+  durationMs?: number | null
+}
 
 export type LibraryDto = {
   id: string
@@ -210,6 +221,7 @@ export type PlixClient = {
   ) => Promise<WatchProvidersDto>
   listShowEpisodes: (showId: string) => Promise<EpisodeDto[]>
   listTracks: () => Promise<TrackDto[]>
+  listMemories: () => Promise<MemoryItemDto[]>
   getContinueWatching: () => Promise<ContinueWatchingItemDto[]>
   createPlaybackSession: (
     input: PlaybackSessionRequest,

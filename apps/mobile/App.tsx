@@ -22,6 +22,7 @@ import { DevicesScreen } from './src/screens/DevicesScreen'
 import { SearchScreen } from './src/screens/SearchScreen'
 import { SettingsScreen } from './src/screens/SettingsScreen'
 import { MovieDetailScreen } from './src/screens/MovieDetailScreen'
+import { MemoryPhotoScreen } from './src/screens/MemoryPhotoScreen'
 import { ShowDetailScreen } from './src/screens/ShowDetailScreen'
 import { colors } from './src/theme/tokens'
 import { usePlixFonts } from './src/theme/usePlixFonts'
@@ -90,6 +91,19 @@ export default function App() {
   const openMovie = useCallback((movieId: string, title: string) => {
     dispatch({ type: 'openMovie', movieId, title })
   }, [])
+  const openMemoryPhoto = useCallback((memoryId: string) => {
+    dispatch({ type: 'openMemoryPhoto', memoryId })
+  }, [])
+  const closeMemoryPhoto = useCallback(
+    () => dispatch({ type: 'closeMemoryPhoto' }),
+    [],
+  )
+  const playMemoryVideo = useCallback(
+    (memoryId: string, title: string) => {
+      playMedia(memoryId, 'movie', title)
+    },
+    [playMedia],
+  )
   const playOnTv = useCallback((mediaId: string, mediaKind: MediaKindDto) => {
     dispatch({ type: 'playOnTv', mediaId, mediaKind })
   }, [])
@@ -144,6 +158,8 @@ export default function App() {
                 onPlayOnTv={playOnTv}
                 onOpenMovie={openMovie}
                 onOpenShow={openShow}
+                onOpenMemoryPhoto={openMemoryPhoto}
+                onPlayMemoryVideo={playMemoryVideo}
               />
             ) : screen.tab === 'search' ? (
               <SearchScreen
@@ -181,6 +197,15 @@ export default function App() {
           onNeedPair={goPair}
           onPlay={playMedia}
           onPlayOnTv={playOnTv}
+        />
+      )
+      break
+    case 'memoryPhoto':
+      body = (
+        <MemoryPhotoScreen
+          memoryId={screen.memoryId}
+          onBack={closeMemoryPhoto}
+          onNeedPair={goPair}
         />
       )
       break

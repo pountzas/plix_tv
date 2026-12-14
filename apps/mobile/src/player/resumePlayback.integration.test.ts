@@ -22,6 +22,7 @@ function fakeClient(session: PlaybackSessionResponse): PlixClient {
     },
     getShowWatchProviders: async () => ({ region: 'GR', providers: [] }),
     listShowEpisodes: async () => [],
+    listMemories: async () => [],
     listTracks: async () => [],
     createPlaybackSession: async (body) => {
       requests.push(body)

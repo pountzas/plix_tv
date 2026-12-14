@@ -6,7 +6,7 @@ import type {
   TrackDto,
 } from '../api/types'
 
-export type LibraryTab = 'movies' | 'shows'
+export type LibraryTab = 'movies' | 'shows' | 'memories'
 
 export type EpisodePlayRow = {
   seasonNumber: number

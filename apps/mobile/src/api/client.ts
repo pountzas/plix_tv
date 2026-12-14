@@ -3,6 +3,7 @@ import type {
   DeviceDto,
   EpisodeDto,
   LibraryDto,
+  MemoryItemDto,
   MovieDetailDto,
   MovieDto,
   PairingCompleteResponse,
@@ -189,6 +190,15 @@ export function createClient(opts: {
         throw new Error(`listTracks failed: ${response.status}`)
       }
       return (await response.json()) as TrackDto[]
+    },
+    listMemories: async (): Promise<MemoryItemDto[]> => {
+      const response = await fetchFn(joinUrl(opts.baseUrl, '/api/memories'), {
+        headers: authHeaders(),
+      })
+      if (!response.ok) {
+        throw new Error(`listMemories failed: ${response.status}`)
+      }
+      return (await response.json()) as MemoryItemDto[]
     },
     getContinueWatching: async (): Promise<ContinueWatchingItemDto[]> => {
       const response = await fetchFn(

@@ -348,6 +348,36 @@ test('listLibraries sends Authorization bearer', async () => {
   expect(libraries[0]?.name).toBe('Movies')
 })
 
+test('listMemories sends Authorization bearer', async () => {
+  let url = ''
+  let authHeader: string | null = null
+  const fetchImpl: typeof fetch = async (input, init) => {
+    url = fetchRequestUrl(input)
+    authHeader = new Headers(init?.headers).get('Authorization')
+    return new Response(
+      JSON.stringify([
+        {
+          id: 'mem-holiday',
+          libraryId: 'lib-mem',
+          path: '/photos/holiday.jpg',
+          mediaKind: 'photo',
+          takenAt: '2026-11-28T14:30:00Z',
+        },
+      ]),
+      { status: 200 },
+    )
+  }
+  const client = createClient({
+    baseUrl: 'http://192.168.1.5:32400',
+    fetchImpl,
+    token: 'tok_abc',
+  })
+  const items = await client.listMemories()
+  expect(url).toBe('http://192.168.1.5:32400/api/memories')
+  expect(authHeader).toBe('Bearer tok_abc')
+  expect(items[0]?.mediaKind).toBe('photo')
+})
+
 test('getShow GETs show detail with seasons and resume episode', async () => {
   let url = ''
   let authHeader: string | null = null

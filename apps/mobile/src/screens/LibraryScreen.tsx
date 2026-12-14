@@ -13,6 +13,7 @@ import { StateView } from '../components/StateView'
 import { createClient } from '../api/client'
 import type { MediaKindDto, MovieDto, ShowDto, TrackDto } from '../api/types'
 import { ContinueWatchingRow } from './ContinueWatchingRow'
+import { MemoriesBrowseScreen } from './MemoriesBrowseScreen'
 import { MoviesGrid } from './MoviesGrid'
 import { ShowsGrid } from './ShowsGrid'
 import {
@@ -43,6 +44,8 @@ type LibraryScreenProps = {
   onPlayOnTv: (mediaId: string, mediaKind: MediaKindDto) => void
   onOpenMovie: (movieId: string, title: string) => void
   onOpenShow: (showId: string) => void
+  onOpenMemoryPhoto: (memoryId: string) => void
+  onPlayMemoryVideo: (memoryId: string, title: string) => void
   store?: KeyValueStore
 }
 
@@ -52,6 +55,8 @@ export function LibraryScreen({
   onPlayOnTv,
   onOpenMovie,
   onOpenShow,
+  onOpenMemoryPhoto,
+  onPlayMemoryVideo,
   store,
 }: LibraryScreenProps) {
   const [pairing, setPairing] = useState<StoredPairing | undefined>(undefined)
@@ -155,23 +160,31 @@ export function LibraryScreen({
   const continueItems = continueQuery.data ?? []
 
   const catalogLoading =
-    tab === 'movies' ? moviesQuery.isLoading : showsQuery.isLoading
+    tab === 'memories'
+      ? false
+      : tab === 'movies'
+        ? moviesQuery.isLoading
+        : showsQuery.isLoading
   const catalogOffline =
-    tab === 'movies'
-      ? moviesQuery.isError && isLikelyNetworkError(moviesQuery.error)
-      : showsQuery.isError && isLikelyNetworkError(showsQuery.error)
+    tab === 'memories'
+      ? false
+      : tab === 'movies'
+        ? moviesQuery.isError && isLikelyNetworkError(moviesQuery.error)
+        : showsQuery.isError && isLikelyNetworkError(showsQuery.error)
   const catalogFetchError =
-    tab === 'movies'
-      ? moviesQuery.isError && !catalogOffline
-        ? moviesQuery.error instanceof Error
-          ? moviesQuery.error.message
-          : 'Failed to load movies'
-        : null
-      : showsQuery.isError && !catalogOffline
-        ? showsQuery.error instanceof Error
-          ? showsQuery.error.message
-          : 'Failed to load TV shows'
-        : null
+    tab === 'memories'
+      ? null
+      : tab === 'movies'
+        ? moviesQuery.isError && !catalogOffline
+          ? moviesQuery.error instanceof Error
+            ? moviesQuery.error.message
+            : 'Failed to load movies'
+          : null
+        : showsQuery.isError && !catalogOffline
+          ? showsQuery.error instanceof Error
+            ? showsQuery.error.message
+            : 'Failed to load TV shows'
+          : null
 
   const emptyCopy = libraryEmptyCopy()
   const offlineCopy = libraryOfflineCopy(serverQuery.data?.name ?? 'your PC')
@@ -211,9 +224,22 @@ export function LibraryScreen({
           active={tab === 'shows'}
           onPress={() => { setTab('shows'); }}
         />
+        <LibraryTabButton
+          label="Memories"
+          active={tab === 'memories'}
+          onPress={() => { setTab('memories'); }}
+        />
       </View>
 
-      {continueQuery.isPending ? null : (
+      {tab === 'memories' ? (
+        <MemoriesBrowseScreen
+          pairing={pairing}
+          onOpenPhoto={onOpenMemoryPhoto}
+          onPlayVideo={onPlayMemoryVideo}
+        />
+      ) : null}
+
+      {tab === 'memories' ? null : continueQuery.isPending ? null : (
         <ContinueWatchingRow
           items={continueItems}
           pairing={pairing}
@@ -222,14 +248,14 @@ export function LibraryScreen({
         />
       )}
 
-      {catalogLoading ? (
+      {tab === 'memories' ? null : catalogLoading ? (
         <StateView
           icon={<ActivityIndicator color={colors.accent} />}
           body={libraryLoadingCopy()}
         />
       ) : null}
 
-      {catalogOffline ? (
+      {tab === 'memories' ? null : catalogOffline ? (
         <StateView
           title={offlineCopy.title}
           body={offlineCopy.body}
@@ -240,7 +266,7 @@ export function LibraryScreen({
         />
       ) : null}
 
-      {!catalogLoading && !catalogOffline && catalogFetchError !== null ? (
+      {tab === 'memories' ? null : !catalogLoading && !catalogOffline && catalogFetchError !== null ? (
         <StateView
           title={tab === 'movies' ? "Couldn't load movies" : "Couldn't load TV shows"}
           body={catalogFetchError}
@@ -283,7 +309,7 @@ export function LibraryScreen({
         )
       ) : null}
 
-      {music === null ? null : (
+      {tab === 'memories' || music === null ? null : (
         <View style={styles.musicBlock}>
           <Text style={styles.musicHeading}>{music.heading}</Text>
           {music.titles.map((title, index) => (
@@ -360,7 +386,8 @@ const styles = StyleSheet.create({
     marginBottom: spacing.lg,
   },
   tab: {
-    flex: 1,
+    flexGrow: 1,
+    flexBasis: 0,
     borderRadius: radius.md,
     paddingVertical: spacing.sm,
     paddingHorizontal: spacing.md,
