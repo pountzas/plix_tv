@@ -11,6 +11,7 @@ import { LibraryView } from './views/LibraryView'
 import { ServerDevicesView } from './views/ServerDevicesView'
 import type { AppPathsDto } from './views/SettingsView'
 import { SettingsView } from './views/SettingsView'
+import { MemoriesView } from './views/MemoriesView'
 import { ShowsView } from './views/ShowsView'
 import './App.css'
 
@@ -157,6 +158,13 @@ export function App({
         ) : null}
         {view === 'tv-shows' ? (
           <ShowsView
+            client={plixClient}
+            baseUrl={baseUrl}
+            onPlay={onPlay}
+          />
+        ) : null}
+        {view === 'memories' ? (
+          <MemoriesView
             client={plixClient}
             baseUrl={baseUrl}
             onPlay={onPlay}

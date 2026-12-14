@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import type { LibraryDto, PlixClient, ScanSummaryDto } from '../api/types'
 import { LibrariesView } from './LibrariesView'
@@ -25,6 +25,7 @@ function baseClient(overrides: Partial<PlixClient> = {}): PlixClient {
     listArtists: vi.fn(),
     listAlbums: vi.fn(),
     listTracks: vi.fn(),
+    listMemories: vi.fn().mockResolvedValue([]),
     createPlaybackSession: vi.fn(),
     scanLibrary: vi.fn().mockResolvedValue({
       filesSeen: 132,
@@ -124,6 +125,22 @@ describe('LibrariesView', () => {
 
     resolveScan(summary)
     expect(await screen.findByRole('status')).toHaveTextContent('Films scanned')
+  })
+
+  it('offers Memories in the Kind control beside Music', () => {
+    renderLibrariesView(baseClient())
+
+    const kind = screen.getByLabelText('Kind')
+    expect(kind).toHaveValue('movies')
+    const options = within(kind).getAllByRole('option').map(
+      (option) => option.textContent,
+    )
+    expect(options).toEqual([
+      'Movies',
+      'TV shows',
+      'Music',
+      'Memories',
+    ])
   })
 
   it('shows a toast and last-scan summary after scan', async () => {

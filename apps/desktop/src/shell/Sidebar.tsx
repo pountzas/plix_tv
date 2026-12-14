@@ -37,6 +37,10 @@ export function Sidebar({ client, baseUrl }: SidebarProps) {
     queryKey: ['libraries'],
     queryFn: () => client.listLibraries(),
   })
+  const memoriesQuery = useQuery({
+    queryKey: ['memories'],
+    queryFn: () => client.listMemories(),
+  })
   const healthQuery = useQuery({
     queryKey: ['health', baseUrl],
     queryFn: () => client.checkHealth(),
@@ -55,6 +59,12 @@ export function Sidebar({ client, baseUrl }: SidebarProps) {
       label: 'TV Shows',
       section: 'browse',
       count: showsQuery.data?.length ?? 0,
+    },
+    {
+      id: 'memories',
+      label: 'Memories',
+      section: 'browse',
+      count: memoriesQuery.data?.length ?? 0,
     },
     {
       id: 'libraries',

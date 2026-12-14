@@ -39,6 +39,7 @@ function createFakeClient(overrides: Partial<PlixClient> = {}): PlixClient {
     listArtists: vi.fn().mockResolvedValue([]),
     listAlbums: vi.fn().mockResolvedValue([]),
     listTracks: vi.fn().mockResolvedValue([]),
+    listMemories: vi.fn().mockResolvedValue([]),
     createPlaybackSession: vi.fn(),
     scanLibrary: vi.fn(),
     getLibraryScanStatus: vi.fn(),
@@ -815,5 +816,27 @@ describe('browse and play UI', () => {
     ).toBeTruthy()
     expect(screen.getByText('The Bear')).toBeTruthy()
     expect(screen.getByText('3 seasons')).toBeTruthy()
+  })
+
+  it('opens the Memories browse view from the sidebar', async () => {
+    const client = createFakeClient({
+      listMemories: vi.fn().mockResolvedValue([
+        {
+          id: 'photo-1',
+          libraryId: 'lib-mem',
+          path: '/pics/summer.jpg',
+          mediaKind: 'photo',
+          takenAt: '2024-08-01T09:00:00Z',
+        },
+      ]),
+    })
+    renderApp(client)
+
+    await openSidebarView(/^Memories/)
+
+    expect(await screen.findByRole('heading', { name: 'Memories' })).toBeTruthy()
+    expect(
+      await screen.findByRole('heading', { name: 'August 2024' }),
+    ).toBeTruthy()
   })
 })

@@ -12,6 +12,8 @@ export function libraryKindLabel(kind: LibraryKindDto): string {
       return 'TV shows'
     case 'music':
       return 'Music'
+    case 'memories':
+      return 'Memories'
     default: {
       const unhandled: never = kind
       return unhandled
@@ -42,6 +44,8 @@ export function formatLastScanLine(
   const parts = [`${summary.filesSeen} files seen`]
   if (kind === 'music') {
     parts.push(`${summary.tracksUpserted ?? 0} tracks`)
+  } else if (kind === 'memories') {
+    parts.push(`${summary.filesSeen} items`)
   } else {
     parts.push(`${summary.moviesUpserted} movies`)
     parts.push(`${summary.episodesUpserted} episodes`)
@@ -59,6 +63,8 @@ export function scanToastMessage(
       ? 'Films scanned'
       : kind === 'tv'
         ? 'TV shows scanned'
-        : 'Music scanned'
+        : kind === 'memories'
+          ? 'Memories scanned'
+          : 'Music scanned'
   return `${headline} · ${libraryName} · ${formatLastScanLine(summary, kind)}`
 }
