@@ -118,6 +118,9 @@ class OkHttpPlixApi(
             var offset = 0
             while (true) {
                 val page = fetchMemoriesPage(MEMORIES_PAGE_SIZE, offset)
+                if (page.size > MEMORIES_PAGE_SIZE) {
+                    return@withContext page
+                }
                 results.addAll(page)
                 if (page.size < MEMORIES_PAGE_SIZE) {
                     break

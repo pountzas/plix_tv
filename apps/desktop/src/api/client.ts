@@ -155,6 +155,9 @@ export function createClient(baseUrl: string): PlixClient {
           throw new Error(`listMemories failed: ${response.status}`)
         }
         const page = (await response.json()) as MemoryItemDto[]
+        if (page.length > MEMORIES_PAGE_SIZE) {
+          return page
+        }
         items.push(...page)
         hasMore = page.length >= MEMORIES_PAGE_SIZE
         if (hasMore) {
