@@ -270,6 +270,7 @@ fn decode_video_frame_bytes(bytes: &[u8]) -> Result<DynamicImage, ()> {
 }
 
 /// Synchronous ffmpeg frame extract for tests and diagnostics.
+#[allow(clippy::result_unit_err)]
 pub fn extract_video_frame_with(ffmpeg: &Path, video_path: &Path) -> Result<DynamicImage, ()> {
     let output = std::process::Command::new(ffmpeg)
         .args([
