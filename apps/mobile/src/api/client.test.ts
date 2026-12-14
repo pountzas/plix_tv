@@ -373,7 +373,9 @@ test('listMemories sends Authorization bearer', async () => {
     token: 'tok_abc',
   })
   const items = await client.listMemories()
-  expect(url).toBe('http://192.168.1.5:32400/api/memories')
+  expect(url).toBe(
+    'http://192.168.1.5:32400/api/memories?limit=100&offset=0',
+  )
   expect(authHeader).toBe('Bearer tok_abc')
   expect(items[0]?.mediaKind).toBe('photo')
 })

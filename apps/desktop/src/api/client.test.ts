@@ -69,7 +69,9 @@ describe('PlixClient', () => {
     const memories = await client.listMemories()
 
     expect(memories[0]?.mediaKind).toBe('photo')
-    expect(fetch).toHaveBeenCalledWith('http://127.0.0.1:32400/api/memories')
+    expect(fetch).toHaveBeenCalledWith(
+      'http://127.0.0.1:32400/api/memories?limit=100&offset=0',
+    )
   })
 
   it('listMovies', async () => {
