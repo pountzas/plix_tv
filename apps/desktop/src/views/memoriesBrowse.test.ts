@@ -56,7 +56,9 @@ describe('memoriesBrowse', () => {
     ])
   })
 
-  it('memoryItemStreamPath points at the media server stream route', () => {
-    expect(memoryItemStreamPath('mem%20id')).toBe('/stream/mem%20id')
+  it('memoryItemStreamPath URL-encodes memory ids for stream paths', () => {
+    expect(memoryItemStreamPath('memory:lib-1:/pics/a b.jpg')).toBe(
+      '/stream/memory%3Alib-1%3A%2Fpics%2Fa%20b.jpg',
+    )
   })
 })
