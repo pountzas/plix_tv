@@ -16,6 +16,7 @@ pub mod scan;
 pub mod server;
 pub mod shows;
 pub mod stream;
+pub mod thumbnails;
 pub mod transcode;
 pub mod updates;
 pub mod watch_providers;

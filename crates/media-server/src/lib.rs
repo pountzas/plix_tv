@@ -7,6 +7,7 @@ mod hub;
 mod mdns;
 mod pairing_guard;
 mod poster_cache;
+mod thumbnail_cache;
 mod routes;
 mod scan_registry;
 mod server;
@@ -22,11 +23,13 @@ mod watch_providers;
 pub use app::app;
 pub use artwork::{ArtworkLookup, ArtworkSource, ProviderArtwork};
 pub use config::{
-    default_lan_bind_host, detect_lan_bind_ipv4, poster_dir_for, updates_dir_for, ServerConfig,
+    default_lan_bind_host, detect_lan_bind_ipv4, poster_dir_for, thumbnails_dir_for,
+    updates_dir_for, ServerConfig,
 };
 pub use hub::{DeviceHub, HubError};
 pub use mdns::{advertise_lan, Bonjour, FakeBonjour, MdnsAdvertiser, MdnsError, ServiceInfo};
 pub use poster_cache::PosterCache;
+pub use thumbnail_cache::{thumbnail_cache_key, ThumbnailCache};
 pub use routes::server::API_VERSION;
 pub use scan_registry::LibraryScanRegistry;
 pub use server::{

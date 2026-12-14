@@ -10,6 +10,7 @@ use crate::artwork::ArtworkSource;
 use crate::hub::DeviceHub;
 use crate::pairing_guard::{new_shared_pairing_guard, SharedPairingGuard};
 use crate::poster_cache::PosterCache;
+use crate::thumbnail_cache::ThumbnailCache;
 use crate::scan_registry::LibraryScanRegistry;
 use crate::tmdb::TmdbClient;
 use crate::transcode::{CommandFfmpeg, Ffmpeg, FfmpegSession};
@@ -55,6 +56,7 @@ pub struct AppState {
     pub ffmpeg: Arc<dyn Ffmpeg>,
     pub hls_jobs: HlsJobs,
     pub posters: PosterCache,
+    pub thumbnails: ThumbnailCache,
     pub artwork: Arc<dyn ArtworkSource>,
     pub tmdb: Arc<TmdbClient>,
     pub hw_accel: HwAccel,
@@ -84,6 +86,7 @@ impl AppState {
             ffmpeg: Arc::new(CommandFfmpeg::new()),
             hls_jobs: Arc::new(Mutex::new(HashMap::new())),
             posters: PosterCache::new(),
+            thumbnails: ThumbnailCache::new(),
             artwork: tmdb.clone(),
             tmdb,
             hw_accel: HwAccel::None,
@@ -120,6 +123,10 @@ impl AppState {
             posters: match &cfg.poster_dir {
                 Some(dir) => PosterCache::open(dir),
                 None => PosterCache::new(),
+            },
+            thumbnails: match &cfg.thumbnails_dir {
+                Some(dir) => ThumbnailCache::open(dir),
+                None => ThumbnailCache::new(),
             },
             artwork: tmdb.clone(),
             tmdb,

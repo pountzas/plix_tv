@@ -32,6 +32,7 @@ const REQUIRED_PATHS = new Set([
   '/api/episodes/{id}',
   '/api/episodes/{id}/next',
   '/stream/{id}',
+  '/thumbnails/{id}',
   '/transcode/{sessionId}/master.m3u8',
   '/transcode/{sessionId}/{segment}',
   '/api/pairing/start',
