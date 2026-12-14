@@ -152,4 +152,15 @@ describe('MemoriesView', () => {
     )
   })
 
+  it('shows an error when memories fail to load', async () => {
+    renderMemoriesView(
+      createClient({
+        listMemories: vi.fn().mockRejectedValue(new Error('network')),
+      }),
+    )
+
+    expect(
+      await screen.findByRole('alert', { name: 'Failed to load memories' }),
+    ).toBeInTheDocument()
+  })
 })
