@@ -1,4 +1,6 @@
 use std::io::Cursor;
+use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 use axum::body::Body;
 use axum::http::{Request, StatusCode};
@@ -116,6 +118,152 @@ fn write_landscape_jpeg_with_orientation(dest: &std::path::Path, orientation: u1
 fn jpeg_longest_edge(bytes: &[u8]) -> u32 {
     let img = image::load_from_memory(bytes).expect("decode jpeg");
     img.width().max(img.height())
+}
+
+fn write_tiny_jpeg(path: &std::path::Path) {
+    let img = RgbImage::new(64, 48);
+    let mut raw = Vec::new();
+    let encoder = image::codecs::jpeg::JpegEncoder::new_with_quality(&mut raw, 80);
+    encoder
+        .write_image(
+            img.as_raw(),
+            img.width(),
+            img.height(),
+            image::ExtendedColorType::Rgb8,
+        )
+        .expect("jpeg");
+    std::fs::write(path, raw).expect("write frame jpeg");
+}
+
+fn slow_ffmpeg_stub(
+    dir: &std::path::Path,
+    frame_jpeg: &std::path::Path,
+    delay: Duration,
+) -> std::path::PathBuf {
+    #[cfg(windows)]
+    {
+        let wrapper = dir.join("slow-ffmpeg.cmd");
+        let pings = delay.as_secs().saturating_add(2).max(3);
+        let script = format!(
+            "@echo off\r\nping -n {pings} 127.0.0.1 >nul\r\ntype \"{}\"\r\n",
+            frame_jpeg.display()
+        );
+        std::fs::write(&wrapper, script).expect("slow ffmpeg stub");
+        wrapper
+    }
+    #[cfg(not(windows))]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let wrapper = dir.join("slow-ffmpeg.sh");
+        let script = format!(
+            "#!/bin/sh\nsleep {}\ncat \"{}\"\n",
+            delay.as_secs().max(1),
+            frame_jpeg.display()
+        );
+        std::fs::write(&wrapper, script).expect("slow ffmpeg stub");
+        std::fs::set_permissions(&wrapper, std::fs::Permissions::from_mode(0o755))
+            .expect("chmod slow ffmpeg stub");
+        wrapper
+    }
+}
+
+#[tokio::test]
+async fn get_thumbnail_slow_video_ffmpeg_does_not_hold_generation_permit() {
+    let (mut state, dir) = test_state_with_thumbnails().await;
+    let frame = dir.path().join("frame.jpg");
+    write_tiny_jpeg(&frame);
+    let wrapper = slow_ffmpeg_stub(dir.path(), &frame, Duration::from_secs(3));
+    state.thumbnail_ffmpeg_bin = Some(wrapper);
+
+    let video = dir.path().join("slow-clip.mp4");
+    std::fs::copy(memories_fixture("clip.mp4"), &video).expect("copy");
+    let photo = dir.path().join("holiday.jpg");
+    std::fs::copy(memories_fixture("holiday.jpg"), &photo).expect("copy");
+    seed_memory_item(&state, "mem-slow-video-0", &video, MemoryMediaKind::Video).await;
+    for i in 1..4 {
+        upsert_memory_item(
+            &state.pool,
+            &MemoryItemRecord {
+                id: format!("mem-slow-video-{i}"),
+                library_id: "lib-mem".to_string(),
+                path: video.to_str().expect("utf8 path").to_string(),
+                media_kind: MemoryMediaKind::Video,
+                taken_at: None,
+                width: None,
+                height: None,
+                duration_ms: None,
+            },
+        )
+        .await
+        .expect("extra video memory");
+    }
+    upsert_memory_item(
+        &state.pool,
+        &MemoryItemRecord {
+            id: "mem-photo-while-video".to_string(),
+            library_id: "lib-mem".to_string(),
+            path: photo.to_str().expect("utf8 path").to_string(),
+            media_kind: MemoryMediaKind::Photo,
+            taken_at: None,
+            width: None,
+            height: None,
+            duration_ms: None,
+        },
+    )
+    .await
+    .expect("photo memory");
+
+    let state = Arc::new(state);
+    let mut video_handles = Vec::new();
+    for i in 0..4 {
+        let app_state = (*state).clone();
+        video_handles.push(tokio::spawn(async move {
+            app(app_state)
+                .oneshot(local(
+                    Request::builder()
+                        .uri(format!("/thumbnails/mem-slow-video-{i}?size=256"))
+                        .body(Body::empty())
+                        .unwrap(),
+                ))
+                .await
+                .expect("video thumbnail")
+        }));
+    }
+
+    let permits = state.thumbnails.gen_permits();
+    let max_permits = permits.available_permits();
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    assert_eq!(
+        permits.available_permits(),
+        max_permits,
+        "ffmpeg extraction must not consume thumbnail generation permits"
+    );
+
+    let started = Instant::now();
+    let photo_response = app((*state).clone())
+        .oneshot(local(
+            Request::builder()
+                .uri("/thumbnails/mem-photo-while-video?size=256")
+                .body(Body::empty())
+                .unwrap(),
+        ))
+        .await
+        .expect("photo thumbnail");
+    let photo_elapsed = started.elapsed();
+
+    assert_eq!(photo_response.status(), StatusCode::OK);
+    assert!(
+        photo_elapsed < Duration::from_secs(2),
+        "photo thumbnail waited {photo_elapsed:?}; ffmpeg must not hold a generation permit"
+    );
+
+    for handle in video_handles {
+        let response = tokio::time::timeout(Duration::from_secs(30), handle)
+            .await
+            .expect("video thumbnail timed out")
+            .expect("video join");
+        assert_eq!(response.status(), StatusCode::OK);
+    }
 }
 
 #[tokio::test]
