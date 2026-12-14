@@ -1,6 +1,7 @@
 use std::future::Future;
 use std::io::BufReader;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicI64, Ordering};
 
 use thiserror::Error;
 
@@ -47,6 +48,13 @@ pub trait MemoryCatalog: Send + Sync {
     fn upsert_memory_item(
         &self,
         item: &MemoryItemUpsert,
+        seen_at: i64,
+    ) -> impl Future<Output = Result<(), CatalogError>> + Send;
+
+    fn delete_memory_items_not_seen_since(
+        &self,
+        library_id: &str,
+        seen_at: i64,
     ) -> impl Future<Output = Result<(), CatalogError>> + Send;
 }
 
@@ -60,8 +68,9 @@ pub async fn scan_memories_library<P: Probe + ?Sized, C: MemoryCatalog>(
     probe: &P,
     on_progress: Option<&(dyn Fn(u32, u32) + Send + Sync)>,
 ) -> Result<MemoriesScanSummary, MemoriesScanError> {
+    let scan_started_at = scan_started_at_ms();
     let root = PathBuf::from(&library.path);
-    let files = collect_memory_files(&root)?;
+    let CollectedFiles { files, skipped } = collect_memory_files(&root)?;
     let files_total = u32::try_from(files.len()).unwrap_or(u32::MAX);
     let mut summary = MemoriesScanSummary {
         files_seen: 0,
@@ -82,13 +91,45 @@ pub async fn scan_memories_library<P: Probe + ?Sized, C: MemoryCatalog>(
             continue;
         };
         catalog
-            .upsert_memory_item(&item)
+            .upsert_memory_item(&item, scan_started_at)
             .await
             .map_err(|e| MemoriesScanError::Catalog(e.to_string()))?;
         summary.items_upserted += 1;
     }
 
+    if skipped == 0 {
+        catalog
+            .delete_memory_items_not_seen_since(&library.id, scan_started_at)
+            .await
+            .map_err(|e| MemoriesScanError::Catalog(e.to_string()))?;
+    } else {
+        eprintln!(
+            "memories scan: skipping prune for library {} after partial walk ({skipped} skipped paths)",
+            library.id
+        );
+    }
+
     Ok(summary)
+}
+
+static NEXT_SCAN_STAMP: AtomicI64 = AtomicI64::new(0);
+
+/// Millisecond stamp unique per scan so back-to-back rescans in the same ms still prune.
+fn scan_started_at_ms() -> i64 {
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| i64::try_from(d.as_millis()).unwrap_or(i64::MAX))
+        .unwrap_or(0);
+    loop {
+        let prev = NEXT_SCAN_STAMP.load(Ordering::Relaxed);
+        let stamp = if now > prev { now } else { prev + 1 };
+        if NEXT_SCAN_STAMP
+            .compare_exchange_weak(prev, stamp, Ordering::Relaxed, Ordering::Relaxed)
+            .is_ok()
+        {
+            return stamp;
+        }
+    }
 }
 
 fn inspect_memory_file<P: Probe + ?Sized>(
@@ -181,30 +222,74 @@ fn file_mtime_rfc3339(path: &Path) -> Option<String> {
         .ok()
 }
 
-fn collect_memory_files(root: &Path) -> Result<Vec<PathBuf>, MemoriesScanError> {
-    let mut out = Vec::new();
-    collect_memory_files_rec(root, &mut out)?;
-    out.sort();
-    Ok(out)
+struct CollectedFiles {
+    files: Vec<PathBuf>,
+    skipped: u32,
 }
 
-fn collect_memory_files_rec(dir: &Path, out: &mut Vec<PathBuf>) -> Result<(), MemoriesScanError> {
-    let entries = std::fs::read_dir(dir).map_err(|source| MemoriesScanError::Io {
-        path: dir.display().to_string(),
-        source,
-    })?;
+fn collect_memory_files(root: &Path) -> Result<CollectedFiles, MemoriesScanError> {
+    let mut files = Vec::new();
+    let mut skipped = 0;
+    collect_memory_files_rec(root, root, &mut files, &mut skipped)?;
+    files.sort();
+    Ok(CollectedFiles { files, skipped })
+}
+
+fn collect_memory_files_rec(
+    root: &Path,
+    dir: &Path,
+    out: &mut Vec<PathBuf>,
+    skipped: &mut u32,
+) -> Result<(), MemoriesScanError> {
+    let entries = match std::fs::read_dir(dir) {
+        Ok(entries) => entries,
+        Err(source) => {
+            if dir == root {
+                return Err(MemoriesScanError::Io {
+                    path: dir.display().to_string(),
+                    source,
+                });
+            }
+            eprintln!(
+                "memories scan: skipping unreadable directory {}: {source}",
+                dir.display()
+            );
+            *skipped = skipped.saturating_add(1);
+            return Ok(());
+        }
+    };
     for entry in entries {
-        let entry = entry.map_err(|source| MemoriesScanError::Io {
-            path: dir.display().to_string(),
-            source,
-        })?;
+        let entry = match entry {
+            Ok(entry) => entry,
+            Err(source) => {
+                if dir == root {
+                    return Err(MemoriesScanError::Io {
+                        path: dir.display().to_string(),
+                        source,
+                    });
+                }
+                eprintln!(
+                    "memories scan: skipping unreadable directory {}: {source}",
+                    dir.display()
+                );
+                *skipped = skipped.saturating_add(1);
+                continue;
+            }
+        };
         let path = entry.path();
-        let file_type = entry.file_type().map_err(|source| MemoriesScanError::Io {
-            path: path.display().to_string(),
-            source,
-        })?;
+        let file_type = match entry.file_type() {
+            Ok(file_type) => file_type,
+            Err(source) => {
+                eprintln!(
+                    "memories scan: skipping file with unknown type {}: {source}",
+                    path.display()
+                );
+                *skipped = skipped.saturating_add(1);
+                continue;
+            }
+        };
         if file_type.is_dir() {
-            collect_memory_files_rec(&path, out)?;
+            collect_memory_files_rec(root, &path, out, skipped)?;
         } else if file_type.is_file() && (is_photo_extension(&path) || is_video_extension(&path)) {
             out.push(path);
         }
@@ -218,7 +303,7 @@ fn is_photo_extension(path: &Path) -> bool {
         .is_some_and(|ext| {
             matches!(
                 ext.to_ascii_lowercase().as_str(),
-                "jpg" | "jpeg" | "png" | "webp" | "heic" | "heif"
+                "jpg" | "jpeg" | "png" | "webp"
             )
         })
 }
