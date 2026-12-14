@@ -221,7 +221,7 @@ export function MemoriesBrowseScreen({
         </Text>
       )}
       renderItem={({ item: row }) => (
-        <View style={styles.grid}>
+        <View style={[styles.grid, styles.row]}>
           {row.items.map((item) => (
             <MemoryTile
               key={item.id}
@@ -359,6 +359,9 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: spacing.sm,
+  },
+  row: {
+    marginBottom: spacing.sm,
   },
   cell: {
     width: '31.5%',

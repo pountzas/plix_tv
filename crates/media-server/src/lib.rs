@@ -30,6 +30,7 @@ pub use hub::{DeviceHub, HubError};
 pub use mdns::{advertise_lan, Bonjour, FakeBonjour, MdnsAdvertiser, MdnsError, ServiceInfo};
 pub use poster_cache::PosterCache;
 pub use routes::server::API_VERSION;
+pub use routes::thumbnails::{extract_video_frame_with, is_placeholder_thumbnail_jpeg};
 pub use scan_registry::LibraryScanRegistry;
 pub use server::{
     connect_pool, loopback_addr, parse_lan_enabled, prepare_bind, serve, serve_with, LOOPBACK_BIND,

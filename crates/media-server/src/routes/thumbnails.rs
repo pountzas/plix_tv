@@ -1,5 +1,5 @@
 use std::path::{Path, PathBuf};
-use std::time::UNIX_EPOCH;
+use std::time::{Duration, UNIX_EPOCH};
 
 use axum::body::Body;
 use axum::extract::{Path as AxumPath, Query, State};
@@ -19,10 +19,16 @@ use crate::AppState;
 
 const ALLOWED_SIZES: [u32; 3] = [128, 256, 512];
 const DEFAULT_SIZE: u32 = 256;
+const FFMPEG_FRAME_TIMEOUT: Duration = Duration::from_secs(15);
 
 #[derive(Debug, Deserialize)]
 pub struct ThumbnailQuery {
     size: Option<String>,
+}
+
+struct GeneratedThumbnail {
+    bytes: Vec<u8>,
+    cacheable: bool,
 }
 
 pub async fn get_thumbnail(
@@ -62,18 +68,42 @@ async fn get_thumbnail_inner(
         return Ok(jpeg_response(bytes));
     }
 
+    let _permit = state
+        .thumbnails
+        .gen_permits()
+        .acquire()
+        .await
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+
+    if let Some(bytes) = state.thumbnails.get(&cache_key) {
+        return Ok(jpeg_response(bytes));
+    }
+
+    let video_frame = if item.media_kind == MemoryMediaKind::Video {
+        let ffmpeg = state
+            .thumbnail_ffmpeg_bin
+            .clone()
+            .unwrap_or_else(|| PathBuf::from(resolve_tool("ffmpeg", bundled_dir().as_deref())));
+        ffmpeg_frame_bytes(&ffmpeg, &path).await
+    } else {
+        None
+    };
+
     let media_kind = item.media_kind;
     let path_for_blocking = path.clone();
     let thumbs = state.thumbnails.clone();
 
-    let bytes =
-        spawn_blocking(move || generate_thumbnail_bytes(&path_for_blocking, media_kind, size_px))
-            .await
-            .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
-            .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    let generated = spawn_blocking(move || {
+        generate_thumbnail_bytes(&path_for_blocking, media_kind, size_px, video_frame)
+    })
+    .await
+    .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
+    .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
 
-    thumbs.insert(cache_key, bytes.clone());
-    Ok(jpeg_response(bytes))
+    if generated.cacheable {
+        thumbs.insert(cache_key, generated.bytes.clone());
+    }
+    Ok(jpeg_response(generated.bytes))
 }
 
 fn parse_thumbnail_size(raw: Option<&str>) -> Result<u32, StatusCode> {
@@ -127,14 +157,28 @@ fn generate_thumbnail_bytes(
     path: &Path,
     media_kind: MemoryMediaKind,
     size_px: u32,
-) -> Result<Vec<u8>, ()> {
-    let image = match media_kind {
-        MemoryMediaKind::Photo => decode_photo_thumbnail(path),
-        MemoryMediaKind::Video => extract_video_frame(path),
-    }
-    .unwrap_or_else(|_| placeholder_image());
+    prefetched_video_frame: Option<Vec<u8>>,
+) -> Result<GeneratedThumbnail, ()> {
+    let (image, used_placeholder) = match media_kind {
+        MemoryMediaKind::Photo => match decode_photo_thumbnail(path) {
+            Ok(img) => (img, false),
+            Err(()) => (placeholder_image(), true),
+        },
+        MemoryMediaKind::Video => match prefetched_video_frame.as_deref() {
+            Some(bytes) => match decode_video_frame_bytes(bytes) {
+                Ok(img) => (img, false),
+                Err(()) => (placeholder_image(), true),
+            },
+            None => (placeholder_image(), true),
+        },
+    };
     let fitted = resize_to_fit(image, size_px);
-    encode_jpeg(&fitted)
+    let bytes = encode_jpeg(&fitted)?;
+    let cacheable = match media_kind {
+        MemoryMediaKind::Photo => true,
+        MemoryMediaKind::Video => !used_placeholder,
+    };
+    Ok(GeneratedThumbnail { bytes, cacheable })
 }
 
 fn decode_photo_thumbnail(path: &Path) -> Result<DynamicImage, ()> {
@@ -200,18 +244,66 @@ fn encode_jpeg(img: &DynamicImage) -> Result<Vec<u8>, ()> {
     Ok(out)
 }
 
-fn extract_video_frame(path: &Path) -> Result<DynamicImage, ()> {
-    let ffmpeg = resolve_tool("ffmpeg", bundled_dir().as_deref());
+pub async fn ffmpeg_frame_bytes(ffmpeg: &Path, video_path: &Path) -> Option<Vec<u8>> {
+    let run = tokio::process::Command::new(ffmpeg)
+        .args([
+            "-hide_banner",
+            "-loglevel",
+            "error",
+            "-nostdin",
+            "-ss",
+            "0",
+            "-i",
+        ])
+        .arg(video_path)
+        .args(["-vframes", "1", "-f", "image2pipe", "-vcodec", "mjpeg", "-"])
+        .kill_on_drop(true)
+        .output();
+    match tokio::time::timeout(FFMPEG_FRAME_TIMEOUT, run).await {
+        Ok(Ok(out)) if out.status.success() && !out.stdout.is_empty() => Some(out.stdout),
+        _ => None,
+    }
+}
+
+fn decode_video_frame_bytes(bytes: &[u8]) -> Result<DynamicImage, ()> {
+    image::load_from_memory(bytes).map_err(|_| ())
+}
+
+/// Synchronous ffmpeg frame extract for tests and diagnostics.
+pub fn extract_video_frame_with(ffmpeg: &Path, video_path: &Path) -> Result<DynamicImage, ()> {
     let output = std::process::Command::new(ffmpeg)
-        .args(["-hide_banner", "-loglevel", "error", "-ss", "0", "-i"])
-        .arg(path)
+        .args([
+            "-hide_banner",
+            "-loglevel",
+            "error",
+            "-nostdin",
+            "-ss",
+            "0",
+            "-i",
+        ])
+        .arg(video_path)
         .args(["-vframes", "1", "-f", "image2pipe", "-vcodec", "mjpeg", "-"])
         .output()
         .map_err(|_| ())?;
     if !output.status.success() || output.stdout.is_empty() {
         return Err(());
     }
-    image::load_from_memory(&output.stdout).map_err(|_| ())
+    decode_video_frame_bytes(&output.stdout)
+}
+
+pub fn is_placeholder_thumbnail_jpeg(bytes: &[u8]) -> bool {
+    let Ok(img) = image::load_from_memory(bytes) else {
+        return false;
+    };
+    if img.width() != 128 || img.height() != 128 {
+        return false;
+    }
+    let rgb = img.to_rgb8();
+    let px = rgb.get_pixel(0, 0);
+    const BASE: [u8; 3] = [40, 44, 52];
+    px.0.iter()
+        .zip(BASE.iter())
+        .all(|(actual, expected)| actual.abs_diff(*expected) <= 8)
 }
 
 fn placeholder_image() -> DynamicImage {
@@ -221,6 +313,8 @@ fn placeholder_image() -> DynamicImage {
 
 #[cfg(test)]
 mod tests {
+    use std::path::Path;
+
     use super::{apply_exif_orientation, clamp_allowed_size};
     use image::{DynamicImage, RgbImage};
 
@@ -238,5 +332,14 @@ mod tests {
         let rotated = apply_exif_orientation(wide, 6);
         assert_eq!(rotated.width(), 200);
         assert_eq!(rotated.height(), 400);
+    }
+
+    #[test]
+    fn extract_video_frame_with_missing_binary_fails() {
+        let err = super::extract_video_frame_with(
+            Path::new(r"Z:\__plix_thumbnails_test__\missing-ffmpeg.exe"),
+            Path::new("clip.mp4"),
+        );
+        assert!(err.is_err());
     }
 }

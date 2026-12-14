@@ -2,19 +2,32 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use sha2::{Digest, Sha256};
+use tokio::sync::Semaphore;
 
 type InMemoryThumbnails = Vec<(String, Vec<u8>)>;
 
-#[derive(Clone, Default)]
+fn thumbnail_gen_permits() -> Arc<Semaphore> {
+    let permits = std::thread::available_parallelism()
+        .map_or(2, |n| n.get())
+        .min(4);
+    Arc::new(Semaphore::new(permits))
+}
+
+#[derive(Clone)]
 pub struct ThumbnailCache {
     dir: Option<PathBuf>,
     /// In-memory fallback when no disk dir (tests without persistence).
     memory: Arc<Mutex<InMemoryThumbnails>>,
+    gen_permits: Arc<Semaphore>,
 }
 
 impl ThumbnailCache {
     pub fn new() -> Self {
-        Self::default()
+        Self {
+            dir: None,
+            memory: Arc::new(Mutex::new(Vec::new())),
+            gen_permits: thumbnail_gen_permits(),
+        }
     }
 
     pub fn open(dir: impl Into<PathBuf>) -> Self {
@@ -23,7 +36,12 @@ impl ThumbnailCache {
         Self {
             dir: Some(dir),
             memory: Arc::new(Mutex::new(Vec::new())),
+            gen_permits: thumbnail_gen_permits(),
         }
+    }
+
+    pub fn gen_permits(&self) -> &Semaphore {
+        &self.gen_permits
     }
 
     pub fn cache_path(&self, cache_key: &str) -> Option<PathBuf> {

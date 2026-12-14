@@ -8,7 +8,9 @@ use http_body_util::BodyExt;
 use image::{ImageEncoder, Rgb, RgbImage};
 use media_core::{encode_path_segment, LibraryKind, MemoryMediaKind};
 use media_db::{insert_library, upsert_memory_item, LibraryRecord, MemoryItemRecord};
-use media_server::{app, thumbnail_cache_key, AppState, ThumbnailCache};
+use media_server::{
+    app, is_placeholder_thumbnail_jpeg, thumbnail_cache_key, AppState, ThumbnailCache,
+};
 use sqlx::sqlite::{SqliteConnectOptions, SqlitePool};
 use tower::ServiceExt;
 
@@ -293,6 +295,47 @@ async fn get_thumbnail_video_returns_jpeg() {
     assert_eq!(response.status(), StatusCode::OK);
     let body = response.into_body().collect().await.unwrap().to_bytes();
     assert!(jpeg_longest_edge(&body) <= 256);
+    if which::which("ffmpeg").is_ok() {
+        assert!(
+            !is_placeholder_thumbnail_jpeg(&body),
+            "ffmpeg should extract a real frame when available"
+        );
+    }
+}
+
+#[tokio::test]
+async fn get_thumbnail_video_without_ffmpeg_returns_placeholder_and_skips_cache() {
+    let (mut state, dir) = test_state_with_thumbnails().await;
+    state.thumbnail_ffmpeg_bin = Some(std::path::PathBuf::from(
+        r"Z:\__plix_thumbnails_test__\missing-ffmpeg.exe",
+    ));
+    let video = dir.path().join("clip.mp4");
+    std::fs::copy(memories_fixture("clip.mp4"), &video).expect("copy");
+    seed_memory_item(&state, "mem-video-off", &video, MemoryMediaKind::Video).await;
+
+    let uri = "/thumbnails/mem-video-off?size=256";
+    let first = app(state.clone())
+        .oneshot(local(
+            Request::builder().uri(uri).body(Body::empty()).unwrap(),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(first.status(), StatusCode::OK);
+    let body = first.into_body().collect().await.unwrap().to_bytes();
+    assert!(is_placeholder_thumbnail_jpeg(&body));
+
+    let meta = std::fs::metadata(&video).expect("meta");
+    let key = thumbnail_cache_key(
+        "mem-video-off",
+        256,
+        meta.len(),
+        meta.modified()
+            .unwrap()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_secs() as i64,
+    );
+    assert!(!state.thumbnails.contains(&key));
 }
 
 #[tokio::test]
