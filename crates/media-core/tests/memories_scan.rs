@@ -12,8 +12,14 @@ use media_core::{
 };
 use tokio::sync::Mutex;
 
+#[derive(Clone)]
+struct StoredMemoryItem {
+    item: MemoryItemUpsert,
+    seen_at: i64,
+}
+
 struct RecordingCatalog {
-    items: Arc<Mutex<Vec<MemoryItemUpsert>>>,
+    items: Arc<Mutex<Vec<StoredMemoryItem>>>,
 }
 
 impl RecordingCatalog {
@@ -28,8 +34,30 @@ impl MemoryCatalog for RecordingCatalog {
     async fn upsert_memory_item(
         &self,
         item: &MemoryItemUpsert,
+        seen_at: i64,
     ) -> Result<(), media_core::CatalogError> {
-        self.items.lock().await.push(item.clone());
+        let mut items = self.items.lock().await;
+        if let Some(stored) = items.iter_mut().find(|s| s.item.id == item.id) {
+            stored.item = item.clone();
+            stored.seen_at = seen_at;
+        } else {
+            items.push(StoredMemoryItem {
+                item: item.clone(),
+                seen_at,
+            });
+        }
+        Ok(())
+    }
+
+    async fn delete_memory_items_not_seen_since(
+        &self,
+        library_id: &str,
+        seen_at: i64,
+    ) -> Result<(), media_core::CatalogError> {
+        self.items
+            .lock()
+            .await
+            .retain(|s| s.item.library_id != library_id || s.seen_at >= seen_at);
         Ok(())
     }
 }
@@ -118,17 +146,17 @@ async fn scan_memories_indexes_photo_and_video_without_movie_parser() {
     assert_eq!(items.len(), 2);
     let photo = items
         .iter()
-        .find(|i| i.media_kind == MemoryMediaKind::Photo)
+        .find(|i| i.item.media_kind == MemoryMediaKind::Photo)
         .expect("photo");
-    assert!(photo.width.is_some());
-    assert!(photo.height.is_some());
+    assert!(photo.item.width.is_some());
+    assert!(photo.item.height.is_some());
     let video = items
         .iter()
-        .find(|i| i.media_kind == MemoryMediaKind::Video)
+        .find(|i| i.item.media_kind == MemoryMediaKind::Video)
         .expect("video");
-    assert_eq!(video.duration_ms, Some(12_000));
-    assert_eq!(video.width, Some(1920));
-    assert_eq!(video.height, Some(1080));
+    assert_eq!(video.item.duration_ms, Some(12_000));
+    assert_eq!(video.item.width, Some(1920));
+    assert_eq!(video.item.height, Some(1080));
 }
 
 #[tokio::test]
@@ -206,12 +234,139 @@ async fn scan_memories_photo_taken_at_comes_from_exif() {
     assert_eq!(items.len(), 2);
     let dated = items
         .iter()
-        .find(|i| i.path.ends_with("dated.jpg"))
+        .find(|i| i.item.path.ends_with("dated.jpg"))
         .expect("dated photo");
-    assert_eq!(dated.taken_at.as_deref(), Some("2019-07-04T18:30:00Z"));
+    assert_eq!(dated.item.taken_at.as_deref(), Some("2019-07-04T18:30:00Z"));
     let plain = items
         .iter()
-        .find(|i| i.path.ends_with("holiday.jpg"))
+        .find(|i| i.item.path.ends_with("holiday.jpg"))
         .expect("plain photo");
-    assert_eq!(plain.taken_at.as_deref(), Some(expected_mtime.as_str()));
+    assert_eq!(
+        plain.item.taken_at.as_deref(),
+        Some(expected_mtime.as_str())
+    );
+}
+
+#[tokio::test]
+async fn scan_memories_ignores_heic_and_heif_files() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    std::fs::write(dir.path().join("photo.heic"), b"not-heic").expect("heic");
+    std::fs::write(dir.path().join("photo.heif"), b"not-heif").expect("heif");
+    std::fs::copy(
+        fixture_root().join("holiday.jpg"),
+        dir.path().join("holiday.jpg"),
+    )
+    .expect("copy jpg");
+
+    let library = ScanLibrary {
+        id: "lib-mem".to_string(),
+        kind: LibraryKind::Memories,
+        path: dir.path().display().to_string(),
+    };
+    let catalog = RecordingCatalog::new();
+    let probe = FakeProbe::new(ProbeResult {
+        container: String::new(),
+        duration_ms: None,
+        video: vec![],
+        audio: vec![],
+        subtitles: vec![],
+    });
+
+    let summary = scan_memories_library(&catalog, &library, &probe, None)
+        .await
+        .expect("scan");
+    assert_eq!(summary.files_seen, 1);
+    assert_eq!(summary.items_upserted, 1);
+
+    let items = catalog.items.lock().await;
+    assert_eq!(items.len(), 1);
+    assert!(items[0].item.path.ends_with("holiday.jpg"));
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn scan_memories_skips_unreadable_subdirectory() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let dir = tempfile::tempdir().expect("tempdir");
+    std::fs::copy(
+        fixture_root().join("holiday.jpg"),
+        dir.path().join("top.jpg"),
+    )
+    .expect("copy top");
+    let hidden = dir.path().join("private");
+    std::fs::create_dir(&hidden).expect("mkdir private");
+    std::fs::copy(fixture_root().join("holiday.jpg"), hidden.join("inner.jpg"))
+        .expect("copy inner");
+    let mut perms = std::fs::metadata(&hidden)
+        .expect("hidden metadata")
+        .permissions();
+    perms.set_mode(0o000);
+    std::fs::set_permissions(&hidden, perms).expect("chmod private");
+
+    let library = ScanLibrary {
+        id: "lib-mem".to_string(),
+        kind: LibraryKind::Memories,
+        path: dir.path().display().to_string(),
+    };
+    let catalog = RecordingCatalog::new();
+    let probe = FakeProbe::new(ProbeResult {
+        container: String::new(),
+        duration_ms: None,
+        video: vec![],
+        audio: vec![],
+        subtitles: vec![],
+    });
+
+    let summary = scan_memories_library(&catalog, &library, &probe, None)
+        .await
+        .expect("scan should not fail on unreadable subdirectory");
+    assert_eq!(summary.files_seen, 1);
+    assert_eq!(summary.items_upserted, 1);
+
+    let items = catalog.items.lock().await;
+    assert_eq!(items.len(), 1);
+    assert!(items[0].item.path.ends_with("top.jpg"));
+
+    let mut restore = std::fs::metadata(&hidden)
+        .expect("hidden metadata")
+        .permissions();
+    restore.set_mode(0o700);
+    let _ = std::fs::set_permissions(&hidden, restore);
+}
+
+#[tokio::test]
+async fn scan_memories_prunes_deleted_file_on_rescan() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let photo_path = dir.path().join("holiday.jpg");
+    std::fs::copy(fixture_root().join("holiday.jpg"), &photo_path).expect("copy jpg");
+
+    let library = ScanLibrary {
+        id: "lib-mem".to_string(),
+        kind: LibraryKind::Memories,
+        path: dir.path().display().to_string(),
+    };
+    let catalog = RecordingCatalog::new();
+    let probe = FakeProbe::new(ProbeResult {
+        container: String::new(),
+        duration_ms: None,
+        video: vec![],
+        audio: vec![],
+        subtitles: vec![],
+    });
+
+    scan_memories_library(&catalog, &library, &probe, None)
+        .await
+        .expect("first scan");
+    std::fs::remove_file(&photo_path).expect("delete photo");
+
+    scan_memories_library(&catalog, &library, &probe, None)
+        .await
+        .expect("rescan");
+
+    let items = catalog.items.lock().await;
+    assert!(
+        items.is_empty(),
+        "deleted file should be pruned from the catalog after rescan"
+    );
 }
