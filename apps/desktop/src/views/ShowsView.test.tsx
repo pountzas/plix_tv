@@ -17,6 +17,7 @@ function baseClient(overrides: Partial<PlixClient> = {}): PlixClient {
     listArtists: vi.fn(),
     listAlbums: vi.fn(),
     listTracks: vi.fn(),
+    listMemories: vi.fn(),
     createPlaybackSession: vi.fn(),
     scanLibrary: vi.fn(),
     getLibraryScanStatus: vi.fn(),

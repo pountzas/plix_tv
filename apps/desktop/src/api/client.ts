@@ -5,6 +5,7 @@ import type {
   EpisodeDto,
   LibraryDto,
   LibraryKindDto,
+  MemoryItemDto,
   MovieDto,
   MovieDetailDto,
   ShowDetailDto,
@@ -127,6 +128,13 @@ export function createClient(baseUrl: string): PlixClient {
         throw new Error(`listTracks failed: ${response.status}`)
       }
       return (await response.json()) as TrackDto[]
+    },
+    listMemories: async (): Promise<MemoryItemDto[]> => {
+      const response = await fetch(joinUrl(baseUrl, '/api/memories'))
+      if (!response.ok) {
+        throw new Error(`listMemories failed: ${response.status}`)
+      }
+      return (await response.json()) as MemoryItemDto[]
     },
     createPlaybackSession: async (
       input: PlaybackSessionRequest,

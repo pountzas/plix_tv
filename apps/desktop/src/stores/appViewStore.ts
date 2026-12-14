@@ -3,6 +3,7 @@ import { create } from 'zustand'
 export type AppViewId =
   | 'movies'
   | 'tv-shows'
+  | 'memories'
   | 'libraries'
   | 'server-devices'
   | 'settings'

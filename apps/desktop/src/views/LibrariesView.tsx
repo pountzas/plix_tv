@@ -15,7 +15,12 @@ export type LibrariesViewProps = {
 }
 
 function isLibraryKind(value: string): value is LibraryKindDto {
-  return value === 'movies' || value === 'tv' || value === 'music'
+  return (
+    value === 'movies' ||
+    value === 'tv' ||
+    value === 'music' ||
+    value === 'memories'
+  )
 }
 
 export function LibrariesView({
@@ -68,6 +73,7 @@ export function LibrariesView({
         queryClient.invalidateQueries({ queryKey: ['movies'] }),
         queryClient.invalidateQueries({ queryKey: ['tracks'] }),
         queryClient.invalidateQueries({ queryKey: ['shows'] }),
+        queryClient.invalidateQueries({ queryKey: ['memories'] }),
       ])
     },
     onSettled: () => {
@@ -220,6 +226,7 @@ export function LibrariesView({
                 <option value="movies">Movies</option>
                 <option value="tv">TV shows</option>
                 <option value="music">Music</option>
+                <option value="memories">Memories</option>
               </select>
             </label>
             <div className="library-add-form__actions">

@@ -1,4 +1,15 @@
-export type LibraryKindDto = 'movies' | 'tv' | 'music'
+export type LibraryKindDto = 'movies' | 'tv' | 'music' | 'memories'
+
+export type MemoryItemDto = {
+  id: string
+  libraryId: string
+  path: string
+  mediaKind: 'photo' | 'video'
+  takenAt?: string
+  width?: number
+  height?: number
+  durationMs?: number
+}
 
 export type LibraryDto = {
   id: string
@@ -196,6 +207,7 @@ export type PlixClient = {
   listArtists: () => Promise<ArtistDto[]>
   listAlbums: () => Promise<AlbumDto[]>
   listTracks: () => Promise<TrackDto[]>
+  listMemories: () => Promise<MemoryItemDto[]>
   createPlaybackSession: (
     input: PlaybackSessionRequest,
   ) => Promise<PlaybackSessionResponse>

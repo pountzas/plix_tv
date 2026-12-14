@@ -11,6 +11,33 @@ describe('librariesScanCopy', () => {
     expect(libraryKindLabel('movies')).toBe('Movies')
     expect(libraryKindLabel('tv')).toBe('TV shows')
     expect(libraryKindLabel('music')).toBe('Music')
+    expect(libraryKindLabel('memories')).toBe('Memories')
+  })
+
+  it('formatLastScanLine includes items for memories libraries', () => {
+    expect(
+      formatLastScanLine(
+        {
+          filesSeen: 24,
+          moviesUpserted: 0,
+          episodesUpserted: 0,
+          tracksUpserted: 0,
+        },
+        'memories',
+      ),
+    ).toBe('Last scan: 24 files seen · 24 items')
+  })
+
+  it('scanToastMessage uses the memories headline', () => {
+    const summary = {
+      filesSeen: 5,
+      moviesUpserted: 0,
+      episodesUpserted: 0,
+      tracksUpserted: 0,
+    }
+    expect(scanToastMessage('Trips', 'memories', summary)).toBe(
+      'Memories scanned · Trips · Last scan: 5 files seen · 5 items',
+    )
   })
 
   it('formatLastScanLine includes movies and episodes for video libraries', () => {

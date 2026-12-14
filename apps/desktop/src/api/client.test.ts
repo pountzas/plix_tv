@@ -49,6 +49,29 @@ describe('PlixClient', () => {
     expect(library.kind).toBe('movies')
   })
 
+  it('listMemories', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({
+        ok: true,
+        json: async () => [
+          {
+            id: 'mem-1',
+            libraryId: 'lib-mem',
+            path: '/pics/a.jpg',
+            mediaKind: 'photo',
+          },
+        ],
+      }),
+    )
+
+    const client = createClient('http://127.0.0.1:32400')
+    const memories = await client.listMemories()
+
+    expect(memories[0]?.mediaKind).toBe('photo')
+    expect(fetch).toHaveBeenCalledWith('http://127.0.0.1:32400/api/memories')
+  })
+
   it('listMovies', async () => {
     vi.stubGlobal(
       'fetch',
