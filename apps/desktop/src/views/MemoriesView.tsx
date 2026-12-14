@@ -41,7 +41,13 @@ function MemoriesTile({
         <img className="memories-tile__thumb" src={thumbUrl} alt="" />
       ) : (
         <span className="memories-tile__video">
-          <img className="memories-tile__thumb" src={thumbUrl} alt="" />
+          <video
+            className="memories-tile__thumb"
+            src={thumbUrl}
+            preload="metadata"
+            muted
+            playsInline
+          />
           <span className="memories-tile__badge" aria-hidden>
             ▶
           </span>
