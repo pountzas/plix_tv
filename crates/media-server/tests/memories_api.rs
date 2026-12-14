@@ -147,6 +147,96 @@ async fn create_memories_library_scan_and_list_items() {
 }
 
 #[tokio::test]
+async fn list_memories_without_query_returns_every_item() {
+    let fixture = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../media-core/tests/fixtures/memories");
+    let dir = tempfile::tempdir().expect("tempdir");
+    std::fs::copy(fixture.join("holiday.jpg"), dir.path().join("holiday.jpg")).expect("jpg");
+    std::fs::copy(fixture.join("clip.mp4"), dir.path().join("clip.mp4")).expect("mp4");
+    std::fs::copy(fixture.join("holiday.jpg"), dir.path().join("second.jpg")).expect("jpg2");
+
+    let library_id = "lib-memories-page".to_string();
+    let probe = Arc::new(FakeProbe::new(ProbeResult {
+        container: "mp4".to_string(),
+        duration_ms: Some(5_000),
+        video: vec![VideoStream {
+            index: 0,
+            codec: "h264".to_string(),
+            width: Some(1280),
+            height: Some(720),
+        }],
+        audio: vec![],
+        subtitles: vec![],
+    }));
+    let state = test_state_with_probe(probe).await;
+    insert_library(
+        &state.pool,
+        &LibraryRecord {
+            id: library_id.clone(),
+            name: "Trips".to_string(),
+            kind: LibraryKind::Memories,
+            path: dir.path().display().to_string(),
+        },
+    )
+    .await
+    .expect("insert");
+
+    let scan_response = app(state.clone())
+        .oneshot(local(
+            Request::builder()
+                .method("POST")
+                .uri(format!("/api/libraries/{library_id}/scan"))
+                .body(Body::empty())
+                .unwrap(),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(scan_response.status(), StatusCode::OK);
+
+    let list_response = app(state.clone())
+        .oneshot(local(
+            Request::builder()
+                .uri("/api/memories")
+                .body(Body::empty())
+                .unwrap(),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(list_response.status(), StatusCode::OK);
+    let items: serde_json::Value = serde_json::from_slice(
+        &list_response
+            .into_body()
+            .collect()
+            .await
+            .unwrap()
+            .to_bytes(),
+    )
+    .unwrap();
+    assert_eq!(items.as_array().expect("array").len(), 3);
+
+    let page_response = app(state)
+        .oneshot(local(
+            Request::builder()
+                .uri("/api/memories?limit=1&offset=1")
+                .body(Body::empty())
+                .unwrap(),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(page_response.status(), StatusCode::OK);
+    let page: serde_json::Value = serde_json::from_slice(
+        &page_response
+            .into_body()
+            .collect()
+            .await
+            .unwrap()
+            .to_bytes(),
+    )
+    .unwrap();
+    assert_eq!(page.as_array().expect("page").len(), 1);
+}
+
+#[tokio::test]
 async fn post_libraries_accepts_memories_kind() {
     let state = test_state_with_probe(Arc::new(FakeProbe::new(ProbeResult {
         container: String::new(),
