@@ -34,17 +34,22 @@ fn media_kind_from_db(value: &str) -> Result<MemoryMediaKind, DbError> {
     }
 }
 
-pub async fn upsert_memory_item(pool: &SqlitePool, item: &MemoryItemRecord) -> Result<(), DbError> {
+pub async fn upsert_memory_item(
+    pool: &SqlitePool,
+    item: &MemoryItemRecord,
+    seen_at: i64,
+) -> Result<(), DbError> {
     sqlx::query(
         "INSERT INTO memory_items (
-            id, library_id, path, media_kind, taken_at, width, height, duration_ms
-        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+            id, library_id, path, media_kind, taken_at, width, height, duration_ms, seen_at
+        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
         ON CONFLICT(library_id, path) DO UPDATE SET
             media_kind = excluded.media_kind,
             taken_at = excluded.taken_at,
             width = excluded.width,
             height = excluded.height,
-            duration_ms = excluded.duration_ms",
+            duration_ms = excluded.duration_ms,
+            seen_at = excluded.seen_at",
     )
     .bind(&item.id)
     .bind(&item.library_id)
@@ -54,6 +59,22 @@ pub async fn upsert_memory_item(pool: &SqlitePool, item: &MemoryItemRecord) -> R
     .bind(item.width)
     .bind(item.height)
     .bind(item.duration_ms)
+    .bind(seen_at)
+    .execute(pool)
+    .await?;
+    Ok(())
+}
+
+pub async fn delete_memory_items_not_seen_since(
+    pool: &SqlitePool,
+    library_id: &str,
+    seen_at: i64,
+) -> Result<(), DbError> {
+    sqlx::query(
+        "DELETE FROM memory_items WHERE library_id = $1 AND (seen_at IS NULL OR seen_at < $2)",
+    )
+    .bind(library_id)
+    .bind(seen_at)
     .execute(pool)
     .await?;
     Ok(())
@@ -94,6 +115,7 @@ impl MemoryCatalog for PoolMemoryCatalog<'_> {
     async fn upsert_memory_item(
         &self,
         item: &MemoryItemUpsert,
+        seen_at: i64,
     ) -> Result<(), media_core::CatalogError> {
         upsert_memory_item(
             self.pool,
@@ -107,9 +129,20 @@ impl MemoryCatalog for PoolMemoryCatalog<'_> {
                 height: item.height,
                 duration_ms: item.duration_ms,
             },
+            seen_at,
         )
         .await
         .map_err(|e| media_core::CatalogError::Message(e.to_string()))
+    }
+
+    async fn delete_memory_items_not_seen_since(
+        &self,
+        library_id: &str,
+        seen_at: i64,
+    ) -> Result<(), media_core::CatalogError> {
+        delete_memory_items_not_seen_since(self.pool, library_id, seen_at)
+            .await
+            .map_err(|e| media_core::CatalogError::Message(e.to_string()))
     }
 }
 

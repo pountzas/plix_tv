@@ -69,6 +69,7 @@ async fn memory_items_list_newest_first() {
             height: Some(200),
             duration_ms: None,
         },
+        1,
     )
     .await
     .expect("older");
@@ -84,6 +85,7 @@ async fn memory_items_list_newest_first() {
             height: Some(400),
             duration_ms: None,
         },
+        1,
     )
     .await
     .expect("newer");

@@ -47,6 +47,13 @@ pub trait MemoryCatalog: Send + Sync {
     fn upsert_memory_item(
         &self,
         item: &MemoryItemUpsert,
+        seen_at: i64,
+    ) -> impl Future<Output = Result<(), CatalogError>> + Send;
+
+    fn delete_memory_items_not_seen_since(
+        &self,
+        library_id: &str,
+        seen_at: i64,
     ) -> impl Future<Output = Result<(), CatalogError>> + Send;
 }
 
@@ -60,6 +67,7 @@ pub async fn scan_memories_library<P: Probe + ?Sized, C: MemoryCatalog>(
     probe: &P,
     on_progress: Option<&(dyn Fn(u32, u32) + Send + Sync)>,
 ) -> Result<MemoriesScanSummary, MemoriesScanError> {
+    let scan_started_at = scan_started_at_ms();
     let root = PathBuf::from(&library.path);
     let files = collect_memory_files(&root)?;
     let files_total = u32::try_from(files.len()).unwrap_or(u32::MAX);
@@ -82,13 +90,25 @@ pub async fn scan_memories_library<P: Probe + ?Sized, C: MemoryCatalog>(
             continue;
         };
         catalog
-            .upsert_memory_item(&item)
+            .upsert_memory_item(&item, scan_started_at)
             .await
             .map_err(|e| MemoriesScanError::Catalog(e.to_string()))?;
         summary.items_upserted += 1;
     }
 
+    catalog
+        .delete_memory_items_not_seen_since(&library.id, scan_started_at)
+        .await
+        .map_err(|e| MemoriesScanError::Catalog(e.to_string()))?;
+
     Ok(summary)
+}
+
+fn scan_started_at_ms() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| i64::try_from(d.as_millis()).unwrap_or(i64::MAX))
+        .unwrap_or(0)
 }
 
 fn inspect_memory_file<P: Probe + ?Sized>(
@@ -183,28 +203,62 @@ fn file_mtime_rfc3339(path: &Path) -> Option<String> {
 
 fn collect_memory_files(root: &Path) -> Result<Vec<PathBuf>, MemoriesScanError> {
     let mut out = Vec::new();
-    collect_memory_files_rec(root, &mut out)?;
+    collect_memory_files_rec(root, root, &mut out)?;
     out.sort();
     Ok(out)
 }
 
-fn collect_memory_files_rec(dir: &Path, out: &mut Vec<PathBuf>) -> Result<(), MemoriesScanError> {
-    let entries = std::fs::read_dir(dir).map_err(|source| MemoriesScanError::Io {
-        path: dir.display().to_string(),
-        source,
-    })?;
+fn collect_memory_files_rec(
+    root: &Path,
+    dir: &Path,
+    out: &mut Vec<PathBuf>,
+) -> Result<(), MemoriesScanError> {
+    let entries = match std::fs::read_dir(dir) {
+        Ok(entries) => entries,
+        Err(source) => {
+            if dir == root {
+                return Err(MemoriesScanError::Io {
+                    path: dir.display().to_string(),
+                    source,
+                });
+            }
+            eprintln!(
+                "memories scan: skipping unreadable directory {}: {source}",
+                dir.display()
+            );
+            return Ok(());
+        }
+    };
     for entry in entries {
-        let entry = entry.map_err(|source| MemoriesScanError::Io {
-            path: dir.display().to_string(),
-            source,
-        })?;
+        let entry = match entry {
+            Ok(entry) => entry,
+            Err(source) => {
+                if dir == root {
+                    return Err(MemoriesScanError::Io {
+                        path: dir.display().to_string(),
+                        source,
+                    });
+                }
+                eprintln!(
+                    "memories scan: skipping unreadable directory {}: {source}",
+                    dir.display()
+                );
+                continue;
+            }
+        };
         let path = entry.path();
-        let file_type = entry.file_type().map_err(|source| MemoriesScanError::Io {
-            path: path.display().to_string(),
-            source,
-        })?;
+        let file_type = match entry.file_type() {
+            Ok(file_type) => file_type,
+            Err(source) => {
+                eprintln!(
+                    "memories scan: skipping file with unknown type {}: {source}",
+                    path.display()
+                );
+                continue;
+            }
+        };
         if file_type.is_dir() {
-            collect_memory_files_rec(&path, out)?;
+            collect_memory_files_rec(root, &path, out)?;
         } else if file_type.is_file() && (is_photo_extension(&path) || is_video_extension(&path)) {
             out.push(path);
         }
@@ -218,7 +272,7 @@ fn is_photo_extension(path: &Path) -> bool {
         .is_some_and(|ext| {
             matches!(
                 ext.to_ascii_lowercase().as_str(),
-                "jpg" | "jpeg" | "png" | "webp" | "heic" | "heif"
+                "jpg" | "jpeg" | "png" | "webp"
             )
         })
 }
