@@ -70,7 +70,7 @@ pub async fn scan_memories_library<P: Probe + ?Sized, C: MemoryCatalog>(
 ) -> Result<MemoriesScanSummary, MemoriesScanError> {
     let scan_started_at = scan_started_at_ms();
     let root = PathBuf::from(&library.path);
-    let files = collect_memory_files(&root)?;
+    let CollectedFiles { files, skipped } = collect_memory_files(&root)?;
     let files_total = u32::try_from(files.len()).unwrap_or(u32::MAX);
     let mut summary = MemoriesScanSummary {
         files_seen: 0,
@@ -97,10 +97,17 @@ pub async fn scan_memories_library<P: Probe + ?Sized, C: MemoryCatalog>(
         summary.items_upserted += 1;
     }
 
-    catalog
-        .delete_memory_items_not_seen_since(&library.id, scan_started_at)
-        .await
-        .map_err(|e| MemoriesScanError::Catalog(e.to_string()))?;
+    if skipped == 0 {
+        catalog
+            .delete_memory_items_not_seen_since(&library.id, scan_started_at)
+            .await
+            .map_err(|e| MemoriesScanError::Catalog(e.to_string()))?;
+    } else {
+        eprintln!(
+            "memories scan: skipping prune for library {} after partial walk ({skipped} skipped paths)",
+            library.id
+        );
+    }
 
     Ok(summary)
 }
@@ -215,17 +222,24 @@ fn file_mtime_rfc3339(path: &Path) -> Option<String> {
         .ok()
 }
 
-fn collect_memory_files(root: &Path) -> Result<Vec<PathBuf>, MemoriesScanError> {
-    let mut out = Vec::new();
-    collect_memory_files_rec(root, root, &mut out)?;
-    out.sort();
-    Ok(out)
+struct CollectedFiles {
+    files: Vec<PathBuf>,
+    skipped: u32,
+}
+
+fn collect_memory_files(root: &Path) -> Result<CollectedFiles, MemoriesScanError> {
+    let mut files = Vec::new();
+    let mut skipped = 0;
+    collect_memory_files_rec(root, root, &mut files, &mut skipped)?;
+    files.sort();
+    Ok(CollectedFiles { files, skipped })
 }
 
 fn collect_memory_files_rec(
     root: &Path,
     dir: &Path,
     out: &mut Vec<PathBuf>,
+    skipped: &mut u32,
 ) -> Result<(), MemoriesScanError> {
     let entries = match std::fs::read_dir(dir) {
         Ok(entries) => entries,
@@ -240,6 +254,7 @@ fn collect_memory_files_rec(
                 "memories scan: skipping unreadable directory {}: {source}",
                 dir.display()
             );
+            *skipped = skipped.saturating_add(1);
             return Ok(());
         }
     };
@@ -257,6 +272,7 @@ fn collect_memory_files_rec(
                     "memories scan: skipping unreadable directory {}: {source}",
                     dir.display()
                 );
+                *skipped = skipped.saturating_add(1);
                 continue;
             }
         };
@@ -268,11 +284,12 @@ fn collect_memory_files_rec(
                     "memories scan: skipping file with unknown type {}: {source}",
                     path.display()
                 );
+                *skipped = skipped.saturating_add(1);
                 continue;
             }
         };
         if file_type.is_dir() {
-            collect_memory_files_rec(root, &path, out)?;
+            collect_memory_files_rec(root, &path, out, skipped)?;
         } else if file_type.is_file() && (is_photo_extension(&path) || is_video_extension(&path)) {
             out.push(path);
         }
