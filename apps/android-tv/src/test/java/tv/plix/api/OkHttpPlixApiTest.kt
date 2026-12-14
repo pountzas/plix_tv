@@ -160,8 +160,75 @@ class OkHttpPlixApiTest {
         assertEquals("photo", items.single().mediaKind.name.lowercase())
         val recorded = server.takeRequest()
         assertEquals("GET", recorded.method)
-        assertEquals("limit=100&offset=0", recorded.requestUrl!!.query)
+        assertEquals("/api/memories", recorded.requestUrl!!.encodedPath)
+        assertEquals("limit=100&offset=0", recorded.requestUrl.query)
         assertEquals("Bearer secret-token", recorded.getHeader("Authorization"))
+    }
+
+    @Test
+    fun listMemories_fetchesSecondPageWhenFirstIsFull() = runTest {
+        tokenStore.save(
+            StoredDevice(
+                baseUrl = "http://localhost",
+                token = "secret-token",
+                deviceId = "dev1",
+                certSha256 = "a".repeat(64),
+            ),
+        )
+        val firstJson = buildString {
+            append('[')
+            repeat(100) { index ->
+                if (index > 0) append(',')
+                append(
+                    """{"id":"mem-$index","libraryId":"lib","path":"/p/$index.jpg","mediaKind":"photo"}""",
+                )
+            }
+            append(']')
+        }
+        server.enqueue(MockResponse().setResponseCode(200).setBody(firstJson))
+        server.enqueue(
+            MockResponse()
+                .setResponseCode(200)
+                .setBody(
+                    """[{"id":"mem-100","libraryId":"lib","path":"/p/100.jpg","mediaKind":"photo"}]""",
+                ),
+        )
+
+        val items = api.listMemories()
+
+        assertEquals(101, items.size)
+        val first = server.takeRequest()
+        assertEquals("limit=100&offset=0", first.requestUrl!!.query)
+        val second = server.takeRequest()
+        assertEquals("limit=100&offset=100", second.requestUrl!!.query)
+    }
+
+    @Test
+    fun listMemories_returnsLegacyOversizedPageWithoutLooping() = runTest {
+        tokenStore.save(
+            StoredDevice(
+                baseUrl = "http://localhost",
+                token = "secret-token",
+                deviceId = "dev1",
+                certSha256 = "a".repeat(64),
+            ),
+        )
+        val legacyJson = buildString {
+            append('[')
+            repeat(150) { index ->
+                if (index > 0) append(',')
+                append(
+                    """{"id":"mem-$index","libraryId":"lib","path":"/p/$index.jpg","mediaKind":"photo"}""",
+                )
+            }
+            append(']')
+        }
+        server.enqueue(MockResponse().setResponseCode(200).setBody(legacyJson))
+
+        val items = api.listMemories()
+
+        assertEquals(150, items.size)
+        assertEquals(1, server.requestCount)
     }
 
     @Test

@@ -74,6 +74,63 @@ describe('PlixClient', () => {
     )
   })
 
+  it('listMemories loads two paginated requests', async () => {
+    const photo = {
+      id: 'mem-1',
+      libraryId: 'lib-mem',
+      path: '/pics/a.jpg',
+      mediaKind: 'photo' as const,
+    }
+    const firstPage = Array.from({ length: 100 }, (_, index) => ({
+      ...photo,
+      id: `mem-${index}`,
+    }))
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockImplementation(async (url: string) => {
+        if (url.endsWith('offset=0')) {
+          return { ok: true, json: async () => firstPage }
+        }
+        if (url.endsWith('offset=100')) {
+          return { ok: true, json: async () => [{ ...photo, id: 'mem-100' }] }
+        }
+        throw new Error(`unexpected url ${url}`)
+      }),
+    )
+
+    const client = createClient('http://127.0.0.1:32400')
+    const memories = await client.listMemories()
+
+    expect(memories).toHaveLength(101)
+    expect(fetch).toHaveBeenCalledTimes(2)
+    expect(fetch).toHaveBeenNthCalledWith(
+      2,
+      'http://127.0.0.1:32400/api/memories?limit=100&offset=100',
+    )
+  })
+
+  it('listMemories stops on legacy oversized response', async () => {
+    const legacyPage = Array.from({ length: 150 }, (_, index) => ({
+      id: `mem-${index}`,
+      libraryId: 'lib-mem',
+      path: `/pics/${index}.jpg`,
+      mediaKind: 'photo' as const,
+    }))
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({
+        ok: true,
+        json: async () => legacyPage,
+      }),
+    )
+
+    const client = createClient('http://127.0.0.1:32400')
+    const memories = await client.listMemories()
+
+    expect(memories).toHaveLength(150)
+    expect(fetch).toHaveBeenCalledTimes(1)
+  })
+
   it('listMovies', async () => {
     vi.stubGlobal(
       'fetch',
