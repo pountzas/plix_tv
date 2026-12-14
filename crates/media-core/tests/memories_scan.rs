@@ -175,8 +175,7 @@ async fn scan_memories_photo_taken_at_comes_from_exif() {
     );
     let no_exif_photo = dir.path().join("holiday.jpg");
     std::fs::copy(fixture_root().join("holiday.jpg"), &no_exif_photo).expect("copy jpg");
-    let fixed_mtime =
-        SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(1_567_664_400); // 2019-09-05T10:00:00Z
+    let fixed_mtime = SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(1_567_664_400); // 2019-09-05T10:00:00Z
     std::fs::OpenOptions::new()
         .write(true)
         .open(&no_exif_photo)
@@ -209,10 +208,7 @@ async fn scan_memories_photo_taken_at_comes_from_exif() {
         .iter()
         .find(|i| i.path.ends_with("dated.jpg"))
         .expect("dated photo");
-    assert_eq!(
-        dated.taken_at.as_deref(),
-        Some("2019-07-04T18:30:00Z")
-    );
+    assert_eq!(dated.taken_at.as_deref(), Some("2019-07-04T18:30:00Z"));
     let plain = items
         .iter()
         .find(|i| i.path.ends_with("holiday.jpg"))
