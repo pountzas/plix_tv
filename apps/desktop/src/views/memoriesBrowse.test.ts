@@ -4,6 +4,7 @@ import {
   filterMemoriesByKind,
   groupMemoriesByMonth,
   memoryItemStreamPath,
+  memoryItemThumbnailPath,
 } from './memoriesBrowse'
 
 const sampleMemories: MemoryItemDto[] = [
@@ -59,6 +60,12 @@ describe('memoriesBrowse', () => {
   it('memoryItemStreamPath URL-encodes memory ids for stream paths', () => {
     expect(memoryItemStreamPath('memory:lib-1:/pics/a b.jpg')).toBe(
       '/stream/memory%3Alib-1%3A%2Fpics%2Fa%20b.jpg',
+    )
+  })
+
+  it('memoryItemThumbnailPath URL-encodes memory ids for thumbnail paths', () => {
+    expect(memoryItemThumbnailPath('memory:lib-1:/pics/a b.jpg')).toBe(
+      '/thumbnails/memory%3Alib-1%3A%2Fpics%2Fa%20b.jpg?size=256',
     )
   })
 })
