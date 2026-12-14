@@ -8,6 +8,7 @@ import {
   filterMemoriesByKind,
   groupMemoriesByMonth,
   memoryItemStreamPath,
+  memoryItemThumbnailPath,
   memoryTileLabel,
   type MemoryMediaFilter,
 } from './memoriesBrowse'
@@ -27,7 +28,10 @@ function MemoriesTile({
   baseUrl: string
   onSelect: (item: MemoryItemDto) => void
 }) {
-  const thumbUrl = joinStreamUrl(baseUrl, memoryItemStreamPath(item.id))
+  const thumbUrl =
+    item.mediaKind === 'photo'
+      ? joinStreamUrl(baseUrl, memoryItemThumbnailPath(item.id))
+      : joinStreamUrl(baseUrl, memoryItemStreamPath(item.id))
   const label = memoryTileLabel(item)
 
   return (

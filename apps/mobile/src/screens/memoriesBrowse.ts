@@ -17,6 +17,8 @@ export function memoriesEmptyCopy(): { title: string; body: string } {
   }
 }
 
+const MEMORY_THUMBNAIL_SIZE = 256
+
 export function memoryStreamSource(
   memoryId: string,
   pairing: { baseUrl: string; token: string },
@@ -25,6 +27,18 @@ export function memoryStreamSource(
   const id = encodeURIComponent(memoryId)
   return {
     uri: `${base}/stream/${id}`,
+    headers: { Authorization: `Bearer ${pairing.token}` },
+  }
+}
+
+export function memoryThumbnailSource(
+  memoryId: string,
+  pairing: { baseUrl: string; token: string },
+): { uri: string; headers: { Authorization: string } } {
+  const base = pairing.baseUrl.replace(/\/$/, '')
+  const id = encodeURIComponent(memoryId)
+  return {
+    uri: `${base}/thumbnails/${id}?size=${MEMORY_THUMBNAIL_SIZE}`,
     headers: { Authorization: `Bearer ${pairing.token}` },
   }
 }

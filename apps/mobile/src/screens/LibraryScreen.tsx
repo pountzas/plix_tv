@@ -208,11 +208,10 @@ export function LibraryScreen({
 
   const serverName = serverQuery.data?.name ?? 'Library server'
 
-  return (
-    <ScrollView style={styles.container} contentContainerStyle={styles.content}>
+  const libraryHeader = (
+    <>
       <Text style={styles.screenTitle}>Library</Text>
       <Text style={styles.serverName}>{serverName}</Text>
-
       <View style={styles.tabRow}>
         <LibraryTabButton
           label="Movies"
@@ -230,16 +229,27 @@ export function LibraryScreen({
           onPress={() => { setTab('memories'); }}
         />
       </View>
+    </>
+  )
 
-      {tab === 'memories' ? (
+  if (tab === 'memories') {
+    return (
+      <View style={[styles.container, styles.memoriesLayout]}>
+        <View style={styles.memoriesHeader}>{libraryHeader}</View>
         <MemoriesBrowseScreen
           pairing={pairing}
           onOpenPhoto={onOpenMemoryPhoto}
           onPlayVideo={onPlayMemoryVideo}
         />
-      ) : null}
+      </View>
+    )
+  }
 
-      {tab === 'memories' ? null : continueQuery.isPending ? null : (
+  return (
+    <ScrollView style={styles.container} contentContainerStyle={styles.content}>
+      {libraryHeader}
+
+      {continueQuery.isPending ? null : (
         <ContinueWatchingRow
           items={continueItems}
           pairing={pairing}
@@ -248,14 +258,14 @@ export function LibraryScreen({
         />
       )}
 
-      {tab === 'memories' ? null : catalogLoading ? (
+      {catalogLoading ? (
         <StateView
           icon={<ActivityIndicator color={colors.accent} />}
           body={libraryLoadingCopy()}
         />
       ) : null}
 
-      {tab === 'memories' ? null : catalogOffline ? (
+      {catalogOffline ? (
         <StateView
           title={offlineCopy.title}
           body={offlineCopy.body}
@@ -266,7 +276,7 @@ export function LibraryScreen({
         />
       ) : null}
 
-      {tab === 'memories' ? null : !catalogLoading && !catalogOffline && catalogFetchError !== null ? (
+      {!catalogLoading && !catalogOffline && catalogFetchError !== null ? (
         <StateView
           title={tab === 'movies' ? "Couldn't load movies" : "Couldn't load TV shows"}
           body={catalogFetchError}
@@ -309,7 +319,7 @@ export function LibraryScreen({
         )
       ) : null}
 
-      {tab === 'memories' || music === null ? null : (
+      {music === null ? null : (
         <View style={styles.musicBlock}>
           <Text style={styles.musicHeading}>{music.heading}</Text>
           {music.titles.map((title, index) => (
@@ -359,6 +369,13 @@ const styles = StyleSheet.create({
   content: {
     padding: spacing.lg,
     paddingBottom: spacing.xxl,
+  },
+  memoriesLayout: {
+    padding: spacing.lg,
+    paddingBottom: spacing.lg,
+  },
+  memoriesHeader: {
+    marginBottom: spacing.sm,
   },
   centered: {
     flex: 1,

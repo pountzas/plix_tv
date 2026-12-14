@@ -109,6 +109,9 @@ fun encodePathSegment(id: String): String {
 
 fun streamUrlPath(mediaId: String): String = "/stream/${encodePathSegment(mediaId)}"
 
+fun memoryThumbnailPath(mediaId: String, sizePx: Int = 256): String =
+    "/thumbnails/${encodePathSegment(mediaId)}?size=$sizePx"
+
 fun memoryThumbnailRequest(
     item: MemoryItemDto,
     baseUrl: String,
@@ -117,7 +120,7 @@ fun memoryThumbnailRequest(
     if (isMemoryVideo(item)) {
         return null
     }
-    return moviePosterRequest(streamUrlPath(item.id), baseUrl, token)
+    return moviePosterRequest(memoryThumbnailPath(item.id), baseUrl, token)
 }
 
 fun isMemoryVideo(item: MemoryItemDto): Boolean = item.mediaKind == MemoryMediaKind.Video
