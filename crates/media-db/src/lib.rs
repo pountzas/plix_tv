@@ -6,6 +6,7 @@ pub mod error;
 pub mod libraries;
 pub mod library_scans;
 pub mod media_info;
+pub mod memories;
 pub mod music;
 pub mod progress;
 pub mod watch_providers;
@@ -30,6 +31,10 @@ pub use library_scans::{
 pub use media_info::{
     get_media_info, replace_streams_for_file, AudioStreamRecord, MediaInfo, SubtitleStreamRecord,
     VideoStreamRecord,
+};
+pub use memories::{
+    get_memory_item, list_memory_items, scan_memories_library_for_record, upsert_memory_item,
+    MemoryItemRecord,
 };
 pub use music::{
     get_album, get_artist_by_name, get_track_by_title, list_albums, list_artists, list_tracks,

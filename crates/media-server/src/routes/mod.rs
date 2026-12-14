@@ -5,6 +5,7 @@ pub mod events;
 pub mod health;
 pub mod images;
 pub mod libraries;
+pub mod memories;
 pub mod media_detail;
 pub mod media_path;
 pub mod music;

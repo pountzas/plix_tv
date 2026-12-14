@@ -163,7 +163,12 @@ test('openapi documents Slice 1–3 routes with shared DTO schemas', () => {
     'positionMs',
   ])
 
-  assert.deepEqual(schemas.LibraryKind?.enum?.sort(), ['movies', 'tv'])
+  assert.deepEqual(schemas.LibraryKind?.enum?.sort(), [
+    'memories',
+    'movies',
+    'music',
+    'tv',
+  ])
   assert.deepEqual(schemas.DeviceKind?.enum?.sort(), ['desktop', 'phone', 'tv'])
 
   const progressPath = doc.paths['/api/progress/{mediaId}']

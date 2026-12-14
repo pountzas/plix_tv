@@ -10,9 +10,9 @@ use media_core::{
     ScanSummary,
 };
 use media_db::{
-    get_library, get_library_scan, get_show, list_movies, list_shows, scan_music_library,
-    set_movie_tmdb_id_if_null, set_show_tmdb_id_if_null, upsert_library_scan, LibraryRecord,
-    LibraryScanRecord,
+    get_library, get_library_scan, get_show, list_movies, list_shows, scan_memories_library_for_record,
+    scan_music_library, set_movie_tmdb_id_if_null, set_show_tmdb_id_if_null, upsert_library_scan,
+    LibraryRecord, LibraryScanRecord,
 };
 use serde::{Deserialize, Serialize};
 use time::format_description::well_known::Rfc3339;
@@ -262,6 +262,33 @@ async fn run_library_scan(
             movies_upserted: 0,
             episodes_upserted: 0,
             tracks_upserted: tracks,
+        })
+    } else if library.kind == LibraryKind::Memories {
+        let pool = state.pool.clone();
+        let progress_library_id = library_id.clone();
+        let probe = state.probe.clone();
+        let registry_for_progress = registry.clone();
+        let on_progress = move |seen: u32, total: u32| {
+            registry_for_progress.set_progress(&progress_library_id, seen, total);
+        };
+        let summary = scan_memories_library_for_record(
+            &pool,
+            &library,
+            probe.as_ref(),
+            Some(&on_progress),
+        )
+        .await
+        .map_err(|err| {
+            guard
+                .registry()
+                .record_error(&library_id, err.to_string());
+            StatusCode::INTERNAL_SERVER_ERROR
+        })?;
+        Ok(ScanSummaryDto {
+            files_seen: summary.files_seen,
+            movies_upserted: 0,
+            episodes_upserted: 0,
+            tracks_upserted: 0,
         })
     } else {
         let scan_lib = ScanLibrary {
