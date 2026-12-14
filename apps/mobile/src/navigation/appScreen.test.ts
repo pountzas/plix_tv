@@ -89,6 +89,40 @@ test('playOnTv opens remote and hides tab bar', () => {
   expect(shouldShowTabBar(next)).toBe(false)
 })
 
+test('openMemoryPhoto opens full-view photo and remembers the library tab', () => {
+  const library: AppScreen = { name: 'main', tab: 'library' }
+  expect(
+    reduceAppScreen(library, {
+      type: 'openMemoryPhoto',
+      memoryId: 'mem-holiday',
+    }),
+  ).toEqual({
+    name: 'memoryPhoto',
+    memoryId: 'mem-holiday',
+    returnTab: 'library',
+  })
+  expect(
+    shouldShowTabBar(
+      reduceAppScreen(library, {
+        type: 'openMemoryPhoto',
+        memoryId: 'mem-holiday',
+      }),
+    ),
+  ).toBe(false)
+})
+
+test('closeMemoryPhoto returns to the tab that opened the photo', () => {
+  const photo: AppScreen = {
+    name: 'memoryPhoto',
+    memoryId: 'mem-holiday',
+    returnTab: 'library',
+  }
+  expect(reduceAppScreen(photo, { type: 'closeMemoryPhoto' })).toEqual({
+    name: 'main',
+    tab: 'library',
+  })
+})
+
 test('goLibrary from player returns to library tab', () => {
   const player: AppScreen = {
     name: 'player',
