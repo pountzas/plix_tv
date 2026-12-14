@@ -22,6 +22,8 @@ interface PlixApi {
 
     suspend fun listShows(): List<ShowDto>
 
+    suspend fun listMemories(): List<MemoryItemDto>
+
     suspend fun getShow(showId: String): ShowDetailDto
 
     suspend fun listContinueWatching(): List<ContinueWatchingItemDto>
