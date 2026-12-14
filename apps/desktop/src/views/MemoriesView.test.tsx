@@ -103,7 +103,7 @@ describe('MemoriesView', () => {
 
     await screen.findByRole('heading', { name: 'June 2024' })
     const tile = screen.getByRole('button', { name: /Video b\.mp4/i })
-    const preview = within(tile).getByRole('video', { hidden: true })
+    const preview = within(tile).getByLabelText('Video b.mp4 preview')
     expect(preview).toHaveAttribute(
       'src',
       `http://127.0.0.1:32400${memoryItemStreamPath('memory:lib-mem:/pics/b.mp4')}`,
@@ -160,7 +160,7 @@ describe('MemoriesView', () => {
     )
 
     expect(
-      await screen.findByRole('alert', { name: 'Failed to load memories' }),
-    ).toBeInTheDocument()
+      await screen.findByText('Failed to load memories'),
+    ).toHaveAttribute('role', 'alert')
   })
 })

@@ -47,6 +47,7 @@ function MemoriesTile({
             preload="metadata"
             muted
             playsInline
+            aria-label={`${label} preview`}
           />
           <span className="memories-tile__badge" aria-hidden>
             ▶
