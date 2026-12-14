@@ -2,6 +2,7 @@ import { expect, test } from 'vitest'
 import type { LibraryDto, MemoryItemDto } from '../api/types'
 import {
   filterMemoriesByLibrary,
+  formatMemoryVideoDuration,
   memoriesLibraries,
   memoriesLoadingCopy,
   memoriesMonthSections,
@@ -38,8 +39,8 @@ test('memoryStreamSource points at the authenticated stream URL', () => {
 })
 
 test('memoryMonthKey groups by calendar month in UTC', () => {
-  expect(memoryMonthKey('2026-11-28T14:30:00Z', photo.id)).toBe('2026-11')
-  expect(memoryMonthKey(null, photo.id)).toBe('unknown')
+  expect(memoryMonthKey('2026-11-28T14:30:00Z')).toBe('2026-11')
+  expect(memoryMonthKey(null)).toBe('unknown')
 })
 
 test('monthSectionHeading formats month and year', () => {
@@ -82,4 +83,10 @@ test('memoryPlayTitle prefers takenAt date for accessibility', () => {
 
 test('memoriesLoadingCopy describes the browse fetch', () => {
   expect(memoriesLoadingCopy()).toBe('Loading memories…')
+})
+
+test('formatMemoryVideoDuration formats mm:ss', () => {
+  expect(formatMemoryVideoDuration(12_000)).toBe('0:12')
+  expect(formatMemoryVideoDuration(125_000)).toBe('2:05')
+  expect(formatMemoryVideoDuration(null)).toBe('')
 })
