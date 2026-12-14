@@ -82,5 +82,5 @@ export function groupMemoriesByMonth(
 }
 
 export function memoryItemStreamPath(id: string): string {
-  return `/stream/${id}`
+  return `/stream/${encodeURIComponent(id)}`
 }
