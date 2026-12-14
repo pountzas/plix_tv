@@ -24,7 +24,6 @@ import {
   memoriesLoadingCopy,
   memoriesMonthSections,
   memoryPlayTitle,
-  memoryStreamSource,
   memoryThumbnailSource,
 } from './memoriesBrowse'
 
