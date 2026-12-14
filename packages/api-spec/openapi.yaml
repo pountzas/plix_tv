@@ -235,8 +235,26 @@ paths:
     get:
       operationId: listMemories
       summary: Memories library items (photos and videos)
+      description: |
+        Returns memory items newest first. Omit `limit` and `offset` to receive the full list (legacy behaviour).
+        Pass either or both query parameters to page through results.
       security:
         - bearerAuth: []
+      parameters:
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+        - name: offset
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 0
+            default: 0
       responses:
         '200':
           description: Memory items sorted newest first
