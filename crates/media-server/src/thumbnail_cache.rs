@@ -3,11 +3,13 @@ use std::sync::{Arc, Mutex};
 
 use sha2::{Digest, Sha256};
 
+type InMemoryThumbnails = Vec<(String, Vec<u8>)>;
+
 #[derive(Clone, Default)]
 pub struct ThumbnailCache {
     dir: Option<PathBuf>,
     /// In-memory fallback when no disk dir (tests without persistence).
-    memory: Arc<Mutex<Vec<(String, Vec<u8>)>>>,
+    memory: Arc<Mutex<InMemoryThumbnails>>,
 }
 
 impl ThumbnailCache {
