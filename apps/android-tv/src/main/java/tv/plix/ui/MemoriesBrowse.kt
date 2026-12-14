@@ -1,37 +1,60 @@
 package tv.plix.ui
 
-import java.time.Instant
-import java.time.YearMonth
-import java.time.ZoneOffset
-import java.time.format.DateTimeFormatter
-import java.util.Locale
 import tv.plix.api.MemoryItemDto
 import tv.plix.api.MemoryMediaKind
 
 data class MemoryMonthSection(
     val label: String,
-    val yearMonth: YearMonth?,
+    val sortKey: String?,
     val items: List<MemoryItemDto>,
 )
 
-private val monthYearFormatter =
-    DateTimeFormatter.ofPattern("MMMM yyyy", Locale.US)
+private val monthNames =
+    arrayOf(
+        "January",
+        "February",
+        "March",
+        "April",
+        "May",
+        "June",
+        "July",
+        "August",
+        "September",
+        "October",
+        "November",
+        "December",
+    )
+
+private val yearMonthPrefix = Regex("""^(\d{4})-(\d{2})""")
+
+internal fun memoryMonthKey(takenAt: String?): String? {
+    if (takenAt.isNullOrBlank()) {
+        return null
+    }
+    val match = yearMonthPrefix.find(takenAt) ?: return null
+    val month = match.groupValues[2].toIntOrNull() ?: return null
+    if (month !in 1..12) {
+        return null
+    }
+    return "${match.groupValues[1]}-${match.groupValues[2]}"
+}
+
+internal fun memoryMonthLabel(yearMonthKey: String): String {
+    val parts = yearMonthKey.split("-")
+    val year = parts[0]
+    val month = parts[1].toInt()
+    return "${monthNames[month - 1]} $year"
+}
 
 fun groupMemoryItemsByMonth(items: List<MemoryItemDto>): List<MemoryMonthSection> {
-    val dated = mutableListOf<Pair<YearMonth, MemoryItemDto>>()
+    val dated = mutableListOf<Pair<String, MemoryItemDto>>()
     val undated = mutableListOf<MemoryItemDto>()
     for (item in items) {
-        val takenAt = item.takenAt
-        val instant =
-            if (takenAt.isNullOrBlank()) {
-                null
-            } else {
-                runCatching { Instant.parse(takenAt) }.getOrNull()
-            }
-        if (instant == null) {
+        val key = memoryMonthKey(item.takenAt)
+        if (key == null) {
             undated += item
         } else {
-            dated += YearMonth.from(instant.atZone(ZoneOffset.UTC)) to item
+            dated += key to item
         }
     }
     val grouped =
@@ -41,8 +64,8 @@ fun groupMemoryItemsByMonth(items: List<MemoryItemDto>): List<MemoryMonthSection
             .sortedByDescending { (month, _) -> month }
             .map { (month, monthItems) ->
                 MemoryMonthSection(
-                    label = monthYearFormatter.format(month),
-                    yearMonth = month,
+                    label = memoryMonthLabel(month),
+                    sortKey = month,
                     items = monthItems,
                 )
             }
@@ -52,7 +75,7 @@ fun groupMemoryItemsByMonth(items: List<MemoryItemDto>): List<MemoryMonthSection
         grouped +
             MemoryMonthSection(
                 label = "Unknown date",
-                yearMonth = null,
+                sortKey = null,
                 items = undated,
             )
     }
