@@ -9,6 +9,7 @@ import {
   memoryMonthKey,
   memoryPlayTitle,
   memoryStreamSource,
+  memoryThumbnailSource,
   monthSectionHeading,
 } from './memoriesBrowse'
 
@@ -34,6 +35,13 @@ const video: MemoryItemDto = {
 test('memoryStreamSource points at the authenticated stream URL', () => {
   expect(memoryStreamSource('mem-holiday', pairing)).toEqual({
     uri: 'http://192.168.1.5:32400/stream/mem-holiday',
+    headers: { Authorization: 'Bearer secret' },
+  })
+})
+
+test('memoryThumbnailSource points at the authenticated thumbnail URL', () => {
+  expect(memoryThumbnailSource('mem-holiday', pairing)).toEqual({
+    uri: 'http://192.168.1.5:32400/thumbnails/mem-holiday?size=256',
     headers: { Authorization: 'Bearer secret' },
   })
 })

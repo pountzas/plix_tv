@@ -715,6 +715,44 @@ paths:
         '500':
           $ref: '#/components/responses/InternalError'
 
+  /thumbnails/{id}:
+    get:
+      operationId: getMemoryThumbnail
+      summary: Scaled JPEG thumbnail for a memory_items row
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+          description: memory_items.id (photos and videos only)
+        - name: size
+          in: query
+          required: false
+          schema:
+            type: integer
+            enum: [128, 256, 512]
+            default: 256
+          description: Longest edge in pixels (values outside the set are clamped)
+      responses:
+        '200':
+          description: JPEG thumbnail (or placeholder when the source cannot be decoded)
+          content:
+            image/jpeg:
+              schema:
+                type: string
+                format: binary
+        '400':
+          description: Non-numeric size query
+        '401':
+          description: Missing or invalid bearer (LAN on)
+        '404':
+          description: Unknown id or id not in memory_items
+        '500':
+          $ref: '#/components/responses/InternalError'
+
   /stream/{id}:
     get:
       operationId: streamMedia

@@ -151,6 +151,7 @@ test('MemoryTile uses resizeMethod resize on photo thumbnails', () => {
   expect(images).toHaveLength(1)
   const [thumb] = images
   expect(thumb.props.resizeMethod).toBe('resize')
+  expect(thumb.props.source.uri).toContain('/thumbnails/mem-photo-a?size=256')
 })
 
 test('MemoriesBrowseScreen has no add-library or scan controls', async () => {

@@ -5,6 +5,7 @@ import {
   Image,
   Pressable,
   ScrollView,
+  SectionList,
   StyleSheet,
   Text,
   View,
@@ -23,7 +24,7 @@ import {
   memoriesLoadingCopy,
   memoriesMonthSections,
   memoryPlayTitle,
-  memoryStreamSource,
+  memoryThumbnailSource,
 } from './memoriesBrowse'
 
 type MemoriesBrowseScreenProps = {
@@ -37,6 +38,30 @@ type ClientOpts = {
   baseUrl: string
   token: string
   certSha256: string
+}
+
+type MemoryTileRow = {
+  key: string
+  items: MemoryItemDto[]
+}
+
+type MemoryBrowseSection = {
+  monthKey: string
+  heading: string
+  data: MemoryTileRow[]
+}
+
+const TILES_PER_ROW = 3
+
+function memoryTileRows(items: MemoryItemDto[], monthKey: string): MemoryTileRow[] {
+  const rows: MemoryTileRow[] = []
+  for (let index = 0; index < items.length; index += TILES_PER_ROW) {
+    rows.push({
+      key: `${monthKey}-row-${index}`,
+      items: items.slice(index, index + TILES_PER_ROW),
+    })
+  }
+  return rows
 }
 
 export function MemoriesBrowseScreen({
@@ -87,7 +112,12 @@ export function MemoriesBrowseScreen({
   }, [memoriesQuery.data, selectedLibraryId])
 
   const sections = useMemo(
-    () => memoriesMonthSections(filteredItems),
+  (): MemoryBrowseSection[] =>
+      memoriesMonthSections(filteredItems).map((section) => ({
+        monthKey: section.monthKey,
+        heading: section.heading,
+        data: memoryTileRows(section.items, section.monthKey),
+      })),
     [filteredItems],
   )
 
@@ -142,60 +172,68 @@ export function MemoriesBrowseScreen({
     )
   }
 
-  return (
-    <View>
-      {memoryLibraries.length > 1 ? (
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.chipRow}
-        >
+  const libraryChipsHeader =
+    memoryLibraries.length > 1 ? (
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        contentContainerStyle={styles.chipRow}
+      >
+        <LibraryChip
+          label="All libraries"
+          active={selectedLibraryId === null}
+          onPress={() => { setSelectedLibraryId(null); }}
+        />
+        {memoryLibraries.map((library) => (
           <LibraryChip
-            label="All libraries"
-            active={selectedLibraryId === null}
-            onPress={() => { setSelectedLibraryId(null); }}
+            key={library.id}
+            label={library.name}
+            active={selectedLibraryId === library.id}
+            onPress={() => { setSelectedLibraryId(library.id); }}
           />
-          {memoryLibraries.map((library) => (
-            <LibraryChip
-              key={library.id}
-              label={library.name}
-              active={selectedLibraryId === library.id}
-              onPress={() => { setSelectedLibraryId(library.id); }}
+        ))}
+      </ScrollView>
+    ) : memoryLibraries.length === 1 ? (
+      <View style={styles.singleChipRow}>
+        <Text style={styles.libraryLabel}>{memoryLibraries[0].name}</Text>
+      </View>
+    ) : undefined
+
+  if (filteredItems.length === 0) {
+    return (
+      <View style={styles.listRoot}>
+        {libraryChipsHeader}
+        <StateView title={emptyCopy.title} body={emptyCopy.body} />
+      </View>
+    )
+  }
+
+  return (
+    <SectionList
+      style={styles.listRoot}
+      sections={sections}
+      keyExtractor={(row) => row.key}
+      stickySectionHeadersEnabled={false}
+      ListHeaderComponent={libraryChipsHeader}
+      renderSectionHeader={({ section }) => (
+        <Text style={styles.sectionHeading} accessibilityRole="header">
+          {section.heading}
+        </Text>
+      )}
+      renderItem={({ item: row }) => (
+        <View style={[styles.grid, styles.row]}>
+          {row.items.map((item) => (
+            <MemoryTile
+              key={item.id}
+              item={item}
+              pairing={pairing}
+              onOpenPhoto={onOpenPhoto}
+              onPlayVideo={onPlayVideo}
             />
           ))}
-        </ScrollView>
-      ) : memoryLibraries.length === 1 ? (
-        <View style={styles.singleChipRow}>
-          <Text style={styles.libraryLabel}>{memoryLibraries[0].name}</Text>
         </View>
-      ) : null}
-
-      {filteredItems.length === 0 ? (
-        <StateView title={emptyCopy.title} body={emptyCopy.body} />
-      ) : (
-        sections.map((section, sectionIndex) => (
-          <View
-            key={`${section.monthKey}-${section.items[0]?.id ?? sectionIndex}`}
-            style={styles.section}
-          >
-            <Text style={styles.sectionHeading} accessibilityRole="header">
-              {section.heading}
-            </Text>
-            <View style={styles.grid}>
-              {section.items.map((item) => (
-                <MemoryTile
-                  key={item.id}
-                  item={item}
-                  pairing={pairing}
-                  onOpenPhoto={onOpenPhoto}
-                  onPlayVideo={onPlayVideo}
-                />
-              ))}
-            </View>
-          </View>
-        ))
       )}
-    </View>
+    />
   )
 }
 
@@ -257,7 +295,7 @@ export function MemoryTile({
         </View>
       ) : (
         <Image
-          source={memoryStreamSource(item.id, pairing)}
+          source={memoryThumbnailSource(item.id, pairing)}
           style={styles.thumb}
           resizeMethod="resize"
         />
@@ -267,6 +305,9 @@ export function MemoryTile({
 }
 
 const styles = StyleSheet.create({
+  listRoot: {
+    flex: 1,
+  },
   chipRow: {
     flexDirection: 'row',
     gap: spacing.sm,
@@ -306,20 +347,21 @@ const styles = StyleSheet.create({
     color: colors.text,
     fontWeight: '600',
   },
-  section: {
-    marginBottom: spacing.xl,
-  },
   sectionHeading: {
     fontFamily: fonts.sans,
     fontSize: typography.size.body,
     fontWeight: '600',
     color: colors.textMuted,
+    marginTop: spacing.lg,
     marginBottom: spacing.md,
   },
   grid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: spacing.sm,
+  },
+  row: {
+    marginBottom: spacing.sm,
   },
   cell: {
     width: '31.5%',

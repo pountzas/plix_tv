@@ -55,6 +55,41 @@ export const FlatList = <T,>({
   ),
 )
 
+type SectionListSection<T, S> = S & { data: T[] }
+
+export const SectionList = <T, S,>({
+  sections,
+  renderItem,
+  renderSectionHeader,
+  keyExtractor,
+  ListHeaderComponent,
+}: {
+  sections?: SectionListSection<T, S>[]
+  renderItem: (info: { item: T; section: S }) => React.ReactNode
+  renderSectionHeader?: (info: { section: S }) => React.ReactNode
+  keyExtractor?: (item: T, index: number) => string
+  ListHeaderComponent?: React.ReactNode
+}) =>
+  React.createElement(
+    React.Fragment,
+    null,
+    ListHeaderComponent,
+    (sections ?? []).map((section, sectionIndex) =>
+      React.createElement(
+        React.Fragment,
+        { key: `section-${sectionIndex}` },
+        renderSectionHeader?.({ section }),
+        section.data.map((item, index) =>
+          React.createElement(
+            React.Fragment,
+            { key: keyExtractor ? keyExtractor(item, index) : `${sectionIndex}-${index}` },
+            renderItem({ item, section }),
+          ),
+        ),
+      ),
+    ),
+  )
+
 export const StyleSheet = {
   create<T extends Record<string, unknown>>(styles: T): T {
     return styles

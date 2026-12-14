@@ -84,3 +84,9 @@ export function groupMemoriesByMonth(
 export function memoryItemStreamPath(id: string): string {
   return `/stream/${encodeURIComponent(id)}`
 }
+
+const MEMORY_THUMBNAIL_SIZE = 256
+
+export function memoryItemThumbnailPath(id: string): string {
+  return `/thumbnails/${encodeURIComponent(id)}?size=${MEMORY_THUMBNAIL_SIZE}`
+}
