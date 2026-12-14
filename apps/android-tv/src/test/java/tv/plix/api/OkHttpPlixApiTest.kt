@@ -160,8 +160,9 @@ class OkHttpPlixApiTest {
         assertEquals("photo", items.single().mediaKind.name.lowercase())
         val recorded = server.takeRequest()
         assertEquals("GET", recorded.method)
-        assertEquals("/api/memories", recorded.requestUrl!!.encodedPath)
-        assertEquals("limit=100&offset=0", recorded.requestUrl.query)
+        val requestUrl = checkNotNull(recorded.requestUrl)
+        assertEquals("/api/memories", requestUrl.encodedPath)
+        assertEquals("limit=100&offset=0", requestUrl.query)
         assertEquals("Bearer secret-token", recorded.getHeader("Authorization"))
     }
 
