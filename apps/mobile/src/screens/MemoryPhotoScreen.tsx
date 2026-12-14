@@ -3,6 +3,7 @@ import { ActivityIndicator, Image, Pressable, StyleSheet, Text, View } from 'rea
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { loadPairing, type KeyValueStore, type StoredPairing } from '../pairing/pairingStore'
 import { createSecureStoreAdapter } from '../pairing/secureStoreAdapter'
+import { StateView } from '../components/StateView'
 import { colors, fonts, spacing, typography } from '../theme/tokens'
 import { memoryStreamSource } from './memoriesBrowse'
 
@@ -21,6 +22,7 @@ export function MemoryPhotoScreen({
 }: MemoryPhotoScreenProps) {
   const insets = useSafeAreaInsets()
   const [pairing, setPairing] = useState<StoredPairing | null | undefined>(undefined)
+  const [loadFailed, setLoadFailed] = useState(false)
 
   const pairingLoadAliveRef = useRef(true)
   useEffect(() => {
@@ -69,12 +71,17 @@ export function MemoryPhotoScreen({
           <Text style={styles.backLabel}>Back</Text>
         </Pressable>
       </View>
-      <Image
-        source={source}
-        style={styles.photo}
-        accessibilityRole="image"
-        resizeMode="contain"
-      />
+      {loadFailed ? (
+        <StateView title="Couldn't load photo" body="Try again from Memories." />
+      ) : (
+        <Image
+          source={source}
+          style={styles.photo}
+          accessibilityRole="image"
+          resizeMode="contain"
+          onError={() => { setLoadFailed(true); }}
+        />
+      )}
     </View>
   )
 }

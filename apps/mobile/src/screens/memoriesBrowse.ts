@@ -29,10 +29,19 @@ export function memoryStreamSource(
   }
 }
 
-export function memoryMonthKey(
-  takenAt: string | null | undefined,
-  _fallbackId: string,
+export function formatMemoryVideoDuration(
+  durationMs: number | null | undefined,
 ): string {
+  if (durationMs === null || durationMs === undefined || durationMs <= 0) {
+    return ''
+  }
+  const totalSeconds = Math.floor(durationMs / 1000)
+  const minutes = Math.floor(totalSeconds / 60)
+  const seconds = totalSeconds % 60
+  return `${minutes}:${String(seconds).padStart(2, '0')}`
+}
+
+export function memoryMonthKey(takenAt: string | null | undefined): string {
   if (typeof takenAt === 'string' && takenAt.trim() !== '') {
     const date = new Date(takenAt)
     if (!Number.isNaN(date.getTime())) {
@@ -68,7 +77,7 @@ export function monthSectionHeading(monthKey: string): string {
 export function memoriesMonthSections(items: MemoryItemDto[]): MemoriesMonthSection[] {
   const sections: MemoriesMonthSection[] = []
   for (const item of items) {
-    const monthKey = memoryMonthKey(item.takenAt, item.id)
+    const monthKey = memoryMonthKey(item.takenAt)
     const last = sections.at(-1)
     if (last?.monthKey === monthKey) {
       last.items.push(item)

@@ -10,13 +10,14 @@ import {
   View,
 } from 'react-native'
 import { createClient } from '../api/client'
-import type { MemoryItemDto } from '../api/types'
+import type { MemoryItemDto, PlixClient } from '../api/types'
 import { StateView } from '../components/StateView'
 import type { StoredPairing } from '../pairing/pairingStore'
 import { colors, fonts, radius, spacing, typography } from '../theme/tokens'
 import { isLikelyNetworkError, libraryOfflineCopy } from './libraryState'
 import {
   filterMemoriesByLibrary,
+  formatMemoryVideoDuration,
   memoriesEmptyCopy,
   memoriesLibraries,
   memoriesLoadingCopy,
@@ -27,6 +28,7 @@ import {
 
 type MemoriesBrowseScreenProps = {
   pairing: StoredPairing
+  client?: PlixClient
   onOpenPhoto: (memoryId: string) => void
   onPlayVideo: (memoryId: string, title: string) => void
 }
@@ -39,6 +41,7 @@ type ClientOpts = {
 
 export function MemoriesBrowseScreen({
   pairing,
+  client: clientOverride,
   onOpenPhoto,
   onPlayVideo,
 }: MemoriesBrowseScreenProps) {
@@ -53,19 +56,24 @@ export function MemoriesBrowseScreen({
     [pairing],
   )
 
+  const plixClient = useMemo(
+    () => clientOverride ?? createClient(clientOpts),
+    [clientOverride, clientOpts],
+  )
+
   const librariesQuery = useQuery({
     queryKey: ['libraries', clientOpts.baseUrl, clientOpts.token],
-    queryFn: () => createClient(clientOpts).listLibraries(),
+    queryFn: () => plixClient.listLibraries(),
   })
 
   const memoriesQuery = useQuery({
     queryKey: ['memories', clientOpts.baseUrl, clientOpts.token],
-    queryFn: () => createClient(clientOpts).listMemories(),
+    queryFn: () => plixClient.listMemories(),
   })
 
   const serverQuery = useQuery({
-    queryKey: ['server-info-memories', clientOpts.baseUrl, clientOpts.token],
-    queryFn: () => createClient(clientOpts).getServerInfo(),
+    queryKey: ['server-info', clientOpts.baseUrl, clientOpts.token],
+    queryFn: () => plixClient.getServerInfo(),
   })
 
   const memoryLibraries = useMemo(
@@ -214,7 +222,7 @@ function LibraryChip({
   )
 }
 
-function MemoryTile({
+export function MemoryTile({
   item,
   pairing,
   onOpenPhoto,
@@ -225,8 +233,8 @@ function MemoryTile({
   onOpenPhoto: (memoryId: string) => void
   onPlayVideo: (memoryId: string, title: string) => void
 }) {
-  const source = memoryStreamSource(item.id, pairing)
   const label = memoryPlayTitle(item)
+  const videoDuration = formatMemoryVideoDuration(item.durationMs)
   return (
     <Pressable
       style={styles.cell}
@@ -240,12 +248,20 @@ function MemoryTile({
       accessibilityRole="button"
       accessibilityLabel={label}
     >
-      <Image source={source} style={styles.thumb} />
       {item.mediaKind === 'video' ? (
-        <View style={styles.videoBadge}>
-          <Text style={styles.videoBadgeText}>▶</Text>
+        <View style={[styles.thumb, styles.videoPlaceholder]}>
+          <Text style={styles.videoPlaceholderPlay}>▶</Text>
+          {videoDuration !== '' ? (
+            <Text style={styles.videoDuration}>{videoDuration}</Text>
+          ) : null}
         </View>
-      ) : null}
+      ) : (
+        <Image
+          source={memoryStreamSource(item.id, pairing)}
+          style={styles.thumb}
+          resizeMethod="resize"
+        />
+      )}
     </Pressable>
   )
 }
@@ -316,17 +332,25 @@ const styles = StyleSheet.create({
     borderRadius: radius.sm,
     backgroundColor: colors.surfaceRaised,
   },
-  videoBadge: {
+  videoPlaceholder: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.surfaceRaised,
+  },
+  videoPlaceholderPlay: {
+    color: colors.textMuted,
+    fontSize: typography.size.title,
+  },
+  videoDuration: {
     position: 'absolute',
     right: spacing.xs,
     bottom: spacing.xs,
+    color: colors.text,
+    fontSize: typography.size.caption,
     backgroundColor: 'rgba(14, 15, 19, 0.75)',
     borderRadius: radius.sm,
     paddingHorizontal: spacing.xs,
     paddingVertical: 2,
-  },
-  videoBadgeText: {
-    color: colors.text,
-    fontSize: typography.size.caption,
+    overflow: 'hidden',
   },
 })
