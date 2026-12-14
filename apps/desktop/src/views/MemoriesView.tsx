@@ -163,9 +163,21 @@ export function MemoriesView({
         </p>
       ) : null}
 
-      {monthGroups.length === 0 ? (
+      {memoriesQuery.isPending ? (
+        <p className="placeholder-copy">Loading memories…</p>
+      ) : null}
+      {memoriesQuery.isError ? (
+        <p className="memories-error" role="alert">
+          Failed to load memories
+        </p>
+      ) : null}
+
+      {!memoriesQuery.isPending &&
+      !memoriesQuery.isError &&
+      monthGroups.length === 0 ? (
         <p className="placeholder-copy">No memories yet. Scan a Memories library.</p>
-      ) : (
+      ) : null}
+      {!memoriesQuery.isPending && !memoriesQuery.isError && monthGroups.length > 0 ? (
         monthGroups.map((group) => (
           <section
             key={group.key}
@@ -186,7 +198,7 @@ export function MemoriesView({
             </ul>
           </section>
         ))
-      )}
+      ) : null}
 
       <dialog
         ref={lightboxRef}

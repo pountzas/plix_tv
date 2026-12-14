@@ -822,7 +822,7 @@ describe('browse and play UI', () => {
     const client = createFakeClient({
       listMemories: vi.fn().mockResolvedValue([
         {
-          id: 'photo-1',
+          id: 'memory:lib-mem:/pics/summer.jpg',
           libraryId: 'lib-mem',
           path: '/pics/summer.jpg',
           mediaKind: 'photo',
