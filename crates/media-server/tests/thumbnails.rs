@@ -77,11 +77,7 @@ async fn seed_memory_item(
 fn write_landscape_jpeg_with_orientation(dest: &std::path::Path, orientation: u16) {
     let mut img = RgbImage::new(400, 200);
     for (x, y, pixel) in img.enumerate_pixels_mut() {
-        *pixel = Rgb([
-            ((x * 255) / 400) as u8,
-            ((y * 255) / 200) as u8,
-            128,
-        ]);
+        *pixel = Rgb([((x * 255) / 400) as u8, ((y * 255) / 200) as u8, 128]);
     }
     let mut raw = Vec::new();
     let encoder = image::codecs::jpeg::JpegEncoder::new_with_quality(&mut raw, 90);
@@ -198,10 +194,7 @@ async fn get_thumbnail_uses_disk_cache_until_source_changes() {
             .unwrap()
             .as_secs() as i64,
     );
-    let cache_path = state
-        .thumbnails
-        .cache_path(&key)
-        .expect("disk cache");
+    let cache_path = state.thumbnails.cache_path(&key).expect("disk cache");
     assert!(cache_path.is_file());
 
     let second = app(state.clone())
@@ -395,10 +388,7 @@ async fn get_thumbnail_percent_encodes_memory_id() {
     let response = app(state)
         .oneshot(local(
             Request::builder()
-                .uri(format!(
-                    "/thumbnails/{}?size=256",
-                    encode_path_segment(id)
-                ))
+                .uri(format!("/thumbnails/{}?size=256", encode_path_segment(id)))
                 .body(Body::empty())
                 .unwrap(),
         ))

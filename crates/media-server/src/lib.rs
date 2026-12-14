@@ -7,12 +7,12 @@ mod hub;
 mod mdns;
 mod pairing_guard;
 mod poster_cache;
-mod thumbnail_cache;
 mod routes;
 mod scan_registry;
 mod server;
 mod server_identity;
 mod state;
+mod thumbnail_cache;
 mod tls;
 mod tmdb;
 mod tmdb_episodes;
@@ -29,7 +29,6 @@ pub use config::{
 pub use hub::{DeviceHub, HubError};
 pub use mdns::{advertise_lan, Bonjour, FakeBonjour, MdnsAdvertiser, MdnsError, ServiceInfo};
 pub use poster_cache::PosterCache;
-pub use thumbnail_cache::{thumbnail_cache_key, ThumbnailCache};
 pub use routes::server::API_VERSION;
 pub use scan_registry::LibraryScanRegistry;
 pub use server::{
@@ -37,6 +36,7 @@ pub use server::{
 };
 pub use server_identity::server_display_name;
 pub use state::{AppState, HlsJob, PlaybackSession};
+pub use thumbnail_cache::{thumbnail_cache_key, ThumbnailCache};
 pub use tls::{
     cert_sha256_hex, lan_tls_paths, load_or_generate_lan_tls, rustls_client_config_pinned,
     LanTlsIdentity,

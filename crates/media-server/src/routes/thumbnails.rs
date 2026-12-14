@@ -66,12 +66,11 @@ async fn get_thumbnail_inner(
     let path_for_blocking = path.clone();
     let thumbs = state.thumbnails.clone();
 
-    let bytes = spawn_blocking(move || {
-        generate_thumbnail_bytes(&path_for_blocking, media_kind, size_px)
-    })
-    .await
-    .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
-    .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    let bytes =
+        spawn_blocking(move || generate_thumbnail_bytes(&path_for_blocking, media_kind, size_px))
+            .await
+            .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
+            .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
 
     thumbs.insert(cache_key, bytes.clone());
     Ok(jpeg_response(bytes))
@@ -84,10 +83,7 @@ fn parse_thumbnail_size(raw: Option<&str>) -> Result<u32, StatusCode> {
     if raw.trim().is_empty() {
         return Ok(DEFAULT_SIZE);
     }
-    let parsed: u32 = raw
-        .trim()
-        .parse()
-        .map_err(|_| StatusCode::BAD_REQUEST)?;
+    let parsed: u32 = raw.trim().parse().map_err(|_| StatusCode::BAD_REQUEST)?;
     Ok(clamp_allowed_size(parsed))
 }
 
@@ -194,7 +190,12 @@ fn encode_jpeg(img: &DynamicImage) -> Result<Vec<u8>, ()> {
     let mut cursor = std::io::Cursor::new(&mut out);
     let encoder = image::codecs::jpeg::JpegEncoder::new_with_quality(&mut cursor, 85);
     encoder
-        .write_image(rgb.as_raw(), rgb.width(), rgb.height(), image::ExtendedColorType::Rgb8)
+        .write_image(
+            rgb.as_raw(),
+            rgb.width(),
+            rgb.height(),
+            image::ExtendedColorType::Rgb8,
+        )
         .map_err(|_| ())?;
     Ok(out)
 }
@@ -202,24 +203,9 @@ fn encode_jpeg(img: &DynamicImage) -> Result<Vec<u8>, ()> {
 fn extract_video_frame(path: &Path) -> Result<DynamicImage, ()> {
     let ffmpeg = resolve_tool("ffmpeg", bundled_dir().as_deref());
     let output = std::process::Command::new(ffmpeg)
-        .args([
-            "-hide_banner",
-            "-loglevel",
-            "error",
-            "-ss",
-            "0",
-            "-i",
-        ])
+        .args(["-hide_banner", "-loglevel", "error", "-ss", "0", "-i"])
         .arg(path)
-        .args([
-            "-vframes",
-            "1",
-            "-f",
-            "image2pipe",
-            "-vcodec",
-            "mjpeg",
-            "-",
-        ])
+        .args(["-vframes", "1", "-f", "image2pipe", "-vcodec", "mjpeg", "-"])
         .output()
         .map_err(|_| ())?;
     if !output.status.success() || output.stdout.is_empty() {
