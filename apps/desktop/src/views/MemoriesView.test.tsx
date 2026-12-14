@@ -2,18 +2,19 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import type { MemoryItemDto, PlixClient } from '../api/types'
+import { memoryItemStreamPath } from './memoriesBrowse'
 import { MemoriesView } from './MemoriesView'
 
 const memoriesSample: MemoryItemDto[] = [
   {
-    id: 'photo-1',
+    id: 'memory:lib-mem:/pics/a.jpg',
     libraryId: 'lib-mem',
     path: '/pics/a.jpg',
     mediaKind: 'photo',
     takenAt: '2024-06-01T10:00:00Z',
   },
   {
-    id: 'video-1',
+    id: 'memory:lib-mem:/pics/b.mp4',
     libraryId: 'lib-mem',
     path: '/pics/b.mp4',
     mediaKind: 'video',
@@ -38,7 +39,7 @@ function createClient(
     listMemories: vi.fn().mockResolvedValue(memoriesSample),
     createPlaybackSession: vi.fn().mockResolvedValue({
       mode: 'direct_play',
-      url: '/stream/video-1',
+      url: memoryItemStreamPath('memory:lib-mem:/pics/b.mp4'),
       reason: null,
     }),
     scanLibrary: vi.fn(),
@@ -97,6 +98,19 @@ describe('MemoriesView', () => {
     ).not.toBeInTheDocument()
   })
 
+  it('renders video tiles with a metadata preview element', async () => {
+    renderMemoriesView(createClient())
+
+    await screen.findByRole('heading', { name: 'June 2024' })
+    const tile = screen.getByRole('button', { name: /Video b\.mp4/i })
+    const preview = within(tile).getByRole('video', { hidden: true })
+    expect(preview).toHaveAttribute(
+      'src',
+      `http://127.0.0.1:32400${memoryItemStreamPath('memory:lib-mem:/pics/b.mp4')}`,
+    )
+    expect(preview).toHaveAttribute('preload', 'metadata')
+  })
+
   it('opens a photo in a lightbox without starting mpv playback', async () => {
     const createPlaybackSession = vi.fn()
     const onPlay = vi.fn()
@@ -114,9 +128,10 @@ describe('MemoriesView', () => {
   })
 
   it('plays videos through the desktop player path', async () => {
+    const streamPath = memoryItemStreamPath('memory:lib-mem:/pics/b.mp4')
     const createPlaybackSession = vi.fn().mockResolvedValue({
       mode: 'direct_play',
-      url: '/stream/video-1',
+      url: streamPath,
       reason: null,
     })
     const onPlay = vi.fn()
@@ -127,13 +142,14 @@ describe('MemoriesView', () => {
 
     await waitFor(() => {
       expect(createPlaybackSession).toHaveBeenCalledWith({
-        mediaId: 'video-1',
+        mediaId: 'memory:lib-mem:/pics/b.mp4',
         mediaKind: 'movie',
       })
     })
     expect(onPlay).toHaveBeenCalledTimes(1)
     expect(onPlay.mock.calls[0]?.[0]).toBe(
-      'http://127.0.0.1:32400/stream/video-1',
+      `http://127.0.0.1:32400${streamPath}`,
     )
   })
+
 })
