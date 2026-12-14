@@ -1,6 +1,7 @@
 use std::future::Future;
 use std::io::BufReader;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicI64, Ordering};
 
 use thiserror::Error;
 
@@ -104,11 +105,24 @@ pub async fn scan_memories_library<P: Probe + ?Sized, C: MemoryCatalog>(
     Ok(summary)
 }
 
+static NEXT_SCAN_STAMP: AtomicI64 = AtomicI64::new(0);
+
+/// Millisecond stamp unique per scan so back-to-back rescans in the same ms still prune.
 fn scan_started_at_ms() -> i64 {
-    std::time::SystemTime::now()
+    let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| i64::try_from(d.as_millis()).unwrap_or(i64::MAX))
-        .unwrap_or(0)
+        .unwrap_or(0);
+    loop {
+        let prev = NEXT_SCAN_STAMP.load(Ordering::Relaxed);
+        let stamp = if now > prev { now } else { prev + 1 };
+        if NEXT_SCAN_STAMP
+            .compare_exchange_weak(prev, stamp, Ordering::Relaxed, Ordering::Relaxed)
+            .is_ok()
+        {
+            return stamp;
+        }
+    }
 }
 
 fn inspect_memory_file<P: Probe + ?Sized>(
