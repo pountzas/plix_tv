@@ -1,5 +1,26 @@
 # Changelog
 
+## [0.6.0](https://github.com/pountzas/plix_tv/compare/android-tv-v0.5.0...android-tv-v0.6.0) (2026-12-15)
+
+
+### Features
+
+* **android-tv:** browse Memories library by month on TV ([8e4be37](https://github.com/pountzas/plix_tv/commit/8e4be374176b9106265070c7784c924f0534a05a))
+* **android-tv:** browse Memories library on TV ([5b98bf3](https://github.com/pountzas/plix_tv/commit/5b98bf3221106c85cc651d752c148e26c10d8c89))
+* **api:** paginate GET /api/memories ([d7d24b0](https://github.com/pountzas/plix_tv/commit/d7d24b05adfeb2d0fe025e451ca7643086bb2183))
+* **clients:** page GET /api/memories in listMemories helpers ([87a62c2](https://github.com/pountzas/plix_tv/commit/87a62c28ba4480726a57b788ecb600c1c19d6593)), closes [#174](https://github.com/pountzas/plix_tv/issues/174)
+* load memories grid tiles from server thumbnails ([39d9e4f](https://github.com/pountzas/plix_tv/commit/39d9e4fe13fd2bee0e650ad679cd5ac5ccea8163))
+* memory thumbnails endpoint and client grid tiles ([27a0acc](https://github.com/pountzas/plix_tv/commit/27a0accd08b19bb81a02935c01863543088b269f))
+
+
+### Bug Fixes
+
+* **android-tv:** address Memories browse review feedback ([597ce5d](https://github.com/pountzas/plix_tv/commit/597ce5df6d15d1aa4c4447f2e54e98b2f632fcc6))
+* **android-tv:** group Memories months without java.time for minSdk 23 ([9186d3e](https://github.com/pountzas/plix_tv/commit/9186d3ed655cbe887ee12dcca919cf46b02c19d8))
+* **android-tv:** local val for requestUrl in memories test ([3ed2253](https://github.com/pountzas/plix_tv/commit/3ed2253ffae1dfc42edcf557d3158c7eac1e0157)), closes [#174](https://github.com/pountzas/plix_tv/issues/174)
+* **android-tv:** satisfy Kotlin null check in memories API test ([67d07bd](https://github.com/pountzas/plix_tv/commit/67d07bde9292c793b2e457ac264cf71f0eba806b)), closes [#174](https://github.com/pountzas/plix_tv/issues/174)
+* DB-page /api/memories and legacy oversized client pages ([2219e52](https://github.com/pountzas/plix_tv/commit/2219e52da11464a84ab0190916e263d8eac472dc)), closes [#174](https://github.com/pountzas/plix_tv/issues/174)
+
 ## [0.5.0](https://github.com/pountzas/plix_tv/compare/android-tv-v0.4.0...android-tv-v0.5.0) (2026-12-10)
 
 
