@@ -1,5 +1,27 @@
 # Changelog
 
+## [1.2.0](https://github.com/pountzas/plix_tv/compare/mobile-v1.1.0...mobile-v1.2.0) (2026-12-15)
+
+
+### Features
+
+* **api:** paginate GET /api/memories ([d7d24b0](https://github.com/pountzas/plix_tv/commit/d7d24b05adfeb2d0fe025e451ca7643086bb2183))
+* **clients:** page GET /api/memories in listMemories helpers ([87a62c2](https://github.com/pountzas/plix_tv/commit/87a62c28ba4480726a57b788ecb600c1c19d6593)), closes [#174](https://github.com/pountzas/plix_tv/issues/174)
+* load memories grid tiles from server thumbnails ([39d9e4f](https://github.com/pountzas/plix_tv/commit/39d9e4fe13fd2bee0e650ad679cd5ac5ccea8163))
+* memory thumbnails endpoint and client grid tiles ([27a0acc](https://github.com/pountzas/plix_tv/commit/27a0accd08b19bb81a02935c01863543088b269f))
+* **mobile:** browse Memories library on phone ([bccca71](https://github.com/pountzas/plix_tv/commit/bccca7108922bad1d8f1d651bd956dd6b6e02702))
+* **mobile:** browse Memories library on phone ([50e540c](https://github.com/pountzas/plix_tv/commit/50e540c04d80d822231f9bfb4665a914d6d705e8))
+
+
+### Bug Fixes
+
+* **clients:** avoid while(true) for eslint no-unnecessary-condition ([949bf88](https://github.com/pountzas/plix_tv/commit/949bf88e44b836e44a667659f223dec10c6a98b9)), closes [#174](https://github.com/pountzas/plix_tv/issues/174)
+* DB-page /api/memories and legacy oversized client pages ([2219e52](https://github.com/pountzas/plix_tv/commit/2219e52da11464a84ab0190916e263d8eac472dc)), closes [#174](https://github.com/pountzas/plix_tv/issues/174)
+* **mobile:** address PR 325 review for memories browse ([7761060](https://github.com/pountzas/plix_tv/commit/77610601090144a56b186dfb12ea15ee64ceb89d))
+* **mobile:** drop unused stream import from memories browse ([bc519b8](https://github.com/pountzas/plix_tv/commit/bc519b826cb0013bdc2fdd9d4c09a966098308f7))
+* **mobile:** import pinned-http native API from expo peer ([5dc45bf](https://github.com/pountzas/plix_tv/commit/5dc45bf854ec7486b6f85981a2a1e49aeef9e049))
+* **mobile:** typecheck SectionList header component ([a6702d0](https://github.com/pountzas/plix_tv/commit/a6702d0277da89a61a01d559bcddba2873aa2263))
+
 ## [1.1.0](https://github.com/pountzas/plix_tv/compare/mobile-v1.0.0...mobile-v1.1.0) (2026-12-10)
 
 
