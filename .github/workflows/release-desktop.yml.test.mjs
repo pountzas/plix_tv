@@ -32,6 +32,8 @@ test('release-desktop.yml ships a signed updater build on main, not on pull requ
 
   assert.match(yaml, /^on:\s*$/m)
   assert.match(yaml, /^\s*branches:\s*\[main\]\s*$/m)
+  assert.match(yaml, /workflow_dispatch/)
+  assert.match(yaml, /\^desktop-v/)
   assert.doesNotMatch(yaml, /pull_request/)
   assert.match(yaml, /googleapis\/release-please-action@/)
   assert.match(yaml, /include-component-in-tag:\s*true/)
