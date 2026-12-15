@@ -2,7 +2,7 @@
   "expo": {
     "name": "mobile",
     "slug": "mobile",
-    "version": "1.0.0",
+    "version": "1.1.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
@@ -11,7 +11,9 @@
       "bundleIdentifier": "com.plixtv.mobile",
       "infoPlist": {
         "NSLocalNetworkUsageDescription": "Plix finds your media server on the local network.",
-        "NSBonjourServices": ["_plix._tcp"]
+        "NSBonjourServices": [
+          "_plix._tcp"
+        ]
       }
     },
     "android": {

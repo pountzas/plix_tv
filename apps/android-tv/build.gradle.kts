@@ -17,7 +17,7 @@ android {
         minSdk = 23
         targetSdk = 35
         versionCode = plixVersionCode
-        versionName = "0.4.0" // x-release-please-version
+        versionName = "0.5.0" // x-release-please-version
     }
 
     signingConfigs {

@@ -1,5 +1,49 @@
 # Changelog
 
+## [0.4.0](https://github.com/pountzas/plix_tv/compare/desktop-v0.3.0...desktop-v0.4.0) (2026-12-15)
+
+
+### Features
+
+* **api:** paginate GET /api/memories ([d7d24b0](https://github.com/pountzas/plix_tv/commit/d7d24b05adfeb2d0fe025e451ca7643086bb2183))
+* **clients:** page GET /api/memories in listMemories helpers ([87a62c2](https://github.com/pountzas/plix_tv/commit/87a62c28ba4480726a57b788ecb600c1c19d6593)), closes [#174](https://github.com/pountzas/plix_tv/issues/174)
+* **desktop:** Memories kind, browse grid, and photo lightbox ([db2eaea](https://github.com/pountzas/plix_tv/commit/db2eaea476f80374a2918a3b01548ebab706114c))
+* **desktop:** Memories library kind and browse view ([b962111](https://github.com/pountzas/plix_tv/commit/b962111752a0b9b5c91419d4ca83e9e013e3d4b5))
+* load memories grid tiles from server thumbnails ([39d9e4f](https://github.com/pountzas/plix_tv/commit/39d9e4fe13fd2bee0e650ad679cd5ac5ccea8163))
+* memory thumbnails endpoint and client grid tiles ([27a0acc](https://github.com/pountzas/plix_tv/commit/27a0accd08b19bb81a02935c01863543088b269f))
+
+
+### Bug Fixes
+
+* **clients:** avoid while(true) for eslint no-unnecessary-condition ([949bf88](https://github.com/pountzas/plix_tv/commit/949bf88e44b836e44a667659f223dec10c6a98b9)), closes [#174](https://github.com/pountzas/plix_tv/issues/174)
+* DB-page /api/memories and legacy oversized client pages ([2219e52](https://github.com/pountzas/plix_tv/commit/2219e52da11464a84ab0190916e263d8eac472dc)), closes [#174](https://github.com/pountzas/plix_tv/issues/174)
+* **desktop:** label video previews for Memories tile tests ([b3bf563](https://github.com/pountzas/plix_tv/commit/b3bf56336be9db88d4745b13c22fe273ff817f18))
+* **desktop:** preview memory videos with metadata video tiles ([2a7f766](https://github.com/pountzas/plix_tv/commit/2a7f76699fc7f2c1735906ece96579fd0f362fa6))
+* **desktop:** show loading and error states in Memories browse ([00b6085](https://github.com/pountzas/plix_tv/commit/00b6085822cec8becbc2b7097650750b31979c69))
+* **desktop:** URL-encode memory ids in stream paths ([5cfee41](https://github.com/pountzas/plix_tv/commit/5cfee4112fc1ca654a84ebed5655c3cf6fe5c9a8))
+
+## [0.3.0](https://github.com/pountzas/plix_tv/compare/desktop-v0.2.0...desktop-v0.3.0) (2026-12-10)
+
+
+### Features
+
+* **desktop:** add Watch on row to movie and show detail ([7e8aa72](https://github.com/pountzas/plix_tv/commit/7e8aa728a738d7e9a2daf7c925f2315b62a9b2f7)), closes [#165](https://github.com/pountzas/plix_tv/issues/165)
+* **desktop:** add watch region and subscription settings ([94ddf2f](https://github.com/pountzas/plix_tv/commit/94ddf2f04bfaf38310f603f1450dac4c9b055ca0))
+* **desktop:** show TMDB missing episodes on show detail ([9266805](https://github.com/pountzas/plix_tv/commit/92668056adc0e4f75b7f7d6af77637804840732d))
+* **desktop:** Watch on row on title detail ([22ff93b](https://github.com/pountzas/plix_tv/commit/22ff93be7f53f91639c1df66f0ab8b0da4405e0b))
+* **desktop:** watch region and subscription settings ([7b7e345](https://github.com/pountzas/plix_tv/commit/7b7e3459cbcac02686d6c68dc920ea1be4446175))
+
+
+### Bug Fixes
+
+* **desktop:** centralize Tauri invoke rejection messages ([dd3c8d0](https://github.com/pountzas/plix_tv/commit/dd3c8d028fc94bea7815e7d3efd03e7d93b2344e))
+* **desktop:** modal region picker and cached settings providers ([ba1d160](https://github.com/pountzas/plix_tv/commit/ba1d160ad1d68e72434cea898a2cb8546548f516))
+* **desktop:** scope show-detail server-info cache by baseUrl ([1bfebca](https://github.com/pountzas/plix_tv/commit/1bfebca2ce629fe83bece28bf326800abf17379e))
+* merge main and drop path-dep version pins ([#170](https://github.com/pountzas/plix_tv/issues/170)) ([ec17755](https://github.com/pountzas/plix_tv/commit/ec17755a2beb2492cfa9e130b557080816f2acf2))
+* require https for watch URLs before store and open ([e66a286](https://github.com/pountzas/plix_tv/commit/e66a2867fd022d63839e6696dd2e6cbd1bff850c))
+* require https for watch URLs before store and open ([ad42ceb](https://github.com/pountzas/plix_tv/commit/ad42ceb042c720d99acd3a94b9921d83d1157fae)), closes [#170](https://github.com/pountzas/plix_tv/issues/170)
+* satisfy desktop eslint in shell open scope test ([55d0b3b](https://github.com/pountzas/plix_tv/commit/55d0b3bb5130dcaadda4b1da7dd23a2bec340da5)), closes [#170](https://github.com/pountzas/plix_tv/issues/170)
+
 ## [0.2.0](https://github.com/pountzas/plix_tv/compare/desktop-v0.1.0...desktop-v0.2.0) (2026-12-06)
 
 
