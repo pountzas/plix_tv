@@ -127,10 +127,10 @@ test('download script prints pinned archive sources', () => {
     env,
   })
   expect(output).toContain(
-    'ffmpeg https://github.com/BtbN/FFmpeg-Builds/releases/download/autobuild-2026-11-11-12-39/ffmpeg-N-128790-g9bee1e603c-win64-lgpl.zip 8540103c95a84dded2fe18aded18a9402364a7f36c362d295b5f88c4411839d9',
+    'ffmpeg https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/autobuild-2026-12-13-12-49/ffmpeg-N-129944-ge061d2c014-win64-lgpl.zip a8781eb5108791f596b086d2f8a7a0fb3fee176952f64d64b383c4bd72c8f1c4',
   )
-  expect(output).toContain('ffmpeg:zip:ffmpeg-N-128790-g9bee1e603c-win64-lgpl/bin/ffmpeg.exe exe:e00cc012ed20dabbe6ea1515c0d52360df1cb7b45f4a98e64e92a3b6a9aee74a')
-  expect(output).toContain('ffprobe:zip:ffmpeg-N-128790-g9bee1e603c-win64-lgpl/bin/ffprobe.exe exe:b5f62296252761ad950c436dae49dd369417ab162b6af336927850429b739051')
+  expect(output).toContain('ffmpeg:zip:ffmpeg-N-129944-ge061d2c014-win64-lgpl/bin/ffmpeg.exe exe:b11c175da7d8e03f73b6fab8a2f346417ea2eed8bc01f690300b576302832e20')
+  expect(output).toContain('ffprobe:zip:ffmpeg-N-129944-ge061d2c014-win64-lgpl/bin/ffprobe.exe exe:ef3a552654b5341dd843989cd61599e4aa7a1981e1545f988a42a1f767d43868')
   expect(output).toContain(
     'mpv https://github.com/shinchiro/mpv-winbuild-cmake/releases/download/20261111/mpv-x86_64-20261111-git-bcde6b93cc.7z f259b5fd4b5c395617c948a4fadcdf55bba1c5282fb7c13e88626b3f71072baf',
   )
