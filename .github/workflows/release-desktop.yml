@@ -106,6 +106,8 @@ jobs:
           fi
           IFS=. read -r MAJOR MINOR PATCH <<< "$VERSION"
           CODE=$((MAJOR * 10000 + MINOR * 100 + PATCH))
+          mkdir -p "$HOME/.gradle"
+          printf '%s\n' 'org.gradle.jvmargs=-Xmx2g -XX:MaxMetaspaceSize=512m -Dfile.encoding=UTF-8' >> "$HOME/.gradle/gradle.properties"
           bash ./gradlew :android-tv:assembleRelease -PplixVersionCode="$CODE" -PplixRequireReleaseSigning=true
 
       - name: Stage bundled TV OTA files
