@@ -15,7 +15,7 @@
     "@fontsource/inter": "^5.3.1",
     "@fontsource/roboto-mono": "^5.3.1",
     "@plix/watch-providers": "file:../../packages/watch-providers",
-    "@tanstack/react-query": "^5.108.6",
+    "@tanstack/react-query": "^5.108.7",
     "@tauri-apps/api": "^2.11.1",
     "@tauri-apps/plugin-dialog": "^2.6.0",
     "@tauri-apps/plugin-shell": "^2.6.0",
@@ -36,7 +36,7 @@
     "eslint": "^9.39.5",
     "jsdom": "^29.1.1",
     "typescript": "~6.0.2",
-    "vite": "^8.4.1",
+    "vite": "^8.4.2",
     "vitest": "^5.1.2"
   }
 }
