@@ -1,5 +1,27 @@
 # Changelog
 
+## [0.4.0](https://github.com/pountzas/plix_tv/compare/desktop-v0.3.0...desktop-v0.4.0) (2026-12-15)
+
+
+### Features
+
+* **api:** paginate GET /api/memories ([d7d24b0](https://github.com/pountzas/plix_tv/commit/d7d24b05adfeb2d0fe025e451ca7643086bb2183))
+* **clients:** page GET /api/memories in listMemories helpers ([87a62c2](https://github.com/pountzas/plix_tv/commit/87a62c28ba4480726a57b788ecb600c1c19d6593)), closes [#174](https://github.com/pountzas/plix_tv/issues/174)
+* **desktop:** Memories kind, browse grid, and photo lightbox ([db2eaea](https://github.com/pountzas/plix_tv/commit/db2eaea476f80374a2918a3b01548ebab706114c))
+* **desktop:** Memories library kind and browse view ([b962111](https://github.com/pountzas/plix_tv/commit/b962111752a0b9b5c91419d4ca83e9e013e3d4b5))
+* load memories grid tiles from server thumbnails ([39d9e4f](https://github.com/pountzas/plix_tv/commit/39d9e4fe13fd2bee0e650ad679cd5ac5ccea8163))
+* memory thumbnails endpoint and client grid tiles ([27a0acc](https://github.com/pountzas/plix_tv/commit/27a0accd08b19bb81a02935c01863543088b269f))
+
+
+### Bug Fixes
+
+* **clients:** avoid while(true) for eslint no-unnecessary-condition ([949bf88](https://github.com/pountzas/plix_tv/commit/949bf88e44b836e44a667659f223dec10c6a98b9)), closes [#174](https://github.com/pountzas/plix_tv/issues/174)
+* DB-page /api/memories and legacy oversized client pages ([2219e52](https://github.com/pountzas/plix_tv/commit/2219e52da11464a84ab0190916e263d8eac472dc)), closes [#174](https://github.com/pountzas/plix_tv/issues/174)
+* **desktop:** label video previews for Memories tile tests ([b3bf563](https://github.com/pountzas/plix_tv/commit/b3bf56336be9db88d4745b13c22fe273ff817f18))
+* **desktop:** preview memory videos with metadata video tiles ([2a7f766](https://github.com/pountzas/plix_tv/commit/2a7f76699fc7f2c1735906ece96579fd0f362fa6))
+* **desktop:** show loading and error states in Memories browse ([00b6085](https://github.com/pountzas/plix_tv/commit/00b6085822cec8becbc2b7097650750b31979c69))
+* **desktop:** URL-encode memory ids in stream paths ([5cfee41](https://github.com/pountzas/plix_tv/commit/5cfee4112fc1ca654a84ebed5655c3cf6fe5c9a8))
+
 ## [0.3.0](https://github.com/pountzas/plix_tv/compare/desktop-v0.2.0...desktop-v0.3.0) (2026-12-10)
 
 
