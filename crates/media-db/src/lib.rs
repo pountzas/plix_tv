@@ -33,8 +33,8 @@ pub use media_info::{
     VideoStreamRecord,
 };
 pub use memories::{
-    get_memory_item, list_memory_items, scan_memories_library_for_record, upsert_memory_item,
-    MemoryItemRecord,
+    get_memory_item, list_memory_items, list_memory_items_page, scan_memories_library_for_record,
+    upsert_memory_item, MemoryItemRecord,
 };
 pub use music::{
     get_album, get_artist_by_name, get_track_by_title, list_albums, list_artists, list_tracks,

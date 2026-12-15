@@ -84,8 +84,27 @@ pub async fn list_memory_items(pool: &SqlitePool) -> Result<Vec<MemoryItemRecord
     let rows = sqlx::query_as::<_, MemoryItemRow>(
         "SELECT id, library_id, path, media_kind, taken_at, width, height, duration_ms
          FROM memory_items
-         ORDER BY taken_at DESC, path DESC",
+         ORDER BY taken_at DESC, path DESC, id DESC",
     )
+    .fetch_all(pool)
+    .await?;
+
+    rows.into_iter().map(TryInto::try_into).collect()
+}
+
+pub async fn list_memory_items_page(
+    pool: &SqlitePool,
+    limit: i64,
+    offset: i64,
+) -> Result<Vec<MemoryItemRecord>, DbError> {
+    let rows = sqlx::query_as::<_, MemoryItemRow>(
+        "SELECT id, library_id, path, media_kind, taken_at, width, height, duration_ms
+         FROM memory_items
+         ORDER BY taken_at DESC, path DESC, id DESC
+         LIMIT $1 OFFSET $2",
+    )
+    .bind(limit)
+    .bind(offset)
     .fetch_all(pool)
     .await?;
 

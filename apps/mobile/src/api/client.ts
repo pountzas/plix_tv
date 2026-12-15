@@ -22,8 +22,22 @@ import { pinnedFetch } from 'plix-pinned-http'
 import { createPinnedNativeFetch } from './pinnedTransport'
 import { probeHealth } from './serverHealth'
 
+const MEMORIES_PAGE_SIZE = 100
+
 function joinUrl(baseUrl: string, path: string): string {
   return `${baseUrl.replace(/\/$/, '')}${path}`
+}
+
+function memoriesPageUrl(
+  baseUrl: string,
+  limit: number,
+  offset: number,
+): string {
+  const params = new URLSearchParams({
+    limit: String(limit),
+    offset: String(offset),
+  })
+  return joinUrl(baseUrl, `/api/memories?${params}`)
 }
 
 function usesHttps(baseUrl: string): boolean {
@@ -192,13 +206,28 @@ export function createClient(opts: {
       return (await response.json()) as TrackDto[]
     },
     listMemories: async (): Promise<MemoryItemDto[]> => {
-      const response = await fetchFn(joinUrl(opts.baseUrl, '/api/memories'), {
-        headers: authHeaders(),
-      })
-      if (!response.ok) {
-        throw new Error(`listMemories failed: ${response.status}`)
+      const items: MemoryItemDto[] = []
+      let offset = 0
+      let hasMore = true
+      while (hasMore) {
+        const response = await fetchFn(
+          memoriesPageUrl(opts.baseUrl, MEMORIES_PAGE_SIZE, offset),
+          { headers: authHeaders() },
+        )
+        if (!response.ok) {
+          throw new Error(`listMemories failed: ${response.status}`)
+        }
+        const page = (await response.json()) as MemoryItemDto[]
+        if (page.length > MEMORIES_PAGE_SIZE) {
+          return page
+        }
+        items.push(...page)
+        hasMore = page.length >= MEMORIES_PAGE_SIZE
+        if (hasMore) {
+          offset += page.length
+        }
       }
-      return (await response.json()) as MemoryItemDto[]
+      return items
     },
     getContinueWatching: async (): Promise<ContinueWatchingItemDto[]> => {
       const response = await fetchFn(
