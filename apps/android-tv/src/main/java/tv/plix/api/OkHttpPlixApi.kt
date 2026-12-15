@@ -112,6 +112,48 @@ class OkHttpPlixApi(
             execute(request) { text -> json.decodeFromString(text) }
         }
 
+    override suspend fun listMemories(): List<MemoryItemDto> =
+        withContext(Dispatchers.IO) {
+            val results = mutableListOf<MemoryItemDto>()
+            var offset = 0
+            while (true) {
+                val page = fetchMemoriesPage(MEMORIES_PAGE_SIZE, offset)
+                if (page.size > MEMORIES_PAGE_SIZE) {
+                    return@withContext page
+                }
+                results.addAll(page)
+                if (page.size < MEMORIES_PAGE_SIZE) {
+                    break
+                }
+                offset += page.size
+            }
+            results
+        }
+
+    private suspend fun fetchMemoriesPage(
+        limit: Int,
+        offset: Int,
+    ): List<MemoryItemDto> {
+        val root =
+            baseUrl.trimEnd('/').toHttpUrlOrNull()
+                ?: throw IllegalArgumentException("Invalid Plix base URL: $baseUrl")
+        val url =
+            root
+                .newBuilder()
+                .addPathSegment("api")
+                .addPathSegment("memories")
+                .addQueryParameter("limit", limit.toString())
+                .addQueryParameter("offset", offset.toString())
+                .build()
+        val request =
+            Request.Builder()
+                .url(url)
+                .get()
+                .applyAuth()
+                .build()
+        return execute(request) { text -> json.decodeFromString(text) }
+    }
+
     override suspend fun getShow(showId: String): ShowDetailDto =
         withContext(Dispatchers.IO) {
             val request =
@@ -372,6 +414,7 @@ class OkHttpPlixApi(
     }
 
     companion object {
+        private const val MEMORIES_PAGE_SIZE = 100
         private val JSON = "application/json; charset=utf-8".toMediaType()
     }
 }

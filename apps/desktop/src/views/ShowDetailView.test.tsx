@@ -84,6 +84,7 @@ function baseClient(overrides: Partial<PlixClient> = {}): PlixClient {
     listArtists: vi.fn(),
     listAlbums: vi.fn(),
     listTracks: vi.fn(),
+    listMemories: vi.fn(),
     createPlaybackSession: vi.fn().mockResolvedValue({
       mode: 'direct_play',
       url: '/stream/ep-s2e4',

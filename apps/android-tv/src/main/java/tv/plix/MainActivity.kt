@@ -33,6 +33,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import tv.plix.api.ContinueWatchingItemDto
 import tv.plix.api.EpisodeDto
+import tv.plix.api.MemoryItemDto
 import tv.plix.api.MovieDetailDto
 import tv.plix.api.MovieDto
 import tv.plix.api.PlixApi
@@ -75,6 +76,10 @@ import tv.plix.ui.shouldRequestPlayback
 import tv.plix.ui.HomeScreen
 import tv.plix.ui.HomeTab
 import tv.plix.ui.HomeTopTabs
+import tv.plix.ui.MemoriesBrowseScreen
+import tv.plix.ui.MemoryPhotoScreen
+import tv.plix.ui.memoryDisplayTitle
+import tv.plix.ui.memoryVideoPlaybackMediaKind
 import tv.plix.ui.PairingScreen
 import tv.plix.ui.PlayerScreen
 import tv.plix.ui.SettingsCategory
@@ -168,6 +173,11 @@ private sealed interface AppRoute {
         val playbackMode: String? = null,
         val episodeId: String? = null,
     ) : AppRoute
+
+    data class MemoryPhoto(
+        val itemId: String,
+        val title: String,
+    ) : AppRoute
 }
 
 @Composable
@@ -196,6 +206,7 @@ fun PlixTvApp(
     var movies by remember { mutableStateOf<List<MovieDto>>(emptyList()) }
     var shows by remember { mutableStateOf<List<ShowDto>>(emptyList()) }
     var continueWatching by remember { mutableStateOf<List<ContinueWatchingItemDto>>(emptyList()) }
+    var memories by remember { mutableStateOf<List<MemoryItemDto>>(emptyList()) }
     var episodeList by remember { mutableStateOf<List<EpisodeDto>>(emptyList()) }
     var showDetail by remember { mutableStateOf<ShowDetailDto?>(null) }
     var movieDetail by remember { mutableStateOf<MovieDetailDto?>(null) }
@@ -477,6 +488,13 @@ fun PlixTvApp(
                 } catch (_: Exception) {
                     continueWatching = emptyList()
                 }
+                try {
+                    memories = api.listMemories()
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    memories = emptyList()
+                }
                 val first = failures.firstOrNull()
                 failureScreen =
                     if (first != null) {
@@ -641,6 +659,46 @@ fun PlixTvApp(
                                     episodesLoadKey = 0
                                     route = AppRoute.Episodes(show)
                                 },
+                            )
+                        HomeTab.Memories ->
+                            MemoriesBrowseScreen(
+                                items = memories,
+                                baseUrl = clients.baseUrl,
+                                token = tokenStore.read()?.token.orEmpty(),
+                                certSha256 = tokenStore.read()?.certSha256,
+                                onOpenPhoto = { item ->
+                                    failureScreen = null
+                                    route =
+                                        AppRoute.MemoryPhoto(
+                                            itemId = item.id,
+                                            title = memoryDisplayTitle(item),
+                                        )
+                                },
+                                onPlayVideo = { item ->
+                                    playMedia(
+                                        scope = scope,
+                                        api = api,
+                                        baseUrl = clients.baseUrl,
+                                        mediaId = item.id,
+                                        mediaKind = memoryVideoPlaybackMediaKind(),
+                                        title = memoryDisplayTitle(item),
+                                        onPlayer = { url, sessionId, playbackMode, title, startPositionMs ->
+                                            failureScreen = null
+                                            route =
+                                                AppRoute.Player(
+                                                    url = url,
+                                                    sessionId = sessionId,
+                                                    startPositionMs = startPositionMs,
+                                                    title = title,
+                                                    playbackMode = playbackMode,
+                                                )
+                                        },
+                                        onFailure = { failure -> failureScreen = failure },
+                                        returnTo = AppRoute.Home,
+                                        serverDisplayName = serverDisplayName,
+                                    )
+                                },
+                                modifier = Modifier.fillMaxSize(),
                             )
                         HomeTab.Settings -> {
                             val content = settingsContent
@@ -1089,6 +1147,26 @@ fun PlixTvApp(
                     )
                 }
             }
+        }
+
+        is AppRoute.MemoryPhoto -> {
+            val token = tokenStore.read()?.token.orEmpty()
+            BackHandler {
+                route = AppRoute.Home
+                homeTab = HomeTab.Memories
+            }
+            MemoryPhotoScreen(
+                mediaId = current.itemId,
+                title = current.title,
+                baseUrl = clients.baseUrl,
+                token = token,
+                certSha256 = tokenStore.read()?.certSha256,
+                onBack = {
+                    route = AppRoute.Home
+                    homeTab = HomeTab.Memories
+                },
+                modifier = Modifier.fillMaxSize(),
+            )
         }
 
         is AppRoute.Player -> {

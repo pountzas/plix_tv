@@ -13,6 +13,7 @@ import { StateView } from '../components/StateView'
 import { createClient } from '../api/client'
 import type { MediaKindDto, MovieDto, ShowDto, TrackDto } from '../api/types'
 import { ContinueWatchingRow } from './ContinueWatchingRow'
+import { MemoriesBrowseScreen } from './MemoriesBrowseScreen'
 import { MoviesGrid } from './MoviesGrid'
 import { ShowsGrid } from './ShowsGrid'
 import {
@@ -43,6 +44,8 @@ type LibraryScreenProps = {
   onPlayOnTv: (mediaId: string, mediaKind: MediaKindDto) => void
   onOpenMovie: (movieId: string, title: string) => void
   onOpenShow: (showId: string) => void
+  onOpenMemoryPhoto: (memoryId: string) => void
+  onPlayMemoryVideo: (memoryId: string, title: string) => void
   store?: KeyValueStore
 }
 
@@ -52,6 +55,8 @@ export function LibraryScreen({
   onPlayOnTv,
   onOpenMovie,
   onOpenShow,
+  onOpenMemoryPhoto,
+  onPlayMemoryVideo,
   store,
 }: LibraryScreenProps) {
   const [pairing, setPairing] = useState<StoredPairing | undefined>(undefined)
@@ -155,23 +160,31 @@ export function LibraryScreen({
   const continueItems = continueQuery.data ?? []
 
   const catalogLoading =
-    tab === 'movies' ? moviesQuery.isLoading : showsQuery.isLoading
+    tab === 'memories'
+      ? false
+      : tab === 'movies'
+        ? moviesQuery.isLoading
+        : showsQuery.isLoading
   const catalogOffline =
-    tab === 'movies'
-      ? moviesQuery.isError && isLikelyNetworkError(moviesQuery.error)
-      : showsQuery.isError && isLikelyNetworkError(showsQuery.error)
+    tab === 'memories'
+      ? false
+      : tab === 'movies'
+        ? moviesQuery.isError && isLikelyNetworkError(moviesQuery.error)
+        : showsQuery.isError && isLikelyNetworkError(showsQuery.error)
   const catalogFetchError =
-    tab === 'movies'
-      ? moviesQuery.isError && !catalogOffline
-        ? moviesQuery.error instanceof Error
-          ? moviesQuery.error.message
-          : 'Failed to load movies'
-        : null
-      : showsQuery.isError && !catalogOffline
-        ? showsQuery.error instanceof Error
-          ? showsQuery.error.message
-          : 'Failed to load TV shows'
-        : null
+    tab === 'memories'
+      ? null
+      : tab === 'movies'
+        ? moviesQuery.isError && !catalogOffline
+          ? moviesQuery.error instanceof Error
+            ? moviesQuery.error.message
+            : 'Failed to load movies'
+          : null
+        : showsQuery.isError && !catalogOffline
+          ? showsQuery.error instanceof Error
+            ? showsQuery.error.message
+            : 'Failed to load TV shows'
+          : null
 
   const emptyCopy = libraryEmptyCopy()
   const offlineCopy = libraryOfflineCopy(serverQuery.data?.name ?? 'your PC')
@@ -195,11 +208,10 @@ export function LibraryScreen({
 
   const serverName = serverQuery.data?.name ?? 'Library server'
 
-  return (
-    <ScrollView style={styles.container} contentContainerStyle={styles.content}>
+  const libraryHeader = (
+    <>
       <Text style={styles.screenTitle}>Library</Text>
       <Text style={styles.serverName}>{serverName}</Text>
-
       <View style={styles.tabRow}>
         <LibraryTabButton
           label="Movies"
@@ -211,7 +223,31 @@ export function LibraryScreen({
           active={tab === 'shows'}
           onPress={() => { setTab('shows'); }}
         />
+        <LibraryTabButton
+          label="Memories"
+          active={tab === 'memories'}
+          onPress={() => { setTab('memories'); }}
+        />
       </View>
+    </>
+  )
+
+  if (tab === 'memories') {
+    return (
+      <View style={[styles.container, styles.memoriesLayout]}>
+        <View style={styles.memoriesHeader}>{libraryHeader}</View>
+        <MemoriesBrowseScreen
+          pairing={pairing}
+          onOpenPhoto={onOpenMemoryPhoto}
+          onPlayVideo={onPlayMemoryVideo}
+        />
+      </View>
+    )
+  }
+
+  return (
+    <ScrollView style={styles.container} contentContainerStyle={styles.content}>
+      {libraryHeader}
 
       {continueQuery.isPending ? null : (
         <ContinueWatchingRow
@@ -334,6 +370,13 @@ const styles = StyleSheet.create({
     padding: spacing.lg,
     paddingBottom: spacing.xxl,
   },
+  memoriesLayout: {
+    padding: spacing.lg,
+    paddingBottom: spacing.lg,
+  },
+  memoriesHeader: {
+    marginBottom: spacing.sm,
+  },
   centered: {
     flex: 1,
     alignItems: 'center',
@@ -360,7 +403,8 @@ const styles = StyleSheet.create({
     marginBottom: spacing.lg,
   },
   tab: {
-    flex: 1,
+    flexGrow: 1,
+    flexBasis: 0,
     borderRadius: radius.md,
     paddingVertical: spacing.sm,
     paddingHorizontal: spacing.md,

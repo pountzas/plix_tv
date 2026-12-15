@@ -9,6 +9,8 @@ pub struct ServerConfig {
     pub lan_enabled: bool,
     /// Directory for poster files. `None` keeps posters in memory for tests.
     pub poster_dir: Option<PathBuf>,
+    /// Directory for memory thumbnail JPEGs. `None` keeps thumbnails in memory for tests.
+    pub thumbnails_dir: Option<PathBuf>,
     /// TMDB v4 API Read Access Token. `None`, blank, or a rejected token skips artwork.
     pub tmdb_api_key: Option<String>,
     /// Directory holding `lan-cert.pem` / `lan-key.pem`. Defaults beside the sqlite file in production.
@@ -24,6 +26,14 @@ pub fn poster_dir_for(db_path: &Path) -> PathBuf {
     match db_path.parent() {
         Some(parent) if !parent.as_os_str().is_empty() => parent.join("posters"),
         _ => PathBuf::from("posters"),
+    }
+}
+
+/// Memory thumbnails live beside the sqlite file: `.../media.db` → `.../thumbnails`.
+pub fn thumbnails_dir_for(db_path: &Path) -> PathBuf {
+    match db_path.parent() {
+        Some(parent) if !parent.as_os_str().is_empty() => parent.join("thumbnails"),
+        _ => PathBuf::from("thumbnails"),
     }
 }
 
@@ -88,6 +98,7 @@ impl ServerConfig {
             port,
             lan_enabled: false,
             poster_dir: None,
+            thumbnails_dir: None,
             tmdb_api_key: None,
             lan_tls_dir: None,
             updates_dir: None,
@@ -102,6 +113,7 @@ impl ServerConfig {
             port,
             lan_enabled: true,
             poster_dir: None,
+            thumbnails_dir: None,
             tmdb_api_key: None,
             lan_tls_dir: None,
             updates_dir: None,

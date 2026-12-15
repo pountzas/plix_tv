@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ComponentRef } from 'react'
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
@@ -9,7 +9,6 @@ import {
   Text,
   TextInput,
   View,
-  type TextInput as TextInputType,
 } from 'react-native'
 import { createClient } from '../api/client'
 import { browsePlix } from '../discovery/browsePlix'
@@ -39,7 +38,7 @@ type PairScreenProps = {
 }
 
 export function PairScreen({ onPaired, store, browse, serviceRecords }: PairScreenProps) {
-  const pinInputRef = useRef<TextInputType>(null)
+  const pinInputRef = useRef<ComponentRef<typeof TextInput>>(null)
   const androidEmulator = isAndroidEmulator()
   const pairingServerPlaceholder = resolvePairingServerPlaceholder(androidEmulator)
   const [baseUrl, setBaseUrl] = useState(() => {

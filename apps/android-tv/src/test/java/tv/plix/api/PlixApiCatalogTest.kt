@@ -25,4 +25,23 @@ class PlixApiCatalogTest {
         assertEquals("m1", listed.single().id)
         assertEquals("l1", listed.single().libraryId)
     }
+
+    @Test
+    fun listMemories_returnsDecodedItems() = runTest {
+        val memories =
+            decodeMemoryItemList(
+                """[{"id":"memory:lib:clip.mp4","libraryId":"lib","path":"/trips/clip.mp4","mediaKind":"video","durationMs":5000}]""",
+            )
+        val api =
+            FakePlixApi(
+                PairingComplete(deviceId = "dev1", token = "tok", certSha256 = "a".repeat(64)),
+                memories = memories,
+            )
+
+        val listed = api.listMemories()
+
+        assertEquals("memory:lib:clip.mp4", listed.single().id)
+        assertEquals(tv.plix.api.MemoryMediaKind.Video, listed.single().mediaKind)
+        assertEquals(5_000, listed.single().durationMs)
+    }
 }

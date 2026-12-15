@@ -22,6 +22,7 @@ const REQUIRED_PATHS = new Set([
   '/api/music/artists',
   '/api/music/albums',
   '/api/music/tracks',
+  '/api/memories',
   '/api/playback/session',
   '/api/playback/session/{sessionId}',
   '/api/playback/{sessionId}/command',
@@ -31,6 +32,7 @@ const REQUIRED_PATHS = new Set([
   '/api/episodes/{id}',
   '/api/episodes/{id}/next',
   '/stream/{id}',
+  '/thumbnails/{id}',
   '/transcode/{sessionId}/master.m3u8',
   '/transcode/{sessionId}/{segment}',
   '/api/pairing/start',
@@ -48,6 +50,9 @@ const REQUIRED_SCHEMAS = new Set([
   'HealthResponse',
   'ServerInfoResponse',
   'LibraryDto',
+  'LibraryKind',
+  'MemoryItemDto',
+  'MemoryMediaKind',
   'CreateLibraryRequest',
   'ScanSummaryDto',
   'LastScanDto',
@@ -163,7 +168,12 @@ test('openapi documents Slice 1–3 routes with shared DTO schemas', () => {
     'positionMs',
   ])
 
-  assert.deepEqual(schemas.LibraryKind?.enum?.sort(), ['movies', 'tv'])
+  assert.deepEqual(schemas.LibraryKind?.enum?.sort(), [
+    'memories',
+    'movies',
+    'music',
+    'tv',
+  ])
   assert.deepEqual(schemas.DeviceKind?.enum?.sort(), ['desktop', 'phone', 'tv'])
 
   const progressPath = doc.paths['/api/progress/{mediaId}']

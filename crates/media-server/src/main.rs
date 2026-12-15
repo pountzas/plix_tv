@@ -12,7 +12,7 @@ use std::path::PathBuf;
 
 use media_server::{
     api_key_from_env, connect_pool, default_lan_bind_host, parse_lan_enabled, poster_dir_for,
-    serve, updates_dir_for, ServerConfig,
+    serve, thumbnails_dir_for, updates_dir_for, ServerConfig,
 };
 
 #[tokio::main]
@@ -44,6 +44,7 @@ async fn main() -> anyhow::Result<()> {
         port: 32400,
         lan_enabled,
         poster_dir: Some(poster_dir_for(&db_path)),
+        thumbnails_dir: Some(thumbnails_dir_for(&db_path)),
         updates_dir,
         tmdb_api_key: api_key_from_env(),
         lan_tls_dir: None,

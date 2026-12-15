@@ -231,6 +231,44 @@ paths:
         '500':
           $ref: '#/components/responses/InternalError'
 
+  /api/memories:
+    get:
+      operationId: listMemories
+      summary: Memories library items (photos and videos)
+      description: |
+        Returns memory items newest first. Omit `limit` and `offset` to receive the full list (legacy behaviour).
+        Pass either or both query parameters to page through results.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+        - name: offset
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 0
+            default: 0
+      responses:
+        '200':
+          description: Memory items sorted newest first
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/MemoryItemDto'
+        '401':
+          description: Missing or invalid bearer (LAN on)
+        '500':
+          $ref: '#/components/responses/InternalError'
+
   /api/movies:
     get:
       operationId: listMovies
@@ -695,6 +733,44 @@ paths:
         '500':
           $ref: '#/components/responses/InternalError'
 
+  /thumbnails/{id}:
+    get:
+      operationId: getMemoryThumbnail
+      summary: Scaled JPEG thumbnail for a memory_items row
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+          description: memory_items.id (photos and videos only)
+        - name: size
+          in: query
+          required: false
+          schema:
+            type: integer
+            enum: [128, 256, 512]
+            default: 256
+          description: Longest edge in pixels (values outside the set are clamped)
+      responses:
+        '200':
+          description: JPEG thumbnail (or placeholder when the source cannot be decoded)
+          content:
+            image/jpeg:
+              schema:
+                type: string
+                format: binary
+        '400':
+          description: Non-numeric size query
+        '401':
+          description: Missing or invalid bearer (LAN on)
+        '404':
+          description: Unknown id or id not in memory_items
+        '500':
+          $ref: '#/components/responses/InternalError'
+
   /stream/{id}:
     get:
       operationId: streamMedia
@@ -1071,7 +1147,7 @@ components:
 
     LibraryKind:
       type: string
-      enum: [movies, tv]
+      enum: [movies, tv, music, memories]
 
     LibraryDto:
       type: object
@@ -1152,6 +1228,32 @@ components:
         episodesUpserted:
           type: integer
         tracksUpserted:
+          type: integer
+
+    MemoryMediaKind:
+      type: string
+      enum: [photo, video]
+
+    MemoryItemDto:
+      type: object
+      required: [id, libraryId, path, mediaKind]
+      properties:
+        id:
+          type: string
+        libraryId:
+          type: string
+        path:
+          type: string
+        mediaKind:
+          $ref: '#/components/schemas/MemoryMediaKind'
+        takenAt:
+          type: string
+          format: date-time
+        width:
+          type: integer
+        height:
+          type: integer
+        durationMs:
           type: integer
 
     ArtistDto:

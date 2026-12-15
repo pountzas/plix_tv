@@ -348,6 +348,94 @@ test('listLibraries sends Authorization bearer', async () => {
   expect(libraries[0]?.name).toBe('Movies')
 })
 
+test('listMemories sends Authorization bearer', async () => {
+  let url = ''
+  let authHeader: string | null = null
+  const fetchImpl: typeof fetch = async (input, init) => {
+    url = fetchRequestUrl(input)
+    authHeader = new Headers(init?.headers).get('Authorization')
+    return new Response(
+      JSON.stringify([
+        {
+          id: 'mem-holiday',
+          libraryId: 'lib-mem',
+          path: '/photos/holiday.jpg',
+          mediaKind: 'photo',
+          takenAt: '2026-11-28T14:30:00Z',
+        },
+      ]),
+      { status: 200 },
+    )
+  }
+  const client = createClient({
+    baseUrl: 'http://192.168.1.5:32400',
+    fetchImpl,
+    token: 'tok_abc',
+  })
+  const items = await client.listMemories()
+  expect(url).toBe(
+    'http://192.168.1.5:32400/api/memories?limit=100&offset=0',
+  )
+  expect(authHeader).toBe('Bearer tok_abc')
+  expect(items[0]?.mediaKind).toBe('photo')
+})
+
+test('listMemories fetches second page when first page is full', async () => {
+  const photo = {
+    id: 'mem-holiday',
+    libraryId: 'lib-mem',
+    path: '/photos/holiday.jpg',
+    mediaKind: 'photo' as const,
+  }
+  const urls: string[] = []
+  const firstPage = Array.from({ length: 100 }, (_, index) => ({
+    ...photo,
+    id: `mem-${index}`,
+  }))
+  const fetchImpl: typeof fetch = async (input) => {
+    urls.push(fetchRequestUrl(input))
+    if (urls.length === 1) {
+      return new Response(JSON.stringify(firstPage), { status: 200 })
+    }
+    return new Response(JSON.stringify([{ ...photo, id: 'mem-100' }]), {
+      status: 200,
+    })
+  }
+  const client = createClient({
+    baseUrl: 'http://192.168.1.5:32400',
+    fetchImpl,
+    token: 'tok_abc',
+  })
+  const items = await client.listMemories()
+  expect(items).toHaveLength(101)
+  expect(urls).toEqual([
+    'http://192.168.1.5:32400/api/memories?limit=100&offset=0',
+    'http://192.168.1.5:32400/api/memories?limit=100&offset=100',
+  ])
+})
+
+test('listMemories treats legacy oversized page as the full list', async () => {
+  const legacy = Array.from({ length: 150 }, (_, index) => ({
+    id: `mem-${index}`,
+    libraryId: 'lib-mem',
+    path: `/photos/${index}.jpg`,
+    mediaKind: 'photo' as const,
+  }))
+  let calls = 0
+  const fetchImpl: typeof fetch = async () => {
+    calls += 1
+    return new Response(JSON.stringify(legacy), { status: 200 })
+  }
+  const client = createClient({
+    baseUrl: 'http://192.168.1.5:32400',
+    fetchImpl,
+    token: 'tok_abc',
+  })
+  const items = await client.listMemories()
+  expect(items).toHaveLength(150)
+  expect(calls).toBe(1)
+})
+
 test('getShow GETs show detail with seasons and resume episode', async () => {
   let url = ''
   let authHeader: string | null = null

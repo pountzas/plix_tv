@@ -1,5 +1,6 @@
 package tv.plix.api
 
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
@@ -60,6 +61,27 @@ data class ShowDto(
     val seasonCount: Int = 0,
     val episodeCount: Int = 0,
     val expectedEpisodeCount: Int = 0,
+)
+
+@Serializable
+enum class MemoryMediaKind {
+    @SerialName("photo")
+    Photo,
+
+    @SerialName("video")
+    Video,
+}
+
+@Serializable
+data class MemoryItemDto(
+    val id: String,
+    val libraryId: String,
+    val path: String,
+    val mediaKind: MemoryMediaKind,
+    val takenAt: String? = null,
+    val width: Int? = null,
+    val height: Int? = null,
+    val durationMs: Long? = null,
 )
 
 @Serializable
@@ -172,6 +194,8 @@ fun decodeEpisodeList(json: String): List<EpisodeDto> = Json.decodeFromString(js
 
 fun decodeContinueWatchingList(json: String): List<ContinueWatchingItemDto> =
     Json.decodeFromString(json)
+
+fun decodeMemoryItemList(json: String): List<MemoryItemDto> = Json.decodeFromString(json)
 
 fun decodePlaybackSession(json: String): PlaybackSessionDto = Json.decodeFromString(json)
 

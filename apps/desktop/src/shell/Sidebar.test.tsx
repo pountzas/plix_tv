@@ -34,6 +34,7 @@ function createFakeClient(overrides: Partial<PlixClient> = {}): PlixClient {
     listArtists: vi.fn().mockResolvedValue([]),
     listAlbums: vi.fn().mockResolvedValue([]),
     listTracks: vi.fn().mockResolvedValue([]),
+    listMemories: vi.fn().mockResolvedValue([]),
     createPlaybackSession: vi.fn(),
     scanLibrary: vi.fn(),
     getLibraryScanStatus: vi.fn(),
@@ -93,6 +94,14 @@ describe('Sidebar', () => {
           path: '/tv',
         },
       ]),
+      listMemories: vi.fn().mockResolvedValue(
+        Array.from({ length: 4 }, (_, index) => ({
+          id: `mem-${index}`,
+          libraryId: 'lib-mem',
+          path: `/photos/${index}.jpg`,
+          mediaKind: 'photo' as const,
+        })),
+      ),
     })
 
     renderSidebar(client)
@@ -100,6 +109,7 @@ describe('Sidebar', () => {
     expect(screen.getByRole('navigation', { name: 'Plix TV' })).toBeTruthy()
     expect(await screen.findByRole('button', { name: 'Movies 3' })).toBeTruthy()
     expect(screen.getByRole('button', { name: 'TV Shows 2' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Memories 4' })).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Libraries 2' })).toBeTruthy()
   })
 

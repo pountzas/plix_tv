@@ -131,7 +131,7 @@ pub async fn scan_library_with_progress<P: Probe, C: Catalog>(
     probe: &P,
     on_progress: Option<&(dyn Fn(u32, u32) + Send + Sync)>,
 ) -> Result<ScanSummary, ScanError> {
-    if library.kind == LibraryKind::Music {
+    if matches!(library.kind, LibraryKind::Music | LibraryKind::Memories) {
         return Ok(ScanSummary {
             files_seen: 0,
             movies_upserted: 0,
@@ -241,6 +241,7 @@ pub async fn scan_library_with_progress<P: Probe, C: Catalog>(
                 summary.episodes_upserted += 1;
             }
             (LibraryKind::Music, _) => {}
+            (LibraryKind::Memories, _) => {}
             (LibraryKind::Movies, ParsedMediaName::Episode(_) | ParsedMediaName::Unrecognized) => {}
             (LibraryKind::Tv, ParsedMediaName::Movie(_) | ParsedMediaName::Unrecognized) => {}
         }

@@ -36,6 +36,7 @@ function fakeClient(): PlixClient & {
     listShowEpisodes: async () => {
       throw new Error('not implemented')
     },
+    listMemories: async () => [],
     listTracks: async () => {
       throw new Error('not implemented')
     },

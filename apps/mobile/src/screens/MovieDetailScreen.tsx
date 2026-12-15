@@ -177,6 +177,8 @@ export function MovieDetailScreen({
 
       <View style={styles.hero}>
         {posterSource !== null ? (
+          // SDK 58 deprecates ImageBackground; keep until we redesign the hero layout (#318).
+          // eslint-disable-next-line @typescript-eslint/no-deprecated -- intentional until hero redesign
           <ImageBackground source={posterSource} style={styles.heroBackdrop} resizeMode="cover">
             <View style={styles.heroScrim} />
           </ImageBackground>

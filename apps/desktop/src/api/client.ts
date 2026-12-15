@@ -5,6 +5,7 @@ import type {
   EpisodeDto,
   LibraryDto,
   LibraryKindDto,
+  MemoryItemDto,
   MovieDto,
   MovieDetailDto,
   ShowDetailDto,
@@ -21,8 +22,22 @@ import type {
   TrackDto,
 } from './types'
 
+const MEMORIES_PAGE_SIZE = 100
+
 function joinUrl(baseUrl: string, path: string): string {
   return `${baseUrl.replace(/\/$/, '')}${path}`
+}
+
+function memoriesPageUrl(
+  baseUrl: string,
+  limit: number,
+  offset: number,
+): string {
+  const params = new URLSearchParams({
+    limit: String(limit),
+    offset: String(offset),
+  })
+  return joinUrl(baseUrl, `/api/memories?${params}`)
 }
 
 function watchProvidersPath(
@@ -127,6 +142,29 @@ export function createClient(baseUrl: string): PlixClient {
         throw new Error(`listTracks failed: ${response.status}`)
       }
       return (await response.json()) as TrackDto[]
+    },
+    listMemories: async (): Promise<MemoryItemDto[]> => {
+      const items: MemoryItemDto[] = []
+      let offset = 0
+      let hasMore = true
+      while (hasMore) {
+        const response = await fetch(
+          memoriesPageUrl(baseUrl, MEMORIES_PAGE_SIZE, offset),
+        )
+        if (!response.ok) {
+          throw new Error(`listMemories failed: ${response.status}`)
+        }
+        const page = (await response.json()) as MemoryItemDto[]
+        if (page.length > MEMORIES_PAGE_SIZE) {
+          return page
+        }
+        items.push(...page)
+        hasMore = page.length >= MEMORIES_PAGE_SIZE
+        if (hasMore) {
+          offset += page.length
+        }
+      }
+      return items
     },
     createPlaybackSession: async (
       input: PlaybackSessionRequest,

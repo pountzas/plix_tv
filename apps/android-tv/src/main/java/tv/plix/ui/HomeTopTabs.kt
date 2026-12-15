@@ -54,6 +54,7 @@ fun HomeTopTabs(
               HomeTab.Home -> "Home"
               HomeTab.Movies -> "Movies"
               HomeTab.TvShows -> "TV Shows"
+              HomeTab.Memories -> "Memories"
               HomeTab.Settings -> "Settings"
             },
         )
