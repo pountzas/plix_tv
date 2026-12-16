@@ -12,8 +12,11 @@ const here = dirname(fileURLToPath(import.meta.url))
 const yaml = readFileSync(join(here, 'review-gate.yml'), 'utf8')
 const STUB_SECRET = 'stub-secret-value-not-real'
 
-const GH_JSON =
+const GH_JSON_REVIEW =
   '{"author":{"login":"pountzas"},"isDraft":false,"state":"OPEN","baseRefName":"dev","headRefName":"feat/x","headRefOid":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","reviews":[],"statusCheckRollup":[{"__typename":"CheckRun","name":"test","status":"COMPLETED","conclusion":"SUCCESS"}]}'
+
+const GH_JSON_WAIT_IN_PROGRESS =
+  '{"author":{"login":"pountzas"},"isDraft":false,"state":"OPEN","baseRefName":"dev","headRefName":"feat/x","headRefOid":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","reviews":[],"statusCheckRollup":[{"__typename":"CheckRun","name":"test","status":"IN_PROGRESS","conclusion":null}]}'
 
 function pathForBash(p) {
   return `/${p[0].toLowerCase()}${p.slice(2).replaceAll('\\', '/')}`
@@ -54,6 +57,7 @@ function buildWindowsCurlExe(curlExe) {
       '    switch (scenario) {',
       '      case "ok": Emit("{\\"success\\":true,\\"runUuid\\":\\"stub\\"}", "200", outFile, fmt); return 0;',
       '      case "401": Emit("{\\"code\\":\\"error\\",\\"message\\":\\"Invalid API key\\"}", "401", outFile, fmt); return 0;',
+      '      case "403": Emit("{\\"code\\":\\"error\\",\\"message\\":\\"Forbidden\\"}", "403", outFile, fmt); return 0;',
       '      case "500": Emit("internal error", "500", outFile, fmt); return 0;',
       '      case "netfail": Emit("", "000", outFile, fmt); return 7;',
       '      default: return 1;',
@@ -73,8 +77,8 @@ function buildWindowsCurlExe(curlExe) {
   assert.equal(built.status, 0, `curl.exe stub build failed: ${built.stderr || built.stdout}`)
 }
 
-function buildWindowsGhExe(ghExe) {
-  const escapedJson = GH_JSON.replaceAll('\\', '\\\\').replaceAll('"', '\\"')
+function buildWindowsGhExe(ghExe, ghJson) {
+  const escapedJson = ghJson.replaceAll('\\', '\\\\').replaceAll('"', '\\"')
   const buildPs1 = join(dirname(ghExe), 'build-gh.ps1')
   writeFileSync(
     buildPs1,
@@ -117,15 +121,17 @@ function runScript() {
   return body.join('\n')
 }
 
-const GH_STUB = [
-  '#!/usr/bin/env bash',
-  'if [ "$1" = "pr" ] && [ "$2" = "view" ]; then',
-  `  echo '${GH_JSON}'`,
-  '  exit 0',
-  'fi',
-  'exit 1',
-  '',
-].join('\n')
+function ghBashStub(ghJson) {
+  return [
+    '#!/usr/bin/env bash',
+    'if [ "$1" = "pr" ] && [ "$2" = "view" ]; then',
+    `  echo '${ghJson}'`,
+    '  exit 0',
+    'fi',
+    'exit 1',
+    '',
+  ].join('\n')
+}
 
 // Fake curl: honours -o and -w like the real one; --fail exits 22 on HTTP errors.
 const CURL_STUB = [
@@ -141,17 +147,18 @@ const CURL_STUB = [
   'case "$SCENARIO" in',
   '  ok) emit \'{"success":true,"runUuid":"stub"}\' 200; exit 0 ;;',
   '  401) emit \'{"code":"error","message":"Invalid API key"}\' 401; [ "$fail" = 1 ] && exit 22; exit 0 ;;',
+  '  403) emit \'{"code":"error","message":"Forbidden"}\' 403; [ "$fail" = 1 ] && exit 22; exit 0 ;;',
   '  500) emit \'internal error\' 500; [ "$fail" = 1 ] && exit 22; exit 0 ;;',
   '  netfail) emit \'\' 000; exit 7 ;;',
   'esac',
   '',
 ].join('\n')
 
-function runGate(scenario, { secret = STUB_SECRET } = {}) {
+function runGate(scenario, { ghJson = GH_JSON_REVIEW, verdict = 'REVIEW first', secret = STUB_SECRET } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'review-gate-test-'))
   try {
     mkdirSync(join(dir, 'bin'))
-    writeFileSync(join(dir, 'bin', 'gh'), GH_STUB)
+    writeFileSync(join(dir, 'bin', 'gh'), ghBashStub(ghJson))
     writeFileSync(join(dir, 'bin', 'curl'), CURL_STUB)
     if (platform() === 'win32') {
       writeFileSync(join(dir, 'bin', 'python3.cmd'), '@echo off\r\npy -3 %*\r\n')
@@ -159,7 +166,7 @@ function runGate(scenario, { secret = STUB_SECRET } = {}) {
       const pyBash = `/${pyWin[0].toLowerCase()}${pyWin.slice(2).replaceAll('\\', '/')}`
       writeFileSync(join(dir, 'bin', 'python3'), ['#!/usr/bin/env bash', `exec "${pyBash}" -3 "$@"`, ''].join('\n'))
       chmodSync(join(dir, 'bin', 'python3'), 0o755)
-      buildWindowsGhExe(join(dir, 'bin', 'gh.exe'))
+      buildWindowsGhExe(join(dir, 'bin', 'gh.exe'), ghJson)
       buildWindowsCurlExe(join(dir, 'bin', 'curl.exe'))
     }
     chmodSync(join(dir, 'bin', 'gh'), 0o755)
@@ -197,7 +204,7 @@ function runGate(scenario, { secret = STUB_SECRET } = {}) {
       },
     })
     const output = String(res.stdout) + String(res.stderr)
-    assert.match(output, /REVIEW first/, 'stub PR should reach a REVIEW first verdict')
+    assert.match(output, new RegExp(verdict), `expected gate verdict matching /${verdict}/`)
     assert.ok(!output.includes(STUB_SECRET), 'the webhook secret must never be printed')
     return { code: res.status, output }
   } finally {
@@ -217,6 +224,13 @@ test('review gate fails loudly when the webhook returns 401 (secret mismatch)', 
   assert.match(output, /::error::.*REVIEWER_WEBHOOK_SECRET/)
 })
 
+test('review gate fails loudly when the webhook returns 403 (secret mismatch)', () => {
+  const { code, output } = runGate('403')
+  assert.notEqual(code, 0, 'a 403 must fail the job')
+  assert.match(output, /::error::.*HTTP 403/)
+  assert.match(output, /::error::.*REVIEWER_WEBHOOK_SECRET/)
+})
+
 test('review gate fails loudly when the webhook returns 500', () => {
   const { code, output } = runGate('500')
   assert.notEqual(code, 0, 'a 5xx must fail the job')
@@ -229,8 +243,18 @@ test('review gate fails loudly when the webhook cannot be reached', () => {
   assert.match(output, /::error::.*Reviewer webhook/)
 })
 
-test('review gate fails loudly when REVIEWER_WEBHOOK_SECRET is not set', () => {
+test('review gate fails loudly when REVIEWER_WEBHOOK_SECRET is not set at REVIEW', () => {
   const { code, output } = runGate('ok', { secret: '' })
   assert.notEqual(code, 0, 'a missing secret must fail the job instead of skipping silently')
   assert.match(output, /::error::REVIEWER_WEBHOOK_SECRET is not set/)
+})
+
+test('review gate waits without error when checks are pending and secret is unset', () => {
+  const { code, output } = runGate('ok', {
+    ghJson: GH_JSON_WAIT_IN_PROGRESS,
+    verdict: 'WAIT test',
+    secret: '',
+  })
+  assert.equal(code, 0, 'WAIT must not fail the job')
+  assert.doesNotMatch(output, /::error::/)
 })
