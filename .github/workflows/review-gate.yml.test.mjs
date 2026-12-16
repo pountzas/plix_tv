@@ -3,14 +3,105 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync, chmodSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
+import { platform, tmpdir } from 'node:os'
+import { delimiter, dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { spawnSync } from 'node:child_process'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const yaml = readFileSync(join(here, 'review-gate.yml'), 'utf8')
 const STUB_SECRET = 'stub-secret-value-not-real'
+
+const GH_JSON =
+  '{"author":{"login":"pountzas"},"isDraft":false,"state":"OPEN","baseRefName":"dev","headRefName":"feat/x","headRefOid":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","reviews":[],"statusCheckRollup":[{"__typename":"CheckRun","name":"test","status":"COMPLETED","conclusion":"SUCCESS"}]}'
+
+function pathForBash(p) {
+  return `/${p[0].toLowerCase()}${p.slice(2).replaceAll('\\', '/')}`
+}
+
+function testPath(extraBin) {
+  if (platform() !== 'win32') {
+    return extraBin + delimiter + process.env.PATH
+  }
+  const gitRoot = join(process.env.ProgramFiles, 'Git')
+  return [extraBin, join(gitRoot, 'usr', 'bin'), join(gitRoot, 'bin')].join(delimiter)
+}
+
+function buildWindowsCurlExe(curlExe) {
+  const buildPs1 = join(dirname(curlExe), 'build-curl.ps1')
+  writeFileSync(
+    buildPs1,
+    [
+      '$code = @"',
+      'using System;',
+      'using System.IO;',
+      'public class CurlStub {',
+      '  static void Emit(string body, string code, string outFile, string fmt) {',
+      '    if (!string.IsNullOrEmpty(outFile)) File.WriteAllText(outFile, body);',
+      '    else if (string.IsNullOrEmpty(fmt)) Console.Write(body);',
+      '    if (!string.IsNullOrEmpty(fmt)) Console.Write(code);',
+      '  }',
+      '  public static int Main(string[] args) {',
+      '    string outFile = null;',
+      '    string fmt = null;',
+      '    string prev = null;',
+      '    foreach (var arg in args) {',
+      '      if (prev == "-o") outFile = arg;',
+      '      if (prev == "-w") fmt = arg;',
+      '      prev = arg;',
+      '    }',
+      '    var scenario = Environment.GetEnvironmentVariable("SCENARIO") ?? "";',
+      '    switch (scenario) {',
+      '      case "ok": Emit("{\\"success\\":true,\\"runUuid\\":\\"stub\\"}", "200", outFile, fmt); return 0;',
+      '      case "401": Emit("{\\"code\\":\\"error\\",\\"message\\":\\"Invalid API key\\"}", "401", outFile, fmt); return 0;',
+      '      case "500": Emit("internal error", "500", outFile, fmt); return 0;',
+      '      case "netfail": Emit("", "000", outFile, fmt); return 7;',
+      '      default: return 1;',
+      '    }',
+      '  }',
+      '}',
+      '"@',
+      `Add-Type -TypeDefinition $code -OutputAssembly '${curlExe.replaceAll("'", "''")}'`,
+      '',
+    ].join('\n'),
+  )
+  const built = spawnSync(
+    'powershell.exe',
+    ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', buildPs1],
+    { encoding: 'utf8' },
+  )
+  assert.equal(built.status, 0, `curl.exe stub build failed: ${built.stderr || built.stdout}`)
+}
+
+function buildWindowsGhExe(ghExe) {
+  const escapedJson = GH_JSON.replaceAll('\\', '\\\\').replaceAll('"', '\\"')
+  const buildPs1 = join(dirname(ghExe), 'build-gh.ps1')
+  writeFileSync(
+    buildPs1,
+    [
+      '$code = @"',
+      'using System;',
+      'public class GhStub {',
+      '  public static int Main(string[] args) {',
+      '    if (args.Length >= 2 && args[0] == "pr" && args[1] == "view") {',
+      `      Console.Write("${escapedJson}");`,
+      '      return 0;',
+      '    }',
+      '    return 1;',
+      '  }',
+      '}',
+      '"@',
+      `Add-Type -TypeDefinition $code -OutputAssembly '${ghExe.replaceAll("'", "''")}'`,
+      '',
+    ].join('\n'),
+  )
+  const built = spawnSync(
+    'powershell.exe',
+    ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', buildPs1],
+    { encoding: 'utf8' },
+  )
+  assert.equal(built.status, 0, `gh.exe stub build failed: ${built.stderr || built.stdout}`)
+}
 
 // Pull the single "run: |" block out of the workflow and strip its indentation.
 function runScript() {
@@ -29,7 +120,7 @@ function runScript() {
 const GH_STUB = [
   '#!/usr/bin/env bash',
   'if [ "$1" = "pr" ] && [ "$2" = "view" ]; then',
-  '  echo \'{"author":{"login":"pountzas"},"isDraft":false,"state":"OPEN","baseRefName":"dev","headRefName":"feat/x","headRefOid":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","reviews":[],"statusCheckRollup":[{"__typename":"CheckRun","name":"test","status":"COMPLETED","conclusion":"SUCCESS"}]}\'',
+  `  echo '${GH_JSON}'`,
   '  exit 0',
   'fi',
   'exit 1',
@@ -62,14 +153,39 @@ function runGate(scenario, { secret = STUB_SECRET } = {}) {
     mkdirSync(join(dir, 'bin'))
     writeFileSync(join(dir, 'bin', 'gh'), GH_STUB)
     writeFileSync(join(dir, 'bin', 'curl'), CURL_STUB)
+    if (platform() === 'win32') {
+      writeFileSync(join(dir, 'bin', 'python3.cmd'), '@echo off\r\npy -3 %*\r\n')
+      const pyWin = join(process.env.SystemRoot ?? 'C:\\Windows', 'py.exe')
+      const pyBash = `/${pyWin[0].toLowerCase()}${pyWin.slice(2).replaceAll('\\', '/')}`
+      writeFileSync(join(dir, 'bin', 'python3'), ['#!/usr/bin/env bash', `exec "${pyBash}" -3 "$@"`, ''].join('\n'))
+      chmodSync(join(dir, 'bin', 'python3'), 0o755)
+      buildWindowsGhExe(join(dir, 'bin', 'gh.exe'))
+      buildWindowsCurlExe(join(dir, 'bin', 'curl.exe'))
+    }
     chmodSync(join(dir, 'bin', 'gh'), 0o755)
     chmodSync(join(dir, 'bin', 'curl'), 0o755)
-    writeFileSync(join(dir, 'step.sh'), runScript())
-    const res = spawnSync('bash', ['--noprofile', '--norc', '-e', '-o', 'pipefail', join(dir, 'step.sh')], {
+    const binDir = join(dir, 'bin')
+    const stepBody = runScript()
+    const stepPreamble =
+      platform() === 'win32'
+        ? [
+            'shopt -s expand_aliases',
+            `export PATH="${pathForBash(binDir)}:$PATH"`,
+            `alias curl='${pathForBash(join(binDir, 'curl.exe'))}'`,
+            '',
+          ].join('\n')
+        : ''
+    writeFileSync(join(dir, 'step.sh'), stepPreamble + stepBody)
+    const bash =
+      platform() === 'win32' && process.env.ProgramFiles
+        ? join(process.env.ProgramFiles, 'Git', 'bin', 'bash.exe')
+        : 'bash'
+    const res = spawnSync(bash, ['--noprofile', '--norc', '-e', '-o', 'pipefail', join(dir, 'step.sh')], {
       encoding: 'utf8',
       env: {
         ...process.env,
-        PATH: join(dir, 'bin') + ':' + process.env.PATH,
+        PATH: testPath(join(dir, 'bin')),
+        MSYS2_PATH_TYPE: 'inherit',
         SCENARIO: scenario,
         REPO: 'pountzas/stub',
         EVENT_NAME: 'pull_request',
