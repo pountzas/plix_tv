@@ -14,7 +14,7 @@ const execFileAsync = promisify(execFile)
 
 export const WINDOWS_SIDECAR_NAMES = ['ffmpeg', 'ffprobe', 'mpv']
 const WINDOWS_TARGET_TRIPLE = 'x86_64-pc-windows-msvc'
-const FFMPEG_ROOT = 'ffmpeg-N-129944-ge061d2c014-win64-lgpl'
+export const FFMPEG_ROOT = 'ffmpeg-N-129944-ge061d2c014-win64-lgpl'
 
 // Pinned archives. sha256 is the archive bytes. Unpack runs after the hash matches.
 export const WINDOWS_SIDECAR_ARCHIVES = {
