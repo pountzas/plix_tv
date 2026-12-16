@@ -49,7 +49,8 @@ test('ci.yml has no push trigger; pull_request targets dev and main', () => {
   const pullRequest = eventBlock(yaml, 'pull_request')
   assert.match(pullRequest, /^\s*-\s*dev\s*$/m)
   assert.match(pullRequest, /^\s*-\s*main\s*$/m)
-  assert.match(pullRequest, /paths-ignore/)
+  // Required status checks must see `test` on every PR, including docs-only.
+  assert.doesNotMatch(pullRequest, /paths-ignore/)
 })
 
 test('android tv job runs every debug unit test', () => {
@@ -81,7 +82,7 @@ test('PR ci.yml runs full checks on Linux only; macOS is workflow_dispatch only'
 
   assert.match(yaml, /cancel-in-progress:\s*true/)
   assert.match(yaml, /workflow_dispatch/)
-  assert.match(yaml, /paths-ignore/)
+  assert.doesNotMatch(yaml, /paths-ignore/)
 
   assert.match(yaml, /actions\/checkout@/)
   assert.match(yaml, /dtolnay\/rust-toolchain@[0-9a-f]{40} # stable/)
@@ -121,7 +122,21 @@ test('test job path-filters cargo and Android TV steps and caches their builds',
   assert.match(linux, /name: cargo test\s*\n\s*if:.*steps\.changes\.outputs\.rust == 'true'/)
   assert.match(linux, /name: android tv unit tests\s*\n\s*if:.*steps\.changes\.outputs\.android == 'true'/)
   assert.match(linux, /apps\/mobile\/modules\/plix-pinned-http\/android\/\*\*/)
-  assert.doesNotMatch(linux, /name: npm test mobile\s*\n\s*if:/)
+  assert.match(linux, /name: npm test mobile\s*\n\s*if:.*steps\.scope\.outputs\.code == 'true'/)
+})
+
+test('test job detects docs-only PRs with git diff and skips heavy work', () => {
+  const yaml = readFileSync(workflowPath, 'utf8')
+  const linux = jobBlock(yaml, 'test')
+  assert.match(linux, /id:\s*scope/)
+  assert.match(linux, /name:.*detect.*\n[\s\S]*?if:\s*github\.event_name == 'pull_request'/m)
+  assert.match(linux, /git diff --name-only/)
+  assert.match(linux, /code=true.*GITHUB_OUTPUT|GITHUB_OUTPUT[\s\S]*code=true/m)
+  assert.match(linux, /code=false.*GITHUB_OUTPUT|GITHUB_OUTPUT[\s\S]*code=false/m)
+  assert.match(linux, /docs\/\|third_party/)
+  assert.match(linux, /name: cargo test\s*\n\s*if:.*steps\.scope\.outputs\.code == 'true'/)
+  assert.match(linux, /name: workflow contract\s*\n\s*run:/m)
+  assert.doesNotMatch(linux, /name: workflow contract\s*\n\s*if:/)
 })
 
 test('desktop src-tauri runs fmt and clippy when its paths change', () => {
