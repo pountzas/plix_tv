@@ -134,7 +134,23 @@ test('test job detects docs-only PRs with git diff and skips heavy work', () => 
   assert.match(linux, /code=true.*GITHUB_OUTPUT|GITHUB_OUTPUT[\s\S]*code=true/m)
   assert.match(linux, /code=false.*GITHUB_OUTPUT|GITHUB_OUTPUT[\s\S]*code=false/m)
   assert.match(linux, /docs\/\|third_party/)
+  assert.match(linux, /changed=\$\(git diff --name-only/)
+  assert.doesNotMatch(
+    linux,
+    /if:\s*git diff --name-only[\s\S]*?\|\s*grep -qvE/m,
+  )
   assert.match(linux, /name: cargo test\s*\n\s*if:.*steps\.scope\.outputs\.code == 'true'/)
+  for (const step of [
+    'npm test desktop',
+    'npm test api-spec',
+    'npm test watch-providers',
+    'android tv unit tests',
+  ]) {
+    assert.match(
+      linux,
+      new RegExp(`name: ${step}\\s*\\n[\\s\\S]*?if:.*steps\\.scope\\.outputs\\.code == 'true'`),
+    )
+  }
   assert.match(linux, /name: workflow contract\s*\n\s*run:/m)
   assert.doesNotMatch(linux, /name: workflow contract\s*\n\s*if:/)
 })
