@@ -9,6 +9,10 @@ on:
       - docs/**
       - "**/*.md"
       - third_party/**
+  # Run CI after every merge into dev so a bad combination of PRs turns dev red right away.
+  push:
+    branches:
+      - dev
   workflow_dispatch:
 
 concurrency:
