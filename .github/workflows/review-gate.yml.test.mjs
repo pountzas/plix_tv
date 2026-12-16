@@ -258,3 +258,11 @@ test('review gate waits without error when checks are pending and secret is unse
   assert.equal(code, 0, 'WAIT must not fail the job')
   assert.doesNotMatch(output, /::error::/)
 })
+
+test('review-gate.yml retries transient webhook POST failures', () => {
+  assert.match(
+    yaml,
+    /--retry 2 --retry-delay 5 --retry-connrefused/,
+    'curl must retry connection errors and transient 5xx without retrying 401/403',
+  )
+})
