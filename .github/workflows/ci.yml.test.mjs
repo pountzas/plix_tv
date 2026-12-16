@@ -43,9 +43,12 @@ function jobBlock(yaml, job) {
   return body.join('\n')
 }
 
-test('ci.yml has no push trigger; pull_request targets dev and main', () => {
+test('ci.yml runs on pushes to dev; pull_request targets dev and main', () => {
   const yaml = readFileSync(workflowPath, 'utf8')
-  assert.equal(eventBlock(yaml, 'push'), '')
+  const push = eventBlock(yaml, 'push')
+  assert.match(push, /^\s*branches:\s*$/m)
+  assert.match(push, /^\s*-\s*dev\s*$/m)
+  assert.doesNotMatch(push, /^\s*-\s*main\s*$/m)
   const pullRequest = eventBlock(yaml, 'pull_request')
   assert.match(pullRequest, /^\s*-\s*dev\s*$/m)
   assert.match(pullRequest, /^\s*-\s*main\s*$/m)
