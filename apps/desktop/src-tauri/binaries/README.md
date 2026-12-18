@@ -55,7 +55,7 @@ The mpv archive is **7z**; install [7-Zip](https://www.7-zip.org/) on Windows or
 
 Where the builds come from:
 
-- **ffmpeg.exe and ffprobe.exe:** [BtbN FFmpeg-Builds](https://github.com/BtbN/FFmpeg-Builds/releases) tag `autobuild-2026-11-11-12-39`, asset `ffmpeg-N-128790-g9bee1e603c-win64-lgpl.zip` (not `latest` and not `master-latest`). One zip contains `ffmpeg-N-128790-g9bee1e603c-win64-lgpl/bin/ffmpeg.exe` and `.../bin/ffprobe.exe`. CI passes no secrets; the script pins archive and exe hashes. Use `--from` if you extracted the zip yourself.
+- **ffmpeg.exe and ffprobe.exe:** bytes from [FFmpeg-Builds/FFmpeg-Builds](https://github.com/FFmpeg-Builds/FFmpeg-Builds) release `autobuild-2026-12-13-12-49`, asset `ffmpeg-N-129944-ge061d2c014-win64-lgpl.zip` (one zip with `ffmpeg-N-129944-ge061d2c014-win64-lgpl/bin/ffmpeg.exe` and `.../bin/ffprobe.exe`). Upstream deletes dated autobuilds; CI downloads our mirror on [release `sidecars-windows-ffmpeg-N-129944`](https://github.com/pountzas/plix_tv/releases/tag/sidecars-windows-ffmpeg-N-129944) (prerelease, not a `desktop-v*` tag). Do not delete that release. The script pins archive and exe hashes. Use `--from` if you extracted the zip yourself.
 - **mpv.exe:** [shinchiro mpv-winbuild](https://github.com/shinchiro/mpv-winbuild-cmake/releases) tag `20261111`, asset `mpv-x86_64-20261111-git-bcde6b93cc.7z`, linked from [mpv's Windows install notes](https://mpv.io/installation/). The archive member is `mpv.exe`. mpv is GPL-2.0-or-later. `windows-latest` runners include 7-Zip.
 - **Licenses:** the installer redistributes LGPL (FFmpeg) and GPL (mpv) binaries. `bundle.resources` includes `src-tauri/licenses/`: `LGPL-2.1.txt`, `GPL-2.0.txt`, and `SOURCES.md` with the pinned upstream links.
 
