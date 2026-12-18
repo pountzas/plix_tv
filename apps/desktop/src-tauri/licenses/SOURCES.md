@@ -4,7 +4,7 @@ The desktop installer redistributes these binaries. The license texts in this fo
 
 ## FFmpeg and FFprobe (Windows)
 
-- Upstream release: `autobuild-2026-12-13-12-49` on [FFmpeg-Builds/FFmpeg-Builds](https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/tag/autobuild-2026-12-13-12-49)
+- Upstream release: `autobuild-2026-12-13-12-49` from [FFmpeg-Builds/FFmpeg-Builds](https://github.com/FFmpeg-Builds/FFmpeg-Builds)
 - Asset: `ffmpeg-N-129944-ge061d2c014-win64-lgpl.zip`
 - Mirror release: `sidecars-windows-ffmpeg-N-129944` (prerelease on pountzas/plix_tv; must not be deleted)
 - Mirror URL: https://github.com/pountzas/plix_tv/releases/download/sidecars-windows-ffmpeg-N-129944/ffmpeg-N-129944-ge061d2c014-win64-lgpl.zip
