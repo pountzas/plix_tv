@@ -12,10 +12,12 @@ local.properties
 
 # Node / Vite
 node_modules/
+*.tsbuildinfo
 dist/
 dist-ssr/
 .next/
 .vercel/
+apps/landing/.test-runner/
 *.local
 .npm
 .pnpm-store/
