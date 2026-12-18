@@ -19,7 +19,7 @@ export const FFMPEG_ROOT = 'ffmpeg-N-129944-ge061d2c014-win64-lgpl'
 // Pinned archives. sha256 is the archive bytes. Unpack runs after the hash matches.
 export const WINDOWS_SIDECAR_ARCHIVES = {
   ffmpeg: {
-    url: 'https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/autobuild-2026-12-13-12-49/ffmpeg-N-129944-ge061d2c014-win64-lgpl.zip',
+    url: 'https://github.com/pountzas/plix_tv/releases/download/sidecars-windows-ffmpeg-N-129944/ffmpeg-N-129944-ge061d2c014-win64-lgpl.zip',
     sha256: 'a8781eb5108791f596b086d2f8a7a0fb3fee176952f64d64b383c4bd72c8f1c4',
     members: {
       ffmpeg: {
@@ -175,10 +175,14 @@ function sha256Hex(bytes) {
   return createHash('sha256').update(bytes).digest('hex')
 }
 
-async function downloadArchive(url, expectedSha256, partialPath) {
+const SIDECAR_MIRROR_README = 'apps/desktop/src-tauri/binaries/README.md'
+
+async function downloadArchive(url, expectedSha256, partialPath, archiveId) {
   const response = await fetch(url)
   if (!response.ok || !response.body) {
-    throw new Error(`download failed (${url}): ${response.status}`)
+    throw new Error(
+      `${archiveId} archive download failed (HTTP ${response.status}): ${url}. The pinned archive may have been removed; see ${SIDECAR_MIRROR_README}.`,
+    )
   }
   const hash = createHash('sha256')
   await pipeline(
@@ -239,7 +243,7 @@ async function stageFromArchives(dest) {
       continue
     }
     const partial = join(dest, `${archiveId}.archive.part`)
-    await downloadArchive(source.url, source.sha256, partial)
+    await downloadArchive(source.url, source.sha256, partial, archiveId)
     try {
       const ready = []
       for (const member of Object.keys(source.members)) {
