@@ -6,5 +6,6 @@
     "**/*.tsx",
     "**/*.mts",
     "**/*.mjs"
-  ]
+  ],
+  "exclude": ["node_modules", ".next"]
 }

@@ -1,0 +1,50 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    color-scheme: dark;
+    --color-bg: #0e0f13;
+    --color-surface: #17181e;
+    --color-surface-raised: #1f2028;
+    --color-border: #2e3039;
+    --color-text: #f3f4f6;
+    --color-text-muted: #9da3ae;
+    --color-accent: #c084fc;
+  }
+
+  html {
+    scroll-behavior: smooth;
+  }
+
+  body {
+    @apply bg-landing-bg font-sans text-landing-text antialiased;
+  }
+}
+
+@layer components {
+  .landing-container {
+    @apply mx-auto w-full max-w-content px-5 md:px-8;
+  }
+
+  .landing-section {
+    @apply py-16 md:py-24;
+  }
+
+  .landing-card {
+    @apply rounded-2xl border border-landing-border bg-landing-surface p-6 md:p-8;
+  }
+
+  .landing-cta {
+    @apply inline-flex items-center justify-center rounded-xl bg-landing-accent px-5 py-3 text-sm font-semibold text-landing-bg transition hover:brightness-110 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-landing-accent;
+  }
+
+  .landing-cta-secondary {
+    @apply inline-flex items-center justify-center rounded-xl border border-landing-border bg-landing-surface-raised px-5 py-3 text-sm font-semibold text-landing-text transition hover:border-landing-muted focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-landing-accent;
+  }
+
+  .landing-muted {
+    @apply text-sm text-landing-muted;
+  }
+}

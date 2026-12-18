@@ -4,7 +4,7 @@ import {
   RELEASES_FALLBACK_URL,
   selectDownloads,
   type GitHubRelease,
-} from './releases.ts'
+} from './releases'
 
 vi.mock('server-only', () => ({}))
 

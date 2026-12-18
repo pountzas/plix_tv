@@ -5,7 +5,7 @@ import {
   selectDownloads,
   type DownloadsResult,
   type GitHubRelease,
-} from './releases.ts'
+} from './releases'
 
 const GITHUB_RELEASES_URL =
   'https://api.github.com/repos/pountzas/plix_tv/releases?per_page=100'
@@ -14,7 +14,9 @@ const FETCH_TIMEOUT_MS = 2_000
 
 export async function getDownloads(): Promise<DownloadsResult> {
   const controller = new AbortController()
-  const timeoutId = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS)
+  const timeoutId = setTimeout(() => {
+    controller.abort()
+  }, FETCH_TIMEOUT_MS)
 
   try {
     const response = await fetch(GITHUB_RELEASES_URL, {
