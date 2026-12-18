@@ -66,6 +66,7 @@ test('build-apps.yml runs after dev merges into main or on workflow_dispatch onl
     /github\.event_name == 'workflow_dispatch'/,
     /github\.event\.pull_request\.merged == true/,
     /github\.event\.pull_request\.head\.ref == 'dev'/,
+    /github\.event\.pull_request\.head\.repo\.full_name == github\.repository/,
   ]
 
   for (const job of [
@@ -105,7 +106,10 @@ test('build-apps.yml builds unsigned desktop, TV and mobile APKs without release
   assert.match(desktop, /cargo build --release -p media-server/)
   assert.match(desktop, /media-server-x86_64-pc-windows-msvc\.exe/)
   assert.match(desktop, /download-windows-sidecars\.mjs/)
-  assert.match(desktop, /npm run tauri build/)
+  assert.match(
+    desktop,
+    /npm run tauri build -- --config src-tauri\/tauri\.local\.conf\.json/,
+  )
   assert.doesNotMatch(desktop, /bundled-updates/)
   assert.doesNotMatch(desktop, /download-artifact/)
 
@@ -117,6 +121,8 @@ test('build-apps.yml builds unsigned desktop, TV and mobile APKs without release
   assert.match(mobile, /expo prebuild --platform android/)
   assert.match(mobile, /assembleRelease/)
   assert.match(mobile, /gradle-wrapper\.properties/)
+  assert.match(mobile, /gradle-8\.13-bin\.zip/)
+  assert.match(mobile, /gradle-\[89\]\\.\[0-9\]\+\(\\.\[0-9\]\+\)\?-bin\\\.zip/)
 
   for (const block of [desktop, tv, mobile]) {
     assert.match(block, /if-no-files-found:\s*error/)
