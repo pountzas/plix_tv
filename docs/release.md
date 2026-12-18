@@ -39,3 +39,11 @@ Binary APKs are produced with `eas build --local` on the GitHub runner (Android 
 ## Android TV
 
 Release APKs are built with Gradle on Linux (`release-android-tv`); no EAS quota applies. The desktop release workflow also builds a release-signed TV APK, writes `manifest.json`, bundles both into the Windows installer, and the desktop app copies them into the media-server `updates/android-tv/` folder on first run when the bundled build is newer than what is already on disk.
+
+## Promotion builds (dev → main)
+
+When a pull request from `dev` into `main` **merges**, the `build-apps` workflow builds installable packages for all three apps and publishes them as a single GitHub **prerelease** tagged `promo-<short-sha>` on the merge commit (`--latest=false`, so release-please `desktop-v*` / `mobile-v*` / `android-tv-v*` releases stay the repository’s latest).
+
+Assets: one Windows `.msi`, one `-setup.exe` (unsigned desktop installers, no bundled Android TV APK in the installer), `plix-android-tv-<short-sha>.apk`, and `plix-mobile-<short-sha>.apk`. Release signing secrets are not used; reruns upload with `gh release upload --clobber` to the same tag.
+
+Ordinary PRs, pushes to `dev`, and release-please release merges into `main` do not run `build-apps`. You can also trigger a one-off build with `workflow_dispatch` on `main` after the workflow file exists on the default branch.
