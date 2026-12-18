@@ -236,6 +236,13 @@ mod tests {
         assert!(dir.path().join(LAN_KEY_FILE).is_file());
     }
 
+    #[test]
+    fn lan_tls_server_and_pinned_client_configs_build() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let tls = load_or_generate_lan_tls(dir.path()).expect("server config");
+        rustls_client_config_pinned(&tls.cert_sha256_hex).expect("client config");
+    }
+
     #[cfg(unix)]
     #[test]
     fn lan_key_pem_is_not_world_readable() {
