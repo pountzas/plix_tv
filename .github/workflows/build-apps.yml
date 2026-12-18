@@ -1,0 +1,236 @@
+name: Build apps
+
+on:
+  pull_request:
+    types: [closed]
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-apps-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build-desktop-windows:
+    if: >
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.pull_request.merged == true && github.event.pull_request.head.ref == 'dev' &&
+      github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: windows-latest
+    steps:
+      - name: Checkout merge commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.merge_commit_sha || github.sha }}
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: apps/desktop/package-lock.json
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+
+      - name: Build media-server sidecar
+        run: cargo build --release -p media-server
+
+      - name: Stage media-server sidecar
+        shell: pwsh
+        run: |
+          $dest = "apps/desktop/src-tauri/binaries/media-server-x86_64-pc-windows-msvc.exe"
+          New-Item -ItemType Directory -Force -Path (Split-Path $dest) | Out-Null
+          Copy-Item "target/release/media-server.exe" $dest -Force
+          if (-not (Test-Path $dest)) { throw "media-server sidecar was not produced" }
+
+      - name: Download playback sidecars
+        working-directory: apps/desktop
+        run: node scripts/download-windows-sidecars.mjs src-tauri/binaries
+
+      - name: Install desktop dependencies
+        working-directory: apps/desktop
+        run: npm ci
+
+      - name: Prepare unsigned Tauri config overlay
+        working-directory: apps/desktop/src-tauri
+        shell: pwsh
+        run: |
+          @'
+          {
+            "bundle": {
+              "createUpdaterArtifacts": false
+            }
+          }
+          '@ | Set-Content -Path tauri.local.conf.json
+
+      - name: Build unsigned Tauri installers
+        working-directory: apps/desktop
+        run: npm run tauri build -- --config src-tauri/tauri.local.conf.json
+
+      - name: Upload Windows installers
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: desktop-windows-installers
+          retention-days: 1
+          if-no-files-found: error
+          path: |
+            apps/desktop/src-tauri/target/release/bundle/msi/*.msi
+            apps/desktop/src-tauri/target/release/bundle/nsis/*-setup.exe
+
+  build-android-tv:
+    if: >
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.pull_request.merged == true && github.event.pull_request.head.ref == 'dev' &&
+      github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout merge commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.merge_commit_sha || github.sha }}
+          persist-credentials: false
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4
+
+      - name: Assemble Android TV release APK
+        run: |
+          mkdir -p "$HOME/.gradle"
+          printf '%s\n' 'org.gradle.jvmargs=-Xmx2g -XX:MaxMetaspaceSize=512m -Dfile.encoding=UTF-8' >> "$HOME/.gradle/gradle.properties"
+          bash ./gradlew :android-tv:assembleRelease
+
+      - name: Upload Android TV APK
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: android-tv-apk
+          retention-days: 1
+          if-no-files-found: error
+          path: apps/android-tv/build/outputs/apk/release/*.apk
+
+  build-mobile-android:
+    if: >
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.pull_request.merged == true && github.event.pull_request.head.ref == 'dev' &&
+      github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout merge commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.merge_commit_sha || github.sha }}
+          persist-credentials: false
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: apps/mobile/package-lock.json
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4
+
+      - name: Build mobile release APK
+        working-directory: apps/mobile
+        env:
+          CI: "1"
+        run: |
+          set -euo pipefail
+          npm ci
+          npx expo prebuild --platform android --no-install
+          wrapper="android/gradle/wrapper/gradle-wrapper.properties"
+          sed -Ei 's/gradle-[89]\.[0-9]+(\.[0-9]+)?-bin\.zip/gradle-8.13-bin.zip/g' "$wrapper"
+          cd android
+          chmod +x gradlew
+          ./gradlew assembleRelease --no-daemon
+
+      - name: Upload mobile APK
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: mobile-android-apk
+          retention-days: 1
+          if-no-files-found: error
+          path: apps/mobile/android/app/build/outputs/apk/release/*.apk
+
+  publish-prerelease:
+    if: >
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.pull_request.merged == true && github.event.pull_request.head.ref == 'dev' &&
+      github.event.pull_request.head.repo.full_name == github.repository)
+    needs: [build-desktop-windows, build-android-tv, build-mobile-android]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout merge commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.merge_commit_sha || github.sha }}
+          persist-credentials: false
+
+      - name: Download desktop installers
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: desktop-windows-installers
+          path: artifacts/desktop
+
+      - name: Download Android TV APK
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: android-tv-apk
+          path: artifacts/android-tv
+
+      - name: Download mobile APK
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: mobile-android-apk
+          path: artifacts/mobile
+
+      - name: Publish promotion prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          SHORT_SHA=$(git rev-parse --short=7 HEAD)
+          TARGET_SHA=$(git rev-parse HEAD)
+          TAG="promo-${SHORT_SHA}"
+          TITLE="Promotion build ${SHORT_SHA}"
+
+          TV_APK=$(find artifacts/android-tv -name '*.apk' | head -n 1)
+          MOBILE_APK=$(find artifacts/mobile -name '*.apk' | head -n 1)
+          MSI=$(find artifacts/desktop -name '*.msi' | head -n 1)
+          SETUP=$(find artifacts/desktop -name '*-setup.exe' | head -n 1)
+          if [ -z "$TV_APK" ] || [ -z "$MOBILE_APK" ] || [ -z "$MSI" ] || [ -z "$SETUP" ]; then
+            echo "::error::Missing one or more build artifacts"
+            exit 1
+          fi
+
+          TV_DEST="plix-android-tv-${SHORT_SHA}.apk"
+          MOBILE_DEST="plix-mobile-${SHORT_SHA}.apk"
+          cp "$TV_APK" "$TV_DEST"
+          cp "$MOBILE_APK" "$MOBILE_DEST"
+
+          ASSETS=("$MSI" "$SETUP" "$TV_DEST" "$MOBILE_DEST")
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "${ASSETS[@]}" --clobber
+          else
+            gh release create "$TAG" "${ASSETS[@]}" \
+              --target "$TARGET_SHA" \
+              --prerelease \
+              --latest=false \
+              --title "$TITLE"
+          fi
