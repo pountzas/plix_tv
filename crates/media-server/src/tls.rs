@@ -82,6 +82,7 @@ pub fn load_or_generate_lan_tls(dir: &Path) -> anyhow::Result<LanTlsIdentity> {
     identity_from_pem(&cert_pem, &key_pem)
 }
 
+#[allow(deprecated)]
 fn identity_from_pem(cert_pem: &str, key_pem: &str) -> anyhow::Result<LanTlsIdentity> {
     let cert_der = parse_first_cert_der(cert_pem)?;
     let cert_sha256_hex = cert_sha256_hex(&cert_der);
@@ -144,6 +145,7 @@ fn parse_private_key_der(pem: &str) -> anyhow::Result<Vec<u8>> {
     anyhow::bail!("missing PKCS#8 or SEC1 private key in PEM")
 }
 
+#[allow(deprecated)]
 pub fn rustls_client_config_pinned(
     expected_cert_sha256_hex: &str,
 ) -> anyhow::Result<rustls::ClientConfig> {
