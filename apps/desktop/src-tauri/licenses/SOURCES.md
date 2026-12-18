@@ -2,11 +2,12 @@
 
 The desktop installer redistributes these binaries. The license texts in this folder ship with the bundle.
 
-## FFmpeg and FFprobe
+## FFmpeg and FFprobe (Windows)
 
-- Release: `autobuild-2026-11-11-12-39`
-- Asset: `ffmpeg-N-128790-g9bee1e603c-win64-lgpl.zip`
-- URL: https://github.com/BtbN/FFmpeg-Builds/releases/download/autobuild-2026-11-11-12-39/ffmpeg-N-128790-g9bee1e603c-win64-lgpl.zip
+- Upstream release: `autobuild-2026-12-13-12-49` on [FFmpeg-Builds/FFmpeg-Builds](https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/tag/autobuild-2026-12-13-12-49)
+- Asset: `ffmpeg-N-129944-ge061d2c014-win64-lgpl.zip`
+- Mirror release: `sidecars-windows-ffmpeg-N-129944` (prerelease on pountzas/plix_tv; must not be deleted)
+- Mirror URL: https://github.com/pountzas/plix_tv/releases/download/sidecars-windows-ffmpeg-N-129944/ffmpeg-N-129944-ge061d2c014-win64-lgpl.zip
 - Files: `bin/ffmpeg.exe`, `bin/ffprobe.exe`
 - License: LGPL-2.1-or-later (`LGPL-2.1.txt`)
 
