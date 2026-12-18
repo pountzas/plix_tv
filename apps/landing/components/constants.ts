@@ -1,6 +1,6 @@
 export const GITHUB_REPO_URL = "https://github.com/pountzas/plix_tv";
 
-export type NavLink = {
+type NavLink = {
   href: string;
   label: string;
   external?: true;

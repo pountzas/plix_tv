@@ -1,10 +1,10 @@
 export const RELEASES_FALLBACK_URL =
   'https://github.com/pountzas/plix_tv/releases' as const
 
-export const PLIX_RELEASE_ASSET_URL_PREFIX =
+const PLIX_RELEASE_ASSET_URL_PREFIX =
   'https://github.com/pountzas/plix_tv/releases/download/' as const
 
-export type GitHubReleaseAsset = {
+type GitHubReleaseAsset = {
   name: string
   browser_download_url: string
 }
@@ -33,7 +33,7 @@ const TAG_PREFIXES = {
   androidTv: 'android-tv-v',
 } as const satisfies Record<DownloadAppKey, string>
 
-export const DOWNLOAD_APP_ORDER: readonly DownloadAppKey[] = [
+const DOWNLOAD_APP_ORDER: readonly DownloadAppKey[] = [
   'desktop',
   'mobile',
   'androidTv',
