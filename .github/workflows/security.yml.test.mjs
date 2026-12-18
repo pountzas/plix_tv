@@ -26,6 +26,7 @@ test('security.yml scans dependencies and secrets on pull requests and a weekly 
   assert.match(yaml, /npm audit --audit-level=high/)
   assert.match(yaml, /apps\/desktop/)
   assert.match(yaml, /apps\/mobile/)
+  assert.match(yaml, /apps\/landing/)
   assert.match(yaml, /packages\/api-spec/)
   assert.match(yaml, /apps\/desktop\/src-tauri/)
 

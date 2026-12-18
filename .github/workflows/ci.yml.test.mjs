@@ -96,6 +96,8 @@ test('PR ci.yml runs full checks on Linux only; macOS is workflow_dispatch only'
   assert.match(yaml, /packages\/watch-providers/)
   assert.match(yaml, /npm test/)
   assert.match(yaml, /ci\.yml\.test\.mjs/)
+  assert.match(yaml, /deploy-landing\.yml\.test\.mjs/)
+  assert.match(yaml, /apps\/landing/)
 
   assert.doesNotMatch(yaml, /ffmpeg/i)
   assert.doesNotMatch(yaml, /tauri build/)
@@ -125,6 +127,11 @@ test('test job path-filters cargo and Android TV steps and caches their builds',
   assert.match(linux, /name: cargo test\s*\n\s*if:.*steps\.changes\.outputs\.rust == 'true'/)
   assert.match(linux, /name: android tv unit tests\s*\n\s*if:.*steps\.changes\.outputs\.android == 'true'/)
   assert.match(linux, /apps\/mobile\/modules\/plix-pinned-http\/android\/\*\*/)
+  assert.match(linux, /apps\/landing\/\*\*/)
+  assert.match(
+    linux,
+    /name: npm test landing\s*\n\s*if:[\s\S]*?steps\.changes\.outputs\.landing == 'true'/,
+  )
   assert.match(linux, /name: npm test mobile\s*\n\s*if:.*steps\.scope\.outputs\.code == 'true'/)
 })
 

@@ -71,6 +71,9 @@ jobs:
               - gradle.properties
               - gradlew
               - gradlew.bat
+            landing:
+              - apps/landing/**
+              - .github/workflows/ci.yml
 
       - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
         if: >-
@@ -119,7 +122,7 @@ jobs:
         run: cargo clippy --all-targets -- -D warnings
 
       - name: workflow contract
-        run: node --test .github/workflows/build-apps.yml.test.mjs .github/workflows/ci.yml.test.mjs .github/workflows/release-desktop.yml.test.mjs .github/workflows/release-mobile.yml.test.mjs .github/workflows/release-android-tv.yml.test.mjs .github/workflows/review-gate.yml.test.mjs .github/release-please-config.test.mjs .github/scripts/bootstrap-release-please-tags.test.mjs .github/scripts/decide-release.test.mjs .github/scripts/generate-latest-json.test.mjs .github/scripts/tv-apk-manifest.test.mjs
+        run: node --test .github/workflows/build-apps.yml.test.mjs .github/workflows/ci.yml.test.mjs .github/workflows/deploy-landing.yml.test.mjs .github/workflows/release-desktop.yml.test.mjs .github/workflows/release-mobile.yml.test.mjs .github/workflows/release-android-tv.yml.test.mjs .github/workflows/review-gate.yml.test.mjs .github/release-please-config.test.mjs .github/scripts/bootstrap-release-please-tags.test.mjs .github/scripts/decide-release.test.mjs .github/scripts/generate-latest-json.test.mjs .github/scripts/tv-apk-manifest.test.mjs
 
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         if: env.RUN_ANDROID == 'true' || (steps.scope.outputs.code == 'true' && steps.changes.outputs.android == 'true')
@@ -166,6 +169,18 @@ jobs:
           npm ci
           npm run typecheck
           npm test
+
+      - name: npm test landing
+        if: >-
+          env.RUN_RUST == 'true' || (steps.scope.outputs.code == 'true' &&
+          steps.changes.outputs.landing == 'true')
+        working-directory: apps/landing
+        run: |
+          npm ci
+          npm run lint
+          npm run typecheck
+          npm test
+          npm run build
 
   test-macos:
     if: github.event_name == 'workflow_dispatch'

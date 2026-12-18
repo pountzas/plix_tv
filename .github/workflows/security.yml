@@ -56,6 +56,10 @@ jobs:
         working-directory: packages/api-spec
         run: npm audit --audit-level=high
 
+      - name: npm audit landing
+        working-directory: apps/landing
+        run: npm audit --audit-level=high
+
   secrets:
     name: Secret scan
     runs-on: ubuntu-latest
