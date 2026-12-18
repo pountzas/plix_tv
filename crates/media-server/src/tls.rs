@@ -90,7 +90,9 @@ fn identity_from_pem(cert_pem: &str, key_pem: &str) -> anyhow::Result<LanTlsIden
     let certs = vec![CertificateDer::from(cert_der.clone())];
     let key = PrivateKeyDer::Pkcs8(key_der.into());
 
-    let rustls_config = ServerConfig::builder()
+    let rustls_config = ServerConfig::builder_with_provider(ring_crypto_provider().into())
+        .with_safe_default_protocol_versions()
+        .context("rustls server protocol versions")?
         .with_no_client_auth()
         .with_single_cert(certs, key)
         .context("rustls server config")?;
@@ -150,7 +152,9 @@ pub fn rustls_client_config_pinned(
     ensure_rustls_provider();
     let expected = expected_cert_sha256_hex.to_ascii_lowercase();
     let verifier = Arc::new(PinnedCertVerifier { expected });
-    Ok(rustls::ClientConfig::builder()
+    Ok(rustls::ClientConfig::builder_with_provider(ring_crypto_provider().into())
+        .with_safe_default_protocol_versions()
+        .context("rustls client protocol versions")?
         .dangerous()
         .with_custom_certificate_verifier(verifier)
         .with_no_client_auth())
