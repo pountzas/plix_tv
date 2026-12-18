@@ -128,7 +128,7 @@ test('download script prints pinned archive sources', () => {
     env,
   })
   expect(output).toContain(
-    'ffmpeg https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/autobuild-2026-12-13-12-49/ffmpeg-N-129944-ge061d2c014-win64-lgpl.zip a8781eb5108791f596b086d2f8a7a0fb3fee176952f64d64b383c4bd72c8f1c4',
+    'ffmpeg https://github.com/pountzas/plix_tv/releases/download/sidecars-windows-ffmpeg-N-129944/ffmpeg-N-129944-ge061d2c014-win64-lgpl.zip a8781eb5108791f596b086d2f8a7a0fb3fee176952f64d64b383c4bd72c8f1c4',
   )
   expect(output).toContain('ffmpeg:zip:ffmpeg-N-129944-ge061d2c014-win64-lgpl/bin/ffmpeg.exe exe:b11c175da7d8e03f73b6fab8a2f346417ea2eed8bc01f690300b576302832e20')
   expect(output).toContain('ffprobe:zip:ffmpeg-N-129944-ge061d2c014-win64-lgpl/bin/ffprobe.exe exe:ef3a552654b5341dd843989cd61599e4aa7a1981e1545f988a42a1f767d43868')
@@ -242,6 +242,39 @@ test('download script verifies archive and exe sha256 and writes the tauri sidec
     await expect(run(process.execPath, [script, dest], { env })).rejects.toThrow()
     expect(existsSync(join(dest, 'mpv-x86_64-pc-windows-msvc.exe'))).toBe(false)
     expect(existsSync(join(dest, 'mpv.archive.part'))).toBe(false)
+  } finally {
+    server.close()
+    rmSync(dest, { recursive: true, force: true })
+  }
+})
+
+test('download script fails on ffmpeg archive 404 without staging sidecars', async () => {
+  const script = join(here, '../../scripts/download-windows-sidecars.mjs')
+  const server = createServer((_req, res) => {
+    res.statusCode = 404
+    res.end()
+  })
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+  const { port } = server.address() as { port: number }
+  const dest = mkdtempSync(join(tmpdir(), 'plix-win-sidecars-ffmpeg-404-'))
+  const env: NodeJS.ProcessEnv = { ...process.env }
+  for (const key of Object.keys(env)) {
+    if (key.startsWith('PLIX_URL_WINDOWS_') || key.startsWith('PLIX_SHA256_WINDOWS_')) {
+      delete env[key]
+    }
+  }
+  env.PLIX_URL_WINDOWS_FFMPEG_ARCHIVE = `http://127.0.0.1:${port}/missing-ffmpeg.zip`
+  env.PLIX_SHA256_WINDOWS_FFMPEG_ARCHIVE = 'a8781eb5108791f596b086d2f8a7a0fb3fee176952f64d64b383c4bd72c8f1c4'
+  try {
+    await expect(run(process.execPath, [script, dest], { env })).rejects.toMatchObject({
+      stderr: expect.stringMatching(
+        /ffmpeg archive download failed \(HTTP 404\):.*apps\/desktop\/src-tauri\/binaries\/README\.md/,
+      ),
+    })
+    for (const name of windowsSidecarFileNames()) {
+      expect(existsSync(join(dest, name))).toBe(false)
+    }
+    expect(existsSync(join(dest, 'ffmpeg.archive.part'))).toBe(false)
   } finally {
     server.close()
     rmSync(dest, { recursive: true, force: true })
