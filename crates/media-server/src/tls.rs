@@ -152,12 +152,14 @@ pub fn rustls_client_config_pinned(
     ensure_rustls_provider();
     let expected = expected_cert_sha256_hex.to_ascii_lowercase();
     let verifier = Arc::new(PinnedCertVerifier { expected });
-    Ok(rustls::ClientConfig::builder_with_provider(ring_crypto_provider().into())
-        .with_safe_default_protocol_versions()
-        .context("rustls client protocol versions")?
-        .dangerous()
-        .with_custom_certificate_verifier(verifier)
-        .with_no_client_auth())
+    Ok(
+        rustls::ClientConfig::builder_with_provider(ring_crypto_provider().into())
+            .with_safe_default_protocol_versions()
+            .context("rustls client protocol versions")?
+            .dangerous()
+            .with_custom_certificate_verifier(verifier)
+            .with_no_client_auth(),
+    )
 }
 
 #[derive(Debug)]
