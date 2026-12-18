@@ -118,7 +118,11 @@ async fn pinned_client_rejects_same_cert_with_wrong_signing_key() {
             Some(self.0.clone())
         }
     }
-    let rustls_config = RustlsServerConfig::builder()
+    #[allow(deprecated)]
+    let provider = rustls::crypto::ring::default_provider();
+    let rustls_config = RustlsServerConfig::builder_with_provider(provider.into())
+        .with_safe_default_protocol_versions()
+        .expect("rustls server protocol versions")
         .with_no_client_auth()
         .with_cert_resolver(Arc::new(WrongKeyResolver(Arc::new(certified))));
     let acceptor = TlsAcceptor::from(Arc::new(rustls_config));
