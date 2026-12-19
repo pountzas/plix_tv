@@ -1,3 +1,4 @@
+// fallow-ignore-file unused-file
 /**
  * Captures PR artboard screenshots (default + windows-fallback downloads).
  * Usage (from apps/landing): node scripts/capture-pr-screenshots.mjs
