@@ -1,10 +1,20 @@
 import type { MediaKindDto } from '@plix/api'
 
-/** Stub for #214 — starts playback once the web TV player exists. */
-export function requestPlayback(_request: {
+export type PlaybackRequest = {
   mediaId: string
   mediaKind: MediaKindDto
   positionMs: number
-}): void {
-  // Intentionally empty until the player screen lands.
+  title?: string
+}
+
+type PlaybackListener = (request: PlaybackRequest) => void
+
+let playbackListener: PlaybackListener | null = null
+
+export function setPlaybackRequestListener(listener: PlaybackListener | null): void {
+  playbackListener = listener
+}
+
+export function requestPlayback(request: PlaybackRequest): void {
+  playbackListener?.(request)
 }

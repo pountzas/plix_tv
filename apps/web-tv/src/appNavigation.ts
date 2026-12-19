@@ -9,7 +9,13 @@ export function homeNavigationResult(
   target: HomeNavigationTarget,
 ):
   | { type: 'route'; route: AppRoute }
-  | { type: 'playback'; mediaId: string; mediaKind: 'movie' | 'episode' }
+  | {
+      type: 'playback'
+      mediaId: string
+      mediaKind: 'movie' | 'episode'
+      positionMs?: number
+      title?: string
+    }
   | { type: 'ignore' } {
   switch (target.kind) {
     case 'showDetail':
@@ -29,6 +35,8 @@ export function homeNavigationResult(
         type: 'playback',
         mediaId: target.mediaId,
         mediaKind: target.mediaKind === 'movie' ? 'movie' : 'episode',
+        positionMs: target.positionMs,
+        title: target.title,
       }
     default: {
       const exhaustive: never = target

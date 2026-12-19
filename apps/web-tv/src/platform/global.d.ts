@@ -5,6 +5,8 @@ declare global {
   interface Window {
     __PLIX_PLATFORM__?: PlixPlatform
     tizen?: unknown
+    webOS?: unknown
+    PalmSystem?: unknown
   }
 }
 
