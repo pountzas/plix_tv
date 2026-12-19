@@ -291,7 +291,8 @@ fn open_path_in_file_manager(path: &std::path::Path) -> Result<(), String> {
             .map_err(|err| format!("open folder failed: {err}"))?;
         return Ok(());
     }
-    #[allow(unreachable_code)] // Earlier `cfg` branches return; this Err is only for unsupported targets.
+    #[allow(unreachable_code)]
+    // Earlier `cfg` branches return; this Err is only for unsupported targets.
     Err("open folder is not supported on this platform".to_string())
 }
 
