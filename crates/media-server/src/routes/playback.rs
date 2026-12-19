@@ -108,6 +108,16 @@ pub async fn create_playback_session(
     State(state): State<AppState>,
     Json(body): Json<PlaybackSessionRequest>,
 ) -> Result<Json<PlaybackSessionResponse>, StatusCode> {
+    let capabilities = body.client_capabilities;
+    if let Some(device_id) = body.target_device_id.as_deref() {
+        let device = get_device(&state.pool, device_id)
+            .await
+            .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
+            .ok_or(StatusCode::NOT_FOUND)?;
+        if device.kind != DeviceKind::Tv {
+            return Err(StatusCode::BAD_REQUEST);
+        }
+    }
     match body.media_kind {
         MediaKindDto::Episode => {
             if !episode_has_visible_media_file(&state.pool, &body.media_id)
@@ -124,16 +134,6 @@ pub async fn create_playback_session(
             {
                 return Err(StatusCode::NOT_FOUND);
             }
-        }
-    }
-    let capabilities = body.client_capabilities;
-    if let Some(device_id) = body.target_device_id.as_deref() {
-        let device = get_device(&state.pool, device_id)
-            .await
-            .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
-            .ok_or(StatusCode::NOT_FOUND)?;
-        if device.kind != DeviceKind::Tv {
-            return Err(StatusCode::BAD_REQUEST);
         }
     }
     let mut plan = resolve_playback_plan(&state, &body.media_id, capabilities.as_ref()).await?;
