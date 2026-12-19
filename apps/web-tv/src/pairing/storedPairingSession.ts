@@ -15,7 +15,13 @@ export function readStoredPairingSession(
   const baseUrl = storage.getItem(PLIX_STORAGE_KEYS.pairingBaseUrl)?.trim() ?? ''
   const token = storage.getItem(PLIX_STORAGE_KEYS.pairingToken)?.trim() ?? ''
   const deviceId = storage.getItem(PLIX_STORAGE_KEYS.pairingDeviceId)?.trim() ?? ''
-  const certSha256 = loadStoredCertPin(storage)
+  let certSha256: string | null
+  try {
+    certSha256 = loadStoredCertPin(storage)
+  } catch {
+    clearStoredPairingSession(storage)
+    return null
+  }
   if (baseUrl.length === 0 || token.length === 0 || deviceId.length === 0 || certSha256 === null) {
     return null
   }

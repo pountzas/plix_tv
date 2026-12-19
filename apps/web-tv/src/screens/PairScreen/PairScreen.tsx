@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type CSSProperties } from 'react'
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { PIN_LENGTH } from '../../pairing/pinEntryState'
 import { findNextFocus } from '../../focus/spatial'
 import { mapKeyCode, type RemotePlatform } from '../../keys/remoteKeys'
@@ -107,7 +107,7 @@ function focusedInputStyle(focused: boolean): CSSProperties {
   }
 }
 
-export type PairScreenProps = {
+type PairScreenProps = {
   serverAddressInput: string
   onServerAddressInputChange: (value: string) => void
   deviceNameInput: string
@@ -145,6 +145,8 @@ export function PairScreen({
   onBack,
 }: PairScreenProps) {
   const [focusedId, setFocusedId] = useState<PairFocusId>('server-address')
+  const serverInputRef = useRef<HTMLInputElement>(null)
+  const deviceNameInputRef = useRef<HTMLInputElement>(null)
   const focusNodes = useMemo(() => pairFocusNodes(), [])
 
   useEffect(() => {
@@ -152,6 +154,16 @@ export function PairScreen({
       // eslint-disable-next-line @typescript-eslint/no-deprecated -- TV remotes expose keyCode
       const mapped = mapKeyCode(remotePlatform, event.keyCode)
       if (!mapped) {
+        return
+      }
+      const inTextInput = event.target instanceof HTMLInputElement
+      if (
+        inTextInput &&
+        (mapped.action === 'digit' ||
+          mapped.action === 'back' ||
+          mapped.action === 'left' ||
+          mapped.action === 'right')
+      ) {
         return
       }
       event.preventDefault()
@@ -164,6 +176,14 @@ export function PairScreen({
         return
       }
       if (mapped.action === 'enter') {
+        if (focusedId === 'server-address') {
+          serverInputRef.current?.focus()
+          return
+        }
+        if (focusedId === 'device-name') {
+          deviceNameInputRef.current?.focus()
+          return
+        }
         if (focusedId === 'pair-submit' && canSubmit && !busy) {
           onPair()
           return
@@ -233,6 +253,7 @@ export function PairScreen({
           {PAIR_SCREEN_COPY.serverLabel}
         </label>
         <input
+          ref={serverInputRef}
           id="pair-server-address-input"
           data-testid="pair-server-address-input"
           type="text"
@@ -257,6 +278,7 @@ export function PairScreen({
           {PAIR_SCREEN_COPY.deviceNameLabel}
         </label>
         <input
+          ref={deviceNameInputRef}
           id="pair-device-name-input"
           data-testid="pair-device-name-input"
           type="text"
@@ -286,7 +308,7 @@ export function PairScreen({
       </div>
 
       <PinPad
-        focusedId={isPinPadFocusId(focusedId) ? focusedId : 'pin-1'}
+        focusedId={isPinPadFocusId(focusedId) ? focusedId : null}
         onDigit={onPinDigit}
         onBackspace={onPinBackspace}
       />

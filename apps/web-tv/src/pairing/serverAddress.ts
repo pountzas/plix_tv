@@ -1,4 +1,4 @@
-export const PLIX_SERVER_DEFAULT_PORT = 32400
+const PLIX_SERVER_DEFAULT_PORT = 32400
 
 function isValidIpv4(host: string): boolean {
   if (!/^\d{1,3}(\.\d{1,3}){3}$/.test(host)) {
@@ -19,8 +19,23 @@ function isValidHostname(host: string): boolean {
   )
 }
 
-export function isValidServerHost(host: string): boolean {
+function isValidServerHost(host: string): boolean {
   return isValidIpv4(host) || isValidHostname(host)
+}
+
+function explicitHttpsPort(rawInput: string, hostname: string): string | null {
+  const escapedHost = hostname.replace(/\./g, '\\.')
+  const portPattern = new RegExp(`^https://${escapedHost}:(\\d{1,5})(?:/|$)`, 'i')
+  const match = portPattern.exec(rawInput.trim())
+  const port = match?.[1]
+  if (port === undefined) {
+    return null
+  }
+  const portNumber = Number(port)
+  if (portNumber < 1 || portNumber > 65_535) {
+    return null
+  }
+  return port
 }
 
 export function buildHttpsServerBaseUrl(rawInput: string): string | null {
@@ -41,6 +56,11 @@ export function buildHttpsServerBaseUrl(rawInput: string): string | null {
       host = parsed.hostname
       if (parsed.port.length > 0) {
         port = parsed.port
+      } else {
+        const explicitPort = explicitHttpsPort(trimmed, host)
+        if (explicitPort !== null) {
+          port = explicitPort
+        }
       }
     } catch {
       return null
@@ -67,7 +87,7 @@ export function buildHttpsServerBaseUrl(rawInput: string): string | null {
   return `https://${host}:${resolvedPort}`
 }
 
-export function hostFromServerUrl(url: string): string | null {
+function hostFromServerUrl(url: string): string | null {
   const trimmed = url.trim()
   if (trimmed.length === 0) {
     return null

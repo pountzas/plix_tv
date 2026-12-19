@@ -45,7 +45,7 @@ function observedPeerCertSha256(
   return normalizeCertSha256(payload.certSha256)
 }
 
-export type PairWithServerInput = {
+type PairWithServerInput = {
   baseUrl: string
   pin: string
   deviceName: string

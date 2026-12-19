@@ -12,8 +12,8 @@ const keyStyle: CSSProperties = {
   marginRight: plixSpacing.sm,
 }
 
-export type PinPadProps = {
-  focusedId: PinPadKeyId
+type PinPadProps = {
+  focusedId: PinPadKeyId | null
   onDigit: (digit: string) => void
   onBackspace: () => void
 }
@@ -24,7 +24,7 @@ export function PinPad({ focusedId, onDigit, onBackspace }: PinPadProps) {
       <FocusableTile
         id={id}
         label={label}
-        focused={focusedId === id}
+        focused={focusedId !== null && focusedId === id}
         onActivate={onActivate}
       />
     </span>
