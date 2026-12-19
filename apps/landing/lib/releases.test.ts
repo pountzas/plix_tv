@@ -111,6 +111,36 @@ describe('selectDownloads', () => {
     expect(result.desktop.assetUrl).toBeNull()
   })
 
+  it('picks a newer desktop minor.patch when an older tag appears first in the list', () => {
+    const releases = [
+      release('desktop-v0.3.0', {
+        assets: [plixAsset('desktop-v0.3.0', 'Plix.TV-setup.exe')],
+      }),
+      release('desktop-v0.4.0', {
+        assets: [plixAsset('desktop-v0.4.0', 'Plix.TV-setup.exe')],
+      }),
+    ]
+
+    const result = selectDownloads(releases)
+
+    expect(result.desktop.version).toBe('0.4.0')
+    expect(result.desktop.releasePageUrl).toContain('desktop-v0.4.0')
+  })
+
+  it('rejects release page URLs outside the plix_tv releases path', () => {
+    const releases = [
+      release('desktop-v0.4.0', {
+        html_url: 'https://evil.example.com/phish',
+        assets: [plixAsset('desktop-v0.4.0', 'Plix.TV-setup.exe')],
+      }),
+    ]
+
+    const result = selectDownloads(releases)
+
+    expect(result.desktop.releasePageUrl).toBe(RELEASES_FALLBACK_URL)
+    expect(result.desktop.assetUrl).toContain('Plix.TV-setup.exe')
+  })
+
   it('matches desktop installers by -setup.exe or .msi suffix', () => {
     const withMsi = selectDownloads([
       release('desktop-v0.4.0', {

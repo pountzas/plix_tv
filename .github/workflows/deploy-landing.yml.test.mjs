@@ -76,9 +76,12 @@ test('deploy-landing.yml uses Node 22 and prebuilt Vercel production deploy from
   const deploy = jobBlock(yaml, 'deploy')
 
   assert.match(deploy, /node-version:\s*22\b/)
-  assert.match(deploy, /npx vercel@latest pull --yes --environment=production/)
-  assert.match(deploy, /npx vercel@latest build --prod/)
-  assert.match(deploy, /npx vercel@latest deploy --prebuilt --prod --yes/)
+  assert.match(deploy, /npx vercel@latest pull --yes --environment=production --token="\$VERCEL_TOKEN"/)
+  assert.match(deploy, /npx vercel@latest build --prod --token="\$VERCEL_TOKEN"/)
+  assert.match(
+    deploy,
+    /npx vercel@latest deploy --prebuilt --prod --yes --token="\$VERCEL_TOKEN"/,
+  )
   assert.doesNotMatch(deploy, /working-directory:\s*apps\/landing/)
 })
 
