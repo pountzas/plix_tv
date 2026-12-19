@@ -52,6 +52,7 @@ function createClient(
     getServerInfo: vi.fn(),
     getMovieWatchProviders: vi.fn(),
     getShowWatchProviders: vi.fn(),
+    patchLibrary: vi.fn(),
     ...overrides,
   }
 }

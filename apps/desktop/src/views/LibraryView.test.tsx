@@ -31,6 +31,7 @@ function baseClient(overrides: Partial<PlixClient> = {}): PlixClient {
         name: 'Films',
         kind: 'movies',
         path: 'C:\\Media\\Movies',
+        hidden: false,
       },
     ]),
     createLibrary: vi.fn(),
@@ -65,6 +66,7 @@ function baseClient(overrides: Partial<PlixClient> = {}): PlixClient {
     getShowWatchProviders: vi
       .fn()
       .mockResolvedValue({ region: 'GR', providers: [] }),
+    patchLibrary: vi.fn(),
     ...overrides,
   }
 }

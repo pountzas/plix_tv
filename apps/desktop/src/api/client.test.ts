@@ -13,7 +13,13 @@ describe('PlixClient', () => {
       vi.fn().mockResolvedValue({
         ok: true,
         json: async () => [
-          { id: '1', name: 'Films', kind: 'movies', path: '/media' },
+          {
+            id: '1',
+            name: 'Films',
+            kind: 'movies',
+            path: '/media',
+            hidden: false,
+          },
         ],
       }),
     )
@@ -22,6 +28,35 @@ describe('PlixClient', () => {
     const libraries = await client.listLibraries()
 
     expect(libraries[0].name).toBe('Films')
+  })
+
+  it('patchLibrary', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({
+        ok: true,
+        json: async () => ({
+          id: 'lib-tv',
+          name: 'Series',
+          kind: 'tv',
+          path: '/tv',
+          hidden: true,
+        }),
+      }),
+    )
+
+    const client = createClient('http://127.0.0.1:32400')
+    const library = await client.patchLibrary('lib-tv', { hidden: true })
+
+    expect(library.hidden).toBe(true)
+    expect(fetch).toHaveBeenCalledWith(
+      'http://127.0.0.1:32400/api/libraries/lib-tv',
+      {
+        method: 'PATCH',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ hidden: true }),
+      },
+    )
   })
 
   it('createLibrary', async () => {
@@ -34,6 +69,7 @@ describe('PlixClient', () => {
           name: 'Films',
           kind: 'movies',
           path: '/media',
+          hidden: false,
         }),
       }),
     )
