@@ -5,6 +5,7 @@ import { findNextFocus, type FocusRect } from './focus/spatial'
 import { mapKeyCode as mapRemoteKey, type RemotePlatform } from './keys/remoteKeys'
 import { createBrowserPlatform } from './platform/browserPlatform'
 import type { PlixPlatform } from './platform/types'
+import { HomeScreen, usePairedHomeScreen } from './screens/HomeScreen'
 import { plixColors, plixSafeArea } from './theme/tokens'
 import './app.css'
 
@@ -35,7 +36,7 @@ function remoteKeyPlatform(): RemotePlatform {
   return typeof window !== 'undefined' && window.tizen ? 'tizen' : 'browser'
 }
 
-export default function App() {
+function UnpairedPlaceholderShell() {
   const platform = useMemo(() => resolvePlatform(), [])
   const [focusedId, setFocusedId] = useState<string>(TILES[0].id)
   const [activatedId, setActivatedId] = useState<string | null>(null)
@@ -117,4 +118,32 @@ export default function App() {
       </div>
     </main>
   )
+}
+
+export default function App() {
+  const platform = useMemo(() => resolvePlatform(), [])
+  const pairedHome = usePairedHomeScreen(platform)
+
+  useEffect(() => {
+    platform.registerPlatformKeys()
+  }, [platform])
+
+  if (pairedHome != null) {
+    return (
+      <HomeScreen
+        browseTab={pairedHome.browseTab}
+        onBrowseTabChange={pairedHome.setBrowseTab}
+        movies={pairedHome.movies}
+        shows={pairedHome.shows}
+        continueWatching={pairedHome.continueWatching}
+        baseUrl={pairedHome.baseUrl}
+        token={pairedHome.token}
+        secureFetch={pairedHome.secureFetch}
+        statusMessage={pairedHome.statusMessage}
+        onNavigate={pairedHome.onNavigate}
+      />
+    )
+  }
+
+  return <UnpairedPlaceholderShell />
 }
