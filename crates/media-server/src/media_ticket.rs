@@ -68,14 +68,13 @@ impl MediaTicketStore {
     fn lookup_valid(&self, ticket_hash: &str) -> Option<String> {
         let now = OffsetDateTime::now_utc().unix_timestamp();
         let mut store = self.tickets.lock().expect("media ticket lock");
-        let Some(record) = store.get(ticket_hash) else {
-            return None;
-        };
-        if record.expires_at_unix > now {
-            Some(record.device_id.clone())
-        } else {
-            store.remove(ticket_hash);
-            None
+        match store.get(ticket_hash) {
+            Some(record) if record.expires_at_unix > now => Some(record.device_id.clone()),
+            Some(_) => {
+                store.remove(ticket_hash);
+                None
+            }
+            None => None,
         }
     }
 
