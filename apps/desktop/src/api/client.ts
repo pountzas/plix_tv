@@ -78,6 +78,26 @@ export function createClient(baseUrl: string): PlixClient {
       }
       return (await response.json()) as LibraryDto
     },
+    patchLibrary: async (
+      libraryId: string,
+      input: { hidden: boolean },
+    ): Promise<LibraryDto> => {
+      const response = await fetch(
+        joinUrl(
+          baseUrl,
+          `/api/libraries/${encodeURIComponent(libraryId)}`,
+        ),
+        {
+          method: 'PATCH',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify(input),
+        },
+      )
+      if (!response.ok) {
+        throw new Error(`patchLibrary failed: ${response.status}`)
+      }
+      return (await response.json()) as LibraryDto
+    },
     listMovies: async (): Promise<MovieDto[]> => {
       const response = await fetch(joinUrl(baseUrl, '/api/movies'))
       if (!response.ok) {

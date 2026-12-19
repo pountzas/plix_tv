@@ -16,6 +16,7 @@ export type LibraryDto = {
   name: string
   kind: LibraryKindDto
   path: string
+  hidden: boolean
 }
 
 export type MovieDto = {
@@ -199,6 +200,10 @@ export type PlixClient = {
     kind: LibraryKindDto
     path: string
   }) => Promise<LibraryDto>
+  patchLibrary: (
+    libraryId: string,
+    input: { hidden: boolean },
+  ) => Promise<LibraryDto>
   listMovies: () => Promise<MovieDto[]>
   getMovie: (movieId: string) => Promise<MovieDetailDto>
   listShows: () => Promise<ShowDto[]>

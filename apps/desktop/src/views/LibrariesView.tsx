@@ -14,6 +14,66 @@ export type LibrariesViewProps = {
   pickFolder?: () => Promise<string | null>
 }
 
+/** Paper desktop library visibility eye (`16U-0`). Matches Lucide `eye` / `eye-off`. */
+const LIBRARY_EYE_OPEN_PATH =
+  'M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0'
+
+const LIBRARY_EYE_OFF_PATHS = [
+  'M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.747 10.747 0 0 1-1.444 2.49',
+  'M14.084 14.158a3 3 0 0 1-4.242-4.242',
+  'M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143',
+  'm2 2 20 20',
+] as const
+
+function LibraryVisibilityEyeIcon({ hidden }: { hidden: boolean }) {
+  return (
+    <svg
+      data-testid="library-visibility-eye"
+      data-eye-path={hidden ? LIBRARY_EYE_OFF_PATHS[0] : LIBRARY_EYE_OPEN_PATH}
+      width="18"
+      height="18"
+      viewBox="0 0 24 24"
+      aria-hidden="true"
+      style={{ flexShrink: 0 }}
+    >
+      {hidden ? (
+        LIBRARY_EYE_OFF_PATHS.map((path) => (
+          <path
+            key={path}
+            d={path}
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        ))
+      ) : (
+        <>
+          <path
+            d={LIBRARY_EYE_OPEN_PATH}
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+          <circle
+            cx="12"
+            cy="12"
+            r="3"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        </>
+      )}
+    </svg>
+  )
+}
+
 function isLibraryKind(value: string): value is LibraryKindDto {
   return (
     value === 'movies' ||
@@ -21,6 +81,10 @@ function isLibraryKind(value: string): value is LibraryKindDto {
     value === 'music' ||
     value === 'memories'
   )
+}
+
+function libraryVisibilityLabel(name: string, hidden: boolean): string {
+  return hidden ? `Show ${name} in browse` : `Hide ${name} from browse`
 }
 
 export function LibrariesView({
@@ -39,6 +103,7 @@ export function LibrariesView({
   const [scanningLibraryId, setScanningLibraryId] = useState<string | null>(
     null,
   )
+  const [visibilityError, setVisibilityError] = useState<string | null>(null)
 
   const librariesQuery = useQuery({
     queryKey: ['libraries'],
@@ -81,6 +146,27 @@ export function LibrariesView({
     },
   })
 
+  const setLibraryHiddenMutation = useMutation({
+    mutationFn: (input: { libraryId: string; hidden: boolean }) =>
+      client.patchLibrary(input.libraryId, { hidden: input.hidden }),
+    onMutate: () => {
+      setVisibilityError(null)
+    },
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['libraries'] }),
+        queryClient.invalidateQueries({ queryKey: ['movies'] }),
+        queryClient.invalidateQueries({ queryKey: ['tracks'] }),
+        queryClient.invalidateQueries({ queryKey: ['shows'] }),
+        queryClient.invalidateQueries({ queryKey: ['memories'] }),
+        queryClient.invalidateQueries({ queryKey: ['continue-watching'] }),
+      ])
+    },
+    onError: () => {
+      setVisibilityError('Could not update library visibility')
+    },
+  })
+
   const createLibraryMutation = useMutation({
     mutationFn: () =>
       client.createLibrary({
@@ -98,6 +184,7 @@ export function LibrariesView({
   })
 
   const browsePending = createLibraryMutation.isPending
+  const visibilityPending = setLibraryHiddenMutation.isPending
 
   return (
     <section className="app-view libraries-view" aria-label="Libraries">
@@ -114,6 +201,12 @@ export function LibrariesView({
         ) : null}
       </header>
 
+      {visibilityError != null ? (
+        <p className="library-add-panel__error" role="alert">
+          {visibilityError}
+        </p>
+      ) : null}
+
       <ul className="library-card-list">
         {(librariesQuery.data ?? []).map((library) => {
           const lastScan = lastScanByLibraryId[library.id]
@@ -127,15 +220,30 @@ export function LibrariesView({
           return (
             <li
               key={library.id}
-              className="library-card"
+              className={
+                library.hidden
+                  ? 'library-card library-card--hidden'
+                  : 'library-card'
+              }
+              style={library.hidden ? { opacity: 0.55 } : undefined}
               aria-label={`${library.name}, ${libraryKindLabel(library.kind)}, ${library.path}`}
             >
               <div className="library-card__main">
-                <h2 className="library-card__name">{library.name}</h2>
+                <h2
+                  className="library-card__name"
+                  style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}
+                >
+                  {library.name}
+                </h2>
                 <p className="library-card__meta">
                   <span>{libraryKindLabel(library.kind)}</span>
                   <span className="library-card__path">{library.path}</span>
                 </p>
+                {library.hidden ? (
+                  <p className="library-card__hidden-label">
+                    Hidden from browse
+                  </p>
+                ) : null}
                 {lastScan != null ? (
                   <p className="library-card__last-scan">
                     {formatLastScanLine(lastScan, library.kind)}
@@ -147,20 +255,39 @@ export function LibrariesView({
                   </p>
                 ) : null}
               </div>
-              <button
-                type="button"
-                className="library-card__scan"
-                disabled={scanLibraryMutation.isPending}
-                onClick={() => {
-                  scanLibraryMutation.mutate({
-                    id: library.id,
-                    name: library.name,
-                    kind: library.kind,
-                  })
-                }}
+              <div
+                className="library-card__actions"
+                style={{ display: 'flex', gap: 'var(--space-2)', flexWrap: 'wrap' }}
               >
-                Scan {library.name}
-              </button>
+                <button
+                  type="button"
+                  className="library-card__scan library-card__visibility"
+                  disabled={visibilityPending || scanLibraryMutation.isPending}
+                  aria-label={libraryVisibilityLabel(library.name, library.hidden)}
+                  onClick={() => {
+                    setLibraryHiddenMutation.mutate({
+                      libraryId: library.id,
+                      hidden: !library.hidden,
+                    })
+                  }}
+                >
+                  <LibraryVisibilityEyeIcon hidden={library.hidden} />
+                </button>
+                <button
+                  type="button"
+                  className="library-card__scan"
+                  disabled={scanLibraryMutation.isPending}
+                  onClick={() => {
+                    scanLibraryMutation.mutate({
+                      id: library.id,
+                      name: library.name,
+                      kind: library.kind,
+                    })
+                  }}
+                >
+                  Scan {library.name}
+                </button>
+              </div>
             </li>
           )
         })}
