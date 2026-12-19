@@ -27,9 +27,30 @@ function useEslintTsconfig(preset) {
   })
 }
 
-export default useEslintTsconfig(
-  createReactAppConfig({
-    tsconfigRootDir,
-    extraIgnores: ['stage/**', 'dist-ipk/**'],
-  }),
-)
+export default [
+  ...useEslintTsconfig(
+    createReactAppConfig({
+      tsconfigRootDir,
+      extraIgnores: ['stage/**', 'dist-ipk/**'],
+    }),
+  ),
+  {
+    files: ['services/**/*.js'],
+    languageOptions: {
+      ecmaVersion: 2015,
+      sourceType: 'commonjs',
+      globals: {
+        Buffer: 'readonly',
+        console: 'readonly',
+        require: 'readonly',
+        module: 'readonly',
+        __dirname: 'readonly',
+        __filename: 'readonly',
+        process: 'readonly',
+      },
+    },
+    rules: {
+      'no-undef': 'error',
+    },
+  },
+]

@@ -1,4 +1,10 @@
 {
   "extends": "./tsconfig.json",
-  "include": ["src/**/*.ts", "scripts/**/*.mjs", "eslint.config.js", "vitest.config.ts"]
+  "include": [
+    "src/**/*.ts",
+    "scripts/**/*.mjs",
+    "vite.platform.config.ts",
+    "eslint.config.js",
+    "vitest.config.ts"
+  ]
 }

@@ -20,7 +20,7 @@ npm ci
 npm run stage
 ```
 
-Output is written to `apps/webos/stage/` (`appinfo.json`, icons, `index.html`, legacy bundles, `webos-platform.js` for Back/media key handling).
+Output is written to `apps/webos/stage/` (`appinfo.json`, icons, `index.html`, and `webos-platform-bundle.js` for Back/media keys + LAN proxy wiring).
 
 ## Package `.ipk` (local only)
 
@@ -42,6 +42,10 @@ ares-launch --device <name> tv.plix.app
 ```
 
 Magic Remote D-pad and OK need no extra registration. Back uses keycode **461** (`disableBackHistoryAPI` is set so Back is not handled as browser history).
+
+## LAN TLS (pinned proxy)
+
+The staged IPK includes a Node **JS service** (`services/pinned-lan-proxy/`) that listens on `http://127.0.0.1` and forwards to the paired LAN HTTPS server while checking the leaf certificate SHA-256 against `certSha256`. The web UI’s `secureFetch` / `openMedia` rewrite LAN HTTPS URLs to that loopback base. Pairing stores the pin at `plix.pairing.certSha256` (cleared on unpair / storage wipe). No certificate material is committed to the repo.
 
 ## Tests
 

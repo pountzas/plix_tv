@@ -1,0 +1,11 @@
+{
+  "id": "tv.plix.app.pinnedlanproxy",
+  "description": "Pinned LAN HTTPS loopback proxy",
+  "main": "pinned_lan_proxy.js",
+  "trigger": "startup",
+  "services": [
+    {
+      "name": "tv.plix.app.pinnedlanproxy"
+    }
+  ]
+}

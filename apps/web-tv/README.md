@@ -38,7 +38,7 @@ npm run verify:legacy
 | `src/theme/` | Colors, spacing, safe area (96×54 px), focus ring (2px, scale 1.05, glow 16) |
 | `src/focus/` | Spatial focus helper (arrow-key navigation) |
 | `src/keys/` | Tizen / webOS remote key map |
-| `src/platform/` | `secureFetch`, storage, etc.; browser stub for dev/tests |
+| `src/platform/` | `secureFetch`, storage, LAN cert pin helpers, loopback proxy URL rewrite; browser stub for dev/tests |
 | `src/capabilities/` | `detectCapabilities` for playback profiles |
 | `src/events/` | `subscribeDeviceEvents` (SSE with poll fallback) |
 | `packages/plix-api` | Bearer-aware HTTP client (workspace package) |

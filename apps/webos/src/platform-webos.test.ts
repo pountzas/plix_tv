@@ -51,10 +51,10 @@ describe('platform-webos', () => {
     )
   })
 
-  test('createWebosPlatform passes through secureFetch and openMedia', async () => {
-    const platform = createWebosPlatform()
+  test('createWebosPlatform passes through secureFetch without LAN proxy config', async () => {
     const fetchMock = vi.fn().mockResolvedValue(new Response('ok'))
     vi.stubGlobal('fetch', fetchMock)
+    const platform = createWebosPlatform()
 
     await platform.secureFetch({ url: 'https://example.test', method: 'GET' })
     expect(fetchMock).toHaveBeenCalledWith(
@@ -64,7 +64,36 @@ describe('platform-webos', () => {
 
     const openSpy = vi.spyOn(window, 'open').mockImplementation(() => null)
     platform.openMedia('https://stream.test/play.m3u8')
-    expect(openSpy).toHaveBeenCalledWith('https://stream.test/play.m3u8')
+    await vi.waitFor(() => {
+      expect(openSpy).toHaveBeenCalledWith('https://stream.test/play.m3u8')
+    })
+  })
+
+  test('rewrites paired LAN HTTPS through loopback proxy base', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response('ok'))
+    vi.stubGlobal('fetch', fetchMock)
+    const request = vi.fn((_uri: string, options: { onSuccess?: (r: unknown) => void }) => {
+      options.onSuccess?.({ proxyBaseUrl: 'http://127.0.0.1:41234' })
+      return { cancel: vi.fn() }
+    })
+    ;(window as Window & {
+      webOS?: { service?: { request: typeof request } }
+    }).webOS = { service: { request } }
+    const platform = createWebosPlatform()
+    platform.storage.setItem(
+      'plix.pairing.baseUrl',
+      'https://192.168.1.5:32400',
+    )
+    platform.storage.setItem('plix.pairing.certSha256', 'a'.repeat(64))
+
+    await platform.secureFetch({
+      url: 'https://192.168.1.5:32400/api/libraries',
+    })
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      'http://127.0.0.1:41234/api/libraries',
+      expect.any(Object),
+    )
   })
 
   test('Back keycode 461 closes app on root screen', () => {

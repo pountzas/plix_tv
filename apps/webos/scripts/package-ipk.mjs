@@ -36,7 +36,15 @@ if (which.status !== 0 || !which.stdout.trim()) {
 rmSync(outDir, { recursive: true, force: true })
 mkdirSync(outDir, { recursive: true })
 
-if (run('ares-package', ['-o', 'dist-ipk', 'stage'], root) !== 0) {
+const serviceDir = join(root, 'services', 'pinned-lan-proxy')
+if (!existsSync(serviceDir)) {
+  console.error('Missing JS service directory:', serviceDir)
+  process.exit(1)
+}
+
+if (
+  run('ares-package', ['-o', 'dist-ipk', 'stage', serviceDir], root) !== 0
+) {
   process.exit(1)
 }
 
