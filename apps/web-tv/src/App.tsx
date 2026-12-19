@@ -24,9 +24,15 @@ import { readStoredPairingSession } from './pairing/storedPairingSession'
 import { createBrowserPlatform } from './platform/browserPlatform'
 import type { PlixPlatform } from './platform/types'
 import { HomeScreen, usePairedHomeScreen } from './screens/HomeScreen'
+import type { HomeNavigationTarget } from './screens/HomeScreen/homeNavigation'
 import { PairScreen } from './screens/PairScreen/PairScreen'
+import { SettingsRoute } from './screens/SettingsScreen'
 import { plixColors, plixSafeArea } from './theme/tokens'
 import './app.css'
+
+const WEB_TV_APP_VERSION = '0.1.0'
+
+type PairedRoute = 'home' | 'settings'
 
 const shellStyle: CSSProperties = {
   width: 1920,
@@ -72,11 +78,50 @@ function createAuthFetch(
   }
 }
 
-function PairedHomeContainer({ platform }: { platform: PlixPlatform }) {
+type PairedAppShellProps = {
+  platform: PlixPlatform
+  onUnpaired: () => void
+}
+
+function PairedAppShell({ platform, onUnpaired }: PairedAppShellProps) {
   const pairedHome = usePairedHomeScreen(platform)
+  const [pairedRoute, setPairedRoute] = useState<PairedRoute>('home')
+
+  useEffect(() => {
+    if (pairedHome == null) {
+      onUnpaired()
+    }
+  }, [pairedHome, onUnpaired])
+
   if (pairedHome == null) {
     return null
   }
+
+  const onNavigate = (target: HomeNavigationTarget) => {
+    if (target.kind === 'settings') {
+      setPairedRoute('settings')
+      return
+    }
+    pairedHome.onNavigate(target)
+  }
+
+  if (pairedRoute === 'settings') {
+    return (
+      <SettingsRoute
+        serverUrl={pairedHome.baseUrl}
+        token={pairedHome.token}
+        secureFetch={pairedHome.secureFetch}
+        storage={platform.storage}
+        appVersion={WEB_TV_APP_VERSION}
+        onBack={() => {
+          pairedHome.setBrowseTab('home')
+          setPairedRoute('home')
+        }}
+        onUnpaired={onUnpaired}
+      />
+    )
+  }
+
   return (
     <HomeScreen
       browseTab={pairedHome.browseTab}
@@ -88,7 +133,7 @@ function PairedHomeContainer({ platform }: { platform: PlixPlatform }) {
       token={pairedHome.token}
       secureFetch={pairedHome.secureFetch}
       statusMessage={pairedHome.statusMessage}
-      onNavigate={pairedHome.onNavigate}
+      onNavigate={onNavigate}
     />
   )
 }
@@ -239,13 +284,27 @@ export default function App() {
     }
   }, [isPaired, pairedHomeKey, platform])
 
+  const handleUnpaired = useMemo(
+    () => () => {
+      setIsPaired(false)
+      setPairedHomeKey((key) => key + 1)
+    },
+    [],
+  )
+
   function handlePaired() {
     setIsPaired(true)
     setPairedHomeKey((key) => key + 1)
   }
 
   if (isPaired) {
-    return <PairedHomeContainer key={pairedHomeKey} platform={platform} />
+    return (
+      <PairedAppShell
+        key={pairedHomeKey}
+        platform={platform}
+        onUnpaired={handleUnpaired}
+      />
+    )
   }
 
   return <PairRoute platform={platform} onPaired={handlePaired} />
