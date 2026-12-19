@@ -34,7 +34,7 @@ mod tests {
     #[test]
     fn server_display_name_is_non_empty() {
         let name = server_display_name();
-        assert!(!name.is_empty());
+        assert_ne!(name.len(), 0);
     }
 
     #[test]

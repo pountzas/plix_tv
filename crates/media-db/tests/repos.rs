@@ -429,7 +429,7 @@ async fn upsert_show_tree_rolls_back_when_episode_insert_fails() {
     let err = upsert_show_tree(&pool, &show, &season, &episode)
         .await
         .expect_err("episode FK must fail");
-    assert!(!err.to_string().is_empty());
+    assert_ne!(err.to_string().len(), 0);
 
     assert_eq!(
         get_show(&pool, &show.id).await.expect("get show"),

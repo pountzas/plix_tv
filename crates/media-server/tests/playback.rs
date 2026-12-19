@@ -304,7 +304,7 @@ async fn session_delivers_play_to_connected_tv() {
         } => {
             assert_eq!(url, "/stream/abc");
             assert_eq!(start_position_ms, 0);
-            assert!(!session_id.is_empty());
+            assert_ne!(session_id.len(), 0);
         }
         other => panic!("expected Play, got {other:?}"),
     }

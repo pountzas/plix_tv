@@ -325,7 +325,7 @@ async fn movie_without_tmdb_id_returns_empty_providers() {
     let body: serde_json::Value =
         serde_json::from_slice(&response.into_body().collect().await.unwrap().to_bytes()).unwrap();
     assert_eq!(body["region"], "GR");
-    assert!(body["providers"].as_array().unwrap().is_empty());
+    assert_eq!(body["providers"].as_array().unwrap().len(), 0);
     assert_eq!(hits.load(Ordering::SeqCst), 0);
 }
 
@@ -381,7 +381,7 @@ async fn movie_watch_providers_missing_tmdb_region_returns_empty_and_caches() {
     let body: serde_json::Value =
         serde_json::from_slice(&first.into_body().collect().await.unwrap().to_bytes()).unwrap();
     assert_eq!(body["region"], "DE");
-    assert!(body["providers"].as_array().unwrap().is_empty());
+    assert_eq!(body["providers"].as_array().unwrap().len(), 0);
     assert!(body["fetchedAt"].is_string());
     assert_eq!(controls.watch_hits.load(Ordering::SeqCst), 1);
     let cached_row =
@@ -389,7 +389,7 @@ async fn movie_watch_providers_missing_tmdb_region_returns_empty_and_caches() {
             .await
             .expect("cache query")
             .expect("DE row must be cached");
-    assert!(cached_row.providers.is_empty());
+    assert_eq!(cached_row.providers.len(), 0);
     let second = app(state.clone())
         .oneshot(bearer(de_uri, &token))
         .await

@@ -140,7 +140,7 @@ async fn bearer_cannot_create_library() {
     assert_eq!(response.status(), StatusCode::FORBIDDEN);
     let _ = response.into_body().collect().await;
     let libraries = list_libraries(&state.pool).await.expect("list libraries");
-    assert!(libraries.is_empty());
+    assert_eq!(libraries.len(), 0);
 }
 
 #[tokio::test]

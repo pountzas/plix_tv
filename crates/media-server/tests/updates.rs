@@ -146,7 +146,7 @@ async fn updates_manifest_returns_204_when_missing() {
 
     assert_eq!(response.status(), StatusCode::NO_CONTENT);
     let body = response.into_body().collect().await.unwrap().to_bytes();
-    assert!(body.is_empty());
+    assert_eq!(body.len(), 0);
 }
 
 #[tokio::test]

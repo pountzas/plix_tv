@@ -109,7 +109,7 @@ async fn migration_013_adds_hidden_default_visible() {
             .expect("row")
             .hidden
     );
-    assert!(list_movies(&pool).await.expect("list").is_empty());
+    assert_eq!(list_movies(&pool).await.expect("list").len(), 0);
 
     insert_library(
         &pool,

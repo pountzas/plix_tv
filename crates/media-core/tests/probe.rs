@@ -40,7 +40,7 @@ fn probe_result_ignores_attached_cover_art() {
         {"index":1,"codec_type":"video","codec_name":"mjpeg","disposition":{"attached_pic":1}}
     ],"format":{"format_name":"mp3"}}"#;
     let result = media_core::probe_result_from_ffprobe_json(json).expect("json");
-    assert!(result.video.is_empty());
+    assert_eq!(result.video.len(), 0);
     assert_eq!(result.audio.len(), 1);
 }
 

@@ -862,7 +862,7 @@ mod tests {
         assert!(missing.fetch_poster("Heat", Some(1995)).await.is_none());
         let blank = TmdbClient::with_bases(&base, &base, Some("   ".into()));
         assert!(blank.fetch_poster("Heat", Some(1995)).await.is_none());
-        assert!(hits.lock().expect("hits").is_empty());
+        assert_eq!(hits.lock().expect("hits").len(), 0);
     }
 
     #[tokio::test]
@@ -923,7 +923,7 @@ mod tests {
         let (base, hits) = spawn_fake_tv(false).await;
         let client = client_from_env(&base, None);
         assert!(client.fetch_show_poster("The Bear").await.is_none());
-        assert!(hits.lock().expect("hits").is_empty());
+        assert_eq!(hits.lock().expect("hits").len(), 0);
     }
 
     #[tokio::test]
@@ -939,7 +939,7 @@ mod tests {
         let body = r#"{"id":949,"results":{"GR":{"link":"https://example","flatrate":[]}}}"#;
         let payload =
             super::parse_watch_providers_body(body, "DE").expect("missing region is empty");
-        assert!(payload.providers.is_empty());
+        assert_eq!(payload.providers.len(), 0);
         assert!(payload.tmdb_watch_url.is_none());
     }
 
