@@ -177,12 +177,12 @@ pub fn probe_result_from_ffprobe_json(json: &str) -> Result<ProbeResult, ProbeEr
         }
     }
 
+    let container = match parsed.format.as_ref() {
+        Some(format) => container_from_format_name(&format.format_name),
+        None => String::new(),
+    };
     Ok(ProbeResult {
-        container: parsed
-            .format
-            .as_ref()
-            .map(|format| container_from_format_name(&format.format_name))
-            .unwrap_or_default(),
+        container,
         duration_ms: duration_ms_from_format(parsed.format.as_ref()),
         video,
         audio,
