@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type CSSProperties } from 'react'
+import { useCallback, useEffect, useMemo, useState, type CSSProperties } from 'react'
 import { detectCapabilities } from './capabilities/detect'
 import { subscribeDeviceEvents } from './events/subscribe'
 import type { RemotePlatform } from './keys/remoteKeys'
@@ -23,10 +23,14 @@ import { ServerUrlSelection } from './pairing/serverUrlSelection'
 import { readStoredPairingSession } from './pairing/storedPairingSession'
 import { createBrowserPlatform } from './platform/browserPlatform'
 import type { PlixPlatform } from './platform/types'
+import { type AppRoute, homeNavigationResult } from './appNavigation'
+import { requestPlayback } from './playback/requestPlayback'
 import { HomeScreen, usePairedHomeScreen } from './screens/HomeScreen'
 import type { HomeNavigationTarget } from './screens/HomeScreen/homeNavigation'
+import { MovieDetailScreen } from './screens/MovieDetail'
 import { PairScreen } from './screens/PairScreen/PairScreen'
 import { SettingsRoute } from './screens/SettingsScreen'
+import { ShowDetailScreen } from './screens/ShowDetail'
 import { plixColors, plixSafeArea } from './theme/tokens'
 import './app.css'
 
@@ -86,6 +90,7 @@ type PairedAppShellProps = {
 function PairedAppShell({ platform, onUnpaired }: PairedAppShellProps) {
   const pairedHome = usePairedHomeScreen(platform)
   const [pairedRoute, setPairedRoute] = useState<PairedRoute>('home')
+  const [detailRoute, setDetailRoute] = useState<AppRoute>({ screen: 'home' })
 
   useEffect(() => {
     if (pairedHome == null) {
@@ -93,16 +98,36 @@ function PairedAppShell({ platform, onUnpaired }: PairedAppShellProps) {
     }
   }, [pairedHome, onUnpaired])
 
+  const handleBackToHome = useCallback(() => {
+    setDetailRoute({ screen: 'home' })
+  }, [])
+
+  const onNavigate = useCallback(
+    (target: HomeNavigationTarget) => {
+      if (target.kind === 'settings') {
+        setPairedRoute('settings')
+        setDetailRoute({ screen: 'home' })
+        return
+      }
+      const result = homeNavigationResult(target)
+      if (result.type === 'route') {
+        setDetailRoute(result.route)
+        setPairedRoute('home')
+        return
+      }
+      if (result.type === 'playback') {
+        requestPlayback({
+          mediaId: result.mediaId,
+          mediaKind: result.mediaKind,
+          positionMs: 0,
+        })
+      }
+    },
+    [],
+  )
+
   if (pairedHome == null) {
     return null
-  }
-
-  const onNavigate = (target: HomeNavigationTarget) => {
-    if (target.kind === 'settings') {
-      setPairedRoute('settings')
-      return
-    }
-    pairedHome.onNavigate(target)
   }
 
   if (pairedRoute === 'settings') {
@@ -118,6 +143,45 @@ function PairedAppShell({ platform, onUnpaired }: PairedAppShellProps) {
           setPairedRoute('home')
         }}
         onUnpaired={onUnpaired}
+      />
+    )
+  }
+
+  if (detailRoute.screen === 'showDetail') {
+    return (
+      <ShowDetailScreen
+        key={detailRoute.showId}
+        showId={detailRoute.showId}
+        baseUrl={pairedHome.baseUrl}
+        token={pairedHome.token}
+        secureFetch={pairedHome.secureFetch}
+        onBack={handleBackToHome}
+      />
+    )
+  }
+
+  if (detailRoute.screen === 'movieDetail') {
+    const movie = pairedHome.movies.find(
+      (entry) => entry.id === detailRoute.movieId,
+    )
+    if (movie == null) {
+      return (
+        <main style={shellStyle} data-testid="movie-detail-missing">
+          <p>Movie not found</p>
+          <button type="button" onClick={handleBackToHome}>
+            Back
+          </button>
+        </main>
+      )
+    }
+    return (
+      <MovieDetailScreen
+        key={movie.id}
+        movie={movie}
+        baseUrl={pairedHome.baseUrl}
+        token={pairedHome.token}
+        secureFetch={pairedHome.secureFetch}
+        onBack={handleBackToHome}
       />
     )
   }
