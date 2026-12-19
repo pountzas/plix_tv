@@ -33,6 +33,7 @@ const providersDto: WatchProvidersDto = {
 function mockClient(dto: WatchProvidersDto = providersDto): PlixClient {
   return {
     completePairing: vi.fn(),
+    startPairing: vi.fn(),
     listLibraries: vi.fn(),
     listMovies: vi.fn(),
     getMovie: vi.fn(),

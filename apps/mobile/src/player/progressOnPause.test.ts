@@ -12,6 +12,9 @@ function fakeClient(): PlixClient & {
     completePairing: async () => {
       throw new Error('not implemented')
     },
+    startPairing: async () => {
+      throw new Error('not implemented')
+    },
     listLibraries: async () => {
       throw new Error('not implemented')
     },

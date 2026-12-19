@@ -35,6 +35,7 @@ const movieDetail: MovieDetailDto = {
 function mockClient(): PlixClient {
   return {
     completePairing: vi.fn(),
+    startPairing: vi.fn(),
     listLibraries: vi.fn().mockResolvedValue([
       { id: 'lib-movies', name: 'Movies', kind: 'movies', path: 'C:/Movies' },
     ]),
