@@ -72,10 +72,10 @@ Place Windows sidecar binaries (`media-server`, `ffmpeg`, `ffprobe`, `mpv`) befo
 
 ## Designs
 
-Interactive UI designs live in Paper (private — you need access to the owner account):
+Interactive UI designs live in Paper (private — you need access to Nikos's Paper account):
 
 - [Mobile](https://app.paper.design/file/01M7QWB0RP4G1KB9J1NZ186W1Y) — phone app screens.
-- [Desktop](https://app.paper.design/file/01M7QXAPJG0FED6FTKEYTAPC7B) — Windows desktop views.
+- [Desktop](https://app.paper.design/file/01M7QXAPJG0FED6FTKEYTAPC7B) — Windows desktop app views.
 - [Android TV](https://app.paper.design/file/01M7QYD1R9RNG7HZDAWF1SGVWE) — TV app screens.
 
 Artboard-to-issue mapping: [#81](https://github.com/pountzas/plix_tv/issues/81) and [#170](https://github.com/pountzas/plix_tv/issues/170).
