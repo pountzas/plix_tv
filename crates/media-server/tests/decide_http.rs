@@ -71,6 +71,7 @@ async fn session_hevc_becomes_transcode() {
             name: "Films".to_string(),
             kind: LibraryKind::Movies,
             path: "/media/movies".to_string(),
+            hidden: false,
         },
     )
     .await
@@ -208,6 +209,7 @@ async fn seed_like(state: &AppState, media_id: &str) {
             name: "Films".into(),
             kind: LibraryKind::Movies,
             path: "/media/movies".into(),
+            hidden: false,
         },
     )
     .await

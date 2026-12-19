@@ -295,6 +295,7 @@ async fn continue_watching_lists_in_progress_newest_first() {
             name: "Mixed".to_string(),
             kind: LibraryKind::Movies,
             path: "/x".to_string(),
+            hidden: false,
         },
     )
     .await

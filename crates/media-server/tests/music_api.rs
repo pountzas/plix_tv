@@ -58,6 +58,7 @@ async fn list_music_catalog_routes() {
             name: "Music".to_string(),
             kind: LibraryKind::Music,
             path: "/music".to_string(),
+            hidden: false,
         },
     )
     .await
@@ -110,6 +111,7 @@ async fn list_music_catalog_shows_album_and_unnumbered_tracks() {
         name: "Music".to_string(),
         kind: LibraryKind::Music,
         path: dir.path().display().to_string(),
+        hidden: false,
     };
     insert_library(&state.pool, &library)
         .await

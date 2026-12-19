@@ -102,6 +102,7 @@ async fn seed_library(state: &AppState) -> String {
             name: "Movies".to_string(),
             kind: LibraryKind::Movies,
             path: movies_fixture_path().to_string_lossy().into_owned(),
+            hidden: false,
         },
     )
     .await

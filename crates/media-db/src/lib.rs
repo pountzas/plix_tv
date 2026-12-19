@@ -12,11 +12,12 @@ pub mod progress;
 pub mod watch_providers;
 
 pub use catalog::{
-    episode_has_media_file, get_episode, get_movie, get_next_episode, get_season, get_show,
-    list_all_show_aggregate_counts, list_episodes_for_show, list_movies,
-    list_season_episode_counts_for_show, list_shows, set_movie_tmdb_id_if_null,
-    set_show_tmdb_id_if_null, upsert_media_file, upsert_movie, upsert_show_tree,
-    upsert_tmdb_episode_placeholder, EpisodeRecord, MediaFileRecord, MovieRecord,
+    episode_has_media_file, episode_has_visible_media_file, get_episode, get_movie,
+    get_next_episode, get_season, get_show, get_show_in_library, list_all_show_aggregate_counts,
+    list_episodes_for_show, list_movies, list_movies_for_library,
+    list_season_episode_counts_for_show, list_shows, list_shows_for_library,
+    set_movie_tmdb_id_if_null, set_show_tmdb_id_if_null, upsert_media_file, upsert_movie,
+    upsert_show_tree, upsert_tmdb_episode_placeholder, EpisodeRecord, MediaFileRecord, MovieRecord,
     SeasonEpisodeCount, SeasonRecord, ShowAggregateCounts, ShowEpisodeRecord, ShowRecord,
 };
 pub use devices::{
@@ -24,7 +25,9 @@ pub use devices::{
     set_device_capabilities, set_device_last_seen_at, DeviceRecord,
 };
 pub use error::DbError;
-pub use libraries::{get_library, insert_library, list_libraries, LibraryRecord};
+pub use libraries::{
+    get_library, insert_library, list_libraries, set_library_hidden, LibraryRecord,
+};
 pub use library_scans::{
     get_library_scan, list_library_scans, upsert_library_scan, LibraryScanRecord,
 };

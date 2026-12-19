@@ -96,6 +96,7 @@ async fn seed_movie(state: &AppState, movie_id: &str) {
             name: "Movies".to_string(),
             kind: LibraryKind::Movies,
             path: "/movies".to_string(),
+            hidden: false,
         },
     )
     .await

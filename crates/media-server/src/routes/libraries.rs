@@ -1,9 +1,10 @@
-use axum::extract::{Extension, State};
+use axum::extract::{Extension, Path, State};
 use axum::http::StatusCode;
 use axum::Json;
 use media_core::LibraryKind;
 use media_db::{
-    insert_library, list_libraries, list_library_scans, LibraryRecord, LibraryScanRecord,
+    get_library, insert_library, list_libraries, list_library_scans, set_library_hidden,
+    LibraryRecord, LibraryScanRecord,
 };
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
@@ -18,6 +19,7 @@ pub struct LibraryDto {
     pub name: String,
     pub kind: LibraryKindDto,
     pub path: String,
+    pub hidden: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub last_scan: Option<LastScanDto>,
 }
@@ -70,6 +72,11 @@ pub struct CreateLibraryRequest {
     pub path: String,
 }
 
+#[derive(Debug, Deserialize)]
+pub struct PatchLibraryRequest {
+    pub hidden: bool,
+}
+
 fn scan_record_to_last(record: &LibraryScanRecord) -> LastScanDto {
     LastScanDto {
         files_seen: u32::try_from(record.files_seen).unwrap_or(0),
@@ -86,6 +93,7 @@ fn to_dto(rec: LibraryRecord, last_scan: Option<LastScanDto>) -> LibraryDto {
         name: rec.name,
         kind: rec.kind.into(),
         path: rec.path,
+        hidden: rec.hidden,
         last_scan,
     }
 }
@@ -101,11 +109,37 @@ pub async fn create_library(
         name: body.name,
         kind: body.kind.into(),
         path: body.path,
+        hidden: false,
     };
     insert_library(&state.pool, &rec)
         .await
         .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
     Ok(Json(to_dto(rec, None)))
+}
+
+pub async fn patch_library_handler(
+    State(state): State<AppState>,
+    trusted: Option<Extension<TrustedLocal>>,
+    Path(library_id): Path<String>,
+    Json(body): Json<PatchLibraryRequest>,
+) -> Result<Json<LibraryDto>, StatusCode> {
+    require_trusted_local(trusted)?;
+    let updated = set_library_hidden(&state.pool, &library_id, body.hidden)
+        .await
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    if !updated {
+        return Err(StatusCode::NOT_FOUND);
+    }
+    let rec = get_library(&state.pool, &library_id)
+        .await
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
+        .ok_or(StatusCode::NOT_FOUND)?;
+    let last = list_library_scans(&state.pool)
+        .await
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
+        .get(&rec.id)
+        .map(scan_record_to_last);
+    Ok(Json(to_dto(rec, last)))
 }
 
 pub async fn list_libraries_handler(

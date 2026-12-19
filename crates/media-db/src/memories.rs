@@ -82,9 +82,10 @@ pub async fn delete_memory_items_not_seen_since(
 
 pub async fn list_memory_items(pool: &SqlitePool) -> Result<Vec<MemoryItemRecord>, DbError> {
     let rows = sqlx::query_as::<_, MemoryItemRow>(
-        "SELECT id, library_id, path, media_kind, taken_at, width, height, duration_ms
-         FROM memory_items
-         ORDER BY taken_at DESC, path DESC, id DESC",
+        "SELECT mi.id, mi.library_id, mi.path, mi.media_kind, mi.taken_at, mi.width, mi.height, mi.duration_ms
+         FROM memory_items mi
+         INNER JOIN libraries l ON l.id = mi.library_id AND l.hidden = 0
+         ORDER BY mi.taken_at DESC, mi.path DESC, mi.id DESC",
     )
     .fetch_all(pool)
     .await?;
@@ -98,9 +99,10 @@ pub async fn list_memory_items_page(
     offset: i64,
 ) -> Result<Vec<MemoryItemRecord>, DbError> {
     let rows = sqlx::query_as::<_, MemoryItemRow>(
-        "SELECT id, library_id, path, media_kind, taken_at, width, height, duration_ms
-         FROM memory_items
-         ORDER BY taken_at DESC, path DESC, id DESC
+        "SELECT mi.id, mi.library_id, mi.path, mi.media_kind, mi.taken_at, mi.width, mi.height, mi.duration_ms
+         FROM memory_items mi
+         INNER JOIN libraries l ON l.id = mi.library_id AND l.hidden = 0
+         ORDER BY mi.taken_at DESC, mi.path DESC, mi.id DESC
          LIMIT $1 OFFSET $2",
     )
     .bind(limit)
@@ -116,9 +118,10 @@ pub async fn get_memory_item(
     id: &str,
 ) -> Result<Option<MemoryItemRecord>, DbError> {
     let row = sqlx::query_as::<_, MemoryItemRow>(
-        "SELECT id, library_id, path, media_kind, taken_at, width, height, duration_ms
-         FROM memory_items
-         WHERE id = $1",
+        "SELECT mi.id, mi.library_id, mi.path, mi.media_kind, mi.taken_at, mi.width, mi.height, mi.duration_ms
+         FROM memory_items mi
+         INNER JOIN libraries l ON l.id = mi.library_id AND l.hidden = 0
+         WHERE mi.id = $1",
     )
     .bind(id)
     .fetch_optional(pool)

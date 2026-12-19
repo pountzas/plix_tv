@@ -181,6 +181,7 @@ async fn seed_movie(state: &AppState, movie_id: &str, tmdb_id: Option<i32>) {
             name: "Movies".to_string(),
             kind: LibraryKind::Movies,
             path: "/movies".to_string(),
+            hidden: false,
         },
     )
     .await
@@ -207,6 +208,7 @@ async fn seed_show(state: &AppState, show_id: &str, tmdb_id: Option<i32>) {
             name: "TV".to_string(),
             kind: LibraryKind::Tv,
             path: "/tv".to_string(),
+            hidden: false,
         },
     )
     .await

@@ -93,6 +93,7 @@ async fn scan_shows_fixture(state: &AppState) -> String {
             name: "TV".to_string(),
             kind: LibraryKind::Tv,
             path: shows_fixture_path().to_string_lossy().into_owned(),
+            hidden: false,
         },
     )
     .await
@@ -277,6 +278,7 @@ async fn get_show_episodes_orders_by_season_then_episode() {
             name: "TV".to_string(),
             kind: LibraryKind::Tv,
             path: shows_fixture_path().to_string_lossy().into_owned(),
+            hidden: false,
         },
     )
     .await
@@ -382,6 +384,7 @@ async fn get_show_detail_returns_seasons_and_counts() {
             name: "TV".to_string(),
             kind: LibraryKind::Tv,
             path: shows_fixture_path().to_string_lossy().into_owned(),
+            hidden: false,
         },
     )
     .await
@@ -490,6 +493,7 @@ async fn get_show_list_includes_season_and_episode_counts_for_multi_season_show(
             name: "TV".to_string(),
             kind: LibraryKind::Tv,
             path: shows_fixture_path().to_string_lossy().into_owned(),
+            hidden: false,
         },
     )
     .await
@@ -572,6 +576,7 @@ async fn episode_list_includes_progress_and_watched() {
             name: "TV".to_string(),
             kind: LibraryKind::Tv,
             path: shows_fixture_path().to_string_lossy().into_owned(),
+            hidden: false,
         },
     )
     .await
@@ -661,6 +666,7 @@ async fn show_detail_includes_resume_episode_id() {
             name: "TV".to_string(),
             kind: LibraryKind::Tv,
             path: shows_fixture_path().to_string_lossy().into_owned(),
+            hidden: false,
         },
     )
     .await
@@ -727,6 +733,7 @@ async fn next_episode_crosses_season_and_204_after_last() {
             name: "TV".to_string(),
             kind: LibraryKind::Tv,
             path: shows_fixture_path().to_string_lossy().into_owned(),
+            hidden: false,
         },
     )
     .await

@@ -89,6 +89,7 @@ async fn movie_list_poster_url_follows_in_memory_store() {
             name: "Films".to_string(),
             kind: LibraryKind::Movies,
             path: "/media/movies".to_string(),
+            hidden: false,
         },
     )
     .await
@@ -299,6 +300,7 @@ async fn scan_with_fake_provider_persists_poster_across_cache_rebuild() {
             name: "Films".to_string(),
             kind: LibraryKind::Movies,
             path: movies.to_string_lossy().into_owned(),
+            hidden: false,
         },
     )
     .await
@@ -400,6 +402,7 @@ async fn scan_keeps_poster_null_when_lookup_fails() {
             name: "Films".to_string(),
             kind: LibraryKind::Movies,
             path: movies.to_string_lossy().into_owned(),
+            hidden: false,
         },
     )
     .await

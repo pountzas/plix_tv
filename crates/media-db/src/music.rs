@@ -117,9 +117,15 @@ pub async fn upsert_parsed_track(
 }
 
 pub async fn list_artists(pool: &SqlitePool) -> Result<Vec<ArtistRecord>, DbError> {
-    let rows: Vec<(String, String)> = sqlx::query_as("SELECT id, name FROM artists ORDER BY name")
-        .fetch_all(pool)
-        .await?;
+    let rows: Vec<(String, String)> = sqlx::query_as(
+        "SELECT DISTINCT a.id, a.name
+         FROM artists a
+         INNER JOIN tracks t ON t.artist_id = a.id
+         INNER JOIN libraries l ON l.id = t.library_id AND l.hidden = 0
+         ORDER BY a.name",
+    )
+    .fetch_all(pool)
+    .await?;
     Ok(rows
         .into_iter()
         .map(|(id, name)| ArtistRecord { id, name })
@@ -127,10 +133,15 @@ pub async fn list_artists(pool: &SqlitePool) -> Result<Vec<ArtistRecord>, DbErro
 }
 
 pub async fn list_albums(pool: &SqlitePool) -> Result<Vec<AlbumRecord>, DbError> {
-    let rows: Vec<(String, String, String)> =
-        sqlx::query_as("SELECT id, artist_id, name FROM albums ORDER BY name")
-            .fetch_all(pool)
-            .await?;
+    let rows: Vec<(String, String, String)> = sqlx::query_as(
+        "SELECT DISTINCT al.id, al.artist_id, al.name
+         FROM albums al
+         INNER JOIN tracks t ON t.album_id = al.id
+         INNER JOIN libraries l ON l.id = t.library_id AND l.hidden = 0
+         ORDER BY al.name",
+    )
+    .fetch_all(pool)
+    .await?;
     Ok(rows
         .into_iter()
         .map(|(id, artist_id, name)| AlbumRecord {
@@ -143,8 +154,10 @@ pub async fn list_albums(pool: &SqlitePool) -> Result<Vec<AlbumRecord>, DbError>
 
 pub async fn list_tracks(pool: &SqlitePool) -> Result<Vec<TrackRecord>, DbError> {
     let rows: Vec<TrackRow> = sqlx::query_as(
-        "SELECT id, library_id, artist_id, album_id, title, track_number, path
-         FROM tracks ORDER BY title",
+        "SELECT t.id, t.library_id, t.artist_id, t.album_id, t.title, t.track_number, t.path
+         FROM tracks t
+         INNER JOIN libraries l ON l.id = t.library_id AND l.hidden = 0
+         ORDER BY t.title",
     )
     .fetch_all(pool)
     .await?;

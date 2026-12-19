@@ -111,6 +111,7 @@ async fn seed_show_with_two_episodes(state: &AppState) -> (String, String) {
             name: "TV".to_string(),
             kind: LibraryKind::Tv,
             path: "/unused".to_string(),
+            hidden: false,
         },
     )
     .await
