@@ -74,6 +74,12 @@ jobs:
             landing:
               - apps/landing/**
               - .github/workflows/ci.yml
+            web_tv:
+              - apps/web-tv/**
+              - packages/plix-api/**
+              - apps/tizen/**
+              - apps/webos/**
+              - .github/workflows/ci.yml
 
       - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
         if: >-
@@ -181,6 +187,30 @@ jobs:
           npm run typecheck
           npm test
           npm run build
+
+      - name: npm test plix-api
+        if: >-
+          env.RUN_RUST == 'true' || (steps.scope.outputs.code == 'true' &&
+          steps.changes.outputs.web_tv == 'true')
+        working-directory: packages/plix-api
+        run: |
+          npm ci
+          npm run lint
+          npm run typecheck
+          npm test
+
+      - name: npm test web-tv
+        if: >-
+          env.RUN_RUST == 'true' || (steps.scope.outputs.code == 'true' &&
+          steps.changes.outputs.web_tv == 'true')
+        working-directory: apps/web-tv
+        run: |
+          npm ci
+          npm run lint
+          npm run typecheck
+          npm test
+          npm run build
+          npm run verify:legacy
 
   test-macos:
     if: github.event_name == 'workflow_dispatch'

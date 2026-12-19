@@ -6,6 +6,7 @@ use axum::middleware::Next;
 use axum::response::Response;
 use media_db::{find_device_by_token_hash, set_device_last_seen_at};
 
+use crate::media_ticket::{access_ticket_from_uri, TicketAuthError};
 use crate::routes::pairing::hash_token;
 use crate::AppState;
 
@@ -139,16 +140,57 @@ pub async fn require_bearer(
         return Ok(next.run(req).await);
     }
 
+    let token = bearer_token_from_request(&req).ok_or(StatusCode::UNAUTHORIZED)?;
+
+    authenticate_bearer_token(state, req, next, &token).await
+}
+
+fn bearer_token_from_request(req: &Request) -> Option<String> {
     let auth = req
         .headers()
         .get(header::AUTHORIZATION)
-        .and_then(|v| v.to_str().ok())
-        .ok_or(StatusCode::UNAUTHORIZED)?;
+        .and_then(|v| v.to_str().ok())?;
+    auth.strip_prefix("Bearer ").map(str::to_string)
+}
 
-    let token = auth
-        .strip_prefix("Bearer ")
-        .ok_or(StatusCode::UNAUTHORIZED)?;
+pub async fn require_bearer_or_media_ticket(
+    State(state): State<AppState>,
+    mut req: Request,
+    next: Next,
+) -> Result<Response, StatusCode> {
+    if request_is_trusted_local(&req) {
+        req.extensions_mut().insert(TrustedLocal);
+        return Ok(next.run(req).await);
+    }
 
+    if let Some(token) = bearer_token_from_request(&req) {
+        return authenticate_bearer_token(state, req, next, &token).await;
+    }
+
+    if let Some(ticket) = access_ticket_from_uri(req.uri()) {
+        let device_id = state
+            .media_tickets
+            .authenticate_ticket(&state.pool, &ticket)
+            .await
+            .map_err(|err| match err {
+                TicketAuthError::Invalid | TicketAuthError::DeviceTokenInQuery => {
+                    StatusCode::UNAUTHORIZED
+                }
+                TicketAuthError::DbError => StatusCode::INTERNAL_SERVER_ERROR,
+            })?;
+        req.extensions_mut().insert(BearerDevice { id: device_id });
+        return Ok(next.run(req).await);
+    }
+
+    Err(StatusCode::UNAUTHORIZED)
+}
+
+async fn authenticate_bearer_token(
+    state: AppState,
+    mut req: Request,
+    next: Next,
+    token: &str,
+) -> Result<Response, StatusCode> {
     let token_hash = hash_token(token);
     let device = find_device_by_token_hash(&state.pool, &token_hash)
         .await

@@ -1,0 +1,37 @@
+{
+  "name": "web-tv",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc -b && vite build",
+    "typecheck": "tsc -b",
+    "lint": "eslint .",
+    "test": "vitest run",
+    "verify:legacy": "node scripts/assert-legacy-chunks.mjs"
+  },
+  "dependencies": {
+    "@plix/api": "file:../../packages/plix-api",
+    "core-js": "^3.48.1",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "regenerator-runtime": "^0.14.1"
+  },
+  "devDependencies": {
+    "@pountzas/eslint-config": "^1.2.0",
+    "@testing-library/jest-dom": "^7.0.1",
+    "@testing-library/react": "^16.3.3",
+    "@types/node": "^24.13.3",
+    "@types/react": "^18.3.28",
+    "@types/react-dom": "^18.3.7",
+    "@vitejs/plugin-legacy": "^8.2.5",
+    "@vitejs/plugin-react": "^6.3.1",
+    "eslint": "^9.39.5",
+    "jsdom": "^29.1.1",
+    "terser": "^5.46.1",
+    "typescript": "~6.0.2",
+    "vite": "^8.4.2",
+    "vitest": "^5.0.3"
+  }
+}

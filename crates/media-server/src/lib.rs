@@ -5,6 +5,7 @@ mod config;
 mod db_catalog;
 mod hub;
 mod mdns;
+mod media_ticket;
 mod pairing_guard;
 mod poster_cache;
 mod routes;

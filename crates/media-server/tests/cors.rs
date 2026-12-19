@@ -172,6 +172,73 @@ async fn lan_off_desktop_origin_options_preflight_returns_acao() {
     }
 }
 
+fn options_preflight_with_request_header(origin: &str, request_header: &str) -> Request<Body> {
+    lan_peer(
+        Request::builder()
+            .method(Method::OPTIONS)
+            .uri("/api/movies")
+            .header(header::ORIGIN, origin)
+            .header(header::ACCESS_CONTROL_REQUEST_METHOD, "GET")
+            .header(header::ACCESS_CONTROL_REQUEST_HEADERS, request_header)
+            .body(Body::empty())
+            .unwrap(),
+    )
+}
+
+#[tokio::test]
+async fn lan_on_preflight_allows_range_request_header() {
+    let state = test_state(true).await;
+    let mut app = app(state).into_service();
+
+    let response = ServiceExt::<Request<Body>>::ready(&mut app)
+        .await
+        .unwrap()
+        .call(options_preflight_with_request_header(
+            "http://tv.example",
+            "range",
+        ))
+        .await
+        .unwrap();
+
+    assert_eq!(response.status(), StatusCode::OK);
+    let allow_headers = response
+        .headers()
+        .get(header::ACCESS_CONTROL_ALLOW_HEADERS)
+        .and_then(|value| value.to_str().ok())
+        .unwrap_or("");
+    assert!(
+        allow_headers.to_ascii_lowercase().contains("range"),
+        "ACAH should allow Range, got: {allow_headers}"
+    );
+}
+
+#[tokio::test]
+async fn lan_on_preflight_allows_accept_request_header() {
+    let state = test_state(true).await;
+    let mut app = app(state).into_service();
+
+    let response = ServiceExt::<Request<Body>>::ready(&mut app)
+        .await
+        .unwrap()
+        .call(options_preflight_with_request_header(
+            "http://tv.example",
+            "accept",
+        ))
+        .await
+        .unwrap();
+
+    assert_eq!(response.status(), StatusCode::OK);
+    let allow_headers = response
+        .headers()
+        .get(header::ACCESS_CONTROL_ALLOW_HEADERS)
+        .and_then(|value| value.to_str().ok())
+        .unwrap_or("");
+    assert!(
+        allow_headers.to_ascii_lowercase().contains("accept"),
+        "ACAH should allow Accept, got: {allow_headers}"
+    );
+}
+
 #[tokio::test]
 async fn lan_on_foreign_origin_with_bearer_still_gets_cors() {
     let state = test_state(true).await;
