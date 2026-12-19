@@ -47,11 +47,26 @@ impl DeviceHub {
         }
     }
 
+    fn clear_closed_sse(slot: &mut DeviceSlot) {
+        if slot.sse.as_ref().is_some_and(|tx| tx.is_closed()) {
+            slot.sse = None;
+        }
+    }
+
+    fn poll_live(&self, slot: &DeviceSlot) -> bool {
+        slot.last_poll
+            .is_some_and(|at| at.elapsed() < self.poll_grace)
+    }
+
     fn slot_connected(&self, slot: &DeviceSlot) -> bool {
-        slot.sse.as_ref().is_some_and(|tx| !tx.is_closed())
-            || slot
-                .last_poll
-                .is_some_and(|at| at.elapsed() < self.poll_grace)
+        slot.sse.as_ref().is_some_and(|tx| !tx.is_closed()) || self.poll_live(slot)
+    }
+
+    fn enqueue_poll(slot: &mut DeviceSlot, event: DeviceEvent) {
+        while slot.poll_queue.len() >= HUB_CHANNEL_CAPACITY {
+            slot.poll_queue.pop_front();
+        }
+        slot.poll_queue.push_back(event);
     }
 
     pub fn connect(&self, device_id: &str) -> mpsc::Receiver<DeviceEvent> {
@@ -81,26 +96,51 @@ impl DeviceHub {
     }
 
     pub fn is_connected(&self, device_id: &str) -> bool {
-        let devices = self.devices.lock().expect("device hub lock");
-        devices
-            .get(device_id)
-            .is_some_and(|slot| self.slot_connected(slot))
+        let mut devices = self.devices.lock().expect("device hub lock");
+        devices.get_mut(device_id).is_some_and(|slot| {
+            Self::clear_closed_sse(slot);
+            self.slot_connected(slot)
+        })
     }
 
     pub async fn send(&self, device_id: &str, event: DeviceEvent) -> Result<(), HubError> {
-        let tx = {
+        let (sse_tx, poll_live) = {
             let mut devices = self.devices.lock().expect("device hub lock");
             let slot = devices.get_mut(device_id).ok_or(HubError::NotConnected)?;
+            Self::clear_closed_sse(slot);
             if !self.slot_connected(slot) {
                 return Err(HubError::NotConnected);
             }
-            slot.poll_queue.push_back(event.clone());
-            slot.sse.clone()
+            let poll_live = self.poll_live(slot);
+            if poll_live {
+                Self::enqueue_poll(slot, event.clone());
+            }
+            (slot.sse.clone(), poll_live)
         };
-        if let Some(tx) = tx {
-            tx.send(event).await.map_err(|_| HubError::NotConnected)?;
+
+        let Some(tx) = sse_tx else {
+            return if poll_live {
+                Ok(())
+            } else {
+                Err(HubError::NotConnected)
+            };
+        };
+
+        match tx.send(event).await {
+            Ok(()) => Ok(()),
+            Err(_) => {
+                let mut devices = self.devices.lock().expect("device hub lock");
+                let Some(slot) = devices.get_mut(device_id) else {
+                    return Err(HubError::NotConnected);
+                };
+                Self::clear_closed_sse(slot);
+                if self.poll_live(slot) {
+                    Ok(())
+                } else {
+                    Err(HubError::NotConnected)
+                }
+            }
         }
-        Ok(())
     }
 }
 

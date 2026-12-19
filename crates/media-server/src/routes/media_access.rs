@@ -15,8 +15,9 @@ pub struct MediaAccessResponse {
 
 pub async fn post_media_access(
     State(state): State<AppState>,
-    Extension(bearer): Extension<BearerDevice>,
+    bearer: Option<Extension<BearerDevice>>,
 ) -> Result<Json<MediaAccessResponse>, StatusCode> {
+    let Extension(bearer) = bearer.ok_or(StatusCode::UNAUTHORIZED)?;
     let (ticket, expires_at) = state.media_tickets.issue(&bearer.id);
     Ok(Json(MediaAccessResponse { ticket, expires_at }))
 }

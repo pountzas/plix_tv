@@ -44,6 +44,11 @@ impl MediaTicketStore {
         }
     }
 
+    fn prune_expired(store: &mut HashMap<String, TicketRecord>) {
+        let now = OffsetDateTime::now_utc().unix_timestamp();
+        store.retain(|_, record| record.expires_at_unix > now);
+    }
+
     pub fn issue(&self, device_id: &str) -> (String, String) {
         let ticket = Uuid::new_v4().to_string();
         let expires_at = OffsetDateTime::now_utc()
@@ -57,12 +62,16 @@ impl MediaTicketStore {
             device_id: device_id.to_string(),
             expires_at_unix,
         };
-        self.tickets
-            .lock()
-            .expect("media ticket lock")
-            .insert(hash_token(&ticket), record);
+        let mut store = self.tickets.lock().expect("media ticket lock");
+        Self::prune_expired(&mut store);
+        store.insert(hash_token(&ticket), record);
 
         (ticket, expires_at_rfc3339)
+    }
+
+    pub fn revoke_device(&self, device_id: &str) {
+        let mut store = self.tickets.lock().expect("media ticket lock");
+        store.retain(|_, record| record.device_id != device_id);
     }
 
     fn lookup_valid(&self, ticket_hash: &str) -> Option<String> {
@@ -116,10 +125,23 @@ pub enum TicketAuthError {
 pub fn access_ticket_from_uri(uri: &axum::http::Uri) -> Option<String> {
     let query = uri.query()?;
     for pair in query.split('&') {
-        let (key, value) = pair.split_once('=')?;
+        let Some((key, value)) = pair.split_once('=') else {
+            continue;
+        };
         if key == "accessTicket" && !value.is_empty() {
             return Some(value.to_string());
         }
     }
     None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn access_ticket_skips_pairs_without_equals() {
+        let uri: axum::http::Uri = "/images/x?flag&accessTicket=abc".parse().expect("uri");
+        assert_eq!(access_ticket_from_uri(&uri).as_deref(), Some("abc"));
+    }
 }
