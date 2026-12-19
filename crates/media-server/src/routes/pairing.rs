@@ -255,5 +255,6 @@ pub async fn delete_device_handler(
     delete_device(&state.pool, &id)
         .await
         .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    state.media_tickets.revoke_device(&id);
     Ok(StatusCode::NO_CONTENT)
 }
