@@ -19,4 +19,13 @@ describe('spatial focus', () => {
   test('returns null when no candidate in direction', () => {
     expect(findNextFocus(layout, 'b', 'right')).toBeNull()
   })
+
+  test('prefers same-row neighbor over closer off-axis tile', () => {
+    const grid: FocusRect[] = [
+      { id: 'a', x: 100, y: 100, width: 200, height: 80 },
+      { id: 'same-row', x: 420, y: 100, width: 200, height: 80 },
+      { id: 'off-axis', x: 360, y: 180, width: 200, height: 80 },
+    ]
+    expect(findNextFocus(grid, 'a', 'right')).toBe('same-row')
+  })
 })

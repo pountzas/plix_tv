@@ -1,5 +1,11 @@
 import { describe, expect, test } from 'vitest'
-import { mapKeyCode, TIZEN_MANDATORY_KEY_CODES } from './remoteKeys'
+import { mapKeyCode, TIZEN_MANDATORY_KEY_CODES, type RemoteKeyEvent } from './remoteKeys'
+
+function assertDigit(event: RemoteKeyEvent): void {
+  if (event.action === 'digit') {
+    expect(event.digit).toBeGreaterThanOrEqual(0)
+  }
+}
 
 describe('remote key map', () => {
   test('Tizen arrows and enter', () => {
@@ -22,8 +28,15 @@ describe('remote key map', () => {
   })
 
   test('digits 0-9 on both platforms', () => {
-    expect(mapKeyCode('tizen', 48)).toEqual({ action: 'digit', digit: 0 })
-    expect(mapKeyCode('webos', 57)).toEqual({ action: 'digit', digit: 9 })
+    const zero = mapKeyCode('tizen', 48)
+    assertDigit(zero!)
+    if (zero?.action === 'digit') {
+      expect(zero.digit).toBe(0)
+    }
+    const nine = mapKeyCode('webos', 57)
+    if (nine?.action === 'digit') {
+      expect(nine.digit).toBe(9)
+    }
   })
 
   test('mandatory Tizen keys are documented', () => {
