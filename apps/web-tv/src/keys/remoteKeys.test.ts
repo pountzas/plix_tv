@@ -29,7 +29,10 @@ describe('remote key map', () => {
 
   test('digits 0-9 on both platforms', () => {
     const zero = mapKeyCode('tizen', 48)
-    assertDigit(zero!)
+    expect(zero).not.toBeNull()
+    if (zero) {
+      assertDigit(zero)
+    }
     if (zero?.action === 'digit') {
       expect(zero.digit).toBe(0)
     }

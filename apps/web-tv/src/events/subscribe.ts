@@ -75,6 +75,7 @@ export function subscribeDeviceEvents(
   const pollEvery = options.pollIntervalMs ?? 2000
   const fetchFn = options.fetchImpl ?? fetch
   let stopped = false
+  let stopGeneration = 0
   let pollTimer: ReturnType<typeof setInterval> | null = null
   let pollInFlight = false
   let eventSource: EventSourceLike | null = null
@@ -89,12 +90,10 @@ export function subscribeDeviceEvents(
         return
       }
       pollInFlight = true
+      const generationAtStart = stopGeneration
       try {
-        if (stopped) {
-          return
-        }
         const response = await fetchFn(options.pollUrl)
-        if (stopped) {
+        if (generationAtStart !== stopGeneration) {
           return
         }
         if (!response.ok) {
@@ -103,6 +102,9 @@ export function subscribeDeviceEvents(
         }
         failCount = 0
         const payload: unknown = await response.json()
+        if (generationAtStart !== stopGeneration) {
+          return
+        }
         if (!Array.isArray(payload)) {
           return
         }
@@ -112,7 +114,7 @@ export function subscribeDeviceEvents(
           }
         }
       } catch {
-        if (!stopped) {
+        if (generationAtStart === stopGeneration) {
           failCount += 1
         }
       } finally {
@@ -127,6 +129,7 @@ export function subscribeDeviceEvents(
 
   function stop(): void {
     stopped = true
+    stopGeneration += 1
     if (pollTimer !== null) {
       clearInterval(pollTimer)
       pollTimer = null

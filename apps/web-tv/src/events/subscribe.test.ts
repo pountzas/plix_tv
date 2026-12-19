@@ -187,10 +187,11 @@ describe('subscribeDeviceEvents', () => {
         instances.push(this)
       }
     }
+    const Ctor = FakeSource as EventSourceConstructor
     const sub = subscribeDeviceEvents({
       eventSourceUrl: 'http://example/events',
       pollUrl: 'http://example/poll',
-      eventSourceCtor: FakeSource as unknown as EventSourceConstructor,
+      eventSourceCtor: Ctor,
       onEvent: (event) => {
         received.push(event.type)
       },

@@ -30,7 +30,7 @@ const ARROW_CODES = {
   down: 40,
 } as const
 
-const TIZEN_MEDIA: Partial<Record<number, RemoteAction>> = {
+const TIZEN_MEDIA: Partial<Record<number, NonDigitRemoteAction>> = {
   13: 'enter',
   19: 'pause',
   413: 'stop',
@@ -41,7 +41,7 @@ const TIZEN_MEDIA: Partial<Record<number, RemoteAction>> = {
   10009: 'back',
 }
 
-const WEBOS_MEDIA: Partial<Record<number, RemoteAction>> = {
+const WEBOS_MEDIA: Partial<Record<number, NonDigitRemoteAction>> = {
   13: 'enter',
   19: 'pause',
   413: 'stop',

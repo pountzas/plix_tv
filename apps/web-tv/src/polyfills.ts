@@ -6,7 +6,7 @@ export function installRuntimePolyfills(): void {
     class AbortSignalPoly {
       aborted = false
       onabort: ((this: AbortSignal, ev: Event) => void) | null = null
-      private abortListeners: Array<(ev: Event) => void> = []
+      private abortListeners: ((ev: Event) => void)[] = []
 
       addEventListener(
         type: string,
