@@ -6,13 +6,19 @@ import { mapKeyCode as mapRemoteKey, type RemotePlatform } from './keys/remoteKe
 import { createBrowserPlatform } from './platform/browserPlatform'
 import type { PlixPlatform } from './platform/types'
 import { HomeScreen, usePairedHomeScreen } from './screens/HomeScreen'
+import type { HomeNavigationTarget } from './screens/HomeScreen/homeNavigation'
+import { SettingsRoute } from './screens/SettingsScreen'
 import { plixColors, plixSafeArea } from './theme/tokens'
 import './app.css'
+
+const WEB_TV_APP_VERSION = '0.1.0'
 
 const TILES = [
   { id: 'home', label: 'Home (placeholder)' },
   { id: 'settings', label: 'Settings (placeholder)' },
 ] as const
+
+type PairedRoute = 'home' | 'settings'
 
 const shellStyle: CSSProperties = {
   width: 1920,
@@ -123,12 +129,43 @@ function UnpairedPlaceholderShell() {
 export default function App() {
   const platform = useMemo(() => resolvePlatform(), [])
   const pairedHome = usePairedHomeScreen(platform)
+  const [pairedRoute, setPairedRoute] = useState<PairedRoute>('home')
+  const [pairingCleared, setPairingCleared] = useState(false)
 
   useEffect(() => {
     platform.registerPlatformKeys()
   }, [platform])
 
-  if (pairedHome != null) {
+  const showPairedShell = pairedHome != null && !pairingCleared
+
+  const onNavigate = (target: HomeNavigationTarget) => {
+    if (target.kind === 'settings') {
+      setPairedRoute('settings')
+      return
+    }
+    pairedHome?.onNavigate(target)
+  }
+
+  if (showPairedShell && pairedRoute === 'settings') {
+    return (
+      <SettingsRoute
+        serverUrl={pairedHome.baseUrl}
+        token={pairedHome.token}
+        secureFetch={pairedHome.secureFetch}
+        storage={platform.storage}
+        appVersion={WEB_TV_APP_VERSION}
+        onBack={() => {
+          setPairedRoute('home')
+        }}
+        onUnpaired={() => {
+          setPairingCleared(true)
+          setPairedRoute('home')
+        }}
+      />
+    )
+  }
+
+  if (showPairedShell) {
     return (
       <HomeScreen
         browseTab={pairedHome.browseTab}
@@ -140,7 +177,7 @@ export default function App() {
         token={pairedHome.token}
         secureFetch={pairedHome.secureFetch}
         statusMessage={pairedHome.statusMessage}
-        onNavigate={pairedHome.onNavigate}
+        onNavigate={onNavigate}
       />
     )
   }
