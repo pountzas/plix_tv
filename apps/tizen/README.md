@@ -9,8 +9,24 @@ npm ci
 npm run prepare:icons   # 117×117 icon from apps/mobile/assets/icon.png
 npm test
 npm run build:stage     # web-tv legacy dist + platform bootstrap into staging/
-npm run package:wgt     # no-op unless Tizen Studio CLI (`tizen`) is on PATH
+npm run package:wgt     # needs Tizen CLI; set security profile via env or flag (below)
 ```
+
+### Package `.wgt` (local)
+
+`npm run package:wgt` calls `tizen package` against `staging/`. You must name the **Certificate Manager security profile** (not the placeholder in `config.xml`):
+
+```bash
+# either
+set TIZEN_PROFILE=YourAuthorProfile   # Windows
+export TIZEN_PROFILE=YourAuthorProfile # macOS/Linux
+npm run package:wgt
+
+# or
+node scripts/package-wgt.mjs --profile YourAuthorProfile
+```
+
+If the Tizen CLI is not on `PATH`, the script exits 0 with a skip message (same as CI).
 
 `staging/` is the widget root (`config.xml`, `index.html`, legacy bundles, `js/platform-tizen.js`).
 

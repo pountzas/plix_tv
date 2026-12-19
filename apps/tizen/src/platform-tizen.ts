@@ -20,6 +20,16 @@ export const TIZEN_REGISTER_KEY_NAMES = [
   '9',
 ] as const
 
+/** `tvinputdevice` names that must never be registered (system-reserved). */
+export const TIZEN_MANDATORY_REGISTER_KEY_NAMES = [
+  'ArrowLeft',
+  'ArrowRight',
+  'ArrowUp',
+  'ArrowDown',
+  'Return',
+  'Back',
+] as const
+
 type TizenTvInputDevice = {
   registerKeyBatch?: (keys: string[]) => void
   registerKey: (key: string) => void
@@ -43,6 +53,13 @@ type TizenWindow = Window & {
   tizen?: TizenNamespace
 }
 
+let tizenKeysRegistered = false
+
+/** Vitest-only reset for idempotency guards between cases. */
+export function resetTizenKeyRegistrationForTests(): void {
+  tizenKeysRegistered = false
+}
+
 function tizenApi(): TizenNamespace | undefined {
   return (window as TizenWindow).tizen
 }
@@ -59,19 +76,38 @@ function webStorage(): PlatformStorage {
   }
 }
 
+function registerKeysOneByOne(device: TizenTvInputDevice, names: string[]): void {
+  for (const name of names) {
+    try {
+      device.registerKey(name)
+    } catch {
+      // Single-key registration can fail on older firmware; continue with the rest.
+    }
+  }
+}
+
 export function registerTizenKeys(): void {
+  if (tizenKeysRegistered) {
+    return
+  }
   const device = tizenApi()?.tvinputdevice
   if (!device) {
     return
   }
   const names = [...TIZEN_REGISTER_KEY_NAMES]
   if (typeof device.registerKeyBatch === 'function') {
-    device.registerKeyBatch(names)
-    return
+    try {
+      device.registerKeyBatch(names)
+      tizenKeysRegistered = true
+      return
+    } catch {
+      registerKeysOneByOne(device, names)
+      tizenKeysRegistered = true
+      return
+    }
   }
-  for (const name of names) {
-    device.registerKey(name)
-  }
+  registerKeysOneByOne(device, names)
+  tizenKeysRegistered = true
 }
 
 export function createTizenPlatform(): PlixPlatform {
@@ -79,11 +115,15 @@ export function createTizenPlatform(): PlixPlatform {
     secureFetch: async (init) => fetch(init.url, init),
     openMedia: (_url) => {},
     getDeviceName: () => {
-      const model = tizenApi()?.systeminfo?.getCapability?.(
-        'http://tizen.org/system/model_name',
-      )
-      if (typeof model === 'string' && model.trim().length > 0) {
-        return model.trim()
+      try {
+        const model = tizenApi()?.systeminfo?.getCapability?.(
+          'http://tizen.org/system/model_name',
+        )
+        if (typeof model === 'string' && model.trim().length > 0) {
+          return model.trim()
+        }
+      } catch {
+        return null
       }
       return null
     },
@@ -91,7 +131,12 @@ export function createTizenPlatform(): PlixPlatform {
       registerTizenKeys()
     },
     exitApp: () => {
-      tizenApi()?.application.getCurrentApplication().exit()
+      try {
+        const app = tizenApi()?.application.getCurrentApplication()
+        app?.exit()
+      } catch {
+        // TV may reject exit while a system UI is open.
+      }
     },
     storage: webStorage(),
   }

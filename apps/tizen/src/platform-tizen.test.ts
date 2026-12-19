@@ -1,13 +1,15 @@
 import { afterEach, describe, expect, test, vi } from 'vitest'
-import { TIZEN_MANDATORY_KEY_CODES } from '../../web-tv/src/keys/remoteKeys'
 import {
+  TIZEN_MANDATORY_REGISTER_KEY_NAMES,
   TIZEN_REGISTER_KEY_NAMES,
   bootstrapTizenPlatform,
   createTizenPlatform,
+  registerTizenKeys,
+  resetTizenKeyRegistrationForTests,
 } from './platform-tizen'
 
 type TvInputDevice = {
-  registerKeyBatch: ReturnType<typeof vi.fn>
+  registerKeyBatch?: ReturnType<typeof vi.fn>
   registerKey: ReturnType<typeof vi.fn>
 }
 
@@ -25,6 +27,7 @@ function mockTizen(tvinputdevice: TvInputDevice): void {
 }
 
 afterEach(() => {
+  resetTizenKeyRegistrationForTests()
   Reflect.deleteProperty(globalThis, 'tizen')
   Reflect.deleteProperty(globalThis, '__PLIX_PLATFORM__')
 })
@@ -53,15 +56,10 @@ describe('bootstrapTizenPlatform', () => {
     bootstrapTizenPlatform()
 
     expect(registerKeyBatch).toHaveBeenCalledTimes(1)
-    expect(registerKeyBatch).toHaveBeenCalledWith(TIZEN_REGISTER_KEY_NAMES)
+    expect(registerKeyBatch).toHaveBeenCalledWith([...TIZEN_REGISTER_KEY_NAMES])
     expect(registerKey).not.toHaveBeenCalled()
-    for (const name of ['ArrowLeft', 'ArrowRight', 'Enter', 'Back']) {
+    for (const name of TIZEN_MANDATORY_REGISTER_KEY_NAMES) {
       expect(TIZEN_REGISTER_KEY_NAMES).not.toContain(name)
-    }
-    for (const code of TIZEN_MANDATORY_KEY_CODES) {
-      expect(
-        TIZEN_REGISTER_KEY_NAMES.some((name) => String(code) === name),
-      ).toBe(false)
     }
     expect(window.__PLIX_PLATFORM__).toBeDefined()
   })
@@ -84,5 +82,28 @@ describe('bootstrapTizenPlatform', () => {
     for (const name of TIZEN_REGISTER_KEY_NAMES) {
       expect(registerKey).toHaveBeenCalledWith(name)
     }
+  })
+
+  test('falls back to per-key registration when registerKeyBatch throws', () => {
+    const registerKeyBatch = vi.fn(() => {
+      throw new Error('batch unsupported')
+    })
+    const registerKey = vi.fn()
+    mockTizen({ registerKeyBatch, registerKey })
+
+    registerTizenKeys()
+
+    expect(registerKeyBatch).toHaveBeenCalledTimes(1)
+    expect(registerKey).toHaveBeenCalledTimes(TIZEN_REGISTER_KEY_NAMES.length)
+  })
+
+  test('registerTizenKeys is idempotent', () => {
+    const registerKeyBatch = vi.fn()
+    mockTizen({ registerKeyBatch, registerKey: vi.fn() })
+
+    registerTizenKeys()
+    registerTizenKeys()
+
+    expect(registerKeyBatch).toHaveBeenCalledTimes(1)
   })
 })

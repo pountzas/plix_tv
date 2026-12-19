@@ -20,7 +20,7 @@ if (existsSync(staging)) {
 mkdirSync(staging, { recursive: true })
 
 run('npm', ['ci'], webTvDir)
-run('npm', ['run', 'build'], webTvDir)
+run('npm', ['run', 'build', '--', '--base=./'], webTvDir)
 run('npm', ['run', 'build:platform'], root)
 
 const dist = join(webTvDir, 'dist')
@@ -32,16 +32,16 @@ cpSync(join(root, 'dist-platform', 'platform-tizen.iife.js'), join(staging, 'js'
 
 const indexPath = join(staging, 'index.html')
 let html = readFileSync(indexPath, 'utf8')
+const platformHead = `    <script src="js/platform-tizen.js"></script>
+    <script>window.PlixTizenBootstrap.bootstrapTizenPlatform();</script>
+`
 if (!html.includes('platform-tizen.js')) {
-  html = html.replace(
-    '</head>',
-    '    <script src="js/platform-tizen.js"></script>\n  </head>',
-  )
+  html = html.replace('</head>', `${platformHead}  </head>`)
 }
-if (!html.includes('bootstrapTizenPlatform')) {
+if (html.includes('bootstrapTizenPlatform();</script>\n  </body>')) {
   html = html.replace(
-    '</body>',
-    '    <script>window.PlixTizenBootstrap.bootstrapTizenPlatform();</script>\n  </body>',
+    /\s*<script>window\.PlixTizenBootstrap\.bootstrapTizenPlatform\(\);<\/script>\s*\n\s*<\/body>/,
+    '\n  </body>',
   )
 }
 writeFileSync(indexPath, html)
