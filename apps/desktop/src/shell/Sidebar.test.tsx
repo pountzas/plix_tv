@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { PlixClient } from '../api/types'
 import { useAppViewStore } from '../stores/appViewStore'
@@ -111,6 +111,15 @@ describe('Sidebar', () => {
     expect(screen.getByRole('button', { name: 'TV Shows 2' })).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Memories 4' })).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Libraries 2' })).toBeTruthy()
+  })
+
+  it('settings nav item shows the Paper gear icon and keeps name Settings', async () => {
+    const client = createFakeClient()
+    renderSidebar(client)
+
+    const settings = await screen.findByRole('button', { name: /^Settings/ })
+    const gear = within(settings).getByTestId('sidebar-settings-gear')
+    expect(gear.getAttribute('data-gear-path') ?? '').toMatch(/^M12\.22/)
   })
 
   it('switches the active view when a nav item is clicked', async () => {

@@ -17,6 +17,7 @@ export default defineConfig({
       ),
       'plix-pinned-http': path.resolve(here, 'test/mocks/plix-pinned-http.ts'),
       'react-native': path.resolve(here, 'test/mocks/react-native.tsx'),
+      'react-native-svg': path.resolve(here, 'test/mocks/react-native-svg.tsx'),
     },
   },
 })
