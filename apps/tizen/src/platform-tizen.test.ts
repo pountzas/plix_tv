@@ -61,7 +61,9 @@ describe('bootstrapTizenPlatform', () => {
     for (const name of TIZEN_MANDATORY_REGISTER_KEY_NAMES) {
       expect(TIZEN_REGISTER_KEY_NAMES).not.toContain(name)
     }
-    expect(window.__PLIX_PLATFORM__).toBeDefined()
+    expect(
+      (window as Window & { __PLIX_PLATFORM__?: unknown }).__PLIX_PLATFORM__,
+    ).toBeDefined()
   })
 
   test('falls back to registerKey when registerKeyBatch is missing', () => {

@@ -50,6 +50,7 @@ type TizenNamespace = {
 }
 
 type TizenWindow = Window & {
+  __PLIX_PLATFORM__?: PlixPlatform
   tizen?: TizenNamespace
 }
 
@@ -144,6 +145,6 @@ export function createTizenPlatform(): PlixPlatform {
 
 export function bootstrapTizenPlatform(): void {
   const platform = createTizenPlatform()
-  window.__PLIX_PLATFORM__ = platform
+  ;(window as TizenWindow).__PLIX_PLATFORM__ = platform
   platform.registerPlatformKeys()
 }
