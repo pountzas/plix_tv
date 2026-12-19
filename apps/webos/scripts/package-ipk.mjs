@@ -6,8 +6,14 @@ import { fileURLToPath } from 'node:url'
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
 const outDir = join(root, 'dist-ipk')
 
+const useShell = process.platform === 'win32'
+
 function run(cmd, args, cwd) {
-  const result = spawnSync(cmd, args, { cwd, stdio: 'inherit', shell: false })
+  const result = spawnSync(cmd, args, {
+    cwd,
+    stdio: 'inherit',
+    shell: useShell,
+  })
   return result.status ?? 1
 }
 
@@ -19,7 +25,7 @@ if (stageStatus !== 0) {
 const which = spawnSync(
   process.platform === 'win32' ? 'where' : 'which',
   ['ares-package'],
-  { encoding: 'utf8', shell: false },
+  { encoding: 'utf8', shell: useShell },
 )
 
 if (which.status !== 0 || !which.stdout.trim()) {
