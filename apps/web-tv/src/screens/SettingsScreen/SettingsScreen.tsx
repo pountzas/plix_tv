@@ -144,10 +144,6 @@ export function SettingsScreen({
   )
 
   useEffect(() => {
-    setFocusedId((current) => resolveSettingsFocusedId(focusNodes, current, category))
-  }, [focusNodes, category])
-
-  useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       // eslint-disable-next-line @typescript-eslint/no-deprecated -- TV remotes use keyCode
       const mapped = mapKeyCode(remoteKeyPlatform(), event.keyCode)
