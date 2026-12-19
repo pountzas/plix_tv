@@ -50,6 +50,6 @@ Store submission and paid distributor certificates are out of scope.
 
 ## Platform script
 
-`src/platform-tizen.ts` registers media and digit remote keys (batch or per-key fallback), exposes `PlixPlatform` on `window.__PLIX_PLATFORM__`, and implements `exitApp` / `getDeviceName`. `secureFetch` and `openMedia` are pass-through until the LAN TLS issue lands.
+`src/platform-tizen.ts` registers media and digit remote keys (batch or per-key fallback), exposes `PlixPlatform` on `window.__PLIX_PLATFORM__`, and implements `exitApp` / `getDeviceName`. `secureFetch` and `openMedia` rewrite paired LAN HTTPS URLs to a loopback proxy base stored at `plix.lan.proxyBaseUrl` after `window.plixLanProxyNative` starts the native pinned proxy (see [native/lan-pinned-proxy/README.md](native/lan-pinned-proxy/README.md)).
 
 Mandatory system keys (arrows, Enter, Back) are **not** registered.

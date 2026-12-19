@@ -1,5 +1,8 @@
+import { createLanProxiedOpenMedia } from '../../web-tv/src/platform/lanProxiedOpenMedia'
+import { createLanProxiedFetchWithEnsure } from '../../web-tv/src/platform/lanProxiedFetchWithEnsure'
 import type { PlixPlatform, PlatformStorage } from '../../web-tv/src/platform/types'
 import { mapKeyCode } from './keys/index'
+import { createWebosLanProxyHost } from './lan-proxy-webos-bridge'
 
 type WebOsDeviceInfo =
   | { modelName?: string }
@@ -17,20 +20,17 @@ type WebOsWindow = Window & {
 let cachedDeviceName: string | null = null
 let deviceInfoPrimed = false
 
-// fallow-ignore-start code-duplication -- matches web-tv browserPlatform in-memory stub
-function memoryStorage(): PlatformStorage {
-  const data = new Map<string, string>()
+function webStorage(): PlatformStorage {
   return {
-    getItem: (key) => data.get(key) ?? null,
+    getItem: (key) => window.localStorage.getItem(key),
     setItem: (key, value) => {
-      data.set(key, value)
+      window.localStorage.setItem(key, value)
     },
     removeItem: (key) => {
-      data.delete(key)
+      window.localStorage.removeItem(key)
     },
   }
 }
-// fallow-ignore-end code-duplication
 
 function primeWebosDeviceInfo(): void {
   if (deviceInfoPrimed) {
@@ -124,12 +124,19 @@ function installWebosRemoteHandler(
   }
 }
 
+const webosLanProxyHost = createWebosLanProxyHost()
+
 export function createWebosPlatform(): PlixPlatform {
+  const storage = webStorage()
   return {
-    secureFetch: async (init) => fetch(init.url, init),
-    openMedia: (url) => {
+    secureFetch: createLanProxiedFetchWithEnsure(
+      storage,
+      (input, init) => fetch(input, init),
+      webosLanProxyHost,
+    ),
+    openMedia: createLanProxiedOpenMedia(storage, (url) => {
       window.open(url)
-    },
+    }),
     getDeviceName: () => readWebosDeviceName() ?? 'webOS TV',
     registerPlatformKeys: () => {
       if (uninstallRemoteHandler) {
@@ -140,8 +147,18 @@ export function createWebosPlatform(): PlixPlatform {
     exitApp: () => {
       defaultCloseApp()
     },
-    storage: memoryStorage(),
+    storage,
   }
+}
+
+type WebosBootstrapWindow = Window & {
+  __PLIX_PLATFORM__?: PlixPlatform
+}
+
+export function bootstrapWebosPlatform(): void {
+  const platform = createWebosPlatform()
+  ;(window as WebosBootstrapWindow).__PLIX_PLATFORM__ = platform
+  platform.registerPlatformKeys()
 }
 
 /** Test-only reset for listener idempotency checks. */

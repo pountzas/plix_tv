@@ -30,6 +30,6 @@ function useEslintTsconfig(preset) {
 export default useEslintTsconfig(
   createReactAppConfig({
     tsconfigRootDir,
-    extraIgnores: ['stage/**', 'dist-ipk/**'],
+    extraIgnores: ['stage/**', 'dist-ipk/**', 'services/**'],
   }),
 )
