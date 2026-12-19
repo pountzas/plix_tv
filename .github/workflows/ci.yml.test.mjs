@@ -43,6 +43,28 @@ function jobBlock(yaml, job) {
   return body.join('\n')
 }
 
+function escapeRegExp(text) {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+}
+
+function stepBlock(jobYaml, stepName) {
+  const lines = jobYaml.split(/\r?\n/)
+  const nameRx = new RegExp(`^\\s+- name: ${escapeRegExp(stepName)}\\s*$`)
+  const start = lines.findIndex((line) => nameRx.test(line))
+  assert.ok(start >= 0, `missing step ${stepName}`)
+  const indent = lines[start].match(/^(\s+)/)[1].length
+  const body = []
+  for (let index = start; index < lines.length; index += 1) {
+    const line = lines[index]
+    if (index > start && line.trim() !== '') {
+      const lineIndent = line.match(/^(\s*)/)[1].length
+      if (lineIndent <= indent && /^\s*-\s+name:/.test(line)) break
+    }
+    body.push(line)
+  }
+  return body.join('\n')
+}
+
 test('ci.yml runs on pushes to dev; pull_request targets dev and main', () => {
   const yaml = readFileSync(workflowPath, 'utf8')
   const push = eventBlock(yaml, 'push')
@@ -158,11 +180,20 @@ test('mobile CI runs expo-doctor and expo install --check on every code run with
   const linux = jobBlock(yaml, 'test')
   const unfilteredMobileIf =
     "if: env.RUN_RUST == 'true' || steps.scope.outputs.code == 'true'"
+  const escapedIf = escapeRegExp(unfilteredMobileIf)
   for (const step of ['expo doctor mobile', 'expo install check mobile', 'npm ci mobile']) {
-    assert.match(linux, new RegExp(`name: ${step}\\s*\\n\\s*${unfilteredMobileIf.replaceAll('/', '\\/')}`))
+    const block = stepBlock(linux, step)
+    assert.match(
+      block,
+      new RegExp(`^\\s+- name: ${escapeRegExp(step)}\\s*\\n\\s*${escapedIf}\\s*$`, 'm'),
+    )
   }
-  assert.match(linux, /working-directory: apps\/mobile[\s\S]*?npx expo-doctor/m)
-  assert.match(linux, /working-directory: apps\/mobile[\s\S]*?npx expo install --check/m)
+  const doctorStep = stepBlock(linux, 'expo doctor mobile')
+  assert.match(doctorStep, /working-directory: apps\/mobile/)
+  assert.match(doctorStep, /run: npx expo-doctor/)
+  const installCheckStep = stepBlock(linux, 'expo install check mobile')
+  assert.match(installCheckStep, /working-directory: apps\/mobile/)
+  assert.match(installCheckStep, /run: npx expo install --check/)
   assert.doesNotMatch(yaml, /EXPO_DOCTOR_SKIP_DEPENDENCY_VERSION_CHECK/)
 })
 

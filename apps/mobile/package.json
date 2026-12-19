@@ -41,7 +41,7 @@
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "lint": "expo lint",
-    "doctor": "expo-doctor",
+    "doctor": "npx expo-doctor",
     "bundle:android": "expo export --platform android"
   },
   "private": true
