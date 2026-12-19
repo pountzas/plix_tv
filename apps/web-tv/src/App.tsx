@@ -1,8 +1,26 @@
 import { useCallback, useEffect, useMemo, useState, type CSSProperties } from 'react'
 import { detectCapabilities } from './capabilities/detect'
-import { FocusableTile } from './components/FocusableTile'
-import { findNextFocus, type FocusRect } from './focus/spatial'
-import { mapKeyCode as mapRemoteKey, type RemotePlatform } from './keys/remoteKeys'
+import { subscribeDeviceEvents } from './events/subscribe'
+import type { RemotePlatform } from './keys/remoteKeys'
+import { capabilitiesForPairing } from './pairing/capabilitiesForPairing'
+import {
+  resolveOnCancel,
+  resolveOnConfirm,
+  suggestedDeviceName,
+} from './pairing/deviceNamePolicy'
+import { buildDeviceEventsPollUrl, buildDeviceEventsUrl } from './pairing/deviceEventUrls'
+import { pairingNameSuffix } from './pairing/pairingNameSuffix'
+import {
+  appendPinDigit,
+  createPinEntryState,
+  pinBackspace,
+  pinCanSubmit,
+  type PinEntryState,
+} from './pairing/pinEntryState'
+import { pairWithServer } from './pairing/pairWithServer'
+import { buildHttpsServerBaseUrl, serverCardLabel } from './pairing/serverAddress'
+import { ServerUrlSelection } from './pairing/serverUrlSelection'
+import { readStoredPairingSession } from './pairing/storedPairingSession'
 import { createBrowserPlatform } from './platform/browserPlatform'
 import type { PlixPlatform } from './platform/types'
 import { type AppRoute, homeNavigationResult } from './appNavigation'
@@ -10,14 +28,15 @@ import { requestPlayback } from './playback/requestPlayback'
 import { HomeScreen, usePairedHomeScreen } from './screens/HomeScreen'
 import type { HomeNavigationTarget } from './screens/HomeScreen/homeNavigation'
 import { MovieDetailScreen } from './screens/MovieDetail'
+import { PairScreen } from './screens/PairScreen/PairScreen'
+import { SettingsRoute } from './screens/SettingsScreen'
 import { ShowDetailScreen } from './screens/ShowDetail'
 import { plixColors, plixSafeArea } from './theme/tokens'
 import './app.css'
 
-const TILES = [
-  { id: 'home', label: 'Home (placeholder)' },
-  { id: 'settings', label: 'Settings (placeholder)' },
-] as const
+const WEB_TV_APP_VERSION = '0.1.0'
+
+type PairedRoute = 'home' | 'settings'
 
 const shellStyle: CSSProperties = {
   width: 1920,
@@ -41,170 +60,317 @@ function remoteKeyPlatform(): RemotePlatform {
   return typeof window !== 'undefined' && window.tizen ? 'tizen' : 'browser'
 }
 
-function UnpairedPlaceholderShell() {
-  const platform = useMemo(() => resolvePlatform(), [])
-  const [focusedId, setFocusedId] = useState<string>(TILES[0].id)
-  const [activatedId, setActivatedId] = useState<string | null>(null)
+function resolveFetchUrl(input: Parameters<typeof fetch>[0]): string {
+  if (typeof input === 'string') {
+    return input
+  }
+  if (input instanceof URL) {
+    return input.href
+  }
+  return input.url
+}
 
-  const codecSummary = useMemo(() => {
+function createAuthFetch(
+  platform: PlixPlatform,
+  token: string,
+): typeof fetch {
+  return (input, init) => {
+    const url = resolveFetchUrl(input)
+    const headers = new Headers(init?.headers)
+    headers.set('Authorization', `Bearer ${token}`)
+    return platform.secureFetch({ url, ...init, headers })
+  }
+}
+
+type PairedAppShellProps = {
+  platform: PlixPlatform
+  onUnpaired: () => void
+}
+
+function PairedAppShell({ platform, onUnpaired }: PairedAppShellProps) {
+  const pairedHome = usePairedHomeScreen(platform)
+  const [pairedRoute, setPairedRoute] = useState<PairedRoute>('home')
+  const [detailRoute, setDetailRoute] = useState<AppRoute>({ screen: 'home' })
+
+  useEffect(() => {
+    if (pairedHome == null) {
+      onUnpaired()
+    }
+  }, [pairedHome, onUnpaired])
+
+  const handleBackToHome = useCallback(() => {
+    setDetailRoute({ screen: 'home' })
+    pairedHome?.setBrowseTab('home')
+  }, [pairedHome])
+
+  const onNavigate = useCallback(
+    (target: HomeNavigationTarget) => {
+      if (target.kind === 'settings') {
+        setPairedRoute('settings')
+        setDetailRoute({ screen: 'home' })
+        return
+      }
+      const result = homeNavigationResult(target)
+      if (result.type === 'route') {
+        setDetailRoute(result.route)
+        setPairedRoute('home')
+        return
+      }
+      if (result.type === 'playback') {
+        requestPlayback({
+          mediaId: result.mediaId,
+          mediaKind: result.mediaKind,
+          positionMs: 0,
+        })
+      }
+    },
+    [],
+  )
+
+  if (pairedHome == null) {
+    return null
+  }
+
+  if (pairedRoute === 'settings') {
+    return (
+      <SettingsRoute
+        serverUrl={pairedHome.baseUrl}
+        token={pairedHome.token}
+        secureFetch={pairedHome.secureFetch}
+        storage={platform.storage}
+        appVersion={WEB_TV_APP_VERSION}
+        onBack={() => {
+          pairedHome.setBrowseTab('home')
+          setPairedRoute('home')
+        }}
+        onUnpaired={onUnpaired}
+      />
+    )
+  }
+
+  if (detailRoute.screen === 'showDetail') {
+    return (
+      <ShowDetailScreen
+        key={detailRoute.showId}
+        showId={detailRoute.showId}
+        baseUrl={pairedHome.baseUrl}
+        token={pairedHome.token}
+        secureFetch={pairedHome.secureFetch}
+        onBack={handleBackToHome}
+      />
+    )
+  }
+
+  if (detailRoute.screen === 'movieDetail') {
+    const movie = pairedHome.movies.find(
+      (entry) => entry.id === detailRoute.movieId,
+    )
+    if (movie == null) {
+      return (
+        <main style={shellStyle} data-testid="movie-detail-missing">
+          <p>Movie not found</p>
+          <button type="button" onClick={handleBackToHome}>
+            Back
+          </button>
+        </main>
+      )
+    }
+    return (
+      <MovieDetailScreen
+        key={movie.id}
+        movie={movie}
+        baseUrl={pairedHome.baseUrl}
+        token={pairedHome.token}
+        secureFetch={pairedHome.secureFetch}
+        onBack={handleBackToHome}
+      />
+    )
+  }
+
+  return (
+    <HomeScreen
+      browseTab={pairedHome.browseTab}
+      onBrowseTabChange={pairedHome.setBrowseTab}
+      movies={pairedHome.movies}
+      shows={pairedHome.shows}
+      continueWatching={pairedHome.continueWatching}
+      baseUrl={pairedHome.baseUrl}
+      token={pairedHome.token}
+      secureFetch={pairedHome.secureFetch}
+      statusMessage={pairedHome.statusMessage}
+      onNavigate={onNavigate}
+    />
+  )
+}
+
+type PairRouteProps = {
+  platform: PlixPlatform
+  onPaired: () => void
+}
+
+function PairRoute({ platform, onPaired }: PairRouteProps) {
+  const urlSelection = useMemo(() => new ServerUrlSelection(''), [])
+  const [serverAddressInput, setServerAddressInput] = useState('')
+  const [deviceNameInput, setDeviceNameInput] = useState(() =>
+    suggestedDeviceName(platform.getDeviceName()),
+  )
+  const [pinEntry, setPinEntry] = useState<PinEntryState>(createPinEntryState)
+  const [pairingBusy, setPairingBusy] = useState(false)
+  const [pairingError, setPairingError] = useState<string | null>(null)
+  const nameSuffix = useMemo(() => pairingNameSuffix(), [])
+  const resolvedServerUrl = useMemo(
+    () => buildHttpsServerBaseUrl(serverAddressInput),
+    [serverAddressInput],
+  )
+  const pairingCapabilities = useMemo(() => {
     const video = document.createElement('video')
-    const caps = detectCapabilities({
-      canPlayType: video.canPlayType.bind(video),
-    })
-    return `${caps.video.join(', ')} / ${caps.audio.join(', ')}`
+    return capabilitiesForPairing(
+      detectCapabilities({
+        canPlayType: video.canPlayType.bind(video),
+      }),
+    )
   }, [])
 
-  const status =
-    activatedId === null
-      ? `Codecs: ${codecSummary} @ ${platform.getDeviceName() ?? 'Living room TV'}`
-      : `Activated ${activatedId}`
+  const canSubmitPairing =
+    pinCanSubmit(pinEntry) && resolvedServerUrl !== null && !pairingBusy
 
-  useEffect(() => {
-    platform.registerPlatformKeys()
-  }, [platform])
-
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      // TV platforms expose legacy keyCode; browser tests use the same map.
-      // eslint-disable-next-line @typescript-eslint/no-deprecated -- web TV remote APIs
-      const mapped = mapRemoteKey(remoteKeyPlatform(), event.keyCode)
-      if (!mapped) {
-        return
-      }
-      event.preventDefault()
-      if (mapped.action === 'enter') {
-        setActivatedId(focusedId)
-        return
-      }
-      if (mapped.action === 'digit') {
-        return
-      }
-      if (
-        mapped.action === 'left' ||
-        mapped.action === 'right' ||
-        mapped.action === 'up' ||
-        mapped.action === 'down'
-      ) {
-        const nodes: FocusRect[] = TILES.map((tile, index) => ({
-          id: tile.id,
-          x: index * 320,
-          y: 0,
-          width: 280,
-          height: 80,
-        }))
-        const next = findNextFocus(nodes, focusedId, mapped.action)
-        if (next) {
-          setFocusedId(next)
-        }
-      }
+  async function runPairing(deviceName: string) {
+    if (resolvedServerUrl === null || !pinCanSubmit(pinEntry)) {
+      return
     }
-    window.addEventListener('keydown', onKeyDown)
-    return () => {
-      window.removeEventListener('keydown', onKeyDown)
+    urlSelection.beginPairing()
+    setPairingBusy(true)
+    setPairingError(null)
+    try {
+      await pairWithServer({
+        baseUrl: resolvedServerUrl,
+        pin: pinEntry.digits,
+        deviceName,
+        secureFetch: platform.secureFetch,
+        storage: platform.storage,
+        capabilities: pairingCapabilities,
+      })
+      const stored = readStoredPairingSession(platform.storage)
+      if (stored === null) {
+        throw new Error('Pairing storage incomplete')
+      }
+      urlSelection.onPaired(stored.baseUrl)
+      setPinEntry(createPinEntryState())
+      onPaired()
+    } catch (error) {
+      urlSelection.pairingFailed()
+      setPinEntry(createPinEntryState())
+      setPairingError(error instanceof Error ? error.message : 'Pairing failed')
+    } finally {
+      setPairingBusy(false)
     }
-  }, [focusedId])
+  }
 
   return (
     <main style={shellStyle} data-testid="web-tv-shell">
-      <h1 style={{ marginTop: 0 }}>Plix Web TV</h1>
-      <p data-testid="web-tv-status">{status}</p>
-      <div>
-        {TILES.map((tile) => (
-          <FocusableTile
-            key={tile.id}
-            id={tile.id}
-            label={tile.label}
-            focused={tile.id === focusedId}
-            onActivate={() => {
-              setActivatedId(tile.id)
-            }}
-          />
-        ))}
-      </div>
+      <PairScreen
+        serverAddressInput={serverAddressInput}
+        onServerAddressInputChange={(value) => {
+          urlSelection.onManual(value)
+          setServerAddressInput(value)
+          setPairingError(null)
+        }}
+        deviceNameInput={deviceNameInput}
+        onDeviceNameInputChange={(value) => {
+          setDeviceNameInput(value)
+          setPairingError(null)
+        }}
+        pinDigits={pinEntry.digits}
+        onPinDigit={(digit) => {
+          setPinEntry((state) => appendPinDigit(state, digit))
+          setPairingError(null)
+        }}
+        onPinBackspace={() => {
+          setPinEntry((state) => pinBackspace(state))
+          setPairingError(null)
+        }}
+        onPair={() => {
+          void runPairing(
+            resolveOnConfirm(deviceNameInput, suggestedDeviceName(platform.getDeviceName())),
+          )
+        }}
+        onUseGeneratedName={() => {
+          const generated = resolveOnCancel(platform.getDeviceName(), nameSuffix)
+          setDeviceNameInput(generated)
+          void runPairing(generated)
+        }}
+        canSubmit={canSubmitPairing}
+        busy={pairingBusy}
+        error={pairingError}
+        serverCardTitle={serverCardLabel(
+          resolvedServerUrl ?? serverAddressInput,
+          urlSelection.discoveredName,
+        )}
+        resolvedServerUrl={resolvedServerUrl}
+        remotePlatform={remoteKeyPlatform()}
+        onBack={() => {
+          platform.exitApp()
+        }}
+      />
     </main>
   )
 }
 
 export default function App() {
   const platform = useMemo(() => resolvePlatform(), [])
-  const pairedHome = usePairedHomeScreen(platform)
-  const [route, setRoute] = useState<AppRoute>({ screen: 'home' })
+  const initialSession = useMemo(
+    () => readStoredPairingSession(platform.storage),
+    [platform.storage],
+  )
+  const [isPaired, setIsPaired] = useState(initialSession != null)
+  const [pairedHomeKey, setPairedHomeKey] = useState(0)
 
   useEffect(() => {
     platform.registerPlatformKeys()
   }, [platform])
 
-  const handleHomeNavigate = useCallback((target: HomeNavigationTarget) => {
-    const result = homeNavigationResult(target)
-    if (result.type === 'route') {
-      setRoute(result.route)
+  useEffect(() => {
+    if (!isPaired) {
       return
     }
-    if (result.type === 'playback') {
-      requestPlayback({
-        mediaId: result.mediaId,
-        mediaKind: result.mediaKind,
-        positionMs: 0,
-      })
+    const session = readStoredPairingSession(platform.storage)
+    if (session == null) {
       return
     }
-  }, [])
-
-  const handleBackToHome = useCallback(() => {
-    setRoute({ screen: 'home' })
-  }, [])
-
-  if (pairedHome != null) {
-    if (route.screen === 'showDetail') {
-      return (
-        <ShowDetailScreen
-          key={route.showId}
-          showId={route.showId}
-          baseUrl={pairedHome.baseUrl}
-          token={pairedHome.token}
-          secureFetch={pairedHome.secureFetch}
-          onBack={handleBackToHome}
-        />
-      )
+    const subscription = subscribeDeviceEvents({
+      eventSourceUrl: buildDeviceEventsUrl(session.baseUrl, session.deviceId),
+      pollUrl: buildDeviceEventsPollUrl(session.baseUrl, session.deviceId),
+      eventSourceCtor: null,
+      fetchImpl: createAuthFetch(platform, session.token),
+      onEvent: () => {},
+    })
+    return () => {
+      subscription.stop()
     }
-    if (route.screen === 'movieDetail') {
-      const movie = pairedHome.movies.find((entry) => entry.id === route.movieId)
-      if (movie == null) {
-        return (
-          <main style={shellStyle} data-testid="movie-detail-missing">
-            <p>Movie not found</p>
-            <button type="button" onClick={handleBackToHome}>
-              Back
-            </button>
-          </main>
-        )
-      }
-      return (
-        <MovieDetailScreen
-          key={movie.id}
-          movie={movie}
-          baseUrl={pairedHome.baseUrl}
-          token={pairedHome.token}
-          secureFetch={pairedHome.secureFetch}
-          onBack={handleBackToHome}
-        />
-      )
-    }
+  }, [isPaired, pairedHomeKey, platform])
+
+  const handleUnpaired = useMemo(
+    () => () => {
+      setIsPaired(false)
+      setPairedHomeKey((key) => key + 1)
+    },
+    [],
+  )
+
+  function handlePaired() {
+    setIsPaired(true)
+    setPairedHomeKey((key) => key + 1)
+  }
+
+  if (isPaired) {
     return (
-      <HomeScreen
-        browseTab={pairedHome.browseTab}
-        onBrowseTabChange={pairedHome.setBrowseTab}
-        movies={pairedHome.movies}
-        shows={pairedHome.shows}
-        continueWatching={pairedHome.continueWatching}
-        baseUrl={pairedHome.baseUrl}
-        token={pairedHome.token}
-        secureFetch={pairedHome.secureFetch}
-        statusMessage={pairedHome.statusMessage}
-        onNavigate={handleHomeNavigate}
+      <PairedAppShell
+        key={pairedHomeKey}
+        platform={platform}
+        onUnpaired={handleUnpaired}
       />
     )
   }
 
-  return <UnpairedPlaceholderShell />
+  return <PairRoute platform={platform} onPaired={handlePaired} />
 }
