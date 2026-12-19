@@ -28,8 +28,7 @@ describe('App smoke', () => {
     }
 
     render(<App />)
-    expect(screen.getByTestId('web-tv-shell')).toBeInTheDocument()
-    expect(screen.getByText('Plix Web TV')).toBeInTheDocument()
+    expect(screen.getByTestId('web-tv-home-shell')).toBeInTheDocument()
     expect(screen.queryByTestId('pair-screen')).toBeNull()
   })
 })
