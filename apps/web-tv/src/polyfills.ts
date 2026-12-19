@@ -6,11 +6,40 @@ export function installRuntimePolyfills(): void {
     class AbortSignalPoly {
       aborted = false
       onabort: ((this: AbortSignal, ev: Event) => void) | null = null
+      private abortListeners: Array<(ev: Event) => void> = []
+
+      addEventListener(
+        type: string,
+        listener: (ev: Event) => void,
+        _options?: unknown,
+      ): void {
+        if (type === 'abort') {
+          this.abortListeners.push(listener)
+        }
+      }
+
+      removeEventListener(type: string, listener: (ev: Event) => void): void {
+        if (type === 'abort') {
+          this.abortListeners = this.abortListeners.filter((l) => l !== listener)
+        }
+      }
+
+      dispatchAbort(): void {
+        if (this.aborted) {
+          return
+        }
+        this.aborted = true
+        const event = new Event('abort')
+        this.onabort?.call(this as unknown as AbortSignal, event)
+        for (const listener of this.abortListeners) {
+          listener(event)
+        }
+      }
     }
     class AbortControllerPoly {
       signal = new AbortSignalPoly()
       abort(): void {
-        this.signal.aborted = true
+        this.signal.dispatchAbort()
       }
     }
     // @ts-expect-error Chrome 53 polyfill

@@ -12,22 +12,61 @@ export type SubscribeDeviceEventsOptions = {
   eventSourceUrl: string
   pollUrl: string
   onEvent: (event: DeviceEvent) => void
-  eventSourceCtor?: EventSourceConstructor
+  /** Omit to use `globalThis.EventSource`; pass `null` to force polling. */
+  eventSourceCtor?: EventSourceConstructor | null
   pollIntervalMs?: number
   fetchImpl?: typeof fetch
-  now?: () => number
 }
 
 export type DeviceEventsSubscription = {
   stop: () => void
 }
 
+const DEVICE_EVENT_TYPES = new Set([
+  'Play',
+  'Pause',
+  'Resume',
+  'Seek',
+  'Stop',
+])
+
+function isDeviceEvent(value: unknown): value is DeviceEvent {
+  if (typeof value !== 'object' || value === null) {
+    return false
+  }
+  const record = value as { type?: unknown; positionMs?: unknown }
+  if (typeof record.type !== 'string' || !DEVICE_EVENT_TYPES.has(record.type)) {
+    return false
+  }
+  if (record.type === 'Seek') {
+    return typeof record.positionMs === 'number'
+  }
+  return true
+}
+
 function parseEvent(data: string): DeviceEvent | null {
   try {
-    return JSON.parse(data) as DeviceEvent
+    const parsed: unknown = JSON.parse(data)
+    return isDeviceEvent(parsed) ? parsed : null
   } catch {
     return null
   }
+}
+
+function resolveEventSourceCtor(
+  explicit: EventSourceConstructor | null | undefined,
+): EventSourceConstructor | null {
+  if (explicit === null) {
+    return null
+  }
+  if (explicit !== undefined) {
+    return explicit
+  }
+  const globalCtor = globalThis.EventSource
+  if (typeof globalCtor === 'function') {
+    return globalCtor as unknown as EventSourceConstructor
+  }
+  return null
 }
 
 export function subscribeDeviceEvents(
@@ -37,6 +76,7 @@ export function subscribeDeviceEvents(
   const fetchFn = options.fetchImpl ?? fetch
   let stopped = false
   let pollTimer: ReturnType<typeof setInterval> | null = null
+  let pollInFlight = false
   let eventSource: EventSourceLike | null = null
   let failCount = 0
 
@@ -45,22 +85,38 @@ export function subscribeDeviceEvents(
       return
     }
     const tick = async () => {
-      if (stopped) {
+      if (stopped || pollInFlight) {
         return
       }
+      pollInFlight = true
       try {
+        if (stopped) {
+          return
+        }
         const response = await fetchFn(options.pollUrl)
+        if (stopped) {
+          return
+        }
         if (!response.ok) {
           failCount += 1
           return
         }
         failCount = 0
-        const events = (await response.json()) as DeviceEvent[]
-        for (const event of events) {
-          options.onEvent(event)
+        const payload: unknown = await response.json()
+        if (!Array.isArray(payload)) {
+          return
+        }
+        for (const item of payload) {
+          if (isDeviceEvent(item)) {
+            options.onEvent(item)
+          }
         }
       } catch {
-        failCount += 1
+        if (!stopped) {
+          failCount += 1
+        }
+      } finally {
+        pollInFlight = false
       }
     }
     void tick()
@@ -79,8 +135,8 @@ export function subscribeDeviceEvents(
     eventSource = null
   }
 
-  const Ctor = options.eventSourceCtor
-  if (Ctor === undefined) {
+  const Ctor = resolveEventSourceCtor(options.eventSourceCtor)
+  if (Ctor === null) {
     startPolling()
     return { stop }
   }
@@ -95,6 +151,7 @@ export function subscribeDeviceEvents(
   eventSource.onmessage = (message) => {
     const parsed = parseEvent(message.data)
     if (parsed) {
+      failCount = 0
       options.onEvent(parsed)
     }
   }

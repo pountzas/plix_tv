@@ -31,12 +31,13 @@ function distanceAlongPrimary(
   if (direction === 'down' && b.y <= a.y) {
     return null
   }
+  const dx = Math.abs(a.x - b.x)
+  const dy = Math.abs(a.y - b.y)
   const primary =
-    direction === 'left' || direction === 'right'
-      ? Math.abs(a.x - b.x)
-      : Math.abs(a.y - b.y)
-  const secondary = Math.abs(a.x - b.x) + Math.abs(a.y - b.y)
-  return primary + secondary * 0.001
+    direction === 'left' || direction === 'right' ? dx : dy
+  const perpendicular =
+    direction === 'left' || direction === 'right' ? dy : dx
+  return primary + perpendicular * 100
 }
 
 export function findNextFocus(

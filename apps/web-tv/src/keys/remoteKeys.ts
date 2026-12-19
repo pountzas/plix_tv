@@ -15,10 +15,12 @@ export type RemoteAction =
   | 'fastForward'
   | 'digit'
 
+export type NonDigitRemoteAction = Exclude<RemoteAction, 'digit'>
+
 export type DigitValue = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9
 
 export type RemoteKeyEvent =
-  | { action: RemoteAction; digit?: never }
+  | { action: NonDigitRemoteAction }
   | { action: 'digit'; digit: DigitValue }
 
 const ARROW_CODES = {
@@ -62,7 +64,7 @@ export function mapKeyCode(
 ): RemoteKeyEvent | null {
   const arrow = Object.entries(ARROW_CODES).find(([, code]) => code === keyCode)
   if (arrow) {
-    return { action: arrow[0] as RemoteAction }
+    return { action: arrow[0] as NonDigitRemoteAction }
   }
 
   const digit = digitFromCode(keyCode)

@@ -195,6 +195,7 @@ jobs:
         working-directory: packages/plix-api
         run: |
           npm ci
+          npm run lint
           npm run typecheck
           npm test
 
