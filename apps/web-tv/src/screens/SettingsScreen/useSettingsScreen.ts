@@ -20,6 +20,7 @@ export type UseSettingsScreenInput = {
 }
 
 export function useSettingsScreen(input: UseSettingsScreenInput) {
+  const { serverUrl, token, secureFetch, storage, appVersion, onUnpaired } = input
   const [category, setCategory] = useState<SettingsCategory>('server')
   const [serverInfo, setServerInfo] = useState<ServerInfoDto | null>(null)
   const [ownDevice, setOwnDevice] = useState<DeviceDto | null>(null)
@@ -28,15 +29,11 @@ export function useSettingsScreen(input: UseSettingsScreenInput) {
   const [unpairServerError, setUnpairServerError] = useState(false)
   const [unpairMessage, setUnpairMessage] = useState<string | null>(null)
 
-  const deviceId = useMemo(
-    () => readPairingDeviceId(input.storage),
-    [input.storage],
-  )
+  const deviceId = useMemo(() => readPairingDeviceId(storage), [storage])
 
   const client = useMemo(
-    () =>
-      createSecureApiClient(input.serverUrl, input.token, input.secureFetch),
-    [input.serverUrl, input.token, input.secureFetch],
+    () => createSecureApiClient(serverUrl, token, secureFetch),
+    [serverUrl, token, secureFetch],
   )
 
   useEffect(() => {
@@ -82,27 +79,20 @@ export function useSettingsScreen(input: UseSettingsScreenInput) {
   const content = useMemo(
     () =>
       buildSettingsContent({
-        serverUrl: input.serverUrl,
+        serverUrl,
         serverInfo,
         ownDevice,
-        appVersion: input.appVersion,
-        hasToken: input.token.length > 0,
+        appVersion,
+        hasToken: token.length > 0,
         serverReachable,
       }),
-    [
-      input.serverUrl,
-      input.appVersion,
-      input.token,
-      serverInfo,
-      ownDevice,
-      serverReachable,
-    ],
+    [serverUrl, appVersion, token, serverInfo, ownDevice, serverReachable],
   )
 
   const onUnpair = useCallback(async () => {
     if (deviceId.length === 0) {
-      clearLocalPairing(input.storage)
-      input.onUnpaired()
+      clearLocalPairing(storage)
+      onUnpaired()
       return
     }
     setUnpairBusy(true)
@@ -112,9 +102,9 @@ export function useSettingsScreen(input: UseSettingsScreenInput) {
       await unpairFromServer({
         deviceId,
         deleteDevice: (id) => client.deleteDevice(id),
-        storage: input.storage,
+        storage,
       })
-      input.onUnpaired()
+      onUnpaired()
     } catch (error) {
       if (error instanceof UnpairServerError) {
         setUnpairServerError(true)
@@ -126,12 +116,12 @@ export function useSettingsScreen(input: UseSettingsScreenInput) {
     } finally {
       setUnpairBusy(false)
     }
-  }, [client, deviceId, input.onUnpaired, input.storage])
+  }, [client, deviceId, onUnpaired, storage])
 
   const onForgetOnThisTv = useCallback(() => {
-    clearLocalPairing(input.storage)
-    input.onUnpaired()
-  }, [input])
+    clearLocalPairing(storage)
+    onUnpaired()
+  }, [onUnpaired, storage])
 
   return {
     category,
