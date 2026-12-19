@@ -110,8 +110,7 @@ pub async fn media_playback_detail(
     let abs_path = resolve_media_path(pool, media_id).await?;
     let file_name = abs_path
         .as_deref()
-        .map(file_name_from_path)
-        .unwrap_or_default();
+        .map_or_else(String::new, file_name_from_path);
     let path = if include_absolute_path {
         abs_path
     } else {

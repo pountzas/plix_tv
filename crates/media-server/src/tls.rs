@@ -241,10 +241,11 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn lan_key_pem_is_not_world_readable() {
+        use std::os::unix::fs::PermissionsExt;
+
         let dir = tempfile::tempdir().expect("tempdir");
         load_or_generate_lan_tls(dir.path()).expect("generate");
         let key_path = dir.path().join(LAN_KEY_FILE);
-        use std::os::unix::fs::PermissionsExt;
         let mode = fs::metadata(&key_path)
             .expect("metadata")
             .permissions()

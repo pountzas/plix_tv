@@ -98,8 +98,7 @@ impl DeviceHub {
         let mut devices = crate::sync::lock_mutex(&self.devices);
         devices
             .get_mut(device_id)
-            .map(|slot| slot.poll_queue.drain(..).collect())
-            .unwrap_or_default()
+            .map_or_else(Vec::new, |slot| slot.poll_queue.drain(..).collect())
     }
 
     #[must_use]

@@ -283,8 +283,7 @@ mod tests {
                 get(|req: Request| async move {
                     req.extensions()
                         .get::<BearerDevice>()
-                        .map(|device| device.id.clone())
-                        .unwrap_or_default()
+                        .map_or_else(String::new, |device| device.id.clone())
                 }),
             )
             .route_layer(middleware::from_fn_with_state(

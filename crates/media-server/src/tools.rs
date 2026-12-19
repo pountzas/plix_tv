@@ -48,7 +48,8 @@ pub fn server_hw_accel() -> HwAccel {
         .output()
         .ok()
         .filter(|output| output.status.success())
-        .map(|output| String::from_utf8_lossy(&output.stdout).to_string())
-        .unwrap_or_default();
+        .map_or_else(String::new, |output| {
+            String::from_utf8_lossy(&output.stdout).to_string()
+        });
     requested.resolve(&encoders_from_ffmpeg_list(&listed))
 }
