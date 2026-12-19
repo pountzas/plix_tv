@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useState, type CSSProperties } from 'react'
 import { detectCapabilities } from './capabilities/detect'
-import { subscribeDeviceEvents } from './events/subscribe'
 import type { RemotePlatform } from './keys/remoteKeys'
 import { capabilitiesForPairing } from './pairing/capabilitiesForPairing'
 import {
@@ -8,7 +7,6 @@ import {
   resolveOnConfirm,
   suggestedDeviceName,
 } from './pairing/deviceNamePolicy'
-import { buildDeviceEventsPollUrl, buildDeviceEventsUrl } from './pairing/deviceEventUrls'
 import { pairingNameSuffix } from './pairing/pairingNameSuffix'
 import {
   appendPinDigit,
@@ -24,6 +22,7 @@ import { readStoredPairingSession } from './pairing/storedPairingSession'
 import { createBrowserPlatform } from './platform/browserPlatform'
 import type { PlixPlatform } from './platform/types'
 import { type AppRoute, homeNavigationResult } from './appNavigation'
+import { usePairedPlayer } from './player/usePairedPlayer'
 import { requestPlayback } from './playback/requestPlayback'
 import { HomeScreen, usePairedHomeScreen } from './screens/HomeScreen'
 import type { HomeNavigationTarget } from './screens/HomeScreen/homeNavigation'
@@ -60,28 +59,6 @@ function remoteKeyPlatform(): RemotePlatform {
   return typeof window !== 'undefined' && window.tizen ? 'tizen' : 'browser'
 }
 
-function resolveFetchUrl(input: Parameters<typeof fetch>[0]): string {
-  if (typeof input === 'string') {
-    return input
-  }
-  if (input instanceof URL) {
-    return input.href
-  }
-  return input.url
-}
-
-function createAuthFetch(
-  platform: PlixPlatform,
-  token: string,
-): typeof fetch {
-  return (input, init) => {
-    const url = resolveFetchUrl(input)
-    const headers = new Headers(init?.headers)
-    headers.set('Authorization', `Bearer ${token}`)
-    return platform.secureFetch({ url, ...init, headers })
-  }
-}
-
 type PairedAppShellProps = {
   platform: PlixPlatform
   onUnpaired: () => void
@@ -89,6 +66,27 @@ type PairedAppShellProps = {
 
 function PairedAppShell({ platform, onUnpaired }: PairedAppShellProps) {
   const pairedHome = usePairedHomeScreen(platform)
+  const pairingSession = useMemo(
+    () => readStoredPairingSession(platform.storage),
+    [platform.storage],
+  )
+  const { playerElement } = usePairedPlayer(
+    pairingSession == null
+      ? {
+          platform,
+          baseUrl: '',
+          token: '',
+          deviceId: '',
+          secureFetch: platform.secureFetch,
+        }
+      : {
+          platform,
+          baseUrl: pairingSession.baseUrl,
+          token: pairingSession.token,
+          deviceId: pairingSession.deviceId,
+          secureFetch: platform.secureFetch,
+        },
+  )
   const [pairedRoute, setPairedRoute] = useState<PairedRoute>('home')
   const [detailRoute, setDetailRoute] = useState<AppRoute>({ screen: 'home' })
 
@@ -119,15 +117,20 @@ function PairedAppShell({ platform, onUnpaired }: PairedAppShellProps) {
         requestPlayback({
           mediaId: result.mediaId,
           mediaKind: result.mediaKind,
-          positionMs: 0,
+          positionMs: result.positionMs ?? 0,
+          title: result.title,
         })
       }
     },
     [],
   )
 
-  if (pairedHome == null) {
+  if (pairedHome == null || pairingSession == null) {
     return null
+  }
+
+  if (playerElement != null) {
+    return playerElement
   }
 
   if (pairedRoute === 'settings') {
@@ -327,26 +330,6 @@ export default function App() {
   useEffect(() => {
     platform.registerPlatformKeys()
   }, [platform])
-
-  useEffect(() => {
-    if (!isPaired) {
-      return
-    }
-    const session = readStoredPairingSession(platform.storage)
-    if (session == null) {
-      return
-    }
-    const subscription = subscribeDeviceEvents({
-      eventSourceUrl: buildDeviceEventsUrl(session.baseUrl, session.deviceId),
-      pollUrl: buildDeviceEventsPollUrl(session.baseUrl, session.deviceId),
-      eventSourceCtor: null,
-      fetchImpl: createAuthFetch(platform, session.token),
-      onEvent: () => {},
-    })
-    return () => {
-      subscription.stop()
-    }
-  }, [isPaired, pairedHomeKey, platform])
 
   const handleUnpaired = useMemo(
     () => () => {

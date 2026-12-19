@@ -126,6 +126,7 @@ function playEpisode(episode: EpisodeDto, fromStart: boolean): void {
   requestPlayback({
     mediaId: episode.id,
     mediaKind: 'episode',
+    title: episodeRowTitle(episode),
     positionMs: episodeStartPositionMs(episode, fromStart),
   })
 }
