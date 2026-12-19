@@ -8,6 +8,7 @@ use sqlx::SqlitePool;
 
 use crate::artwork::ArtworkSource;
 use crate::hub::DeviceHub;
+use crate::media_ticket::MediaTicketStore;
 use crate::pairing_guard::{new_shared_pairing_guard, SharedPairingGuard};
 use crate::poster_cache::PosterCache;
 use crate::scan_registry::LibraryScanRegistry;
@@ -50,6 +51,9 @@ pub struct AppState {
     pub pairing_pin: Arc<Mutex<Option<PairingPin>>>,
     pub pairing_guard: SharedPairingGuard,
     pub hub: DeviceHub,
+    pub media_tickets: MediaTicketStore,
+    /// Upper bound on long-poll wait for `GET .../events/poll`.
+    pub event_poll_wait_max: Duration,
     pub sessions: SessionTargets,
     pub session_positions: SessionPositions,
     pub probe: Arc<dyn Probe + Send + Sync>,
@@ -82,6 +86,8 @@ impl AppState {
             pairing_pin: Arc::new(Mutex::new(None)),
             pairing_guard: new_shared_pairing_guard(),
             hub: DeviceHub::new(),
+            media_tickets: MediaTicketStore::new(),
+            event_poll_wait_max: Duration::from_secs(3),
             sessions: Arc::new(Mutex::new(HashMap::new())),
             session_positions: Arc::new(Mutex::new(HashMap::new())),
             probe: Arc::new(DefaultFileProbe::production()),
@@ -118,6 +124,8 @@ impl AppState {
             pairing_pin: Arc::new(Mutex::new(None)),
             pairing_guard: new_shared_pairing_guard(),
             hub: DeviceHub::new(),
+            media_tickets: MediaTicketStore::new(),
+            event_poll_wait_max: Duration::from_secs(3),
             sessions: Arc::new(Mutex::new(HashMap::new())),
             session_positions: Arc::new(Mutex::new(HashMap::new())),
             probe: Arc::new(DefaultFileProbe::production()),

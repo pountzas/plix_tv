@@ -4,6 +4,7 @@ pub mod auth;
 mod config;
 mod db_catalog;
 mod hub;
+mod media_ticket;
 mod mdns;
 mod pairing_guard;
 mod poster_cache;
