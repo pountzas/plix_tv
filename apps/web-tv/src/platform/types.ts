@@ -11,7 +11,7 @@ export type SecureFetchInit = RequestInit & {
 export type PlixPlatform = {
   secureFetch: (init: SecureFetchInit) => Promise<Response>
   openMedia: (url: string) => void
-  getDeviceName: () => string
+  getDeviceName: () => string | null
   registerPlatformKeys: () => void
   exitApp: () => void
   storage: PlatformStorage

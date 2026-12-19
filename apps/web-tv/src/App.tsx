@@ -2,8 +2,9 @@ import { useEffect, useMemo, useState, type CSSProperties } from 'react'
 import { detectCapabilities } from './capabilities/detect'
 import { FocusableTile } from './components/FocusableTile'
 import { findNextFocus, type FocusRect } from './focus/spatial'
-import { mapKeyCode } from './keys/remoteKeys'
+import { mapKeyCode as mapRemoteKey, type RemotePlatform } from './keys/remoteKeys'
 import { createBrowserPlatform } from './platform/browserPlatform'
+import type { PlixPlatform } from './platform/types'
 import { plixColors, plixSafeArea } from './theme/tokens'
 import './app.css'
 
@@ -23,8 +24,19 @@ const shellStyle: CSSProperties = {
   overflow: 'hidden',
 }
 
+function resolvePlatform(): PlixPlatform {
+  if (typeof window !== 'undefined' && window.__PLIX_PLATFORM__) {
+    return window.__PLIX_PLATFORM__
+  }
+  return createBrowserPlatform()
+}
+
+function remoteKeyPlatform(): RemotePlatform {
+  return typeof window !== 'undefined' && window.tizen ? 'tizen' : 'browser'
+}
+
 export default function App() {
-  const platform = useMemo(() => createBrowserPlatform(), [])
+  const platform = useMemo(() => resolvePlatform(), [])
   const [focusedId, setFocusedId] = useState<string>(TILES[0].id)
   const [activatedId, setActivatedId] = useState<string | null>(null)
 
@@ -38,7 +50,7 @@ export default function App() {
 
   const status =
     activatedId === null
-      ? `Codecs: ${codecSummary} @ ${platform.getDeviceName()}`
+      ? `Codecs: ${codecSummary} @ ${platform.getDeviceName() ?? 'Living room TV'}`
       : `Activated ${activatedId}`
 
   useEffect(() => {
@@ -49,7 +61,7 @@ export default function App() {
     const onKeyDown = (event: KeyboardEvent) => {
       // TV platforms expose legacy keyCode; browser tests use the same map.
       // eslint-disable-next-line @typescript-eslint/no-deprecated -- web TV remote APIs
-      const mapped = mapKeyCode('browser', event.keyCode)
+      const mapped = mapRemoteKey(remoteKeyPlatform(), event.keyCode)
       if (!mapped) {
         return
       }
