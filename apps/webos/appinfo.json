@@ -1,0 +1,12 @@
+{
+  "id": "tv.plix.app",
+  "version": "0.1.0",
+  "vendor": "Plix",
+  "title": "Plix",
+  "type": "web",
+  "main": "index.html",
+  "icon": "icon.png",
+  "largeIcon": "largeIcon.png",
+  "resolution": "1920x1080",
+  "disableBackHistoryAPI": true
+}
