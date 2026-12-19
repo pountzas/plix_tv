@@ -154,10 +154,11 @@ export function MovieDetailScreen({
       requestPlayback({
         mediaId: movie.id,
         mediaKind: 'movie',
+        title: movie.title,
         positionMs: movieStartPositionMs(progressMs, fromStart, watched),
       })
     },
-    [movie.id, progressMs, watched],
+    [movie.id, movie.title, progressMs, watched],
   )
 
   useEffect(() => {
