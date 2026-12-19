@@ -32,6 +32,7 @@ async fn libraries_kind_memories_round_trips() {
             name: "Mem".to_string(),
             kind: LibraryKind::Memories,
             path: "/photos".to_string(),
+            hidden: false,
         },
     )
     .await
@@ -51,6 +52,7 @@ async fn memory_items_list_newest_first() {
             name: "Mem".to_string(),
             kind: LibraryKind::Memories,
             path: "/photos".to_string(),
+            hidden: false,
         },
     )
     .await
@@ -115,6 +117,7 @@ async fn delete_memory_items_not_seen_since_drops_stale_and_null_for_library_onl
                 name: lib_name.to_string(),
                 kind: LibraryKind::Memories,
                 path: format!("/photos/{lib_id}"),
+                hidden: false,
             },
         )
         .await

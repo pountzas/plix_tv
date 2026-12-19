@@ -61,6 +61,7 @@ async fn create_memories_library_scan_and_list_items() {
             name: "Trips".to_string(),
             kind: LibraryKind::Memories,
             path: dir.path().display().to_string(),
+            hidden: false,
         },
     )
     .await
@@ -176,6 +177,7 @@ async fn list_memories_without_query_returns_every_item() {
             name: "Trips".to_string(),
             kind: LibraryKind::Memories,
             path: dir.path().display().to_string(),
+            hidden: false,
         },
     )
     .await
@@ -274,6 +276,7 @@ async fn list_memories_query_validation_and_paging_edges() {
             name: "Seed".to_string(),
             kind: LibraryKind::Memories,
             path: "/seed".to_string(),
+            hidden: false,
         },
     )
     .await

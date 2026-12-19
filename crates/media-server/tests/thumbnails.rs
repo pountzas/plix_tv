@@ -58,6 +58,7 @@ async fn seed_memory_item(
             name: "Trips".to_string(),
             kind: LibraryKind::Memories,
             path: "/photos".to_string(),
+            hidden: false,
         },
     )
     .await
@@ -649,6 +650,7 @@ async fn get_thumbnail_unknown_or_non_memory_id_is_not_found() {
             name: "Films".to_string(),
             kind: LibraryKind::Movies,
             path: "/media".to_string(),
+            hidden: false,
         },
     )
     .await

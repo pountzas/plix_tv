@@ -65,6 +65,7 @@ async fn seed_hevc(state: &AppState) {
             name: "Films".to_string(),
             kind: LibraryKind::Movies,
             path: "/media/movies".to_string(),
+            hidden: false,
         },
     )
     .await

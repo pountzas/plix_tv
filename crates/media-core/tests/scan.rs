@@ -152,6 +152,7 @@ async fn scan_movies_library_upserts_heat() {
         name: "Movies".to_string(),
         kind: LibraryKind::Movies,
         path: movies_path.to_string_lossy().into_owned(),
+        hidden: false,
     };
     insert_library(&pool, &library)
         .await
@@ -216,6 +217,7 @@ async fn scan_movies_library_upserts_yify_style_scene_release() {
         name: "Movies".to_string(),
         kind: LibraryKind::Movies,
         path: movies_path.to_string_lossy().into_owned(),
+        hidden: false,
     };
     insert_library(&pool, &library)
         .await
@@ -255,6 +257,7 @@ async fn scan_still_lists_movie_when_probe_fails() {
         name: "Movies".to_string(),
         kind: LibraryKind::Movies,
         path: movies_path.to_string_lossy().into_owned(),
+        hidden: false,
     };
     insert_library(&pool, &library)
         .await
@@ -288,6 +291,7 @@ async fn scan_tv_library_upserts_the_bear_s02e04() {
         name: "TV".to_string(),
         kind: LibraryKind::Tv,
         path: shows_path.to_string_lossy().into_owned(),
+        hidden: false,
     };
     insert_library(&pool, &library)
         .await

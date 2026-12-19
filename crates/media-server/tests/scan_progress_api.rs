@@ -71,6 +71,7 @@ async fn seed_movies_library(state: &AppState, library_id: &str) -> String {
             name: "Movies".to_string(),
             kind: LibraryKind::Movies,
             path: movies_fixture_path().to_string_lossy().into_owned(),
+            hidden: false,
         },
     )
     .await
@@ -259,6 +260,7 @@ async fn scan_releases_registry_after_missing_library_path_returns_500() {
             name: "Missing".to_string(),
             kind: LibraryKind::Movies,
             path: "Z:\\definitely\\not\\a\\real\\library\\path".to_string(),
+            hidden: false,
         },
     )
     .await
@@ -314,6 +316,7 @@ async fn async_scan_failure_exposes_last_error_on_get() {
             name: "Missing async".to_string(),
             kind: LibraryKind::Movies,
             path: "Z:\\definitely\\not\\a\\real\\library\\path".to_string(),
+            hidden: false,
         },
     )
     .await

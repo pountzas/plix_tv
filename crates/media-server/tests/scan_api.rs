@@ -63,6 +63,7 @@ async fn post_scan_upserts_movies_and_media_files_for_playback() {
             name: "Movies".to_string(),
             kind: LibraryKind::Movies,
             path: movies_fixture_path().to_string_lossy().into_owned(),
+            hidden: false,
         },
     )
     .await
@@ -165,6 +166,7 @@ async fn post_scan_persists_duration_and_stream_rows() {
             name: "Movies".to_string(),
             kind: LibraryKind::Movies,
             path: movies_fixture_path().to_string_lossy().into_owned(),
+            hidden: false,
         },
     )
     .await
@@ -210,6 +212,7 @@ async fn post_scan_music_library_returns_track_count() {
             name: "Music".to_string(),
             kind: LibraryKind::Music,
             path: nested.parent().expect("parent").display().to_string(),
+            hidden: false,
         },
     )
     .await
