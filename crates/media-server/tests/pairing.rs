@@ -621,3 +621,81 @@ async fn trusted_local_requests_do_not_touch_last_seen() {
         "trusted-local protected route must not change last_seen_at"
     );
 }
+
+#[tokio::test]
+async fn pairing_start_with_bearer_on_lan_returns_pin() {
+    let state = test_state_lan().await;
+    *state.pairing_pin.lock().expect("pin lock") = Some(PairingPin {
+        pin: "111111".into(),
+        expires_at_unix: u64::MAX,
+    });
+    let mut app = app(state).into_service();
+
+    let pair = Request::builder()
+        .method("POST")
+        .uri("/api/pairing/complete")
+        .header("content-type", "application/json")
+        .body(Body::from(
+            r#"{"pin":"111111","deviceName":"Pixel","deviceKind":"phone"}"#,
+        ))
+        .unwrap();
+    let pair_response = ServiceExt::<Request<Body>>::ready(&mut app)
+        .await
+        .unwrap()
+        .call(pair)
+        .await
+        .unwrap();
+    assert_eq!(pair_response.status(), StatusCode::OK);
+    let paired: serde_json::Value = serde_json::from_slice(
+        &pair_response
+            .into_body()
+            .collect()
+            .await
+            .unwrap()
+            .to_bytes(),
+    )
+    .expect("pair json");
+    let token = paired["token"].as_str().expect("token");
+
+    let start = Request::builder()
+        .method("POST")
+        .uri("/api/pairing/start")
+        .header("authorization", format!("Bearer {token}"))
+        .body(Body::empty())
+        .unwrap();
+    let start_response = ServiceExt::<Request<Body>>::ready(&mut app)
+        .await
+        .unwrap()
+        .call(lan_peer(start))
+        .await
+        .unwrap();
+    assert_eq!(start_response.status(), StatusCode::OK);
+    let started: serde_json::Value = serde_json::from_slice(
+        &start_response
+            .into_body()
+            .collect()
+            .await
+            .unwrap()
+            .to_bytes(),
+    )
+    .expect("start json");
+    assert!(started["pin"]
+        .as_str()
+        .is_some_and(|pin| pin.len() == 6 && pin.chars().all(|ch| ch.is_ascii_digit())));
+}
+
+#[tokio::test]
+async fn pairing_start_on_lan_without_bearer_stays_forbidden() {
+    let app = app(test_state_lan().await);
+    let response = app
+        .oneshot(lan_peer(
+            Request::builder()
+                .method("POST")
+                .uri("/api/pairing/start")
+                .body(Body::empty())
+                .unwrap(),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::FORBIDDEN);
+}

@@ -27,14 +27,23 @@ function renderPairScreen(overrides: Partial<Parameters<typeof PairScreen>[0]> =
 }
 
 describe('PairScreen', () => {
-  test('renders manual server address, name field, and hidden QR hook', () => {
+  test('renders manual server address, name field, and PIN pad', () => {
     renderPairScreen()
 
-    expect(screen.getByTestId('pair-screen')).toBeInTheDocument()
+    expect(screen.getByTestId('pair-screen')).toHaveAttribute('data-pair-mode', 'manual')
     expect(screen.getByTestId('pair-server-address-input')).toBeInTheDocument()
     expect(screen.getByTestId('pair-device-name-input')).toHaveValue('Living room TV')
     expect(screen.getByTestId('pair-pin-pad')).toBeInTheDocument()
-    expect(screen.getByTestId('pair-qr-hook')).not.toBeVisible()
+  })
+
+  test('renders QR mode with encoder output', async () => {
+    renderPairScreen({
+      screenMode: 'qr',
+      qrPayload: '{"v":1,"kind":"tv-setup"}',
+      onEnterPinMode: vi.fn(),
+    })
+    expect(screen.getByTestId('pair-screen')).toHaveAttribute('data-pair-mode', 'qr')
+    expect(await screen.findByTestId('pair-qr-code')).toBeInTheDocument()
   })
 
   test('shows pairing error without exposing token text', () => {
