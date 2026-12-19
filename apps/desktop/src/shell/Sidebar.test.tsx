@@ -145,6 +145,16 @@ describe('Sidebar', () => {
     })
   })
 
+  it('keeps TV Shows browse when the libraries query has not resolved', () => {
+    const client = createFakeClient({
+      listLibraries: vi.fn().mockImplementation(() => new Promise(() => {})),
+    })
+
+    renderSidebar(client)
+
+    expect(screen.getByRole('button', { name: /^TV Shows/ })).toBeTruthy()
+  })
+
   it('settings nav item shows the Paper gear icon and keeps name Settings', async () => {
     const client = createFakeClient()
     renderSidebar(client)

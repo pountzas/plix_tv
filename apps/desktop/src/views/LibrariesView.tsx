@@ -21,7 +21,7 @@ const LIBRARY_EYE_OPEN_PATH =
 const LIBRARY_EYE_OFF_PATHS = [
   'M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.747 10.747 0 0 1-1.444 2.49',
   'M14.084 14.158a3 3 0 0 1-4.242-4.242',
-  'M17.479 17.479a10.75 10.75 0 0 1-15.417-13.74 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 13.74-15.417',
+  'M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143',
   'm2 2 20 20',
 ] as const
 
@@ -103,6 +103,7 @@ export function LibrariesView({
   const [scanningLibraryId, setScanningLibraryId] = useState<string | null>(
     null,
   )
+  const [visibilityError, setVisibilityError] = useState<string | null>(null)
 
   const librariesQuery = useQuery({
     queryKey: ['libraries'],
@@ -148,6 +149,9 @@ export function LibrariesView({
   const setLibraryHiddenMutation = useMutation({
     mutationFn: (input: { libraryId: string; hidden: boolean }) =>
       client.patchLibrary(input.libraryId, { hidden: input.hidden }),
+    onMutate: () => {
+      setVisibilityError(null)
+    },
     onSuccess: async () => {
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ['libraries'] }),
@@ -155,7 +159,11 @@ export function LibrariesView({
         queryClient.invalidateQueries({ queryKey: ['tracks'] }),
         queryClient.invalidateQueries({ queryKey: ['shows'] }),
         queryClient.invalidateQueries({ queryKey: ['memories'] }),
+        queryClient.invalidateQueries({ queryKey: ['continue-watching'] }),
       ])
+    },
+    onError: () => {
+      setVisibilityError('Could not update library visibility')
     },
   })
 
@@ -192,6 +200,12 @@ export function LibrariesView({
           </button>
         ) : null}
       </header>
+
+      {visibilityError != null ? (
+        <p className="library-add-panel__error" role="alert">
+          {visibilityError}
+        </p>
+      ) : null}
 
       <ul className="library-card-list">
         {(librariesQuery.data ?? []).map((library) => {
