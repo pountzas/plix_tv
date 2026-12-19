@@ -12,6 +12,7 @@ describe('playerKeyAction', () => {
     expect(playerKeyAction({ action: 'playPause' })).toBe('togglePlayPause')
     expect(playerKeyAction({ action: 'play' })).toBe('play')
     expect(playerKeyAction({ action: 'pause' })).toBe('pause')
+    expect(playerKeyAction({ action: 'stop' })).toBe('stop')
     expect(playerKeyAction({ action: 'back' })).toBeNull()
   })
 })

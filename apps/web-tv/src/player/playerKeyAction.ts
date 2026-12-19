@@ -7,6 +7,7 @@ export type PlayerKeyAction =
   | 'togglePlayPause'
   | 'play'
   | 'pause'
+  | 'stop'
 
 export function playerKeyAction(event: RemoteKeyEvent): PlayerKeyAction | null {
   if (event.action === 'enter' || event.action === 'up') {
@@ -28,7 +29,7 @@ export function playerKeyAction(event: RemoteKeyEvent): PlayerKeyAction | null {
     return 'pause'
   }
   if (event.action === 'stop') {
-    return 'togglePlayPause'
+    return 'stop'
   }
   return null
 }

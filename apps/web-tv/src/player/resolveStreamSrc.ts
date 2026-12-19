@@ -1,20 +1,26 @@
 import { readLanProxyBaseUrl } from '../platform/lanProxyEnsure'
 import { isLanHttpsTarget, rewriteUrlForLanProxy } from '../platform/lanProxyUrls'
 import { PLIX_STORAGE_KEYS } from '../platform/storageKeys'
-import type { PlixPlatform } from '../platform/types'
+import type { PlatformStorage } from '../platform/types'
 
-export function resolveStreamSrcForVideo(
-  platform: PlixPlatform,
-  streamUrl: string,
+export function rewriteLanProxiedUrl(
+  storage: PlatformStorage,
+  url: string,
 ): string {
-  const pairingBase = platform.storage.getItem(PLIX_STORAGE_KEYS.pairingBaseUrl)
-  if (!pairingBase || !isLanHttpsTarget(streamUrl, pairingBase)) {
-    return streamUrl
+  const pairingBase = storage.getItem(PLIX_STORAGE_KEYS.pairingBaseUrl)
+  if (!pairingBase || !isLanHttpsTarget(url, pairingBase)) {
+    return url
   }
-  platform.openMedia(streamUrl)
   const proxyBase = readLanProxyBaseUrl()
   if (!proxyBase) {
-    return streamUrl
+    return url
   }
-  return rewriteUrlForLanProxy(proxyBase, streamUrl)
+  return rewriteUrlForLanProxy(proxyBase, url)
+}
+
+export function resolveStreamSrcForVideo(
+  storage: PlatformStorage,
+  streamUrl: string,
+): string {
+  return rewriteLanProxiedUrl(storage, streamUrl)
 }

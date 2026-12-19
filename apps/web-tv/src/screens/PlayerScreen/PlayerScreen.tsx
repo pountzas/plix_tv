@@ -49,7 +49,16 @@ const messageStyle: CSSProperties = {
 }
 
 function remoteKeyPlatform(): RemotePlatform {
-  return typeof window !== 'undefined' && window.tizen ? 'tizen' : 'browser'
+  if (typeof window === 'undefined') {
+    return 'browser'
+  }
+  if (window.tizen) {
+    return 'tizen'
+  }
+  if (window.webOS ?? window.PalmSystem) {
+    return 'webos'
+  }
+  return 'browser'
 }
 
 export function PlayerScreen({
@@ -71,7 +80,6 @@ export function PlayerScreen({
   const [durationMs, setDurationMs] = useState(0)
   const [isPlaying, setIsPlaying] = useState(false)
   const hideTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const appliedStartRef = useRef(false)
 
   const scheduleOverlayHide = useCallback(() => {
     if (hideTimerRef.current != null) {
@@ -183,27 +191,29 @@ export function PlayerScreen({
   }, [onBindPlayer, phase, streamSrc, syncPlaybackState])
 
   useEffect(() => {
-    appliedStartRef.current = false
-  }, [streamSrc])
-
-  useEffect(() => {
     const video = videoRef.current
-    if (!video || !streamSrc || phase !== 'playing' || appliedStartRef.current) {
+    if (!video || !streamSrc || phase !== 'playing') {
       return
     }
-    appliedStartRef.current = true
+    let cancelled = false
     video.src = streamSrc
     const applyStart = () => {
+      if (cancelled) {
+        return
+      }
       if (startPositionMs > 0) {
         video.currentTime = startPositionMs / 1000
       }
       void video.play().catch(() => {})
       syncPlaybackState()
     }
-    if (video.readyState >= 1) {
+    const onLoadedMetadata = () => {
       applyStart()
-    } else {
-      video.addEventListener('loadedmetadata', applyStart, { once: true })
+    }
+    video.addEventListener('loadedmetadata', onLoadedMetadata)
+    return () => {
+      cancelled = true
+      video.removeEventListener('loadedmetadata', onLoadedMetadata)
     }
   }, [phase, startPositionMs, streamSrc, syncPlaybackState])
 
@@ -263,6 +273,11 @@ export function PlayerScreen({
           video.pause()
           bumpOverlay()
           syncPlaybackState()
+          break
+        case 'stop':
+          video.pause()
+          syncPlaybackState()
+          onExit()
           break
         default: {
           const exhaustive: never = action

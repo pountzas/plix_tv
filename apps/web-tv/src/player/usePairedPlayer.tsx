@@ -17,9 +17,15 @@ import { setPlaybackRequestListener } from '../playback/requestPlayback'
 import type { PlixPlatform, SecureFetchInit } from '../platform/types'
 import { createSecureApiClient } from '../screens/HomeScreen/createSecureClient'
 import { PlayerScreen } from '../screens/PlayerScreen'
+import {
+  accessTicketFromResponse,
+  accessTicketNeedsRefresh,
+  msUntilAccessTicketRefresh,
+  type StoredAccessTicket,
+} from './accessTicketState'
 import { coerceScaffoldDeviceEvent, parseDeviceEventPayload } from './deviceEvents'
 import { issueMediaAccessTicket } from './mediaAccess'
-import { withAccessTicketQuery } from './mediaTicket'
+import { appendAccessTicket, withAccessTicketQuery } from './mediaTicket'
 import {
   browserPlaybackDetectors,
   clientCapabilitiesForPlayback,
@@ -34,7 +40,7 @@ import {
   putMediaProgress,
   putSessionPosition,
 } from './reportPlaybackProgress'
-import { resolveStreamSrcForVideo } from './resolveStreamSrc'
+import { resolveStreamSrcForVideo, rewriteLanProxiedUrl } from './resolveStreamSrc'
 import {
   createRemotePlayerController,
   type ActivePlayer,
@@ -79,6 +85,18 @@ function createAuthFetch(
   }
 }
 
+function streamUrlWithTicket(url: string, ticket: string): string {
+  try {
+    const parsed = new URL(url)
+    if (parsed.searchParams.has('accessTicket')) {
+      return url
+    }
+  } catch {
+    return url
+  }
+  return appendAccessTicket(url, ticket)
+}
+
 export function usePairedPlayer({
   platform,
   baseUrl,
@@ -88,6 +106,9 @@ export function usePairedPlayer({
 }: UsePairedPlayerArgs): { playerElement: ReactElement | null } {
   const [model, setModel] = useState<PlayerModel | null>(null)
   const modelRef = useRef<PlayerModel | null>(null)
+  const [accessTicket, setAccessTicket] = useState<StoredAccessTicket | null>(
+    null,
+  )
   const authFetch = useMemo(
     () => createAuthFetch(platform, token),
     [platform, token],
@@ -100,16 +121,49 @@ export function usePairedPlayer({
     () => createSecureApiClient(baseUrl, token, secureFetch),
     [baseUrl, secureFetch, token],
   )
-  const accessTicketRef = useRef<string | null>(null)
   const sessionProgressGoneRef = useRef(false)
   const playbackStateRef = useRef({
     positionMs: 0,
     durationMs: 0,
     isPlaying: false,
   })
+  const playbackGenerationRef = useRef(0)
+  const boundPlayerRef = useRef<ActivePlayer | null>(null)
+
+  const deleteTvInitiatedSession = useCallback(
+    async (fromModel: PlayerModel | null) => {
+      if (fromModel?.tvInitiated && fromModel.sessionId) {
+        try {
+          await client.deletePlaybackSession(fromModel.sessionId)
+        } catch {
+          // Session may already be gone.
+        }
+      }
+    },
+    [client],
+  )
+
+  const ensureAccessTicket = useCallback(async (): Promise<string | null> => {
+    if (baseUrl.length === 0) {
+      return null
+    }
+    if (!accessTicketNeedsRefresh(accessTicket)) {
+      return accessTicket?.ticket ?? null
+    }
+    try {
+      const issued = await issueMediaAccessTicket(authFetch, baseUrl)
+      const stored = accessTicketFromResponse(issued)
+      setAccessTicket(stored)
+      return stored.ticket
+    } catch {
+      setAccessTicket(null)
+      return null
+    }
+  }, [accessTicket, authFetch, baseUrl])
 
   const closePlayer = useCallback(
     async (deleteSession: boolean) => {
+      playbackGenerationRef.current += 1
       const current = modelRef.current
       if (current?.sessionId && deleteSession && current.tvInitiated) {
         try {
@@ -126,24 +180,35 @@ export function usePairedPlayer({
   )
 
   const remote = useMemo(() => {
-    // Controller callbacks run on device events, not during render.
     /* eslint-disable react-hooks/refs -- stable remote control wiring */
     const controller = createRemotePlayerController({
       onPlay: (url, sessionId, startPositionMs) => {
-        const streamSrc = resolveStreamSrcForVideo(platform, url)
-        const next: PlayerModel = {
-          phase: 'playing',
-          title: CAST_PLAYER_TITLE,
-          playbackMode: playbackModeJsonFromStreamUrl(url),
-          streamSrc,
-          startPositionMs,
-          sessionId,
-          mediaId: null,
-          mediaKind: null,
-          tvInitiated: false,
-        }
-        setModel(next)
-        controller.showing(sessionId)
+        void (async () => {
+          await deleteTvInitiatedSession(modelRef.current)
+          const ticket = await ensureAccessTicket()
+          if (ticket == null) {
+            return
+          }
+          const ticketedUrl = streamUrlWithTicket(url, ticket)
+          const streamSrc = resolveStreamSrcForVideo(
+            platform.storage,
+            ticketedUrl,
+          )
+          const next: PlayerModel = {
+            phase: 'playing',
+            title: CAST_PLAYER_TITLE,
+            playbackMode: playbackModeJsonFromStreamUrl(url),
+            streamSrc,
+            startPositionMs,
+            sessionId,
+            mediaId: null,
+            mediaKind: null,
+            tvInitiated: false,
+          }
+          modelRef.current = next
+          setModel(next)
+          controller.showing(sessionId)
+        })()
       },
       onStop: () => {
         void closePlayer(false)
@@ -151,10 +216,12 @@ export function usePairedPlayer({
     })
     /* eslint-enable react-hooks/refs */
     return controller
-  }, [closePlayer, platform])
+  }, [closePlayer, deleteTvInitiatedSession, ensureAccessTicket, platform.storage])
 
   const beginLocalPlayback = useCallback(
     async (request: PlaybackRequest) => {
+      const generation = playbackGenerationRef.current + 1
+      playbackGenerationRef.current = generation
       sessionProgressGoneRef.current = false
       const loading: PlayerModel = {
         phase: 'loading',
@@ -170,10 +237,15 @@ export function usePairedPlayer({
       modelRef.current = loading
       setModel(loading)
 
+      const isStale = () => generation !== playbackGenerationRef.current
+
       try {
-        if (!accessTicketRef.current) {
-          const issued = await issueMediaAccessTicket(authFetch, baseUrl)
-          accessTicketRef.current = issued.ticket
+        const ticket = await ensureAccessTicket()
+        if (isStale()) {
+          return
+        }
+        if (ticket == null) {
+          throw new Error('media-access unavailable')
         }
         const capabilities = clientCapabilitiesForPlayback(browserPlaybackDetectors())
         const plan = await startLocalPlaybackSession({
@@ -182,8 +254,18 @@ export function usePairedPlayer({
           mediaId: request.mediaId,
           mediaKind: request.mediaKind,
           capabilities,
-          accessTicket: accessTicketRef.current,
+          accessTicket: ticket,
         })
+        if (isStale()) {
+          if (plan.kind === 'ready' && plan.sessionId) {
+            try {
+              await client.deletePlaybackSession(plan.sessionId)
+            } catch {
+              // Best-effort cleanup for a cancelled load.
+            }
+          }
+          return
+        }
         if (plan.kind === 'unavailable') {
           const unavailable: PlayerModel = {
             phase: 'unavailable',
@@ -201,7 +283,10 @@ export function usePairedPlayer({
           setModel(unavailable)
           return
         }
-        const streamSrc = resolveStreamSrcForVideo(platform, plan.streamUrl)
+        const streamSrc = resolveStreamSrcForVideo(
+          platform.storage,
+          plan.streamUrl,
+        )
         const playing: PlayerModel = {
           phase: 'playing',
           title: request.title ?? 'Playing',
@@ -217,6 +302,9 @@ export function usePairedPlayer({
         setModel(playing)
         remote.showing(plan.sessionId)
       } catch {
+        if (isStale()) {
+          return
+        }
         const unavailable: PlayerModel = {
           phase: 'unavailable',
           title: request.title ?? 'Unable to play',
@@ -233,7 +321,7 @@ export function usePairedPlayer({
         setModel(unavailable)
       }
     },
-    [authFetch, baseUrl, client, platform, remote],
+    [baseUrl, client, ensureAccessTicket, platform.storage, remote],
   )
 
   useEffect(() => {
@@ -253,37 +341,51 @@ export function usePairedPlayer({
     if (baseUrl.length === 0 || deviceId.length === 0) {
       return
     }
-    const cancelledRef = { current: false }
-    void (async () => {
-      try {
-        const issued = await issueMediaAccessTicket(authFetch, baseUrl)
-        if (cancelledRef.current) {
-          return
+    let cancelled = false
+    void issueMediaAccessTicket(authFetch, baseUrl)
+      .then((issued) => {
+        if (!cancelled) {
+          setAccessTicket(accessTicketFromResponse(issued))
         }
-        accessTicketRef.current = issued.ticket
-      } catch {
-        if (!cancelledRef.current) {
-          accessTicketRef.current = null
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setAccessTicket(null)
         }
-      }
-    })()
+      })
     return () => {
-      cancelledRef.current = true
+      cancelled = true
     }
   }, [authFetch, baseUrl, deviceId])
 
   useEffect(() => {
-    if (baseUrl.length === 0 || deviceId.length === 0) {
+    if (accessTicket == null) {
       return
     }
-    const ticket = accessTicketRef.current
-    const eventSourceUrl = withAccessTicketQuery(
-      buildDeviceEventsUrl(baseUrl, deviceId),
-      ticket,
+    const delayMs = msUntilAccessTicketRefresh(accessTicket)
+    const timer = setTimeout(() => {
+      void ensureAccessTicket()
+    }, delayMs)
+    return () => {
+      clearTimeout(timer)
+    }
+  }, [accessTicket, ensureAccessTicket])
+
+  useEffect(() => {
+    if (baseUrl.length === 0 || deviceId.length === 0 || accessTicket == null) {
+      return
+    }
+    const ticket = accessTicket.ticket
+    const eventSourceUrl = rewriteLanProxiedUrl(
+      platform.storage,
+      withAccessTicketQuery(buildDeviceEventsUrl(baseUrl, deviceId), ticket),
     )
-    const pollUrl = withAccessTicketQuery(
-      buildDeviceEventsPollUrl(baseUrl, deviceId),
-      ticket,
+    const pollUrl = rewriteLanProxiedUrl(
+      platform.storage,
+      withAccessTicketQuery(
+        buildDeviceEventsPollUrl(baseUrl, deviceId),
+        ticket,
+      ),
     )
     const subscription = subscribeDeviceEvents({
       eventSourceUrl,
@@ -300,7 +402,7 @@ export function usePairedPlayer({
     return () => {
       subscription.stop()
     }
-  }, [baseUrl, deviceId, pollFetch, remote])
+  }, [accessTicket, baseUrl, deviceId, platform.storage, pollFetch, remote])
 
   useEffect(() => {
     return () => {
@@ -365,7 +467,16 @@ export function usePairedPlayer({
   const onBindPlayer = useCallback(
     (player: ActivePlayer | null) => {
       if (player) {
+        if (boundPlayerRef.current != null && boundPlayerRef.current !== player) {
+          remote.detach(boundPlayerRef.current)
+        }
+        boundPlayerRef.current = player
         remote.attach(player)
+        return
+      }
+      if (boundPlayerRef.current != null) {
+        remote.detach(boundPlayerRef.current)
+        boundPlayerRef.current = null
       }
     },
     [remote],
