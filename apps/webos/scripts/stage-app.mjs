@@ -16,7 +16,11 @@ const webTvDir = join(root, '..', 'web-tv')
 const stageDir = join(root, 'stage')
 
 function run(cmd, args, cwd) {
-  const result = spawnSync(cmd, args, { cwd, stdio: 'inherit', shell: process.platform === 'win32' })
+  const result = spawnSync(cmd, args, {
+    cwd,
+    stdio: 'inherit',
+    shell: process.platform === 'win32',
+  })
   if (result.status !== 0) {
     process.exit(result.status ?? 1)
   }
@@ -26,7 +30,7 @@ rmSync(stageDir, { recursive: true, force: true })
 mkdirSync(stageDir, { recursive: true })
 
 run('npm', ['ci'], webTvDir)
-run('npm', ['run', 'build'], webTvDir)
+run('npm', ['run', 'build', '--', '--base=./'], webTvDir)
 run('npm', ['run', 'verify:legacy'], webTvDir)
 
 cpSync(join(webTvDir, 'dist'), stageDir, { recursive: true })
@@ -47,6 +51,12 @@ const indexPath = join(stageDir, 'index.html')
 let html = readFileSync(indexPath, 'utf8')
 const injection = '<script src="./webos-platform.js"></script>'
 if (!html.includes(injection)) {
+  if (!html.includes('</body>')) {
+    console.error(
+      'index.html is missing </body>; cannot inject webos-platform.js',
+    )
+    process.exit(1)
+  }
   html = html.replace('</body>', `  ${injection}\n  </body>`)
   writeFileSync(indexPath, html)
 }

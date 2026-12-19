@@ -10,12 +10,6 @@
     "stage": "node scripts/stage-app.mjs",
     "package:ipk": "node scripts/package-ipk.mjs"
   },
-  "vitest": {
-    "environment": "jsdom",
-    "globals": true,
-    "fileParallelism": false,
-    "maxWorkers": 1
-  },
   "devDependencies": {
     "@pountzas/eslint-config": "^1.2.0",
     "@types/node": "^24.13.3",

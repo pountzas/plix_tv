@@ -10,6 +10,8 @@
     461: 'back',
   }
 
+  var cachedDeviceName = null
+
   function actionForKeyCode(keyCode) {
     if (keyCode >= 37 && keyCode <= 40) {
       return 'arrow'
@@ -20,11 +22,27 @@
     return WEBOS_MEDIA[keyCode] || null
   }
 
-  function readDeviceName() {
-    if (window.webOS && window.webOS.deviceInfo && window.webOS.deviceInfo.modelName) {
-      return window.webOS.deviceInfo.modelName
+  function primeDeviceInfo() {
+    if (!window.webOS || !window.webOS.deviceInfo) {
+      return
     }
-    return null
+    var deviceInfo = window.webOS.deviceInfo
+    if (typeof deviceInfo === 'function') {
+      deviceInfo(function onDeviceInfo(info) {
+        if (info && info.modelName) {
+          cachedDeviceName = info.modelName
+        }
+      })
+      return
+    }
+    if (deviceInfo.modelName) {
+      cachedDeviceName = deviceInfo.modelName
+    }
+  }
+
+  function readDeviceName() {
+    primeDeviceInfo()
+    return cachedDeviceName
   }
 
   function closeApp() {
@@ -41,11 +59,13 @@
     if (!action) {
       return
     }
-    event.preventDefault()
     if (action === 'back') {
+      event.preventDefault()
       closeApp()
     }
   })
+
+  primeDeviceInfo()
 
   window.__plixWebos = {
     readDeviceName: readDeviceName,

@@ -1,14 +1,21 @@
 import type { PlixPlatform, PlatformStorage } from '../../web-tv/src/platform/types'
 import { mapKeyCode } from './keys/index'
 
+type WebOsDeviceInfo =
+  | { modelName?: string }
+  | ((callback: (info: { modelName?: string }) => void) => void)
+
 type WebOsWindow = Window & {
   webOS?: {
-    deviceInfo?: { modelName?: string }
+    deviceInfo?: WebOsDeviceInfo
   }
   PalmSystem?: {
     platformBack?: () => void
   }
 }
+
+let cachedDeviceName: string | null = null
+let deviceInfoPrimed = false
 
 // fallow-ignore-start code-duplication -- matches web-tv browserPlatform in-memory stub
 function memoryStorage(): PlatformStorage {
@@ -25,10 +32,40 @@ function memoryStorage(): PlatformStorage {
 }
 // fallow-ignore-end code-duplication
 
+function primeWebosDeviceInfo(): void {
+  if (deviceInfoPrimed) {
+    return
+  }
+  deviceInfoPrimed = true
+  const deviceInfo = (window as WebOsWindow).webOS?.deviceInfo
+  if (typeof deviceInfo === 'function') {
+    deviceInfo((info) => {
+      const modelName = info.modelName
+      if (typeof modelName === 'string' && modelName.length > 0) {
+        cachedDeviceName = modelName
+      }
+    })
+    return
+  }
+  if (deviceInfo && typeof deviceInfo === 'object') {
+    const modelName = deviceInfo.modelName
+    if (typeof modelName === 'string' && modelName.length > 0) {
+      cachedDeviceName = modelName
+    }
+  }
+}
+
 export function readWebosDeviceName(): string | null {
-  const webOS = (window as WebOsWindow).webOS
-  const modelName = webOS?.deviceInfo?.modelName
-  return typeof modelName === 'string' && modelName.length > 0 ? modelName : null
+  primeWebosDeviceInfo()
+  if (cachedDeviceName) {
+    return cachedDeviceName
+  }
+  const deviceInfo = (window as WebOsWindow).webOS?.deviceInfo
+  if (deviceInfo && typeof deviceInfo === 'object') {
+    const modelName = deviceInfo.modelName
+    return typeof modelName === 'string' && modelName.length > 0 ? modelName : null
+  }
+  return null
 }
 
 type WebosKeyHandlerOptions = {
@@ -45,8 +82,8 @@ export function handleWebosKeyDown(
   if (!mapped) {
     return false
   }
-  event.preventDefault()
   if (mapped.action === 'back') {
+    event.preventDefault()
     if (options.onRootScreen()) {
       options.closeApp()
     } else {
@@ -68,6 +105,8 @@ function defaultCloseApp(): void {
   }
   window.close()
 }
+
+let uninstallRemoteHandler: (() => void) | null = null
 
 function installWebosRemoteHandler(
   options: Partial<WebosKeyHandlerOptions> = {},
@@ -93,11 +132,24 @@ export function createWebosPlatform(): PlixPlatform {
     },
     getDeviceName: () => readWebosDeviceName() ?? 'webOS TV',
     registerPlatformKeys: () => {
-      installWebosRemoteHandler()
+      if (uninstallRemoteHandler) {
+        uninstallRemoteHandler()
+      }
+      uninstallRemoteHandler = installWebosRemoteHandler()
     },
     exitApp: () => {
       defaultCloseApp()
     },
     storage: memoryStorage(),
   }
+}
+
+/** Test-only reset for listener idempotency checks. */
+export function resetWebosPlatformStateForTests(): void {
+  if (uninstallRemoteHandler) {
+    uninstallRemoteHandler()
+    uninstallRemoteHandler = null
+  }
+  cachedDeviceName = null
+  deviceInfoPrimed = false
 }

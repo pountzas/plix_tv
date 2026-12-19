@@ -37,7 +37,7 @@ If the CLI is missing, the script exits successfully after staging and prints a 
 After `ares-setup-device` names your TV:
 
 ```bash
-ares-install --device <name> apps/webos/stage
+ares-install --device <name> apps/webos/dist-ipk/tv.plix.app_0.1.0_all.ipk
 ares-launch --device <name> tv.plix.app
 ```
 

@@ -5,11 +5,14 @@ import {
   createWebosPlatform,
   handleWebosKeyDown,
   readWebosDeviceName,
+  resetWebosPlatformStateForTests,
 } from './platform-webos'
 
 describe('platform-webos', () => {
   afterEach(() => {
+    vi.unstubAllGlobals()
     vi.restoreAllMocks()
+    resetWebosPlatformStateForTests()
     delete (window as Window & { webOS?: unknown }).webOS
   })
 
@@ -21,6 +24,31 @@ describe('platform-webos', () => {
     ;(window as Window & { webOS?: { deviceInfo?: { modelName: string } } }).webOS =
       { deviceInfo: { modelName: 'LG OLED' } }
     expect(readWebosDeviceName()).toBe('LG OLED')
+  })
+
+  test('readWebosDeviceName reads webOS.deviceInfo callback when present', () => {
+    ;(window as Window & {
+      webOS?: {
+        deviceInfo?: (cb: (info: { modelName: string }) => void) => void
+      }
+    }).webOS = {
+      deviceInfo: (cb) => {
+        cb({ modelName: 'LG C1' })
+      },
+    }
+    expect(readWebosDeviceName()).toBe('LG C1')
+  })
+
+  test('registerPlatformKeys removes prior listener before re-registering', () => {
+    const platform = createWebosPlatform()
+    const removeSpy = vi.spyOn(window, 'removeEventListener')
+    const addSpy = vi.spyOn(window, 'addEventListener')
+    platform.registerPlatformKeys()
+    platform.registerPlatformKeys()
+    expect(removeSpy).toHaveBeenCalledWith('keydown', expect.any(Function))
+    expect(addSpy.mock.calls.filter(([type]) => type === 'keydown')).toHaveLength(
+      2,
+    )
   })
 
   test('createWebosPlatform passes through secureFetch and openMedia', async () => {
