@@ -1,14 +1,17 @@
 import { render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, test, vi } from 'vitest'
+import type { SecureFetchInit } from '../../platform/types'
 import { AuthenticatedPoster } from './AuthenticatedPoster'
 import { posterRequestKey } from './moviePosterRequest'
 
-function mockPosterResponse(body = 'jpeg') {
+function mockPosterResponse(body = 'jpeg'): Response {
   return {
     ok: true,
     blob: async () => new Blob([body], { type: 'image/jpeg' }),
-  }
+  } as Response
 }
+
+type SecureFetch = (init: SecureFetchInit) => Promise<Response>
 
 describe('AuthenticatedPoster', () => {
   afterEach(() => {
@@ -21,7 +24,7 @@ describe('AuthenticatedPoster', () => {
       .spyOn(URL, 'createObjectURL')
       .mockReturnValue('blob:poster-1')
 
-    const secureFetch = vi.fn(async () => mockPosterResponse())
+    const secureFetch = vi.fn(async () => mockPosterResponse()) as SecureFetch
     const request = {
       url: 'http://127.0.0.1:32400/images/m1',
       authorization: 'Bearer test-token',
@@ -66,16 +69,16 @@ describe('AuthenticatedPoster', () => {
     vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {})
 
     let resolveSecond: (() => void) | null = null
-    const secureFetch = vi.fn((init: { url: string }) => {
+    const secureFetch = vi.fn((init: SecureFetchInit) => {
       if (init.url.includes('m2')) {
-        return new Promise<ReturnType<typeof mockPosterResponse>>((resolve) => {
+        return new Promise<Response>((resolve) => {
           resolveSecond = () => {
             resolve(mockPosterResponse('second'))
           }
         })
       }
       return Promise.resolve(mockPosterResponse('first'))
-    })
+    }) as SecureFetch
 
     const { rerender } = render(
       <AuthenticatedPoster
