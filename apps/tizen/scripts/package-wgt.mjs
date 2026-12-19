@@ -45,11 +45,20 @@ if (!profile) {
   process.exit(1)
 }
 
-const result = spawnSync(
-  tizenCli,
-  ['package', '-t', 'wgt', '-s', profile, '--', staging],
-  { stdio: 'inherit', shell: false },
-)
+const serviceTpk =
+  process.env.TIZEN_LAN_PROXY_TPK?.trim() ||
+  join(root, 'native', 'lan-pinned-proxy', 'build', 'lan-pinned-proxy.tpk')
+
+const packageArgs = ['package', '-t', 'wgt', '-s', profile]
+if (existsSync(serviceTpk)) {
+  packageArgs.push('-k', serviceTpk)
+}
+packageArgs.push('--', staging)
+
+const result = spawnSync(tizenCli, packageArgs, {
+  stdio: 'inherit',
+  shell: false,
+})
 
 if (result.error?.code === 'ENOENT' || result.status === 127) {
   console.log('Tizen CLI not installed — skipped .wgt packaging (local-only step).')
