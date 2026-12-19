@@ -1,6 +1,6 @@
 import { useEffect, useState, type CSSProperties } from 'react'
 import { plixColors } from '../../theme/tokens'
-import type { MoviePosterRequest } from './moviePosterRequest'
+import { posterRequestKey, type MoviePosterRequest } from './moviePosterRequest'
 import type { SecureFetchInit } from '../../platform/types'
 
 type AuthenticatedPosterProps = {
@@ -15,13 +15,6 @@ type AuthenticatedPosterProps = {
 const placeholderStyle: CSSProperties = {
   backgroundColor: plixColors.surface,
   display: 'inline-block',
-}
-
-export function posterRequestKey(request: MoviePosterRequest | null): string {
-  if (request == null) {
-    return ''
-  }
-  return `${request.url}|${request.authorization}`
 }
 
 export function AuthenticatedPoster({

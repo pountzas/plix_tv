@@ -1,6 +1,7 @@
 import { render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, test, vi } from 'vitest'
-import { AuthenticatedPoster, posterRequestKey } from './AuthenticatedPoster'
+import { AuthenticatedPoster } from './AuthenticatedPoster'
+import { posterRequestKey } from './moviePosterRequest'
 
 function mockPosterResponse(body = 'jpeg') {
   return {

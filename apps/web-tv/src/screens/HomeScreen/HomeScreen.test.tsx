@@ -2,7 +2,6 @@ import { fireEvent, render, screen, within } from '@testing-library/react'
 import { beforeAll, describe, expect, test, vi } from 'vitest'
 import { HomeScreen } from './HomeScreen'
 import type { HomeScreenProps } from './HomeScreen'
-import { focusIdForMovie, focusIdForTab } from './homeFocus'
 
 const secureFetch = vi.fn(async () => new Response(null, { status: 404 }))
 
@@ -98,15 +97,14 @@ describe('HomeScreen', () => {
       shows: [],
     })
 
-    const firstId = focusIdForMovie('m1')
-    const secondId = focusIdForMovie('m2')
+    const panel = screen.getByTestId('home-browse-panel')
     expect(
-      document.querySelector(`[data-focus-id="${firstId}"]`),
+      within(panel).getByRole('button', { name: /Heat/ }),
     ).toHaveAttribute('tabindex', '0')
 
     fireEvent.keyDown(window, { keyCode: 39 })
     expect(
-      document.querySelector(`[data-focus-id="${secondId}"]`),
+      within(panel).getByRole('button', { name: /Collateral/ }),
     ).toHaveAttribute('tabindex', '0')
   })
 
@@ -135,10 +133,12 @@ describe('HomeScreen', () => {
       onBrowseTabChange,
     })
 
+    const tabs = within(screen.getByTestId('home-top-tabs'))
     fireEvent.keyDown(window, { keyCode: 39 })
-    expect(
-      document.querySelector(`[data-focus-id="${focusIdForTab('movies')}"]`),
-    ).toHaveAttribute('tabindex', '0')
+    expect(tabs.getByRole('button', { name: 'Movies' })).toHaveAttribute(
+      'tabindex',
+      '0',
+    )
 
     fireEvent.keyDown(window, { keyCode: 13 })
     expect(onBrowseTabChange).toHaveBeenCalledWith('movies')

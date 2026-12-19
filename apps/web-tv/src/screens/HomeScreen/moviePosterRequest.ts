@@ -3,6 +3,13 @@ export type MoviePosterRequest = {
   authorization: string
 }
 
+export function posterRequestKey(request: MoviePosterRequest | null): string {
+  if (request == null) {
+    return ''
+  }
+  return `${request.url}|${request.authorization}`
+}
+
 export function buildPosterFetchUrl(
   posterUrl: string,
   baseUrl: string,
