@@ -37,7 +37,7 @@ describe('homeCopy', () => {
       posterUrl: null,
     }
     expect(continueWatchingCardSubtitle(item, {})).toBe(
-      " · 'Honeydew' · 11:20 left",
+      "'Honeydew' · 11:20 left",
     )
   })
 
@@ -51,7 +51,7 @@ describe('homeCopy', () => {
       posterUrl: null,
     }
     expect(continueWatchingCardSubtitle(item, { 'm-heat': 1995 })).toBe(
-      ' · 1995 · resume 1:45:12',
+      '1995 · resume 1:45:12',
     )
   })
 

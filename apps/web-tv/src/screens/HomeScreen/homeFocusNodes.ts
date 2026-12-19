@@ -137,31 +137,3 @@ export function parsePosterFocusId(
   }
   return null
 }
-
-export function findItemIdsForRow(
-  input: HomeFocusInput,
-  rowIndex: number,
-): string[] {
-  let cursor = 0
-  if (input.browseTab !== 'home') {
-    return []
-  }
-  if (input.continueWatching.length > 0) {
-    if (cursor === rowIndex) {
-      return input.continueWatching.map((i) => i.mediaId)
-    }
-    cursor += 1
-  }
-  if (input.movies.length > 0) {
-    if (cursor === rowIndex) {
-      return input.movies.map((m) => m.id)
-    }
-    cursor += 1
-  }
-  if (input.shows.length > 0) {
-    if (cursor === rowIndex) {
-      return input.shows.map((s) => s.id)
-    }
-  }
-  return []
-}

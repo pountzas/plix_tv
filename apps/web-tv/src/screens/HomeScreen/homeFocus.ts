@@ -1,4 +1,5 @@
 import type { ContinueWatchingItemDto, MovieDto, ShowDto } from '@plix/api'
+import type { FocusRect } from '../../focus/spatial'
 import type { HomeTab } from './homeTab'
 
 const CONTINUE_PREFIX = 'poster:cw:'
@@ -47,4 +48,27 @@ export function initialHomePosterFocusId(
     return focusIdForShow(shows[0].id)
   }
   return null
+}
+
+export function resolveFocusedId(
+  nodes: FocusRect[],
+  focusedId: string,
+  browseTab: HomeTab,
+  continueWatching: ContinueWatchingItemDto[],
+  movies: MovieDto[],
+  shows: ShowDto[],
+): string {
+  if (nodes.some((node) => node.id === focusedId)) {
+    return focusedId
+  }
+  const poster = initialHomePosterFocusId(
+    browseTab,
+    continueWatching,
+    movies,
+    shows,
+  )
+  if (poster != null) {
+    return poster
+  }
+  return focusIdForTab(browseTab)
 }

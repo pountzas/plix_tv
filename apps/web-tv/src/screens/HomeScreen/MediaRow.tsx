@@ -35,7 +35,15 @@ export function MediaRow({ title, items, focusedId, secureFetch }: MediaRowProps
   return (
     <section style={{ marginBottom: plixSpacing.lg }}>
       <h2 style={headerStyle}>{title}</h2>
-      <div>
+      <div
+        style={{
+          display: 'flex',
+          flexDirection: 'row',
+          flexWrap: 'nowrap',
+          overflowX: 'auto',
+          overflowY: 'hidden',
+        }}
+      >
         {items.map((item) => (
           <PosterTile
             key={item.focusId}

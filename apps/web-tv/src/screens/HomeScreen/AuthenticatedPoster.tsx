@@ -3,7 +3,7 @@ import { plixColors } from '../../theme/tokens'
 import type { MoviePosterRequest } from './moviePosterRequest'
 import type { SecureFetchInit } from '../../platform/types'
 
-export type AuthenticatedPosterProps = {
+type AuthenticatedPosterProps = {
   request: MoviePosterRequest | null
   secureFetch: (init: SecureFetchInit) => Promise<Response>
   alt: string
@@ -17,6 +17,13 @@ const placeholderStyle: CSSProperties = {
   display: 'inline-block',
 }
 
+export function posterRequestKey(request: MoviePosterRequest | null): string {
+  if (request == null) {
+    return ''
+  }
+  return `${request.url}|${request.authorization}`
+}
+
 export function AuthenticatedPoster({
   request,
   secureFetch,
@@ -25,12 +32,11 @@ export function AuthenticatedPoster({
   height,
   progressFraction: progress,
 }: AuthenticatedPosterProps) {
-  const [blobUrl, setBlobUrl] = useState<string | null>(null)
-  const posterUrl = request?.url ?? null
-  const posterAuth = request?.authorization ?? null
+  const requestKey = posterRequestKey(request)
+  const [loaded, setLoaded] = useState<{ key: string; url: string } | null>(null)
 
   useEffect(() => {
-    if (posterUrl == null || posterAuth == null) {
+    if (requestKey.length === 0 || request == null) {
       return
     }
     let cancelled = false
@@ -39,8 +45,8 @@ export function AuthenticatedPoster({
     const load = async () => {
       try {
         const response = await secureFetch({
-          url: posterUrl,
-          headers: { Authorization: posterAuth },
+          url: request.url,
+          headers: { Authorization: request.authorization },
         })
         if (!response.ok) {
           return
@@ -50,7 +56,7 @@ export function AuthenticatedPoster({
           return
         }
         objectUrl = URL.createObjectURL(blob)
-        setBlobUrl(objectUrl)
+        setLoaded({ key: requestKey, url: objectUrl })
       } catch {
         // Keep the placeholder visible when poster fetch fails.
       }
@@ -64,9 +70,9 @@ export function AuthenticatedPoster({
         URL.revokeObjectURL(objectUrl)
       }
     }
-  }, [posterUrl, posterAuth, secureFetch])
+  }, [request, requestKey, secureFetch])
 
-  const src = request == null ? null : blobUrl
+  const src = loaded?.key === requestKey ? loaded.url : null
 
   const boxStyle: CSSProperties = {
     ...placeholderStyle,

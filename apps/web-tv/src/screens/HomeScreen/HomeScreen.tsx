@@ -1,5 +1,5 @@
 import type { ContinueWatchingItemDto, MovieDto, ShowDto } from '@plix/api'
-import { useEffect, useMemo, useState, type CSSProperties } from 'react'
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { findNextFocus } from '../../focus/spatial'
 import { mapKeyCode, type RemotePlatform } from '../../keys/remoteKeys'
 import type { SecureFetchInit } from '../../platform/types'
@@ -19,6 +19,7 @@ import {
   focusIdForShow,
   focusIdForTab,
   initialHomePosterFocusId,
+  resolveFocusedId,
 } from './homeFocus'
 import { buildHomeFocusRects, parsePosterFocusId } from './homeFocusNodes'
 import { navigationTargetForContinue, type HomeNavigationTarget } from './homeNavigation'
@@ -47,6 +48,15 @@ const shellStyle: CSSProperties = {
   color: plixColors.textPrimary,
   fontFamily: 'system-ui, sans-serif',
   overflow: 'hidden',
+  display: 'flex',
+  flexDirection: 'column',
+}
+
+const scrollAreaStyle: CSSProperties = {
+  flex: 1,
+  minHeight: 0,
+  overflowY: 'auto',
+  overflowX: 'hidden',
 }
 
 function remoteKeyPlatform(): RemotePlatform {
@@ -71,45 +81,7 @@ function pickInitialFocusId(
   return focusIdForTab(browseTab)
 }
 
-function homeFocusScopeKey(
-  browseTab: HomeTab,
-  continueWatching: ContinueWatchingItemDto[],
-  movies: MovieDto[],
-  shows: ShowDto[],
-): string {
-  const cw = continueWatching.map((item) => item.mediaId).join(',')
-  const mv = movies.map((movie) => movie.id).join(',')
-  const sh = shows.map((show) => show.id).join(',')
-  return `${browseTab}|${cw}|${mv}|${sh}`
-}
-
-export function HomeScreen(props: HomeScreenProps) {
-  const focusScopeKey = homeFocusScopeKey(
-    props.browseTab,
-    props.continueWatching,
-    props.movies,
-    props.shows,
-  )
-  const initialFocusId = pickInitialFocusId(
-    props.browseTab,
-    props.continueWatching,
-    props.movies,
-    props.shows,
-  )
-  return (
-    <HomeScreenBody
-      key={focusScopeKey}
-      initialFocusId={initialFocusId}
-      {...props}
-    />
-  )
-}
-
-type HomeScreenBodyProps = HomeScreenProps & {
-  initialFocusId: string
-}
-
-function HomeScreenBody({
+export function HomeScreen({
   browseTab,
   onBrowseTabChange,
   movies,
@@ -120,14 +92,52 @@ function HomeScreenBody({
   secureFetch,
   statusMessage,
   onNavigate,
-  initialFocusId,
-}: HomeScreenBodyProps) {
+}: HomeScreenProps) {
+  const scrollRef = useRef<HTMLDivElement>(null)
   const movieYearById = useMemo(
     () => Object.fromEntries(movies.map((movie) => [movie.id, movie.year])),
     [movies],
   )
 
-  const [focusedId, setFocusedId] = useState(initialFocusId)
+  const focusNodes = useMemo(
+    () =>
+      buildHomeFocusRects({
+        browseTab,
+        continueWatching,
+        movies,
+        shows,
+      }),
+    [browseTab, continueWatching, movies, shows],
+  )
+
+  const [focusedId, setFocusedId] = useState(() =>
+    pickInitialFocusId(browseTab, continueWatching, movies, shows),
+  )
+
+  const activeFocusId = useMemo(
+    () =>
+      resolveFocusedId(
+        focusNodes,
+        focusedId,
+        browseTab,
+        continueWatching,
+        movies,
+        shows,
+      ),
+    [focusNodes, focusedId, browseTab, continueWatching, movies, shows],
+  )
+
+  useEffect(() => {
+    const root = scrollRef.current
+    if (root == null) {
+      return
+    }
+    const selector = `[data-focus-id="${CSS.escape(activeFocusId)}"]`
+    const focusedEl = root.querySelector(selector)
+    if (focusedEl instanceof HTMLElement) {
+      focusedEl.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+    }
+  }, [activeFocusId])
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -137,22 +147,16 @@ function HomeScreenBody({
         return
       }
       event.preventDefault()
-      const nodes = buildHomeFocusRects({
-        browseTab,
-        continueWatching,
-        movies,
-        shows,
-      })
       if (mapped.action === 'enter') {
-        if (focusedId.startsWith('tab:')) {
-          const tab = focusedId.slice('tab:'.length) as HomeTab
+        if (activeFocusId.startsWith('tab:')) {
+          const tab = activeFocusId.slice('tab:'.length) as HomeTab
           onBrowseTabChange(tab)
           if (tab === 'settings') {
             onNavigate({ kind: 'settings' })
           }
           return
         }
-        const poster = parsePosterFocusId(focusedId)
+        const poster = parsePosterFocusId(activeFocusId)
         if (poster == null) {
           return
         }
@@ -176,7 +180,7 @@ function HomeScreenBody({
         mapped.action === 'up' ||
         mapped.action === 'down'
       ) {
-        const next = findNextFocus(nodes, focusedId, mapped.action)
+        const next = findNextFocus(focusNodes, activeFocusId, mapped.action)
         if (next) {
           setFocusedId(next)
         }
@@ -187,13 +191,11 @@ function HomeScreenBody({
       window.removeEventListener('keydown', onKeyDown)
     }
   }, [
-    browseTab,
+    activeFocusId,
     continueWatching,
-    focusedId,
-    movies,
+    focusNodes,
     onBrowseTabChange,
     onNavigate,
-    shows,
   ])
 
   const handleSelectTab = (tab: HomeTab) => {
@@ -250,7 +252,7 @@ function HomeScreenBody({
     <main style={shellStyle} data-testid="web-tv-home-shell">
       <HomeTopTabs
         selectedTab={browseTab}
-        focusedId={focusedId}
+        focusedId={activeFocusId}
         onSelectTab={handleSelectTab}
       />
       {statusMessage != null && statusMessage.length > 0 ? (
@@ -258,56 +260,58 @@ function HomeScreenBody({
           {statusMessage}
         </p>
       ) : null}
-      {browseTab === 'home' ? (
-        <div data-testid="home-browse-panel">
-          {emptyLibrary ? (
-            <p data-testid="home-empty" style={{ fontSize: 22 }}>
-              No movies or shows in library
-            </p>
-          ) : null}
-          <MediaRow
-            title="Continue watching"
-            items={continueItems}
-            focusedId={focusedId}
-            secureFetch={secureFetch}
-          />
-          <MediaRow
+      <div ref={scrollRef} style={scrollAreaStyle} data-testid="home-scroll-area">
+        {browseTab === 'home' ? (
+          <div data-testid="home-browse-panel">
+            {emptyLibrary ? (
+              <p data-testid="home-empty" style={{ fontSize: 22 }}>
+                No movies or shows in library
+              </p>
+            ) : null}
+            <MediaRow
+              title="Continue watching"
+              items={continueItems}
+              focusedId={activeFocusId}
+              secureFetch={secureFetch}
+            />
+            <MediaRow
+              title={`Movies · ${movies.length}`}
+              items={movieItems(movies)}
+              focusedId={activeFocusId}
+              secureFetch={secureFetch}
+            />
+            <MediaRow
+              title={`TV Shows · ${shows.length}`}
+              items={showItems(shows)}
+              focusedId={activeFocusId}
+              secureFetch={secureFetch}
+            />
+          </div>
+        ) : null}
+        {browseTab === 'movies' ? (
+          <PosterGrid
             title={`Movies · ${movies.length}`}
             items={movieItems(movies)}
-            focusedId={focusedId}
+            focusedId={activeFocusId}
             secureFetch={secureFetch}
+            emptyMessage="No movies in library"
           />
-          <MediaRow
+        ) : null}
+        {browseTab === 'tvShows' ? (
+          <PosterGrid
             title={`TV Shows · ${shows.length}`}
             items={showItems(shows)}
-            focusedId={focusedId}
+            focusedId={activeFocusId}
             secureFetch={secureFetch}
+            emptyMessage="No TV shows in library"
           />
-        </div>
-      ) : null}
-      {browseTab === 'movies' ? (
-        <PosterGrid
-          title={`Movies · ${movies.length}`}
-          items={movieItems(movies)}
-          focusedId={focusedId}
-          secureFetch={secureFetch}
-          emptyMessage="No movies in library"
-        />
-      ) : null}
-      {browseTab === 'tvShows' ? (
-        <PosterGrid
-          title={`TV Shows · ${shows.length}`}
-          items={showItems(shows)}
-          focusedId={focusedId}
-          secureFetch={secureFetch}
-          emptyMessage="No TV shows in library"
-        />
-      ) : null}
-      {browseTab === 'settings' ? (
-        <p data-testid="home-settings-hint" style={{ fontSize: 20 }}>
-          {homeTabLabel('settings')} opens in a later screen; navigation hook is wired.
-        </p>
-      ) : null}
+        ) : null}
+        {browseTab === 'settings' ? (
+          <p data-testid="home-settings-hint" style={{ fontSize: 20 }}>
+            {homeTabLabel('settings')} opens in a later screen; navigation hook is wired.
+          </p>
+        ) : null}
+      </div>
     </main>
   )
 }

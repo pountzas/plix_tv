@@ -1,5 +1,11 @@
 import type { ContinueWatchingItemDto } from '@plix/api'
 
+function joinSubtitleParts(parts: (string | null | undefined)[]): string {
+  return parts
+    .filter((part) => part != null && part.length > 0)
+    .join(' · ')
+}
+
 export function continueWatchingCardTitle(item: ContinueWatchingItemDto): string {
   if (item.mediaKind === 'episode' && item.showTitle != null) {
     const code =
@@ -17,17 +23,20 @@ export function continueWatchingCardSubtitle(
 ): string {
   if (item.mediaKind === 'episode') {
     const titlePart =
-      item.title.trim().length > 0 ? ` · '${item.title}'` : ''
+      item.title.trim().length > 0 ? `'${item.title}'` : null
     const left = continueWatchingTimeLeftMs(item.positionMs, item.durationMs ?? null)
-    const timePart = left != null ? ` · ${formatPlaybackClock(left)} left` : ''
-    return titlePart + timePart
+    const timePart = left != null ? `${formatPlaybackClock(left)} left` : null
+    return joinSubtitleParts([titlePart, timePart])
   }
   const year = movieYearById[item.mediaId]
-  const yearPart = year != null ? ` · ${year}` : ''
-  return `${yearPart} · resume ${formatPlaybackClock(item.positionMs)}`
+  const yearPart = year != null ? String(year) : null
+  return joinSubtitleParts([
+    yearPart,
+    `resume ${formatPlaybackClock(item.positionMs)}`,
+  ])
 }
 
-export function continueWatchingTimeLeftMs(
+function continueWatchingTimeLeftMs(
   positionMs: number,
   durationMs: number | null,
 ): number | null {

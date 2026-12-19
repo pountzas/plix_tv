@@ -24,6 +24,8 @@ export type PosterTileProps = {
 const buttonStyle = (focused: boolean): CSSProperties => ({
   display: 'inline-block',
   verticalAlign: 'top',
+  flexShrink: 0,
+  boxSizing: 'border-box',
   marginRight: plixSpacing.md,
   marginBottom: plixSpacing.md,
   padding: 0,
