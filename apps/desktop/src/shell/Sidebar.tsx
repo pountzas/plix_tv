@@ -102,6 +102,11 @@ export function Sidebar({ client, baseUrl }: SidebarProps) {
     refetchInterval: 30_000,
   })
 
+  const libraries = librariesQuery.data ?? []
+  const showTvShowsBrowse =
+    !librariesQuery.isFetched ||
+    libraries.some((library) => library.kind === 'tv' && !library.hidden)
+
   const items: NavItem[] = [
     {
       id: 'movies',
@@ -109,12 +114,16 @@ export function Sidebar({ client, baseUrl }: SidebarProps) {
       section: 'browse',
       count: moviesQuery.data?.length ?? 0,
     },
-    {
-      id: 'tv-shows',
-      label: 'TV Shows',
-      section: 'browse',
-      count: showsQuery.data?.length ?? 0,
-    },
+    ...(showTvShowsBrowse
+      ? [
+          {
+            id: 'tv-shows' as const,
+            label: 'TV Shows',
+            section: 'browse' as const,
+            count: showsQuery.data?.length ?? 0,
+          },
+        ]
+      : []),
     {
       id: 'memories',
       label: 'Memories',

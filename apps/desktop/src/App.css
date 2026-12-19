@@ -139,6 +139,20 @@ html.player-active .app-view[aria-label='Player'] {
   color: var(--color-accent);
 }
 
+.library-card--hidden .library-card__hidden-label {
+  margin: var(--space-2) 0 0;
+  font-size: 0.875rem;
+  color: var(--color-text-muted);
+}
+
+.library-card__visibility {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-2);
+  min-width: 2.5rem;
+}
+
 .library-add-panel {
   padding: var(--space-4);
   border: 1px solid var(--color-border);
