@@ -10,6 +10,14 @@ const sampleLibraries: LibraryDto[] = [
     name: 'Films',
     kind: 'movies',
     path: 'D:\\Media\\Movies',
+    hidden: false,
+  },
+  {
+    id: 'lib-series',
+    name: 'Series',
+    kind: 'tv',
+    path: 'D:\\Media\\TV',
+    hidden: true,
   },
 ]
 
@@ -50,6 +58,7 @@ function baseClient(overrides: Partial<PlixClient> = {}): PlixClient {
     getShowWatchProviders: vi
       .fn()
       .mockResolvedValue({ region: 'GR', providers: [] }),
+    patchLibrary: vi.fn(),
     ...overrides,
   }
 }
@@ -141,6 +150,85 @@ describe('LibrariesView', () => {
       'Music',
       'Memories',
     ])
+  })
+
+  it('shows hidden libraries dimmed with Hidden from browse', async () => {
+    renderLibrariesView(baseClient())
+
+    const seriesCard = await screen.findByRole('listitem', {
+      name: /Series, TV shows/,
+    })
+    expect(seriesCard).toHaveClass('library-card--hidden')
+    expect(within(seriesCard).getByText('Hidden from browse')).toBeInTheDocument()
+  })
+
+  it('toggles visibility from the eye control and refreshes browse queries', async () => {
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+    })
+    const invalidateSpy = vi.spyOn(queryClient, 'invalidateQueries')
+    const patchLibrary = vi.fn().mockResolvedValue({
+      ...sampleLibraries[0],
+      hidden: true,
+    })
+    const client = baseClient({ patchLibrary })
+    render(
+      <QueryClientProvider client={queryClient}>
+        <LibrariesView client={client} />
+      </QueryClientProvider>,
+    )
+
+    await screen.findByText('Films')
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Hide Films from browse' }),
+    )
+
+    await waitFor(() => {
+      expect(patchLibrary).toHaveBeenCalledWith('lib-films', { hidden: true })
+    })
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['libraries'] })
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['movies'] })
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['shows'] })
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['tracks'] })
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['memories'] })
+    expect(invalidateSpy).toHaveBeenCalledWith({
+      queryKey: ['continue-watching'],
+    })
+  })
+
+  it('unhides a hidden library from the eye control', async () => {
+    const patchLibrary = vi.fn().mockResolvedValue({
+      ...sampleLibraries[1],
+      hidden: false,
+    })
+    const client = baseClient({ patchLibrary })
+    renderLibrariesView(client)
+
+    await screen.findByText('Series')
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Show Series in browse' }),
+    )
+
+    await waitFor(() => {
+      expect(patchLibrary).toHaveBeenCalledWith('lib-series', { hidden: false })
+    })
+  })
+
+  it('shows an alert when patchLibrary fails', async () => {
+    const patchLibrary = vi
+      .fn()
+      .mockRejectedValue(new Error('patchLibrary failed: 500'))
+    const client = baseClient({ patchLibrary })
+    renderLibrariesView(client)
+
+    await screen.findByText('Films')
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Hide Films from browse' }),
+    )
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Could not update library visibility',
+    )
   })
 
   it('shows a toast and last-scan summary after scan', async () => {

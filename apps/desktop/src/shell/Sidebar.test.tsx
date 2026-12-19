@@ -50,6 +50,7 @@ function createFakeClient(overrides: Partial<PlixClient> = {}): PlixClient {
     getShowWatchProviders: vi
       .fn()
       .mockResolvedValue({ region: 'GR', providers: [] }),
+    patchLibrary: vi.fn(),
     ...overrides,
   }
 }
@@ -86,12 +87,14 @@ describe('Sidebar', () => {
           name: 'Films',
           kind: 'movies',
           path: '/movies',
+          hidden: false,
         },
         {
           id: 'lib-2',
           name: 'Series',
           kind: 'tv',
           path: '/tv',
+          hidden: false,
         },
       ]),
       listMemories: vi.fn().mockResolvedValue(
@@ -111,6 +114,45 @@ describe('Sidebar', () => {
     expect(screen.getByRole('button', { name: 'TV Shows 2' })).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Memories 4' })).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Libraries 2' })).toBeTruthy()
+  })
+
+  it('hides TV Shows browse when every TV library is hidden', async () => {
+    const client = createFakeClient({
+      listLibraries: vi.fn().mockResolvedValue([
+        {
+          id: 'lib-films',
+          name: 'Films',
+          kind: 'movies',
+          path: '/movies',
+          hidden: false,
+        },
+        {
+          id: 'lib-series',
+          name: 'Series',
+          kind: 'tv',
+          path: '/tv',
+          hidden: true,
+        },
+      ]),
+      listShows: vi.fn().mockResolvedValue([]),
+    })
+
+    renderSidebar(client)
+
+    expect(await screen.findByRole('button', { name: /^Movies/ })).toBeTruthy()
+    await waitFor(() => {
+      expect(screen.queryByRole('button', { name: /^TV Shows/ })).toBeNull()
+    })
+  })
+
+  it('keeps TV Shows browse when the libraries query has not resolved', () => {
+    const client = createFakeClient({
+      listLibraries: vi.fn().mockImplementation(() => new Promise(() => {})),
+    })
+
+    renderSidebar(client)
+
+    expect(screen.getByRole('button', { name: /^TV Shows/ })).toBeTruthy()
   })
 
   it('settings nav item shows the Paper gear icon and keeps name Settings', async () => {
