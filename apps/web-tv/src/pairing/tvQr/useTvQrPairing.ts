@@ -28,28 +28,32 @@ type UseTvQrPairingOptions = {
 export function useTvQrPairing(options: UseTvQrPairingOptions): TvQrPairingState {
   const [mode, setMode] = useState<'qr' | 'manual'>('qr')
   const [qrPayload, setQrPayload] = useState<string | null>(null)
-  const [qrAvailable, setQrAvailable] = useState(false)
+  const [qrReady, setQrReady] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const sessionRef = useRef<{ close: () => Promise<void> } | null>(null)
 
-  const listenHost = options.tvPairListen
+  const { platform, tvPairListen: listenHost, deviceName, capabilities, onPaired } =
+    options
+  const qrActive = mode === 'qr' && listenHost !== undefined
 
   useEffect(() => {
-    if (mode !== 'qr' || listenHost === undefined) {
-      setQrAvailable(false)
-      setQrPayload(null)
+    if (mode !== 'qr') {
       return undefined
     }
-    let cancelled = false
+    const host = listenHost
+    if (host === undefined) {
+      return undefined
+    }
+    const alive = { current: true }
     const secret = randomTvPairSecret()
     const expiresAtMs = Date.now() + TV_PAIR_TTL_MS
     void (async () => {
-      const session = await listenHost.startTvPairListen({
+      const session = await host.startTvPairListen({
         secret,
         expiresAtMs,
         onPush: async (body) => {
-          if (cancelled) {
+          if (!alive.current) {
             return
           }
           setBusy(true)
@@ -58,36 +62,29 @@ export function useTvQrPairing(options: UseTvQrPairingOptions): TvQrPairingState
             await pairWithServer({
               baseUrl: body.baseUrl,
               pin: body.pin,
-              deviceName: options.deviceName,
-              secureFetch: options.platform.secureFetch,
-              storage: options.platform.storage,
-              capabilities: options.capabilities,
+              deviceName,
+              secureFetch: platform.secureFetch,
+              storage: platform.storage,
+              capabilities,
               trustOnFirstUse: true,
             })
-            if (!cancelled) {
-              options.onPaired()
-            }
+            onPaired()
           } catch (pushError) {
-            if (!cancelled) {
-              setError(
-                pushError instanceof Error ? pushError.message : 'Pairing failed',
-              )
-            }
+            setError(
+              pushError instanceof Error ? pushError.message : 'Pairing failed',
+            )
           } finally {
-            if (!cancelled) {
-              setBusy(false)
-            }
+            setBusy(false)
           }
         },
       })
-      if (cancelled) {
-        if (session) {
-          await session.close()
-        }
+      if (!alive.current) {
+        await session?.close()
         return
       }
       if (session === null) {
-        setQrAvailable(false)
+        setQrReady(false)
+        setQrPayload(null)
         setMode('manual')
         return
       }
@@ -95,34 +92,38 @@ export function useTvQrPairing(options: UseTvQrPairingOptions): TvQrPairingState
       const payload = buildTvSetupQrPayload({
         listenUrl: session.listenUrl,
         secret,
-        deviceName: options.deviceName,
+        deviceName,
       })
       setQrPayload(encodeQrPairingPayload(payload))
-      setQrAvailable(true)
+      setQrReady(true)
     })()
     return () => {
-      cancelled = true
+      alive.current = false
       const session = sessionRef.current
       sessionRef.current = null
+      setQrReady(false)
+      setQrPayload(null)
       if (session) {
         void session.close()
       }
     }
   }, [
+    capabilities,
+    deviceName,
     listenHost,
     mode,
-    options.capabilities,
-    options.deviceName,
-    options.onPaired,
-    options.platform.secureFetch,
-    options.platform.storage,
+    onPaired,
+    platform.secureFetch,
+    platform.storage,
   ])
+
+  const qrAvailable = qrActive && qrReady
 
   return useMemo(
     () => ({
       mode,
       qrAvailable,
-      qrPayload,
+      qrPayload: qrAvailable ? qrPayload : null,
       busy,
       error,
       switchToManual: () => {

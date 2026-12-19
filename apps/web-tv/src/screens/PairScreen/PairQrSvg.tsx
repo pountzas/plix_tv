@@ -27,7 +27,6 @@ export function PairQrSvg({ payload }: PairQrSvgProps) {
     <div
       data-testid="pair-qr-code"
       aria-label="Pairing QR code"
-      // eslint-disable-next-line react/no-danger -- SVG from trusted local encoder
       dangerouslySetInnerHTML={{ __html: svg }}
     />
   )
