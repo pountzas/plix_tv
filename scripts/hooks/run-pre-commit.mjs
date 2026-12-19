@@ -21,8 +21,10 @@ function readStagedPaths() {
     cwd: repoRoot,
     encoding: 'utf8',
   });
-  if (r.status !== 0) {
-    console.error('pre-commit: git diff --cached failed');
+  if (r.error || r.status !== 0) {
+    console.error(
+      `pre-commit: git diff --cached failed${r.error ? `: ${r.error.message}` : ''}`,
+    );
     process.exit(r.status ?? 1);
   }
   return r.stdout.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
