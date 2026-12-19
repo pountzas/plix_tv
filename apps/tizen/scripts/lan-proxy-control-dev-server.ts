@@ -105,10 +105,11 @@ const server = createServer((req, res) => {
           secret,
           expiresAtMs,
           host: '0.0.0.0',
-          onPush: async (push) => {
+          onPush: (push) => {
             if (tvPairActive) {
               tvPairActive = { ...tvPairActive, pending: push }
             }
+            return Promise.resolve()
           },
         })
         tvPairActive = { secret, server, pending: null }
