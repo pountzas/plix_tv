@@ -345,7 +345,9 @@ jobs:
         shell: bash
         run: |
           mkdir -p binaries
-          touch binaries/media-server-x86_64-pc-windows-msvc
+          for name in media-server ffmpeg ffprobe mpv; do
+            touch "binaries/${name}-x86_64-pc-windows-msvc.exe"
+          done
 
       - name: desktop tauri fmt (windows)
         if: >-

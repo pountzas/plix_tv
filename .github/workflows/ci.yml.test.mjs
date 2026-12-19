@@ -121,7 +121,9 @@ test('PR ci.yml runs full checks on Linux only; macOS is workflow_dispatch only'
   assert.match(yaml, /deploy-landing\.yml\.test\.mjs/)
   assert.match(yaml, /apps\/landing/)
 
-  assert.doesNotMatch(yaml, /ffmpeg/i)
+  const windowsDesktop = jobBlock(yaml, 'test-windows-desktop-rust')
+  assert.doesNotMatch(linux, /ffmpeg/i)
+  assert.match(windowsDesktop, /ffmpeg/)
   assert.doesNotMatch(yaml, /tauri build/)
   assert.doesNotMatch(yaml, /\bsecrets\./)
 })
