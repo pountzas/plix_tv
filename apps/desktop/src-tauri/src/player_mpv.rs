@@ -199,7 +199,7 @@ impl MpvPlayer {
         });
         let deadline = Instant::now() + IPC_CONNECT_TIMEOUT;
         let result = loop {
-            match connect_ipc(&self.ipc_path, Arc::clone(&self.line_handler)) {
+            match connect_ipc(&self.ipc_path, &self.line_handler) {
                 Ok(ipc) => break Ok(ipc),
                 Err(err) => {
                     if !self.is_running()? {
@@ -325,7 +325,7 @@ impl MpvPlayer {
 }
 
 #[allow(clippy::needless_return)]
-fn connect_ipc(path: &str, on_line: LineHandler) -> std::io::Result<IpcClient> {
+fn connect_ipc(path: &str, on_line: &LineHandler) -> std::io::Result<IpcClient> {
     let stop_drain = Arc::new(AtomicBool::new(false));
     #[cfg(unix)]
     {
@@ -345,7 +345,11 @@ fn connect_ipc(path: &str, on_line: LineHandler) -> std::io::Result<IpcClient> {
                 .write(true)
                 .open(path)?,
         ));
-        spawn_windows_drain(Arc::clone(&file), Arc::clone(&stop_drain), on_line);
+        spawn_windows_drain(
+            Arc::clone(&file),
+            Arc::clone(&stop_drain),
+            Arc::clone(on_line),
+        );
         Ok(IpcClient {
             write: Box::new(LockedFile { file }),
             stop_drain,

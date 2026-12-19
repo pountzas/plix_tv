@@ -160,7 +160,9 @@ pub use win32::VideoEmbedSurface;
 #[cfg(not(windows))]
 pub struct VideoEmbedSurface;
 
+// Method signatures mirror the Windows impl so callers stay platform-agnostic.
 #[cfg(not(windows))]
+#[allow(clippy::unused_self)]
 impl VideoEmbedSurface {
     pub fn attach(_host_hwnd: isize) -> Result<Self, String> {
         Err("embedded mpv video is not supported on this platform yet".into())
