@@ -222,6 +222,84 @@ pub async fn episode_has_media_file(pool: &SqlitePool, episode_id: &str) -> Resu
     Ok(row.is_some())
 }
 
+pub async fn episode_has_visible_media_file(
+    pool: &SqlitePool,
+    episode_id: &str,
+) -> Result<bool, DbError> {
+    let row: Option<(i64,)> = sqlx::query_as(
+        "SELECT 1 FROM media_files mf
+         INNER JOIN libraries l ON l.id = mf.library_id AND l.hidden = 0
+         WHERE mf.episode_id = $1
+         LIMIT 1",
+    )
+    .bind(episode_id)
+    .fetch_optional(pool)
+    .await?;
+    Ok(row.is_some())
+}
+
+pub async fn list_movies_for_library(
+    pool: &SqlitePool,
+    library_id: &str,
+) -> Result<Vec<MovieRecord>, DbError> {
+    let rows: Vec<MovieRow> =
+        sqlx::query_as("SELECT id, library_id, title, year, tmdb_id FROM movies WHERE library_id = $1 ORDER BY title")
+            .bind(library_id)
+            .fetch_all(pool)
+            .await?;
+
+    Ok(rows
+        .into_iter()
+        .map(|(id, library_id, title, year, tmdb_id)| MovieRecord {
+            id,
+            library_id,
+            title,
+            year,
+            tmdb_id,
+        })
+        .collect())
+}
+
+pub async fn list_shows_for_library(
+    pool: &SqlitePool,
+    library_id: &str,
+) -> Result<Vec<ShowRecord>, DbError> {
+    let rows: Vec<(String, String, String, Option<i32>)> = sqlx::query_as(
+        "SELECT id, library_id, title, tmdb_id FROM shows WHERE library_id = $1 ORDER BY title, id",
+    )
+    .bind(library_id)
+    .fetch_all(pool)
+    .await?;
+
+    Ok(rows
+        .into_iter()
+        .map(|(id, library_id, title, tmdb_id)| ShowRecord {
+            id,
+            library_id,
+            title,
+            tmdb_id,
+        })
+        .collect())
+}
+
+pub async fn get_show_in_library(
+    pool: &SqlitePool,
+    id: &str,
+) -> Result<Option<ShowRecord>, DbError> {
+    let row: Option<(String, String, String, Option<i32>)> =
+        sqlx::query_as("SELECT id, library_id, title, tmdb_id FROM shows WHERE id = $1")
+            .bind(id)
+            .fetch_optional(pool)
+            .await?;
+
+    Ok(row.map(|(id, library_id, title, tmdb_id)| ShowRecord {
+        id,
+        library_id,
+        title,
+        tmdb_id,
+    }))
+}
+
 pub async fn upsert_show_tree(
     pool: &SqlitePool,
     show: &ShowRecord,
