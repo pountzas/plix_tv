@@ -39,6 +39,7 @@ async fn test_state_lan() -> AppState {
 }
 
 struct PairedDevice {
+    id: String,
     token: String,
 }
 
@@ -71,6 +72,7 @@ where
         serde_json::from_slice(&response.into_body().collect().await.unwrap().to_bytes())
             .expect("pair json");
     PairedDevice {
+        id: body["deviceId"].as_str().expect("device id").to_string(),
         token: body["token"].as_str().expect("token").to_string(),
     }
 }
@@ -320,4 +322,131 @@ async fn polling_tv_counts_as_connected_for_targeted_session() {
         .await
         .unwrap();
     assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
+}
+
+#[tokio::test]
+async fn post_media_access_on_loopback_without_bearer_is_unauthorized() {
+    let state = test_state_lan().await;
+    let response = app(state)
+        .oneshot(local(
+            Request::builder()
+                .method("POST")
+                .uri("/api/media-access")
+                .body(Body::empty())
+                .unwrap(),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+}
+
+#[tokio::test]
+async fn events_poll_with_own_access_ticket_is_ok() {
+    let state = test_state_lan().await;
+    let mut service = app(state.clone()).into_service();
+    let tv = pair_device(&mut service, &state, "Living room").await;
+    let (_, access) = issue_ticket(&mut service, &tv.token).await;
+    let ticket = access["ticket"].as_str().expect("ticket");
+
+    let response = ServiceExt::<Request<Body>>::ready(&mut service)
+        .await
+        .unwrap()
+        .call(lan_peer(
+            Request::builder()
+                .uri(format!(
+                    "/api/devices/{}/events/poll?accessTicket={ticket}",
+                    tv.id
+                ))
+                .body(Body::empty())
+                .unwrap(),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+}
+
+#[tokio::test]
+async fn events_poll_with_other_device_access_ticket_is_forbidden() {
+    let state = test_state_lan().await;
+    let mut service = app(state.clone()).into_service();
+    let tv1 = pair_device(&mut service, &state, "Bedroom").await;
+    let tv2 = pair_device(&mut service, &state, "Kitchen").await;
+    let (_, access) = issue_ticket(&mut service, &tv1.token).await;
+    let ticket = access["ticket"].as_str().expect("ticket");
+
+    let response = ServiceExt::<Request<Body>>::ready(&mut service)
+        .await
+        .unwrap()
+        .call(lan_peer(
+            Request::builder()
+                .uri(format!(
+                    "/api/devices/{}/events/poll?accessTicket={ticket}",
+                    tv2.id
+                ))
+                .body(Body::empty())
+                .unwrap(),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::FORBIDDEN);
+}
+
+#[tokio::test]
+async fn access_ticket_on_non_ticketed_route_is_unauthorized() {
+    let state = test_state_lan().await;
+    let mut service = app(state.clone()).into_service();
+    let tv = pair_device(&mut service, &state, "Living room").await;
+    let (_, access) = issue_ticket(&mut service, &tv.token).await;
+    let ticket = access["ticket"].as_str().expect("ticket");
+
+    let response = ServiceExt::<Request<Body>>::ready(&mut service)
+        .await
+        .unwrap()
+        .call(lan_peer(
+            Request::builder()
+                .uri(format!("/api/movies?accessTicket={ticket}"))
+                .body(Body::empty())
+                .unwrap(),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+}
+
+#[tokio::test]
+async fn unpair_revokes_issued_media_access_ticket() {
+    let state = test_state_lan().await;
+    state.posters.insert("poster-1", FAKE_JPEG.to_vec());
+    let mut service = app(state.clone()).into_service();
+    let tv = pair_device(&mut service, &state, "Living room").await;
+    let (_, access) = issue_ticket(&mut service, &tv.token).await;
+    let ticket = access["ticket"].as_str().expect("ticket").to_string();
+
+    let delete = ServiceExt::<Request<Body>>::ready(&mut service)
+        .await
+        .unwrap()
+        .call(lan_peer(
+            Request::builder()
+                .method("DELETE")
+                .uri(format!("/api/devices/{}", tv.id))
+                .header("authorization", format!("Bearer {}", tv.token))
+                .body(Body::empty())
+                .unwrap(),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(delete.status(), StatusCode::NO_CONTENT);
+
+    let response = ServiceExt::<Request<Body>>::ready(&mut service)
+        .await
+        .unwrap()
+        .call(lan_peer(
+            Request::builder()
+                .uri(format!("/images/poster-1?accessTicket={ticket}"))
+                .body(Body::empty())
+                .unwrap(),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
 }

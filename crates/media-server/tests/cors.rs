@@ -213,6 +213,33 @@ async fn lan_on_preflight_allows_range_request_header() {
 }
 
 #[tokio::test]
+async fn lan_on_preflight_allows_accept_request_header() {
+    let state = test_state(true).await;
+    let mut app = app(state).into_service();
+
+    let response = ServiceExt::<Request<Body>>::ready(&mut app)
+        .await
+        .unwrap()
+        .call(options_preflight_with_request_header(
+            "http://tv.example",
+            "accept",
+        ))
+        .await
+        .unwrap();
+
+    assert_eq!(response.status(), StatusCode::OK);
+    let allow_headers = response
+        .headers()
+        .get(header::ACCESS_CONTROL_ALLOW_HEADERS)
+        .and_then(|value| value.to_str().ok())
+        .unwrap_or("");
+    assert!(
+        allow_headers.to_ascii_lowercase().contains("accept"),
+        "ACAH should allow Accept, got: {allow_headers}"
+    );
+}
+
+#[tokio::test]
 async fn lan_on_foreign_origin_with_bearer_still_gets_cors() {
     let state = test_state(true).await;
     *state.pairing_pin.lock().expect("pin lock") = Some(PairingPin {
