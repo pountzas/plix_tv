@@ -46,8 +46,8 @@ impl MediaTicketStore {
 
     pub fn issue(&self, device_id: &str) -> (String, String) {
         let ticket = Uuid::new_v4().to_string();
-        let expires_at =
-            OffsetDateTime::now_utc() + time::Duration::seconds(i64::try_from(self.ttl.as_secs()).unwrap_or(0));
+        let expires_at = OffsetDateTime::now_utc()
+            + time::Duration::seconds(i64::try_from(self.ttl.as_secs()).unwrap_or(0));
         let expires_at_unix = expires_at.unix_timestamp();
         let expires_at_rfc3339 = expires_at
             .format(&time::format_description::well_known::Rfc3339)

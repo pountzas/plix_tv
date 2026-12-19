@@ -150,8 +150,7 @@ fn bearer_token_from_request(req: &Request) -> Option<String> {
         .headers()
         .get(header::AUTHORIZATION)
         .and_then(|v| v.to_str().ok())?;
-    auth.strip_prefix("Bearer ")
-        .map(str::to_string)
+    auth.strip_prefix("Bearer ").map(str::to_string)
 }
 
 pub async fn require_bearer_or_media_ticket(

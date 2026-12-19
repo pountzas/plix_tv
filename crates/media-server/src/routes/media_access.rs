@@ -18,8 +18,5 @@ pub async fn post_media_access(
     Extension(bearer): Extension<BearerDevice>,
 ) -> Result<Json<MediaAccessResponse>, StatusCode> {
     let (ticket, expires_at) = state.media_tickets.issue(&bearer.id);
-    Ok(Json(MediaAccessResponse {
-        ticket,
-        expires_at,
-    }))
+    Ok(Json(MediaAccessResponse { ticket, expires_at }))
 }

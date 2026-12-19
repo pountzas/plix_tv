@@ -5,8 +5,8 @@ use axum::body::Body;
 use axum::http::{Request, StatusCode};
 use axum::response::Response;
 use http_body_util::BodyExt;
-use media_core::{DeviceEvent, DeviceKind, PairingPin};
 use media_core::LibraryKind;
+use media_core::{DeviceEvent, DeviceKind, PairingPin};
 use media_db::{insert_device, insert_library, DeviceRecord, LibraryRecord};
 use media_server::{app, AppState, DeviceHub};
 use sqlx::sqlite::{SqliteConnectOptions, SqlitePool};
@@ -54,18 +54,16 @@ where
     let response = ServiceExt::<Request<Body>>::ready(&mut *service)
         .await
         .expect("pairing ready")
-        .call(
-            lan_peer(
-                Request::builder()
-                    .method("POST")
-                    .uri("/api/pairing/complete")
-                    .header("content-type", "application/json")
-                    .body(Body::from(format!(
-                        r#"{{"pin":"123456","deviceName":"{name}","deviceKind":"tv"}}"#
-                    )))
-                    .unwrap(),
-            ),
-        )
+        .call(lan_peer(
+            Request::builder()
+                .method("POST")
+                .uri("/api/pairing/complete")
+                .header("content-type", "application/json")
+                .body(Body::from(format!(
+                    r#"{{"pin":"123456","deviceName":"{name}","deviceKind":"tv"}}"#
+                )))
+                .unwrap(),
+        ))
         .await
         .expect("pairing response");
     assert_eq!(response.status(), StatusCode::OK);
@@ -77,10 +75,7 @@ where
     }
 }
 
-async fn issue_ticket<S>(
-    service: &mut S,
-    token: &str,
-) -> (StatusCode, serde_json::Value)
+async fn issue_ticket<S>(service: &mut S, token: &str) -> (StatusCode, serde_json::Value)
 where
     S: Service<Request<Body>, Response = Response, Error = Infallible> + Send,
     S::Future: Send,

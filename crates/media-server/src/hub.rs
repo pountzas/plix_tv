@@ -90,9 +90,7 @@ impl DeviceHub {
     pub async fn send(&self, device_id: &str, event: DeviceEvent) -> Result<(), HubError> {
         let tx = {
             let mut devices = self.devices.lock().expect("device hub lock");
-            let slot = devices
-                .get_mut(device_id)
-                .ok_or(HubError::NotConnected)?;
+            let slot = devices.get_mut(device_id).ok_or(HubError::NotConnected)?;
             if !self.slot_connected(slot) {
                 return Err(HubError::NotConnected);
             }
