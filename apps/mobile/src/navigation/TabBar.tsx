@@ -76,6 +76,7 @@ function TabIcon({ tab, color }: TabIconProps) {
     </Svg>
   )
 }
+/* eslint-enable @typescript-eslint/no-deprecated */
 
 export function TabBar({ activeTab, onSelectTab }: TabBarProps) {
   const insets = useSafeAreaInsets()
