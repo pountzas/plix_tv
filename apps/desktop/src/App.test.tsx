@@ -59,6 +59,7 @@ function createFakeClient(overrides: Partial<PlixClient> = {}): PlixClient {
     getShowWatchProviders: vi
       .fn()
       .mockResolvedValue({ region: 'GR', providers: [] }),
+    patchLibrary: vi.fn(),
     ...overrides,
   }
 }
@@ -105,6 +106,7 @@ describe('browse and play UI', () => {
           name: input.name,
           kind: input.kind,
           path: input.path,
+          hidden: false,
         }
         libraries.push(library)
         return library
@@ -136,6 +138,7 @@ describe('browse and play UI', () => {
       name: 'Songs',
       kind: 'music',
       path: '/music',
+      hidden: false,
     })
     const client = createFakeClient({
       listLibraries: vi.fn().mockResolvedValue([]),
@@ -287,6 +290,7 @@ describe('browse and play UI', () => {
           name: 'Films',
           kind: 'movies',
           path: '/movies',
+          hidden: false,
         },
       ]),
       scanLibrary,
@@ -313,6 +317,7 @@ describe('browse and play UI', () => {
           name: 'Films',
           kind: 'movies',
           path: 'C:\\Media\\Movies',
+          hidden: false,
         },
       ]),
       listMovies: vi.fn().mockResolvedValue([
@@ -796,6 +801,15 @@ describe('browse and play UI', () => {
 
   it('opens the TV Shows browse grid from the sidebar', async () => {
     const client = createFakeClient({
+      listLibraries: vi.fn().mockResolvedValue([
+        {
+          id: 'lib-tv',
+          name: 'Series',
+          kind: 'tv',
+          path: '/tv',
+          hidden: false,
+        },
+      ]),
       listShows: vi.fn().mockResolvedValue([
         {
           id: 'show-bear',

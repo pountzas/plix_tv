@@ -144,11 +144,25 @@ jobs:
         if: env.RUN_ANDROID == 'true' || (steps.scope.outputs.code == 'true' && steps.changes.outputs.android == 'true')
         run: bash ./gradlew :plix-pinned-http:testDebugUnitTest :android-tv:testDebugUnitTest
 
+      - name: npm ci mobile
+        if: env.RUN_RUST == 'true' || steps.scope.outputs.code == 'true'
+        working-directory: apps/mobile
+        run: npm ci
+
+      - name: expo doctor mobile
+        if: env.RUN_RUST == 'true' || steps.scope.outputs.code == 'true'
+        working-directory: apps/mobile
+        run: npx expo-doctor
+
+      - name: expo install check mobile
+        if: env.RUN_RUST == 'true' || steps.scope.outputs.code == 'true'
+        working-directory: apps/mobile
+        run: npx expo install --check
+
       - name: npm test mobile
         if: env.RUN_RUST == 'true' || steps.scope.outputs.code == 'true'
         working-directory: apps/mobile
         run: |
-          npm ci
           npm run typecheck
           npm run lint
           npm test
