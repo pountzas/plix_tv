@@ -23,7 +23,7 @@ struct AppPlayer(Mutex<MpvPlayer>);
 
 struct AppVideoSurface(Mutex<Option<VideoEmbedSurface>>);
 
-#[derive(serde::Deserialize)]
+#[derive(Clone, Copy, serde::Deserialize)]
 struct PlayerBounds {
     x: i32,
     y: i32,
@@ -123,7 +123,7 @@ fn wire_player_mpv_events(app: &tauri::AppHandle) {
 }
 
 fn with_player(
-    state: tauri::State<'_, AppPlayer>,
+    state: &tauri::State<'_, AppPlayer>,
     action: impl FnOnce(&mut MpvPlayer) -> Result<(), PlayerError>,
 ) -> Result<(), String> {
     let mut player = state
@@ -140,7 +140,7 @@ async fn player_load(
     start_ms: Option<u64>,
 ) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || {
-        with_player(app.state::<AppPlayer>(), |player| {
+        with_player(&app.state::<AppPlayer>(), |player| {
             player.load_with_start(&url, start_ms)
         })
     })
@@ -151,7 +151,7 @@ async fn player_load(
 #[tauri::command]
 async fn player_pause(app: tauri::AppHandle) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || {
-        with_player(app.state::<AppPlayer>(), |player| player.pause())
+        with_player(&app.state::<AppPlayer>(), player::MediaPlayer::pause)
     })
     .await
     .map_err(|err| format!("player task failed: {err}"))?
@@ -160,7 +160,7 @@ async fn player_pause(app: tauri::AppHandle) -> Result<(), String> {
 #[tauri::command]
 async fn player_resume(app: tauri::AppHandle) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || {
-        with_player(app.state::<AppPlayer>(), |player| player.resume())
+        with_player(&app.state::<AppPlayer>(), player::MediaPlayer::resume)
     })
     .await
     .map_err(|err| format!("player task failed: {err}"))?
@@ -176,7 +176,7 @@ async fn player_set_bounds(app: tauri::AppHandle, bounds: PlayerBounds) -> Resul
 
     let app_for_player = app.clone();
     tauri::async_runtime::spawn_blocking(move || {
-        with_player(app_for_player.state::<AppPlayer>(), |player| {
+        with_player(&app_for_player.state::<AppPlayer>(), |player| {
             player.set_embed_wid(Some(wid));
             Ok(())
         })
@@ -192,7 +192,7 @@ async fn player_stop(app: tauri::AppHandle) -> Result<(), String> {
 
     let app_for_player = app.clone();
     let stop = tauri::async_runtime::spawn_blocking(move || {
-        with_player(app_for_player.state::<AppPlayer>(), |player| {
+        with_player(&app_for_player.state::<AppPlayer>(), |player| {
             player.stop_playback()
         })
     })
@@ -205,7 +205,7 @@ async fn player_stop(app: tauri::AppHandle) -> Result<(), String> {
 #[tauri::command]
 async fn player_set_audio(app: tauri::AppHandle, track_id: i64) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || {
-        with_player(app.state::<AppPlayer>(), |player| {
+        with_player(&app.state::<AppPlayer>(), |player| {
             player.set_audio_track(track_id)
         })
     })
@@ -216,7 +216,7 @@ async fn player_set_audio(app: tauri::AppHandle, track_id: i64) -> Result<(), St
 #[tauri::command]
 async fn player_set_subtitle(app: tauri::AppHandle, track_id: Option<i64>) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || {
-        with_player(app.state::<AppPlayer>(), |player| {
+        with_player(&app.state::<AppPlayer>(), |player| {
             player.set_subtitle_track(track_id)
         })
     })
@@ -227,7 +227,7 @@ async fn player_set_subtitle(app: tauri::AppHandle, track_id: Option<i64>) -> Re
 #[tauri::command]
 async fn player_seek(app: tauri::AppHandle, position_ms: u64) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || {
-        with_player(app.state::<AppPlayer>(), |player| {
+        with_player(&app.state::<AppPlayer>(), |player| {
             player.seek_ms(position_ms)
         })
     })
@@ -292,10 +292,12 @@ fn open_path_in_file_manager(path: &std::path::Path) -> Result<(), String> {
         return Ok(());
     }
     #[allow(unreachable_code)]
+    // Earlier `cfg` branches return; this Err is only for unsupported targets.
     Err("open folder is not supported on this platform".to_string())
 }
 
 #[tauri::command]
+#[allow(clippy::needless_pass_by_value)] // `#[tauri::command]` requires owned `AppHandle`.
 fn get_app_paths(app: tauri::AppHandle) -> Result<AppPaths, String> {
     let app_data = app.path().app_data_dir().map_err(|e| e.to_string())?;
     let log_dir = app.path().app_log_dir().map_err(|e| e.to_string())?;
@@ -303,6 +305,7 @@ fn get_app_paths(app: tauri::AppHandle) -> Result<AppPaths, String> {
 }
 
 #[tauri::command]
+#[allow(clippy::needless_pass_by_value)] // `#[tauri::command]` requires owned `AppHandle`.
 fn get_desktop_app_version(app: tauri::AppHandle) -> String {
     app.package_info().version.to_string()
 }
@@ -313,6 +316,7 @@ fn is_tmdb_api_key_configured() -> bool {
 }
 
 #[tauri::command]
+#[allow(clippy::needless_pass_by_value)] // `#[tauri::command]` requires owned `AppHandle`.
 fn open_log_folder(app: tauri::AppHandle) -> Result<(), String> {
     let log_dir = app.path().app_log_dir().map_err(|e| e.to_string())?;
     std::fs::create_dir_all(&log_dir).map_err(|e| e.to_string())?;
@@ -336,6 +340,7 @@ fn get_lan_address() -> Option<String> {
 }
 
 #[tauri::command]
+#[allow(clippy::needless_pass_by_value)] // `#[tauri::command]` requires owned `AppHandle`.
 fn get_sidecar_startup(app: tauri::AppHandle) -> Result<sidecar::SidecarStartupStatus, String> {
     let sidecar_state = app.state::<AppSidecar>();
     let manager = sidecar_state
@@ -370,7 +375,8 @@ fn validate_lan_toggle_before_blocking(
     phase: sidecar::SidecarStartupPhase,
     external_server: bool,
 ) -> Result<(), String> {
-    sidecar::set_lan_enabled_precheck(phase, external_server).map_err(|message| message.to_string())
+    sidecar::set_lan_enabled_precheck(phase, external_server)
+        .map_err(std::string::ToString::to_string)
 }
 
 fn set_sidecar_startup_failed(app: &tauri::AppHandle, message: String) {
@@ -383,6 +389,7 @@ fn set_sidecar_startup_failed(app: &tauri::AppHandle, message: String) {
     sidecar::emit_sidecar_startup(app, &manager.startup);
 }
 
+#[allow(clippy::needless_pass_by_value)] // Called from async command after cloning `AppHandle` for blocking work.
 fn set_lan_enabled_blocking(
     app: tauri::AppHandle,
     enabled: bool,
@@ -485,7 +492,7 @@ async fn set_lan_enabled(app: tauri::AppHandle, enabled: bool) -> Result<(), Str
     }
 
     sidecar::set_lan_enabled_precheck(phase, external_server)
-        .map_err(|message| message.to_string())?;
+        .map_err(std::string::ToString::to_string)?;
 
     let app_for_task = app.clone();
     tauri::async_runtime::spawn_blocking(move || {
@@ -545,7 +552,7 @@ async fn retry_sidecar_startup(app: tauri::AppHandle) -> Result<(), String> {
             .lock()
             .map_err(|_| "sidecar lock poisoned".to_string())?;
         sidecar::retry_sidecar_startup_precheck(manager.startup.phase)
-            .map_err(|message| message.to_string())?;
+            .map_err(std::string::ToString::to_string)?;
         manager.startup = sidecar::SidecarStartupStatus::starting();
         sidecar::emit_sidecar_startup(&app, &manager.startup);
     }
@@ -569,9 +576,14 @@ fn quit_app(app: &tauri::AppHandle) {
     app.exit(0);
 }
 
+/// # Panics
+///
+/// If the Tauri application fails to build.
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
+#[allow(clippy::too_many_lines)] // One builder wires tray, sidecar, and player for the desktop shell.
+#[allow(clippy::panic)] // Fatal misconfiguration during startup; user cannot recover without a fix.
 pub fn run() {
-    tauri::Builder::default()
+    let app = match tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_shell::init())
         .manage(AppPlayer(Mutex::new(desktop_player(
@@ -697,17 +709,20 @@ pub fn run() {
             Ok(())
         })
         .build(tauri::generate_context!())
-        .expect("error while building tauri application")
-        .run(|app, event| {
-            if let tauri::RunEvent::Exit = event {
-                if let Ok(mut player) = app.state::<AppPlayer>().0.lock() {
-                    player.shutdown();
-                }
-                let _ = app.state::<AppVideoSurface>().0.lock().map(|mut surface| {
-                    *surface = None;
-                });
+    {
+        Ok(app) => app,
+        Err(err) => panic!("error while building tauri application: {err}"),
+    };
+    app.run(|app, event| {
+        if let tauri::RunEvent::Exit = event {
+            if let Ok(mut player) = app.state::<AppPlayer>().0.lock() {
+                player.shutdown();
             }
-        });
+            let _ = app.state::<AppVideoSurface>().0.lock().map(|mut surface| {
+                *surface = None;
+            });
+        }
+    });
 }
 
 #[cfg(test)]
@@ -718,7 +733,7 @@ mod tests {
 
     #[test]
     fn lan_url_from_rejects_loopback() {
-        assert!(super::lan_url_from(Ipv4Addr::new(127, 0, 0, 1)).is_none());
+        assert!(super::lan_url_from(Ipv4Addr::LOCALHOST).is_none());
     }
 
     #[test]

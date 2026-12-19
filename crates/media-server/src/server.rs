@@ -18,12 +18,16 @@ use crate::{
 
 pub const LOOPBACK_BIND: &str = "127.0.0.1:32400";
 
+#[must_use]
 pub fn loopback_addr() -> SocketAddr {
-    LOOPBACK_BIND
-        .parse()
-        .expect("LOOPBACK_BIND must be a valid socket address")
+    // Compile-time constant `LOOPBACK_BIND`; fall back to explicit localhost if parsing ever fails.
+    match LOOPBACK_BIND.parse() {
+        Ok(addr) => addr,
+        Err(_) => SocketAddr::from((std::net::Ipv4Addr::LOCALHOST, 32400)),
+    }
 }
 
+#[must_use]
 pub fn parse_lan_enabled(value: Option<&str>) -> bool {
     matches!(
         value.map(|v| v.trim().to_ascii_lowercase()),
@@ -116,7 +120,7 @@ pub async fn serve_with(
             service_type: "_plix._tcp".into(),
         };
         if let Err(err) = advertise_lan(&bonjour, cfg.lan_enabled, &info) {
-            eprintln!("mdns advertise failed: {}", err.0);
+            log::warn!("mdns advertise failed: {}", err.0);
         }
 
         let state = AppState::from_config_with_tls(pool, &cfg, Some(tls.cert_sha256_hex.clone()));
@@ -145,7 +149,7 @@ pub async fn serve_with(
             service_type: "_plix._tcp".into(),
         };
         if let Err(err) = advertise_lan(&bonjour, cfg.lan_enabled, &info) {
-            eprintln!("mdns advertise failed: {}", err.0);
+            log::warn!("mdns advertise failed: {}", err.0);
         }
 
         let state = AppState::from_config(pool, &cfg);
@@ -195,11 +199,11 @@ async fn serve_tls_connections(
             {
                 Ok(Ok(stream)) => stream,
                 Ok(Err(err)) => {
-                    eprintln!("LAN TLS handshake failed: {err}");
+                    log::warn!("LAN TLS handshake failed: {err}");
                     return;
                 }
                 Err(_) => {
-                    eprintln!("LAN TLS handshake timed out for {remote_addr}");
+                    log::warn!("LAN TLS handshake timed out for {remote_addr}");
                     return;
                 }
             };
@@ -207,7 +211,7 @@ async fn serve_tls_connections(
             let connection_svc = match make_service.call(remote_addr).await {
                 Ok(svc) => svc,
                 Err(err) => {
-                    eprintln!("make service for {remote_addr}: {err}");
+                    log::warn!("make service for {remote_addr}: {err}");
                     return;
                 }
             };

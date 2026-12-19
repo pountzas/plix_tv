@@ -14,8 +14,7 @@ pub struct ParsedTrack {
 pub fn parse_music_file_name(file_name: &str) -> Option<ParsedTrack> {
     let stem = file_name
         .rsplit_once('.')
-        .map(|(stem, _ext)| stem)
-        .unwrap_or(file_name);
+        .map_or(file_name, |(stem, _ext)| stem);
     let parts: Vec<&str> = stem.split(" - ").map(str::trim).collect();
     if parts.len() < 2 {
         return None;

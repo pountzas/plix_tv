@@ -44,6 +44,9 @@ pub enum ProbeError {
 }
 
 pub trait Probe {
+    /// # Errors
+    ///
+    /// Returns [`ProbeError`] when ffprobe fails or output cannot be parsed.
     fn probe(&self, path: &Path) -> Result<ProbeResult, ProbeError>;
 }
 
@@ -53,6 +56,7 @@ pub struct FakeProbe {
 }
 
 impl FakeProbe {
+    #[must_use]
     pub fn new(result: ProbeResult) -> Self {
         Self { result }
     }
@@ -128,14 +132,19 @@ fn language_from_tags(tags: &FfprobeTags) -> Option<String> {
         .cloned()
 }
 
+// ffprobe durations are filtered to finite, non-negative values before rounding to milliseconds.
+#[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
 fn duration_ms_from_format(format: Option<&FfprobeFormat>) -> Option<u64> {
     format
         .and_then(|f| f.duration.as_deref())
         .and_then(|s| s.parse::<f64>().ok())
         .filter(|seconds| seconds.is_finite() && *seconds >= 0.0)
-        .map(|seconds| (seconds * 1000.0).round() as u64)
+        .map(|seconds| seconds.mul_add(1000.0, 0.0).round() as u64)
 }
 
+/// # Errors
+///
+/// Returns [`ProbeError::InvalidJson`] when the payload is not valid ffprobe JSON.
 pub fn probe_result_from_ffprobe_json(json: &str) -> Result<ProbeResult, ProbeError> {
     let parsed: FfprobeJson =
         serde_json::from_str(json).map_err(|e| ProbeError::InvalidJson(e.to_string()))?;
@@ -168,12 +177,12 @@ pub fn probe_result_from_ffprobe_json(json: &str) -> Result<ProbeResult, ProbeEr
         }
     }
 
+    let container = match parsed.format.as_ref() {
+        Some(format) => container_from_format_name(&format.format_name),
+        None => String::new(),
+    };
     Ok(ProbeResult {
-        container: parsed
-            .format
-            .as_ref()
-            .map(|format| container_from_format_name(&format.format_name))
-            .unwrap_or_default(),
+        container,
         duration_ms: duration_ms_from_format(parsed.format.as_ref()),
         video,
         audio,

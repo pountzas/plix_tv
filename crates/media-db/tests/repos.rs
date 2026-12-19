@@ -1,3 +1,4 @@
+#![allow(clippy::expect_used, clippy::unwrap_used, clippy::panic)] // Integration tests use expect/unwrap for fixtures and assertions.
 use media_core::{parse_music_file_name, DeviceKind, LibraryKind};
 use media_core::{AudioStream, ProbeResult, SubtitleStream, VideoStream};
 use media_db::{
@@ -428,7 +429,7 @@ async fn upsert_show_tree_rolls_back_when_episode_insert_fails() {
     let err = upsert_show_tree(&pool, &show, &season, &episode)
         .await
         .expect_err("episode FK must fail");
-    assert!(!err.to_string().is_empty());
+    assert_ne!(err.to_string().len(), 0);
 
     assert_eq!(
         get_show(&pool, &show.id).await.expect("get show"),

@@ -1,3 +1,15 @@
+#![allow(
+    clippy::expect_used,
+    clippy::unwrap_used,
+    clippy::panic,
+    clippy::too_many_lines,
+    clippy::items_after_statements,
+    clippy::unreadable_literal,
+    clippy::cast_possible_truncation,
+    clippy::cast_possible_wrap,
+    clippy::cast_precision_loss,
+    clippy::used_underscore_binding
+)] // Integration tests assert HTTP/DB behavior with expect/unwrap and long fixtures.
 use std::sync::Arc;
 
 use axum::body::Body;
@@ -144,7 +156,7 @@ async fn create_memories_library_scan_and_list_items() {
             .to_bytes(),
     )
     .unwrap();
-    assert!(movies.as_array().expect("movies").is_empty());
+    assert_eq!(movies.as_array().expect("movies").len(), 0);
 }
 
 #[tokio::test]
@@ -335,7 +347,7 @@ async fn list_memories_query_validation_and_paging_edges() {
     assert_eq!(past_end.status(), StatusCode::OK);
     let past_body: serde_json::Value =
         serde_json::from_slice(&past_end.into_body().collect().await.unwrap().to_bytes()).unwrap();
-    assert!(past_body.as_array().expect("array").is_empty());
+    assert_eq!(past_body.as_array().expect("array").len(), 0);
 }
 
 #[tokio::test]

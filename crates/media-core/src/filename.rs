@@ -26,6 +26,7 @@ pub enum ParsedMediaName {
     Unrecognized,
 }
 
+#[must_use]
 pub fn parse_media_file_name(file_name: &str) -> ParsedMediaName {
     let stem = file_stem(file_name);
     if let Some(episode) = parse_sxxexx_episode(stem) {

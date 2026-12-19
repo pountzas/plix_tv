@@ -1,6 +1,6 @@
 //! Native mpv `--wid` surface on Windows.
 //!
-//! WebView2 does not punch a hole for a child HWND under the compositor
+//! `WebView2` does not punch a hole for a child HWND under the compositor
 //! (audio-only). The spike fallback is a borderless owned popup that tracks
 //! the player rectangle in screen coordinates.
 
@@ -25,6 +25,7 @@ mod win32 {
             .collect()
     }
 
+    #[allow(clippy::unnecessary_wraps)] // Returns `Result` so callers share the same error type as `attach`.
     fn ensure_class_registered() -> Result<(), String> {
         if CLASS_REGISTERED.load(Ordering::Relaxed) {
             return Ok(());
@@ -160,6 +161,7 @@ pub use win32::VideoEmbedSurface;
 pub struct VideoEmbedSurface;
 
 #[cfg(not(windows))]
+#[allow(clippy::unused_self)] // Stub keeps instance methods matching the Windows `VideoEmbedSurface` API.
 impl VideoEmbedSurface {
     pub fn attach(_host_hwnd: isize) -> Result<Self, String> {
         Err("embedded mpv video is not supported on this platform yet".into())

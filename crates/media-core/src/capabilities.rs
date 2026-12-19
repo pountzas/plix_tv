@@ -7,6 +7,8 @@ pub enum HwAccel {
 }
 
 impl HwAccel {
+    #[must_use]
+    #[allow(clippy::match_same_arms)] // Unknown client values fall back to None like explicit "none".
     pub fn from_client_value(value: Option<&str>) -> Self {
         match value {
             Some("nvenc") => Self::Nvenc,
@@ -16,6 +18,7 @@ impl HwAccel {
         }
     }
 
+    #[must_use]
     pub fn resolve(self, installed: &std::collections::HashSet<String>) -> Self {
         match self {
             Self::Nvenc if installed.contains("h264_nvenc") => Self::Nvenc,
@@ -24,6 +27,7 @@ impl HwAccel {
         }
     }
 
+    #[must_use]
     pub fn video_encoder(self) -> &'static str {
         match self {
             Self::None => "libx264",

@@ -4,6 +4,7 @@ use std::sync::{Arc, OnceLock};
 
 use anyhow::Context;
 use rcgen::{CertificateParams, KeyPair, SanType};
+use rustls::pki_types::pem::PemObject;
 use rustls::pki_types::{CertificateDer, PrivateKeyDer};
 use rustls::ServerConfig;
 use sha2::{Digest, Sha256};
@@ -18,6 +19,7 @@ pub struct LanTlsIdentity {
     pub cert_sha256_hex: String,
 }
 
+#[must_use]
 pub fn lan_tls_paths(dir: &Path) -> (PathBuf, PathBuf) {
     (dir.join(LAN_CERT_FILE), dir.join(LAN_KEY_FILE))
 }
@@ -29,6 +31,7 @@ pub fn tls_storage_dir(db_path: &Path) -> PathBuf {
     }
 }
 
+#[must_use]
 pub fn cert_sha256_hex(der: &[u8]) -> String {
     let digest = Sha256::digest(der);
     hex::encode(digest)
@@ -43,9 +46,7 @@ fn ring_crypto_provider() -> rustls::crypto::CryptoProvider {
 fn ensure_rustls_provider() {
     static INSTALLED: OnceLock<()> = OnceLock::new();
     INSTALLED.get_or_init(|| {
-        ring_crypto_provider()
-            .install_default()
-            .expect("install rustls ring provider");
+        let _ = ring_crypto_provider().install_default();
     });
 }
 
@@ -105,14 +106,8 @@ fn identity_from_pem(cert_pem: &str, key_pem: &str) -> anyhow::Result<LanTlsIden
 }
 
 fn parse_first_cert_der(pem: &str) -> anyhow::Result<Vec<u8>> {
-    let mut reader = pem.as_bytes();
-    let item = rustls_pemfile::read_one(&mut reader)
-        .context("read certificate PEM")?
-        .ok_or_else(|| anyhow::anyhow!("missing certificate PEM block"))?;
-    match item {
-        rustls_pemfile::Item::X509Certificate(der) => Ok(der.to_vec()),
-        _ => anyhow::bail!("expected X509 certificate in PEM"),
-    }
+    let cert = CertificateDer::from_pem_slice(pem.as_bytes()).context("read certificate PEM")?;
+    Ok(cert.as_ref().to_vec())
 }
 
 fn write_private_key_pem(path: &Path, key_pem: &str) -> anyhow::Result<()> {
@@ -132,18 +127,12 @@ fn write_private_key_pem(path: &Path, key_pem: &str) -> anyhow::Result<()> {
 }
 
 fn parse_private_key_der(pem: &str) -> anyhow::Result<Vec<u8>> {
-    let mut reader = pem.as_bytes();
-    while let Some(item) = rustls_pemfile::read_one(&mut reader).context("read key PEM")? {
-        match item {
-            rustls_pemfile::Item::Pkcs8Key(der) => return Ok(der.secret_pkcs8_der().to_vec()),
-            rustls_pemfile::Item::Sec1Key(der) => return Ok(der.secret_sec1_der().to_vec()),
-            rustls_pemfile::Item::Crl(_)
-            | rustls_pemfile::Item::Csr(_)
-            | rustls_pemfile::Item::X509Certificate(_)
-            | _ => {}
-        }
-    }
-    anyhow::bail!("missing PKCS#8 or SEC1 private key in PEM")
+    let key = PrivateKeyDer::from_pem_slice(pem.as_bytes()).context("read key PEM")?;
+    Ok(match key {
+        PrivateKeyDer::Pkcs8(der) => der.secret_pkcs8_der().to_vec(),
+        PrivateKeyDer::Sec1(der) => der.secret_sec1_der().to_vec(),
+        _ => anyhow::bail!("missing PKCS#8 or SEC1 private key in PEM"),
+    })
 }
 
 pub fn rustls_client_config_pinned(
@@ -252,10 +241,11 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn lan_key_pem_is_not_world_readable() {
+        use std::os::unix::fs::PermissionsExt;
+
         let dir = tempfile::tempdir().expect("tempdir");
         load_or_generate_lan_tls(dir.path()).expect("generate");
         let key_path = dir.path().join(LAN_KEY_FILE);
-        use std::os::unix::fs::PermissionsExt;
         let mode = fs::metadata(&key_path)
             .expect("metadata")
             .permissions()

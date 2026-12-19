@@ -37,7 +37,7 @@ pub async fn sync_show_episodes_from_tmdb(
                 title: episode.name,
             };
             if let Err(err) = upsert_tmdb_episode_placeholder(pool, show, &season, &row).await {
-                eprintln!(
+                log::warn!(
                     "failed to persist TMDB episode placeholder during library scan: show_id={} season_number={} episode_number={} error={err}",
                     show.id, season_number, episode.episode_number
                 );

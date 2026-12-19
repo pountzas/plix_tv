@@ -1,3 +1,4 @@
+#![allow(clippy::expect_used, clippy::unwrap_used, clippy::panic)] // Integration tests use expect/unwrap for fixtures and assertions.
 use std::path::PathBuf;
 
 use media_core::{
@@ -279,7 +280,7 @@ async fn scan_still_lists_movie_when_probe_fails() {
         .expect("get media info")
         .expect("media info");
     assert_eq!(info.duration_ms, None);
-    assert!(info.video.is_empty());
+    assert_eq!(info.video.len(), 0);
 }
 
 #[tokio::test]

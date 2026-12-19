@@ -20,6 +20,7 @@ use crate::AppState;
 const ALLOWED_SIZES: [u32; 3] = [128, 256, 512];
 const DEFAULT_SIZE: u32 = 256;
 const FFMPEG_FRAME_TIMEOUT: Duration = Duration::from_secs(15);
+const PLACEHOLDER_PIXEL_BASE: [u8; 3] = [40, 44, 52];
 
 #[derive(Debug, Deserialize)]
 pub struct ThumbnailQuery {
@@ -105,11 +106,16 @@ async fn get_thumbnail_inner(
     let thumbs = state.thumbnails.clone();
 
     let generated = spawn_blocking(move || {
-        generate_thumbnail_bytes(&path_for_blocking, media_kind, size_px, video_frame)
+        generate_thumbnail_bytes(
+            &path_for_blocking,
+            media_kind,
+            size_px,
+            video_frame.as_deref(),
+        )
     })
     .await
     .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
-    .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    .map_err(|()| StatusCode::INTERNAL_SERVER_ERROR)?;
 
     if generated.cacheable {
         thumbs.insert(cache_key, generated.bytes.clone());
@@ -150,8 +156,7 @@ fn file_fingerprint(path: &Path) -> std::io::Result<(u64, i64)> {
     let mtime = meta
         .modified()?
         .duration_since(UNIX_EPOCH)
-        .map(|d| d.as_secs() as i64)
-        .unwrap_or(0);
+        .map_or(0, |d| i64::try_from(d.as_secs()).unwrap_or(0));
     Ok((len, mtime))
 }
 
@@ -168,14 +173,14 @@ fn generate_thumbnail_bytes(
     path: &Path,
     media_kind: MemoryMediaKind,
     size_px: u32,
-    prefetched_video_frame: Option<Vec<u8>>,
+    prefetched_video_frame: Option<&[u8]>,
 ) -> Result<GeneratedThumbnail, ()> {
     let (image, used_placeholder) = match media_kind {
         MemoryMediaKind::Photo => match decode_photo_thumbnail(path) {
             Ok(img) => (img, false),
             Err(()) => (placeholder_image(), true),
         },
-        MemoryMediaKind::Video => match prefetched_video_frame.as_deref() {
+        MemoryMediaKind::Video => match prefetched_video_frame {
             Some(bytes) => match decode_video_frame_bytes(bytes) {
                 Ok(img) => (img, false),
                 Err(()) => (placeholder_image(), true),
@@ -205,9 +210,10 @@ fn read_exif_orientation(path: &Path) -> Option<u16> {
     let mut bufreader = std::io::BufReader::new(file);
     let exif = Reader::new().read_from_container(&mut bufreader).ok()?;
     let field = exif.get_field(Tag::Orientation, In::PRIMARY)?;
-    field.value.get_uint(0).map(|v| v as u16)
+    field.value.get_uint(0).and_then(|v| u16::try_from(v).ok())
 }
 
+#[allow(clippy::match_same_arms)] // Unknown EXIF orientations fall through like identity (arm 1).
 pub fn apply_exif_orientation(img: DynamicImage, orientation: u16) -> DynamicImage {
     use image::imageops;
     match orientation {
@@ -227,6 +233,11 @@ pub fn apply_exif_orientation(img: DynamicImage, orientation: u16) -> DynamicIma
     }
 }
 
+#[allow(
+    clippy::cast_possible_truncation,
+    clippy::cast_precision_loss,
+    clippy::cast_sign_loss
+)] // Scale factors come from `image` crate dimensions and floating ratios.
 fn resize_to_fit(img: DynamicImage, max_edge: u32) -> DynamicImage {
     let (w, h) = (img.width(), img.height());
     let longest = w.max(h);
@@ -281,7 +292,7 @@ fn decode_video_frame_bytes(bytes: &[u8]) -> Result<DynamicImage, ()> {
 }
 
 /// Synchronous ffmpeg frame extract for tests and diagnostics.
-#[allow(clippy::result_unit_err)]
+#[allow(clippy::result_unit_err)] // Test helper maps ffmpeg/decode failures to a single `()` error.
 pub fn extract_video_frame_with(ffmpeg: &Path, video_path: &Path) -> Result<DynamicImage, ()> {
     let output = std::process::Command::new(ffmpeg)
         .args([
@@ -303,6 +314,7 @@ pub fn extract_video_frame_with(ffmpeg: &Path, video_path: &Path) -> Result<Dyna
     decode_video_frame_bytes(&output.stdout)
 }
 
+#[must_use]
 pub fn is_placeholder_thumbnail_jpeg(bytes: &[u8]) -> bool {
     let Ok(img) = image::load_from_memory(bytes) else {
         return false;
@@ -312,9 +324,8 @@ pub fn is_placeholder_thumbnail_jpeg(bytes: &[u8]) -> bool {
     }
     let rgb = img.to_rgb8();
     let px = rgb.get_pixel(0, 0);
-    const BASE: [u8; 3] = [40, 44, 52];
     px.0.iter()
-        .zip(BASE.iter())
+        .zip(PLACEHOLDER_PIXEL_BASE.iter())
         .all(|(actual, expected)| actual.abs_diff(*expected) <= 8)
 }
 

@@ -1,3 +1,15 @@
+#![allow(
+    clippy::expect_used,
+    clippy::unwrap_used,
+    clippy::panic,
+    clippy::too_many_lines,
+    clippy::items_after_statements,
+    clippy::unreadable_literal,
+    clippy::cast_possible_truncation,
+    clippy::cast_possible_wrap,
+    clippy::cast_precision_loss,
+    clippy::used_underscore_binding
+)] // Integration tests assert HTTP/DB behavior with expect/unwrap and long fixtures.
 use std::convert::Infallible;
 use std::sync::Arc;
 
@@ -484,7 +496,10 @@ async fn list_devices_includes_last_seen_after_bearer_request() {
         .find(|row| row["id"].as_str() == Some(device_id.as_str()))
         .expect("paired device in list");
     assert!(
-        entry.get("lastSeenAt").and_then(|v| v.as_i64()).is_some(),
+        entry
+            .get("lastSeenAt")
+            .and_then(serde_json::Value::as_i64)
+            .is_some(),
         "lastSeenAt should be set after bearer traffic: {entry}"
     );
     assert_eq!(

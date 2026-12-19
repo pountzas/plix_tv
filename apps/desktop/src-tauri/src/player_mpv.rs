@@ -199,7 +199,7 @@ impl MpvPlayer {
         });
         let deadline = Instant::now() + IPC_CONNECT_TIMEOUT;
         let result = loop {
-            match connect_ipc(&self.ipc_path, Arc::clone(&self.line_handler)) {
+            match connect_ipc(&self.ipc_path, &self.line_handler) {
                 Ok(ipc) => break Ok(ipc),
                 Err(err) => {
                     if !self.is_running()? {
@@ -229,7 +229,7 @@ impl MpvPlayer {
         }
     }
 
-    fn send(&mut self, command: serde_json::Value) -> Result<(), PlayerError> {
+    fn send(&mut self, command: &serde_json::Value) -> Result<(), PlayerError> {
         let line = serde_json::to_string(&serde_json::json!({ "command": command }))
             .map_err(|err| PlayerError::Message(format!("mpv ipc encode failed: {err}")))?;
         let ipc = self
@@ -247,6 +247,11 @@ impl Drop for MpvPlayer {
     }
 }
 
+#[allow(clippy::cast_precision_loss)] // mpv `start` property is sent as fractional seconds.
+fn millis_to_seconds(ms: u64) -> f64 {
+    ms as f64 / 1000.0
+}
+
 impl MediaPlayer for MpvPlayer {
     fn load_with_start(&mut self, url: &str, start_ms: Option<u64>) -> Result<(), PlayerError> {
         if !self.is_running()? {
@@ -254,55 +259,55 @@ impl MediaPlayer for MpvPlayer {
         }
         match start_ms {
             Some(ms) if ms > 0 => {
-                let seconds = ms as f64 / 1000.0;
-                self.send(serde_json::json!([
+                let seconds = millis_to_seconds(ms);
+                self.send(&serde_json::json!([
                     "set_property",
                     "start",
                     format!("{seconds}")
                 ]))?;
             }
             _ => {
-                self.send(serde_json::json!(["set_property", "start", "none"]))?;
+                self.send(&serde_json::json!(["set_property", "start", "none"]))?;
             }
         }
-        self.send(serde_json::json!(["loadfile", url, "replace"]))
+        self.send(&serde_json::json!(["loadfile", url, "replace"]))
     }
 
     fn pause(&mut self) -> Result<(), PlayerError> {
         self.require_running()?;
-        self.send(serde_json::json!(["set_property", "pause", true]))
+        self.send(&serde_json::json!(["set_property", "pause", true]))
     }
 
     fn resume(&mut self) -> Result<(), PlayerError> {
         self.require_running()?;
-        self.send(serde_json::json!(["set_property", "pause", false]))
+        self.send(&serde_json::json!(["set_property", "pause", false]))
     }
 
     fn seek_ms(&mut self, position_ms: u64) -> Result<(), PlayerError> {
         self.require_running()?;
-        let seconds = position_ms as f64 / 1000.0;
-        self.send(serde_json::json!(["seek", seconds, "absolute"]))
+        let seconds = millis_to_seconds(position_ms);
+        self.send(&serde_json::json!(["seek", seconds, "absolute"]))
     }
 }
 
 impl MpvPlayer {
     fn begin_observing(&mut self) -> Result<(), PlayerError> {
         for command in crate::player_mpv_ipc::observe_property_commands() {
-            self.send(command)?;
+            self.send(&command)?;
         }
         Ok(())
     }
 
     pub(crate) fn set_audio_track(&mut self, id: i64) -> Result<(), PlayerError> {
         self.require_running()?;
-        self.send(serde_json::json!(["set_property", "aid", id]))
+        self.send(&serde_json::json!(["set_property", "aid", id]))
     }
 
     pub(crate) fn set_subtitle_track(&mut self, id: Option<i64>) -> Result<(), PlayerError> {
         self.require_running()?;
         match id {
-            Some(id) => self.send(serde_json::json!(["set_property", "sid", id])),
-            None => self.send(serde_json::json!(["set_property", "sid", "no"])),
+            Some(id) => self.send(&serde_json::json!(["set_property", "sid", id])),
+            None => self.send(&serde_json::json!(["set_property", "sid", "no"])),
         }
     }
 
@@ -312,21 +317,21 @@ impl MpvPlayer {
             self.shutdown();
             return Ok(());
         }
-        let result = self.send(serde_json::json!(["stop"]));
+        let result = self.send(&serde_json::json!(["stop"]));
         self.shutdown();
         self.embed_wid = None;
         result
     }
 }
 
-#[allow(clippy::needless_return)]
-fn connect_ipc(path: &str, on_line: LineHandler) -> std::io::Result<IpcClient> {
+#[allow(clippy::needless_return)] // Unix branch returns early; Windows cfg shares the tail `Ok`.
+fn connect_ipc(path: &str, on_line: &LineHandler) -> std::io::Result<IpcClient> {
     let stop_drain = Arc::new(AtomicBool::new(false));
     #[cfg(unix)]
     {
         let stream = UnixStream::connect(path)?;
         let reader = stream.try_clone()?;
-        spawn_unix_drain(reader, Arc::clone(&on_line));
+        spawn_unix_drain(reader, Arc::clone(on_line));
         return Ok(IpcClient {
             write: Box::new(stream),
             stop_drain,
@@ -340,7 +345,11 @@ fn connect_ipc(path: &str, on_line: LineHandler) -> std::io::Result<IpcClient> {
                 .write(true)
                 .open(path)?,
         ));
-        spawn_windows_drain(Arc::clone(&file), Arc::clone(&stop_drain), on_line);
+        spawn_windows_drain(
+            Arc::clone(&file),
+            Arc::clone(&stop_drain),
+            Arc::clone(on_line),
+        );
         Ok(IpcClient {
             write: Box::new(LockedFile { file }),
             stop_drain,
@@ -398,14 +407,13 @@ fn spawn_windows_drain(
     std::thread::spawn(move || {
         let mut pending: Vec<u8> = Vec::new();
         while !stop.load(Ordering::Relaxed) {
-            let mut guard = match file.lock() {
-                Ok(guard) => guard,
-                Err(_) => break,
+            let Ok(mut guard) = file.lock() else {
+                break;
             };
             let mut available = 0u32;
             let ok = unsafe {
                 PeekNamedPipe(
-                    guard.as_raw_handle() as _,
+                    guard.as_raw_handle().cast(),
                     std::ptr::null_mut(),
                     0,
                     std::ptr::null_mut(),
@@ -456,6 +464,8 @@ fn default_ipc_path() -> String {
 }
 
 #[cfg(test)]
+#[allow(clippy::cast_possible_wrap)] // Win32 pipe tests use raw `HANDLE` values in assertions.
+#[allow(clippy::expect_used, clippy::unwrap_used, clippy::panic)] // IPC tests fail fast on broken fixtures.
 mod tests {
     #[cfg(windows)]
     use std::ffi::OsString;
@@ -1036,8 +1046,7 @@ mod tests {
                 };
                 if handle == INVALID_HANDLE_VALUE {
                     if !announced {
-                        let err =
-                            std::io::Error::from_raw_os_error(unsafe { GetLastError() } as i32);
+                        let err = std::io::Error::last_os_error();
                         let _ = ready_tx.send(Err(err));
                     }
                     return;
@@ -1068,6 +1077,7 @@ mod tests {
     }
 
     #[cfg(windows)]
+    #[allow(clippy::cast_possible_truncation, clippy::cast_possible_wrap)] // `ReadFile` reports lengths as `u32`.
     fn read_pipe_lines(handle: HANDLE, commands: &CommandLog) {
         let mut pending: Vec<u8> = Vec::new();
         let mut buf = [0u8; 1024];

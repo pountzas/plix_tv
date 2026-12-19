@@ -1,3 +1,4 @@
+#![allow(clippy::expect_used, clippy::unwrap_used, clippy::panic)] // Integration tests use expect/unwrap for fixtures and assertions.
 use std::path::Path;
 
 use media_core::LibraryKind;
@@ -108,7 +109,7 @@ async fn migration_013_adds_hidden_default_visible() {
             .expect("row")
             .hidden
     );
-    assert!(list_movies(&pool).await.expect("list").is_empty());
+    assert_eq!(list_movies(&pool).await.expect("list").len(), 0);
 
     insert_library(
         &pool,

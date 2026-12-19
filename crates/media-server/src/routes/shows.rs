@@ -86,7 +86,7 @@ fn to_dto(
     }
 }
 
-fn to_season_summary(rec: SeasonEpisodeCount) -> SeasonSummaryDto {
+fn to_season_summary(rec: &SeasonEpisodeCount) -> SeasonSummaryDto {
     SeasonSummaryDto {
         season_number: rec.season_number,
         episode_count: rec.episode_count,
@@ -136,7 +136,7 @@ pub async fn get_show_handler(
     let seasons = list_season_episode_counts_for_show(&state.pool, &show_id)
         .await
         .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
-    let season_count = seasons.len() as i32;
+    let season_count = i32::try_from(seasons.len()).unwrap_or(i32::MAX);
     let episode_count = seasons.iter().map(|s| s.episode_count).sum();
     let expected_episode_count = seasons.iter().map(|s| s.expected_episode_count).sum();
     let poster_url = poster_url_for(&state, &show_id);
@@ -151,7 +151,7 @@ pub async fn get_show_handler(
         season_count,
         episode_count,
         expected_episode_count,
-        seasons: seasons.into_iter().map(to_season_summary).collect(),
+        seasons: seasons.iter().map(to_season_summary).collect(),
         resume_episode_id,
     }))
 }

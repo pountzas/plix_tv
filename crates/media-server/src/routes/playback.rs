@@ -81,7 +81,7 @@ impl From<PlaybackPlan> for PlaybackSessionResponse {
     }
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, Copy, Clone)]
 #[serde(tag = "type")]
 pub enum PlaybackCommand {
     Pause,
@@ -127,7 +127,7 @@ pub async fn create_playback_session(
                 return Err(StatusCode::NOT_FOUND);
             }
         }
-        _ => {
+        MediaKindDto::Movie => {
             if resolve_media_path(&state.pool, &body.media_id)
                 .await?
                 .is_none()
@@ -180,8 +180,8 @@ pub async fn create_playback_session(
         // Store the new session in the same lock that drops the old ones,
         // before awaiting ffmpeg. Otherwise an idle sweep can send Stop
         // after this Play.
-        let stale = replace_tv_sessions(&state, device_id, &session_id)?;
-        for id in stale {
+        let superseded = replace_tv_sessions(&state, device_id, &session_id)?;
+        for id in superseded {
             let _ = stop_hls_job(&state, &id).await;
         }
     } else {
@@ -283,7 +283,7 @@ pub(crate) fn spawn_idle_sweeper(state: AppState) {
 
 fn sweep_interval(idle: Duration) -> Duration {
     const MIN_SWEEP: Duration = Duration::from_millis(10);
-    const MAX_SWEEP: Duration = Duration::from_secs(60);
+    const MAX_SWEEP: Duration = Duration::from_mins(1);
     let candidate = idle / 10;
     if candidate < MIN_SWEEP {
         MIN_SWEEP
@@ -303,14 +303,14 @@ fn replace_tv_sessions(
         .sessions
         .lock()
         .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
-    let stale: Vec<String> = sessions
+    let superseded: Vec<String> = sessions
         .iter()
         .filter(|(id, session)| {
             id.as_str() != session_id && session.target_device_id.as_deref() == Some(device_id)
         })
         .map(|(id, _)| id.clone())
         .collect();
-    for id in &stale {
+    for id in &superseded {
         sessions.remove(id);
     }
     sessions.insert(
@@ -320,7 +320,7 @@ fn replace_tv_sessions(
             last_activity: Instant::now(),
         },
     );
-    Ok(stale)
+    Ok(superseded)
 }
 
 fn keep_connected_direct_play(
@@ -527,12 +527,10 @@ async fn resolve_playback_plan(
     };
 
     let probe = state.probe.clone();
-    let probed = match tokio::task::spawn_blocking(move || probe.probe(Path::new(&path)))
-        .await
-        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
-    {
-        Ok(probed) => probed,
-        Err(_) => return Ok(decide_direct_play(true, media_id)),
+    let probed = match tokio::task::spawn_blocking(move || probe.probe(Path::new(&path))).await {
+        Ok(Ok(probed)) => probed,
+        Ok(Err(_)) => return Ok(decide_direct_play(true, media_id)),
+        Err(_) => return Err(StatusCode::INTERNAL_SERVER_ERROR),
     };
 
     caps.hw_accel = state.hw_accel;

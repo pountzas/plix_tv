@@ -57,6 +57,10 @@ jobs:
               - Cargo.lock
               - .cargo/**
               - rust-toolchain*
+              - rustfmt.toml
+              - clippy.toml
+              - deny.toml
+              - apps/desktop/src-tauri/**
               - .github/workflows/ci.yml
             desktop_tauri:
               - apps/desktop/src-tauri/**
@@ -86,6 +90,8 @@ jobs:
           env.RUN_RUST == 'true' || (steps.scope.outputs.code == 'true' &&
           (steps.changes.outputs.rust == 'true' ||
           steps.changes.outputs.desktop_tauri == 'true'))
+        with:
+          components: rustfmt, clippy
 
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         if: >-
@@ -100,6 +106,26 @@ jobs:
       - name: cargo test
         if: env.RUN_RUST == 'true' || (steps.scope.outputs.code == 'true' && steps.changes.outputs.rust == 'true')
         run: cargo test --workspace
+
+      - name: workspace fmt
+        if: env.RUN_RUST == 'true' || (steps.scope.outputs.code == 'true' && steps.changes.outputs.rust == 'true')
+        run: cargo fmt --check
+
+      - name: workspace clippy
+        if: env.RUN_RUST == 'true' || (steps.scope.outputs.code == 'true' && steps.changes.outputs.rust == 'true')
+        run: cargo clippy --locked --all-targets -- -D warnings
+
+      - name: cargo deny workspace
+        if: env.RUN_RUST == 'true' || (steps.scope.outputs.code == 'true' && steps.changes.outputs.rust == 'true')
+        uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa # v2.1.5
+        with:
+          manifest-path: Cargo.toml
+
+      - name: cargo deny desktop tauri
+        if: env.RUN_RUST == 'true' || (steps.scope.outputs.code == 'true' && steps.changes.outputs.rust == 'true')
+        uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa # v2.1.5
+        with:
+          manifest-path: apps/desktop/src-tauri/Cargo.toml
 
       - name: install desktop tauri linux deps
         if: env.RUN_RUST == 'true' || (steps.scope.outputs.code == 'true' && steps.changes.outputs.desktop_tauri == 'true')
@@ -125,7 +151,7 @@ jobs:
       - name: desktop tauri clippy
         if: env.RUN_RUST == 'true' || (steps.scope.outputs.code == 'true' && steps.changes.outputs.desktop_tauri == 'true')
         working-directory: apps/desktop/src-tauri
-        run: cargo clippy --all-targets -- -D warnings
+        run: cargo clippy --locked --all-targets -- -D warnings
 
       - name: workflow contract
         run: node --test .github/workflows/build-apps.yml.test.mjs .github/workflows/ci.yml.test.mjs .github/workflows/deploy-landing.yml.test.mjs .github/workflows/release-desktop.yml.test.mjs .github/workflows/release-mobile.yml.test.mjs .github/workflows/release-android-tv.yml.test.mjs .github/workflows/review-gate.yml.test.mjs .github/release-please-config.test.mjs .github/scripts/bootstrap-release-please-tags.test.mjs .github/scripts/decide-release.test.mjs .github/scripts/generate-latest-json.test.mjs .github/scripts/tv-apk-manifest.test.mjs
@@ -248,6 +274,96 @@ jobs:
           npm run lint
           npm run typecheck
           npm test
+
+  test-windows-desktop-rust:
+    runs-on: windows-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    env:
+      RUN_RUST: ${{ github.event_name != 'pull_request' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: detect docs-only pull request
+        id: scope
+        if: github.event_name == 'pull_request'
+        shell: bash
+        run: |
+          git fetch --no-tags --depth=1 origin "${{ github.event.pull_request.base.sha }}"
+          changed=$(git diff --name-only "${{ github.event.pull_request.base.sha }}" HEAD)
+          if [ -z "$changed" ] || grep -qvE '^(docs/|third_party/)|\.md$' <<<"$changed"; then
+            echo "code=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "code=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: detect changed paths
+        id: changes
+        if: github.event_name == 'pull_request' && steps.scope.outputs.code == 'true'
+        uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+        with:
+          filters: |
+            rust:
+              - crates/**
+              - packages/**
+              - Cargo.toml
+              - Cargo.lock
+              - .cargo/**
+              - rust-toolchain*
+              - rustfmt.toml
+              - clippy.toml
+              - deny.toml
+              - apps/desktop/src-tauri/**
+              - .github/workflows/ci.yml
+            desktop_tauri:
+              - apps/desktop/src-tauri/**
+              - .github/workflows/ci.yml
+
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+        if: >-
+          env.RUN_RUST == 'true' || (steps.scope.outputs.code == 'true' &&
+          (steps.changes.outputs.rust == 'true' ||
+          steps.changes.outputs.desktop_tauri == 'true'))
+        with:
+          components: rustfmt, clippy
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        if: >-
+          env.RUN_RUST == 'true' || (steps.scope.outputs.code == 'true' &&
+          (steps.changes.outputs.rust == 'true' ||
+          steps.changes.outputs.desktop_tauri == 'true'))
+        with:
+          workspaces: apps/desktop/src-tauri
+
+      - name: prepare desktop tauri binary placeholders
+        if: >-
+          env.RUN_RUST == 'true' || (steps.scope.outputs.code == 'true' &&
+          (steps.changes.outputs.rust == 'true' ||
+          steps.changes.outputs.desktop_tauri == 'true'))
+        working-directory: apps/desktop/src-tauri
+        shell: bash
+        run: |
+          mkdir -p binaries
+          for name in media-server ffmpeg ffprobe mpv; do
+            touch "binaries/${name}-x86_64-pc-windows-msvc.exe"
+          done
+
+      - name: desktop tauri fmt (windows)
+        if: >-
+          env.RUN_RUST == 'true' || (steps.scope.outputs.code == 'true' &&
+          (steps.changes.outputs.rust == 'true' ||
+          steps.changes.outputs.desktop_tauri == 'true'))
+        working-directory: apps/desktop/src-tauri
+        run: cargo fmt --check
+
+      - name: desktop tauri clippy (windows)
+        if: >-
+          env.RUN_RUST == 'true' || (steps.scope.outputs.code == 'true' &&
+          (steps.changes.outputs.rust == 'true' ||
+          steps.changes.outputs.desktop_tauri == 'true'))
+        working-directory: apps/desktop/src-tauri
+        run: cargo clippy --locked --all-targets -- -D warnings
 
   test-macos:
     if: github.event_name == 'workflow_dispatch'

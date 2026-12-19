@@ -1,3 +1,4 @@
+#![allow(clippy::expect_used, clippy::unwrap_used, clippy::panic)] // Integration tests use expect/unwrap for fixtures and assertions.
 use std::path::Path;
 
 use media_db::{get_movie, get_show, set_movie_tmdb_id_if_null};

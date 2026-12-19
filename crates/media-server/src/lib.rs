@@ -1,3 +1,6 @@
+//! HTTP and LAN services for the Plix media library.
+#![allow(clippy::missing_errors_doc)] // Route and repository errors are mapped to HTTP status or `anyhow` upstream.
+
 mod app;
 mod artwork;
 pub mod auth;
@@ -13,6 +16,7 @@ mod scan_registry;
 mod server;
 mod server_identity;
 mod state;
+mod sync;
 mod thumbnail_cache;
 mod tls;
 mod tmdb;

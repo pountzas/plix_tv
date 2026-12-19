@@ -121,7 +121,9 @@ test('PR ci.yml runs full checks on Linux only; macOS is workflow_dispatch only'
   assert.match(yaml, /deploy-landing\.yml\.test\.mjs/)
   assert.match(yaml, /apps\/landing/)
 
-  assert.doesNotMatch(yaml, /ffmpeg/i)
+  const windowsDesktop = jobBlock(yaml, 'test-windows-desktop-rust')
+  assert.doesNotMatch(linux, /ffmpeg/i)
+  assert.match(windowsDesktop, /ffmpeg/)
   assert.doesNotMatch(yaml, /tauri build/)
   assert.doesNotMatch(yaml, /\bsecrets\./)
 })
@@ -239,4 +241,52 @@ test('desktop src-tauri runs fmt and clippy when its paths change', () => {
     linux,
     /name: desktop tauri clippy\s*\n\s*if:.*steps\.changes\.outputs\.desktop_tauri == 'true'/,
   )
+})
+
+test('workspace rust fmt, clippy, and cargo-deny run when rust paths change', () => {
+  const yaml = readFileSync(workflowPath, 'utf8')
+  const linux = jobBlock(yaml, 'test')
+  const rustIf = /steps\.changes\.outputs\.rust == 'true'/
+  for (const step of ['workspace fmt', 'workspace clippy']) {
+    assert.match(
+      linux,
+      new RegExp(`name: ${escapeRegExp(step)}\\s*\\n\\s*if:.*${rustIf.source}`),
+    )
+  }
+  const denyWorkspace = stepBlock(linux, 'cargo deny workspace')
+  assert.match(denyWorkspace, rustIf)
+  assert.match(denyWorkspace, /manifest-path: Cargo\.toml/)
+  const denyDesktop = stepBlock(linux, 'cargo deny desktop tauri')
+  assert.match(denyDesktop, rustIf)
+  assert.match(denyDesktop, /manifest-path: apps\/desktop\/src-tauri\/Cargo\.toml/)
+  assert.match(denyWorkspace, /EmbarkStudios\/cargo-deny-action@[0-9a-f]{40} # v/)
+  assert.match(denyDesktop, /EmbarkStudios\/cargo-deny-action@[0-9a-f]{40} # v/)
+})
+
+test('rust path filter includes shared lint config and desktop src-tauri', () => {
+  const yaml = readFileSync(workflowPath, 'utf8')
+  const linux = jobBlock(yaml, 'test')
+  for (const fragment of [
+    'rustfmt.toml',
+    'clippy.toml',
+    'deny.toml',
+    'apps/desktop/src-tauri/**',
+  ]) {
+    assert.match(linux, new RegExp(escapeRegExp(fragment)))
+  }
+})
+
+test('test job installs rustfmt and clippy components', () => {
+  const yaml = readFileSync(workflowPath, 'utf8')
+  const linux = jobBlock(yaml, 'test')
+  assert.match(linux, /dtolnay\/rust-toolchain@[0-9a-f]{40} # stable[\s\S]*components: rustfmt, clippy/m)
+})
+
+test('windows job lints desktop src-tauri for cfg(windows) modules', () => {
+  const yaml = readFileSync(workflowPath, 'utf8')
+  const windows = jobBlock(yaml, 'test-windows-desktop-rust')
+  assert.match(windows, /runs-on:\s*windows-latest/)
+  assert.match(windows, /working-directory: apps\/desktop\/src-tauri/)
+  assert.match(windows, /cargo fmt --check/)
+  assert.match(windows, /cargo clippy --locked --all-targets -- -D warnings/)
 })

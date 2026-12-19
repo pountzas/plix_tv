@@ -1,3 +1,15 @@
+#![allow(
+    clippy::expect_used,
+    clippy::unwrap_used,
+    clippy::panic,
+    clippy::too_many_lines,
+    clippy::items_after_statements,
+    clippy::unreadable_literal,
+    clippy::cast_possible_truncation,
+    clippy::cast_possible_wrap,
+    clippy::cast_precision_loss,
+    clippy::used_underscore_binding
+)] // Integration tests assert HTTP/DB behavior with expect/unwrap and long fixtures.
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
@@ -140,6 +152,7 @@ async fn spawn_tmdb_fake() -> (TmdbClient, FakeTmdbControls) {
 #[derive(Clone)]
 struct FakeTmdbControls {
     watch_hits: Arc<AtomicUsize>,
+    #[allow(dead_code)] // Logo fetch counter reserved for upcoming provider logo coverage.
     logo_hits: Arc<AtomicUsize>,
     fail_watch_requests: Arc<AtomicBool>,
     fail_first_logo: Arc<AtomicBool>,
@@ -312,7 +325,7 @@ async fn movie_without_tmdb_id_returns_empty_providers() {
     let body: serde_json::Value =
         serde_json::from_slice(&response.into_body().collect().await.unwrap().to_bytes()).unwrap();
     assert_eq!(body["region"], "GR");
-    assert!(body["providers"].as_array().unwrap().is_empty());
+    assert_eq!(body["providers"].as_array().unwrap().len(), 0);
     assert_eq!(hits.load(Ordering::SeqCst), 0);
 }
 
@@ -368,7 +381,7 @@ async fn movie_watch_providers_missing_tmdb_region_returns_empty_and_caches() {
     let body: serde_json::Value =
         serde_json::from_slice(&first.into_body().collect().await.unwrap().to_bytes()).unwrap();
     assert_eq!(body["region"], "DE");
-    assert!(body["providers"].as_array().unwrap().is_empty());
+    assert_eq!(body["providers"].as_array().unwrap().len(), 0);
     assert!(body["fetchedAt"].is_string());
     assert_eq!(controls.watch_hits.load(Ordering::SeqCst), 1);
     let cached_row =
@@ -376,7 +389,7 @@ async fn movie_watch_providers_missing_tmdb_region_returns_empty_and_caches() {
             .await
             .expect("cache query")
             .expect("DE row must be cached");
-    assert!(cached_row.providers.is_empty());
+    assert_eq!(cached_row.providers.len(), 0);
     let second = app(state.clone())
         .oneshot(bearer(de_uri, &token))
         .await

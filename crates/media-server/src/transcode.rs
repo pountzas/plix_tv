@@ -63,7 +63,7 @@ impl Ffmpeg for CommandFfmpeg {
         out_dir: &Path,
         hw_accel: HwAccel,
     ) -> Result<FfmpegSession, FfmpegError> {
-        let argv = hls_argv(mode, input, out_dir, hw_accel);
+        let argv = hls_argv(&mode, input, out_dir, hw_accel);
         let program = argv
             .first()
             .ok_or_else(|| FfmpegError::new("empty ffmpeg argv"))?;
@@ -134,33 +134,39 @@ pub struct FakeFfmpeg {
 }
 
 impl FakeFfmpeg {
+    #[must_use]
     pub fn new() -> Self {
         Self::with_timing(PlaylistTiming::Immediate)
     }
 
     /// Playlist and first segment appear only after `delay`, so a caller can
     /// observe the master-playlist wait.
+    #[must_use]
     pub fn with_playlist_delay(delay: Duration) -> Self {
         Self::with_timing(PlaylistTiming::Delayed(delay))
     }
 
     /// ffmpeg ends before `master.m3u8` exists.
+    #[must_use]
     pub fn exited_before_playlist() -> Self {
         Self::with_timing(PlaylistTiming::ExitedBeforePlaylist)
     }
 
     /// Writes the playlist and segment, then reports exit code 0.
     /// The files appear on the first status check, which is the gap after a missed read.
+    #[must_use]
     pub fn exited_after_playlist() -> Self {
         Self::with_timing(PlaylistTiming::ExitedAfterPlaylist)
     }
 
     /// Keeps the session running and does not write a playlist.
+    #[must_use]
     pub fn running_without_output() -> Self {
         Self::with_timing(PlaylistTiming::Hold)
     }
 
     /// `status` fails even though playback still has the job.
+    #[must_use]
     pub fn unknown_status() -> Self {
         Self::with_timing(PlaylistTiming::Untracked)
     }
@@ -223,14 +229,13 @@ impl Ffmpeg for FakeFfmpeg {
                 let out_dir = out_dir.to_path_buf();
                 std::thread::spawn(move || {
                     std::thread::sleep(delay);
-                    write_hls_files(&out_dir).expect("delayed hls output");
+                    let _ = write_hls_files(&out_dir);
                 });
                 FfmpegStatus::Running
             }
             PlaylistTiming::ExitedBeforePlaylist => FfmpegStatus::Exited { code: Some(1) },
             PlaylistTiming::ExitedAfterPlaylist => FfmpegStatus::Exited { code: Some(0) },
-            PlaylistTiming::Hold => FfmpegStatus::Running,
-            PlaylistTiming::Untracked => FfmpegStatus::Running,
+            PlaylistTiming::Hold | PlaylistTiming::Untracked => FfmpegStatus::Running,
         };
         let mut next = self
             .next_id
@@ -296,7 +301,7 @@ fn write_hls_files(out_dir: &Path) -> Result<(), FfmpegError> {
 }
 
 pub fn hls_argv(
-    mode: PlaybackMode,
+    mode: &PlaybackMode,
     input: &Path,
     out_dir: &Path,
     hw_accel: HwAccel,
@@ -348,7 +353,7 @@ mod tests {
     #[test]
     fn transcode_argv_uses_libx264_and_aac() {
         let args = hls_argv(
-            PlaybackMode::Transcode,
+            &PlaybackMode::Transcode,
             Path::new("media/in.mkv"),
             Path::new("out"),
             HwAccel::None,
@@ -368,7 +373,7 @@ mod tests {
     #[test]
     fn remux_argv_uses_stream_copy() {
         let args = hls_argv(
-            PlaybackMode::Remux,
+            &PlaybackMode::Remux,
             Path::new("media/in.mkv"),
             Path::new("out"),
             HwAccel::Nvenc,
@@ -386,7 +391,7 @@ mod tests {
     #[test]
     fn transcode_argv_uses_h264_nvenc_when_hw_accel_is_nvenc() {
         let args = hls_argv(
-            PlaybackMode::Transcode,
+            &PlaybackMode::Transcode,
             Path::new("media/in.mkv"),
             Path::new("out"),
             HwAccel::Nvenc,
@@ -398,7 +403,7 @@ mod tests {
     #[test]
     fn transcode_argv_uses_h264_qsv_when_hw_accel_is_qsv() {
         let args = hls_argv(
-            PlaybackMode::Transcode,
+            &PlaybackMode::Transcode,
             Path::new("media/in.mkv"),
             Path::new("out"),
             HwAccel::Qsv,
@@ -410,7 +415,7 @@ mod tests {
     #[test]
     fn direct_play_argv_does_not_add_encoder_flag() {
         let args = hls_argv(
-            PlaybackMode::DirectPlay,
+            &PlaybackMode::DirectPlay,
             Path::new("media/in.mkv"),
             Path::new("out"),
             HwAccel::Nvenc,
@@ -424,7 +429,7 @@ mod tests {
     fn hls_argv_includes_event_playlist_flags() {
         for mode in [PlaybackMode::Transcode, PlaybackMode::Remux] {
             let args = hls_argv(
-                mode.clone(),
+                &mode,
                 Path::new("media/in.mkv"),
                 Path::new("out"),
                 HwAccel::None,

@@ -1,3 +1,15 @@
+#![allow(
+    clippy::expect_used,
+    clippy::unwrap_used,
+    clippy::panic,
+    clippy::too_many_lines,
+    clippy::items_after_statements,
+    clippy::unreadable_literal,
+    clippy::cast_possible_truncation,
+    clippy::cast_possible_wrap,
+    clippy::cast_precision_loss,
+    clippy::used_underscore_binding
+)] // Integration tests assert HTTP/DB behavior with expect/unwrap and long fixtures.
 use std::convert::Infallible;
 
 use axum::body::Body;
@@ -128,7 +140,7 @@ async fn bearer_cannot_create_library() {
     assert_eq!(response.status(), StatusCode::FORBIDDEN);
     let _ = response.into_body().collect().await;
     let libraries = list_libraries(&state.pool).await.expect("list libraries");
-    assert!(libraries.is_empty());
+    assert_eq!(libraries.len(), 0);
 }
 
 #[tokio::test]

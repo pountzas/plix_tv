@@ -38,7 +38,7 @@ impl From<ClientCapabilitiesBody> for ClientCapabilities {
             max_width: dto.max_width,
             hdr: dto.hdr,
             hw_accel: {
-                let _ignored = dto.hw_accel;
+                let _ = dto.hw_accel;
                 HwAccel::None
             },
         }

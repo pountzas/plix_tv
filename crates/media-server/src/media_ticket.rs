@@ -9,7 +9,7 @@ use uuid::Uuid;
 
 use crate::routes::pairing::hash_token;
 
-const DEFAULT_TICKET_TTL: Duration = Duration::from_secs(6 * 60 * 60);
+const DEFAULT_TICKET_TTL: Duration = Duration::from_hours(6);
 
 #[derive(Clone, Debug)]
 struct TicketRecord {
@@ -62,7 +62,7 @@ impl MediaTicketStore {
             device_id: device_id.to_string(),
             expires_at_unix,
         };
-        let mut store = self.tickets.lock().expect("media ticket lock");
+        let mut store = crate::sync::lock_mutex(&self.tickets);
         Self::prune_expired(&mut store);
         store.insert(hash_token(&ticket), record);
 
@@ -70,13 +70,13 @@ impl MediaTicketStore {
     }
 
     pub fn revoke_device(&self, device_id: &str) {
-        let mut store = self.tickets.lock().expect("media ticket lock");
+        let mut store = crate::sync::lock_mutex(&self.tickets);
         store.retain(|_, record| record.device_id != device_id);
     }
 
     fn lookup_valid(&self, ticket_hash: &str) -> Option<String> {
         let now = OffsetDateTime::now_utc().unix_timestamp();
-        let mut store = self.tickets.lock().expect("media ticket lock");
+        let mut store = crate::sync::lock_mutex(&self.tickets);
         match store.get(ticket_hash) {
             Some(record) if record.expires_at_unix > now => Some(record.device_id.clone()),
             Some(_) => {
@@ -89,7 +89,7 @@ impl MediaTicketStore {
 
     #[doc(hidden)]
     pub fn expire_all(&self) {
-        let mut store = self.tickets.lock().expect("media ticket lock");
+        let mut store = crate::sync::lock_mutex(&self.tickets);
         for record in store.values_mut() {
             record.expires_at_unix = 0;
         }

@@ -11,6 +11,7 @@ pub struct ArtworkLookup {
 }
 
 impl ArtworkLookup {
+    #[must_use]
     pub fn empty() -> Self {
         Self {
             poster_bytes: None,

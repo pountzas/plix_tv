@@ -22,6 +22,7 @@ pub struct ServerConfig {
 }
 
 /// Posters live beside the sqlite file: `.../media.db` → `.../posters`.
+#[must_use]
 pub fn poster_dir_for(db_path: &Path) -> PathBuf {
     match db_path.parent() {
         Some(parent) if !parent.as_os_str().is_empty() => parent.join("posters"),
@@ -30,6 +31,7 @@ pub fn poster_dir_for(db_path: &Path) -> PathBuf {
 }
 
 /// Memory thumbnails live beside the sqlite file: `.../media.db` → `.../thumbnails`.
+#[must_use]
 pub fn thumbnails_dir_for(db_path: &Path) -> PathBuf {
     match db_path.parent() {
         Some(parent) if !parent.as_os_str().is_empty() => parent.join("thumbnails"),
@@ -38,6 +40,7 @@ pub fn thumbnails_dir_for(db_path: &Path) -> PathBuf {
 }
 
 /// App update bundles live beside the sqlite file: `.../media.db` → `.../updates`.
+#[must_use]
 pub fn updates_dir_for(db_path: &Path) -> PathBuf {
     match db_path.parent() {
         Some(parent) if !parent.as_os_str().is_empty() => parent.join("updates"),
@@ -46,6 +49,7 @@ pub fn updates_dir_for(db_path: &Path) -> PathBuf {
 }
 
 impl ServerConfig {
+    #[must_use]
     pub fn listen_addr(&self) -> SocketAddr {
         let host = if self.lan_enabled {
             self.lan_bind_host
@@ -54,17 +58,18 @@ impl ServerConfig {
         } else {
             self.bind_host.as_str()
         };
-        format!("{host}:{}", self.port)
-            .parse()
-            .expect("ServerConfig must produce a valid socket address")
+        match host.parse::<std::net::IpAddr>() {
+            Ok(ip) => SocketAddr::from((ip, self.port)),
+            Err(_) => SocketAddr::from((std::net::Ipv4Addr::LOCALHOST, self.port)),
+        }
     }
 
+    #[must_use]
     pub fn loopback_listen_addr(&self) -> SocketAddr {
-        format!("127.0.0.1:{}", self.port)
-            .parse()
-            .expect("loopback listen address must be valid")
+        SocketAddr::from((std::net::Ipv4Addr::LOCALHOST, self.port))
     }
 
+    #[must_use]
     pub fn tls_dir(&self, db_path: &Path) -> PathBuf {
         self.lan_tls_dir
             .clone()
@@ -73,6 +78,7 @@ impl ServerConfig {
 }
 
 /// Best-effort primary outbound IPv4 for binding HTTPS on the LAN interface.
+#[must_use]
 pub fn detect_lan_bind_ipv4() -> Option<String> {
     let socket = std::net::UdpSocket::bind("0.0.0.0:0").ok()?;
     socket.connect("192.168.1.1:9").ok()?;
@@ -86,11 +92,13 @@ pub fn detect_lan_bind_ipv4() -> Option<String> {
     Some(ip.to_string())
 }
 
+#[must_use]
 pub fn default_lan_bind_host() -> Option<String> {
     detect_lan_bind_ipv4()
 }
 
 impl ServerConfig {
+    #[must_use]
     pub fn test_loopback(port: u16) -> Self {
         Self {
             bind_host: "127.0.0.1".into(),
@@ -106,6 +114,7 @@ impl ServerConfig {
         }
     }
 
+    #[must_use]
     pub fn test_lan(bind_host: &str, port: u16) -> Self {
         Self {
             bind_host: "127.0.0.1".into(),

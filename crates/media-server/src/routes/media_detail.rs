@@ -110,8 +110,7 @@ pub async fn media_playback_detail(
     let abs_path = resolve_media_path(pool, media_id).await?;
     let file_name = abs_path
         .as_deref()
-        .map(file_name_from_path)
-        .unwrap_or_default();
+        .map_or_else(String::new, file_name_from_path);
     let path = if include_absolute_path {
         abs_path
     } else {
@@ -151,9 +150,7 @@ pub async fn media_playback_detail(
     if duration_ms.is_none() {
         duration_ms = probe_duration;
     }
-    let watched = progress_ms
-        .map(|position| is_watched(position, duration_ms))
-        .unwrap_or(false);
+    let watched = progress_ms.is_some_and(|position| is_watched(position, duration_ms));
 
     Ok(MediaPlaybackDetailDto {
         file_name,

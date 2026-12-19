@@ -1,4 +1,5 @@
-//! SQLite repositories for libraries and catalog.
+//! `SQLite` repositories for libraries and catalog.
+#![allow(clippy::missing_errors_doc)] // Repository methods return `DbError`; repeating `# Errors` on every wrapper adds noise.
 
 pub mod catalog;
 pub mod devices;

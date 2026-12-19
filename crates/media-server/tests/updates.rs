@@ -1,3 +1,15 @@
+#![allow(
+    clippy::expect_used,
+    clippy::unwrap_used,
+    clippy::panic,
+    clippy::too_many_lines,
+    clippy::items_after_statements,
+    clippy::unreadable_literal,
+    clippy::cast_possible_truncation,
+    clippy::cast_possible_wrap,
+    clippy::cast_precision_loss,
+    clippy::used_underscore_binding
+)] // Integration tests assert HTTP/DB behavior with expect/unwrap and long fixtures.
 use std::fs;
 
 use axum::body::Body;
@@ -134,7 +146,7 @@ async fn updates_manifest_returns_204_when_missing() {
 
     assert_eq!(response.status(), StatusCode::NO_CONTENT);
     let body = response.into_body().collect().await.unwrap().to_bytes();
-    assert!(body.is_empty());
+    assert_eq!(body.len(), 0);
 }
 
 #[tokio::test]

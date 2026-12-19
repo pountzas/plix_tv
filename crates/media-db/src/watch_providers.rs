@@ -17,6 +17,7 @@ impl WatchCatalogKind {
         }
     }
 
+    #[must_use]
     pub fn parse(value: &str) -> Option<Self> {
         match value {
             "movie" => Some(Self::Movie),

@@ -2,6 +2,10 @@
 name = "media-server"
 version.workspace = true
 edition.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
 
 [lib]
 path = "src/lib.rs"
@@ -15,6 +19,8 @@ anyhow = "1.0.104"
 axum = { version = "0.8.9", features = ["json"] }
 gethostname = "0.5"
 hex = "0.4.3"
+log = "0.4"
+env_logger = "0.11"
 image = { version = "0.25.9", default-features = false, features = ["jpeg", "png", "webp"] }
 kamadak-exif = "0.6.1"
 mdns-sd = "0.21.7"
@@ -34,7 +40,7 @@ tower-http = { version = "0.7.1", features = ["cors"] }
 uuid = { version = "1.26.1", features = ["v4", "serde"] }
 rcgen = "0.14.5"
 rustls = { version = "0.23.36", default-features = false, features = ["ring", "std"] }
-rustls-pemfile = "2.2.0"
+rustls-pki-types = "1.16.0"
 tokio-rustls = { version = "0.26.4", default-features = false, features = ["ring", "tls12", "logging"] }
 hyper = { version = "1.8.1", features = ["http1", "server"] }
 hyper-util = { version = "0.1.19", features = ["server", "server-auto", "tokio"] }
