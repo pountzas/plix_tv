@@ -331,7 +331,7 @@ fn connect_ipc(path: &str, on_line: &LineHandler) -> std::io::Result<IpcClient> 
     {
         let stream = UnixStream::connect(path)?;
         let reader = stream.try_clone()?;
-        spawn_unix_drain(reader, Arc::clone(&on_line));
+        spawn_unix_drain(reader, Arc::clone(on_line));
         return Ok(IpcClient {
             write: Box::new(stream),
             stop_drain,
