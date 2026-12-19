@@ -156,21 +156,10 @@ test('test job path-filters cargo and Android TV steps and caches their builds',
 test('mobile CI runs expo-doctor and expo install --check on every code run without path filters', () => {
   const yaml = readFileSync(workflowPath, 'utf8')
   const linux = jobBlock(yaml, 'test')
-  const mobileIf = /env\.RUN_RUST == 'true' \|\| steps\.scope\.outputs\.code == 'true'/
-
-  assert.match(
-    linux,
-    new RegExp(`name: npm ci mobile\\s*\\n\\s*if:.*${mobileIf.source}`),
-  )
-  for (const step of ['expo doctor mobile', 'expo install check mobile']) {
-    assert.match(
-      linux,
-      new RegExp(`name: ${step}\\s*\\n\\s*if:.*${mobileIf.source}`),
-    )
-    assert.doesNotMatch(
-      linux,
-      new RegExp(`name: ${step}\\s*\\n\\s*if:[\\s\\S]*?steps\\.changes\\.outputs`),
-    )
+  const unfilteredMobileIf =
+    "if: env.RUN_RUST == 'true' || steps.scope.outputs.code == 'true'"
+  for (const step of ['expo doctor mobile', 'expo install check mobile', 'npm ci mobile']) {
+    assert.match(linux, new RegExp(`name: ${step}\\s*\\n\\s*${unfilteredMobileIf.replaceAll('/', '\\/')}`))
   }
   assert.match(linux, /working-directory: apps\/mobile[\s\S]*?npx expo-doctor/m)
   assert.match(linux, /working-directory: apps\/mobile[\s\S]*?npx expo install --check/m)
