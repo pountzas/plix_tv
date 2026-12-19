@@ -212,6 +212,17 @@ jobs:
           npm run build
           npm run verify:legacy
 
+      - name: npm test webos
+        if: >-
+          env.RUN_RUST == 'true' || (steps.scope.outputs.code == 'true' &&
+          steps.changes.outputs.web_tv == 'true')
+        working-directory: apps/webos
+        run: |
+          npm ci
+          npm run lint
+          npm run typecheck
+          npm test
+
   test-macos:
     if: github.event_name == 'workflow_dispatch'
     runs-on: macos-latest
