@@ -11,7 +11,7 @@
   "scripts": {
     "lint": "eslint .",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "test": "vitest run",
+    "test": "vitest run --environment jsdom --globals",
     "prepare:icons": "node scripts/prepare-icons.mjs",
     "build:platform": "vite build -c vite.platform.config.ts",
     "build:stage": "node scripts/stage.mjs",
