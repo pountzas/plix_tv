@@ -12,8 +12,16 @@ info:
     `POST /api/pairing/complete` returns `certSha256` (SHA-256 of the TLS certificate DER, lowercase hex)
     so clients can pin the server certificate. Protected routes require
     `Authorization: Bearer <device-token>` from pairing. CORS policy when LAN is on:
-    **any origin** (`Access-Control-Allow-Origin: *`), allow `Authorization` and
-    `Content-Type` request headers, methods GET/POST/PUT/DELETE/OPTIONS.
+    **any origin** (`Access-Control-Allow-Origin: *`), allow `Authorization`,
+    `Content-Type`, `Range`, and `Accept` request headers, expose
+    `Content-Range`, `Accept-Ranges`, and `Content-Type`, methods
+    GET/POST/PUT/DELETE/OPTIONS.
+
+    **Web TV media tickets:** `POST /api/media-access` (bearer required) returns a
+    short-lived `accessTicket` bound to the caller device. Stream, transcode, poster
+    (`/images/{id}`), device SSE, and `GET /api/devices/{id}/events/poll` accept
+    `?accessTicket=` instead of `Authorization`. The long-lived device bearer is never
+    accepted in the query string.
 
     Public without bearer: `GET /health`, `POST /api/pairing/start`, `POST /api/pairing/complete`.
 
@@ -790,6 +798,7 @@ paths:
           schema:
             type: string
           description: HTTP Range header (mpv uses partial content)
+        - $ref: '#/components/parameters/AccessTicketQuery'
       responses:
         '200':
           description: Full file body
@@ -929,11 +938,73 @@ paths:
 
   /transcode/{sessionId}/master.m3u8:
     get:
+      operationId: transcodeMasterPlaylist
       summary: Serve the HLS master playlist for a playback session
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: sessionId
+          in: path
+          required: true
+          schema:
+            type: string
+        - $ref: '#/components/parameters/AccessTicketQuery'
+      responses:
+        '200':
+          description: HLS master playlist
+          content:
+            application/vnd.apple.mpegurl:
+              schema:
+                type: string
+        '401':
+          description: Missing or invalid bearer or access ticket (LAN on)
 
   /transcode/{sessionId}/{segment}:
     get:
+      operationId: transcodeSegment
       summary: Serve one HLS media segment for a playback session
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: sessionId
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: segment
+          in: path
+          required: true
+          schema:
+            type: string
+        - $ref: '#/components/parameters/AccessTicketQuery'
+      responses:
+        '200':
+          description: MPEG-TS segment
+          content:
+            video/mp2t:
+              schema:
+                type: string
+                format: binary
+        '401':
+          description: Missing or invalid bearer or access ticket (LAN on)
+
+  /api/media-access:
+    post:
+      operationId: postMediaAccess
+      summary: Issue a short-lived ticket for browser media and event access
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Opaque ticket and expiry (only a hash is stored server-side)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MediaAccessResponse'
+        '401':
+          description: Missing or invalid bearer (LAN on)
+        '500':
+          $ref: '#/components/responses/InternalError'
 
   /api/pairing/start:
     post:
@@ -1051,6 +1122,7 @@ paths:
           required: true
           schema:
             type: string
+        - $ref: '#/components/parameters/AccessTicketQuery'
       responses:
         '200':
           description: Open event stream for a known device
@@ -1063,6 +1135,40 @@ paths:
           description: Missing or invalid bearer (LAN on)
         '403':
           description: Bearer token belongs to a different device (or the id is unknown); LAN on
+        '404':
+          description: Unknown device id
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /api/devices/{id}/events/poll:
+    get:
+      operationId: deviceEventsPoll
+      summary: Poll queued device events (JSON alternative to SSE)
+      description: >
+        Returns pending Play, Pause, Resume, Seek, and Stop events with the same JSON
+        shapes as SSE `data:` lines. May long-poll for up to a few seconds. A successful
+        poll (and a short grace period after it) counts the device as connected for
+        Play on TV, like an open SSE stream.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+        - $ref: '#/components/parameters/AccessTicketQuery'
+      responses:
+        '200':
+          description: Zero or more queued device events
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeviceEventsPollResponse'
+        '401':
+          description: Missing or invalid bearer or access ticket (LAN on)
+        '403':
+          description: Ticket or bearer belongs to a different device (LAN on)
         '404':
           description: Unknown device id
         '500':
@@ -1114,6 +1220,17 @@ paths:
           $ref: '#/components/responses/InternalError'
 
 components:
+  parameters:
+    AccessTicketQuery:
+      name: accessTicket
+      in: query
+      required: false
+      schema:
+        type: string
+      description: >
+        Short-lived ticket from `POST /api/media-access`. Alternative to the
+        `Authorization` header on stream, transcode, images, SSE, and poll routes.
+        The long-lived device bearer is not accepted here.
   securitySchemes:
     bearerAuth:
       type: http
@@ -1130,6 +1247,28 @@ components:
         status:
           type: string
           enum: [ok]
+
+    MediaAccessResponse:
+      type: object
+      required: [ticket, expiresAt]
+      properties:
+        ticket:
+          type: string
+          description: Opaque ticket for `accessTicket` query auth (returned once; stored hashed)
+        expiresAt:
+          type: string
+          format: date-time
+          description: RFC3339 expiry (about six hours after issue)
+
+    DeviceEventsPollResponse:
+      type: object
+      required: [events]
+      properties:
+        events:
+          type: array
+          items:
+            type: object
+            description: DeviceEvent (Play, Pause, Resume, Seek, or Stop)
 
     ServerInfoResponse:
       type: object

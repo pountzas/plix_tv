@@ -41,6 +41,8 @@ const REQUIRED_PATHS = new Set([
   '/api/devices',
   '/api/devices/{id}',
   '/api/devices/{id}/events',
+  '/api/devices/{id}/events/poll',
+  '/api/media-access',
   '/api/devices/{id}/capabilities',
   '/api/updates/{app}',
   '/updates/{app}/{fileName}',
@@ -78,6 +80,8 @@ const REQUIRED_SCHEMAS = new Set([
   'ProgressWriteDto',
   'ContinueWatchingItemDto',
   'UpdateManifestDto',
+  'MediaAccessResponse',
+  'DeviceEventsPollResponse',
 ])
 
 function loadSpec() {
