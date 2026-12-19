@@ -1,3 +1,4 @@
+import type { FocusRect } from '../../focus/spatial'
 import type { SettingsCategory } from './settingsCategory'
 
 export function focusIdForCategory(category: SettingsCategory): string {
@@ -35,4 +36,19 @@ export function settingsActionFocusIds(input: {
     return [SETTINGS_FOCUS_UNPAIR, SETTINGS_FOCUS_FORGET]
   }
   return [SETTINGS_FOCUS_UNPAIR]
+}
+
+export function resolveSettingsFocusedId(
+  nodes: FocusRect[],
+  focusedId: string,
+  category: SettingsCategory,
+): string {
+  if (nodes.some((node) => node.id === focusedId)) {
+    return focusedId
+  }
+  const categoryFocus = focusIdForCategory(category)
+  if (nodes.some((node) => node.id === categoryFocus)) {
+    return categoryFocus
+  }
+  return nodes[0]?.id ?? categoryFocus
 }

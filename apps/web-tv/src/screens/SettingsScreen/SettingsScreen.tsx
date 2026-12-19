@@ -12,6 +12,7 @@ import {
 import {
   focusIdForCategory,
   parseCategoryFocusId,
+  resolveSettingsFocusedId,
   settingsActionFocusIds,
   SETTINGS_FOCUS_FORGET,
   SETTINGS_FOCUS_UNPAIR,
@@ -40,35 +41,35 @@ const shellStyle: CSSProperties = {
   fontFamily: 'system-ui, sans-serif',
   overflow: 'hidden',
   display: 'flex',
-  gap: plixSpacing.xl,
 }
 
 const navStyle: CSSProperties = {
   width: 220,
   display: 'flex',
   flexDirection: 'column',
-  gap: plixSpacing.sm,
+  marginRight: plixSpacing.xl,
+  flexShrink: 0,
 }
 
 const mainStyle: CSSProperties = {
   flex: 1,
   display: 'flex',
   flexDirection: 'column',
-  gap: plixSpacing.md,
   minWidth: 0,
 }
 
 const rowStyle: CSSProperties = {
   display: 'flex',
-  gap: plixSpacing.lg,
   fontSize: 22,
   lineHeight: 1.4,
+  marginBottom: plixSpacing.md,
 }
 
 const labelStyle: CSSProperties = {
   width: 140,
   color: plixColors.textSecondary,
   flexShrink: 0,
+  marginRight: plixSpacing.lg,
 }
 
 const dangerCopyStyle: CSSProperties = {
@@ -76,6 +77,15 @@ const dangerCopyStyle: CSSProperties = {
   fontSize: 20,
   maxWidth: 720,
   lineHeight: 1.5,
+  marginBottom: plixSpacing.md,
+  marginTop: 0,
+}
+
+const sectionTextStyle: CSSProperties = {
+  fontSize: 22,
+  lineHeight: 1.5,
+  marginTop: 0,
+  marginBottom: plixSpacing.md,
 }
 
 function remoteKeyPlatform(): RemotePlatform {
@@ -128,6 +138,15 @@ export function SettingsScreen({
 
   const [focusedId, setFocusedId] = useState(() => focusIdForCategory(category))
 
+  const activeFocusId = useMemo(
+    () => resolveSettingsFocusedId(focusNodes, focusedId, category),
+    [focusNodes, focusedId, category],
+  )
+
+  useEffect(() => {
+    setFocusedId((current) => resolveSettingsFocusedId(focusNodes, current, category))
+  }, [focusNodes, category])
+
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       // eslint-disable-next-line @typescript-eslint/no-deprecated -- TV remotes use keyCode
@@ -141,16 +160,17 @@ export function SettingsScreen({
         return
       }
       if (mapped.action === 'enter') {
-        const cat = parseCategoryFocusId(focusedId)
+        const cat = parseCategoryFocusId(activeFocusId)
         if (cat != null) {
           onCategoryChange(cat)
+          setFocusedId(focusIdForCategory(cat))
           return
         }
-        if (focusedId === SETTINGS_FOCUS_UNPAIR && !unpairBusy) {
+        if (activeFocusId === SETTINGS_FOCUS_UNPAIR && !unpairBusy) {
           onUnpair()
           return
         }
-        if (focusedId === SETTINGS_FOCUS_FORGET && !unpairBusy) {
+        if (activeFocusId === SETTINGS_FOCUS_FORGET && !unpairBusy) {
           onForgetOnThisTv()
         }
         return
@@ -161,7 +181,7 @@ export function SettingsScreen({
         mapped.action === 'up' ||
         mapped.action === 'down'
       ) {
-        const next = findNextFocus(focusNodes, focusedId, mapped.action)
+        const next = findNextFocus(focusNodes, activeFocusId, mapped.action)
         if (next) {
           setFocusedId(next)
         }
@@ -172,8 +192,8 @@ export function SettingsScreen({
       window.removeEventListener('keydown', onKeyDown)
     }
   }, [
+    activeFocusId,
     focusNodes,
-    focusedId,
     onBack,
     onCategoryChange,
     onForgetOnThisTv,
@@ -184,15 +204,18 @@ export function SettingsScreen({
   return (
     <main style={shellStyle} data-testid="settings-screen">
       <nav style={navStyle} aria-label="Settings categories">
-        <h1 style={{ marginTop: 0, fontSize: 32 }}>Settings</h1>
+        <h1 style={{ marginTop: 0, marginBottom: plixSpacing.md, fontSize: 32 }}>
+          Settings
+        </h1>
         {SETTINGS_CATEGORIES.map((item) => (
           <FocusableTile
             key={item}
             id={focusIdForCategory(item)}
             label={settingsCategoryLabel(item)}
-            focused={focusedId === focusIdForCategory(item)}
+            focused={activeFocusId === focusIdForCategory(item)}
             onActivate={() => {
               onCategoryChange(item)
+              setFocusedId(focusIdForCategory(item))
             }}
           />
         ))}
@@ -215,7 +238,7 @@ export function SettingsScreen({
               <FocusableTile
                 id={SETTINGS_FOCUS_UNPAIR}
                 label={unpairBusy ? 'Unpairing…' : 'Unpair this TV'}
-                focused={focusedId === SETTINGS_FOCUS_UNPAIR}
+                focused={activeFocusId === SETTINGS_FOCUS_UNPAIR}
                 onActivate={() => {
                   if (!unpairBusy) {
                     onUnpair()
@@ -225,13 +248,19 @@ export function SettingsScreen({
             </div>
             {unpairServerError ? (
               <>
-                <p style={{ color: plixColors.danger, fontSize: 20 }}>
+                <p
+                  style={{
+                    color: plixColors.danger,
+                    fontSize: 20,
+                    marginBottom: plixSpacing.md,
+                  }}
+                >
                   {unpairMessage ?? 'Could not reach the server.'}
                 </p>
                 <FocusableTile
                   id={SETTINGS_FOCUS_FORGET}
                   label="Forget on this TV"
-                  focused={focusedId === SETTINGS_FOCUS_FORGET}
+                  focused={activeFocusId === SETTINGS_FOCUS_FORGET}
                   onActivate={() => {
                     if (!unpairBusy) {
                       onForgetOnThisTv()
@@ -246,7 +275,7 @@ export function SettingsScreen({
           <SettingsRow label="This TV" value={playbackSummary} />
         ) : null}
         {category === 'devices' ? (
-          <p style={{ fontSize: 22, lineHeight: 1.5 }}>
+          <p style={sectionTextStyle}>
             Paired phones can send video here with Play on TV.
           </p>
         ) : null}

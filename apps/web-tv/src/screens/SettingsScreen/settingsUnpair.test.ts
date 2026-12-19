@@ -1,7 +1,7 @@
 import { PlixHttpError } from '@plix/api'
 import { describe, expect, test, vi } from 'vitest'
+import { PLIX_STORAGE_KEYS } from '../../platform/storageKeys'
 import { createMemoryPlatformStorage } from '../../platform/tests/memoryStorage'
-import { PLIX_PAIRING_DEVICE_ID_KEY } from './settingsPairingStorage'
 import {
   UnpairServerError,
   clearLocalPairing,
@@ -13,14 +13,14 @@ describe('settingsUnpair', () => {
     const storage = createMemoryPlatformStorage()
     storage.setItem('plix.pairing.baseUrl', 'https://192.168.1.5:32400')
     storage.setItem('plix.pairing.token', 'secret-token')
-    storage.setItem(PLIX_PAIRING_DEVICE_ID_KEY, 'dev-tv')
+    storage.setItem(PLIX_STORAGE_KEYS.pairingDeviceId, 'dev-tv')
     storage.setItem('plix.pairing.certSha256', 'a'.repeat(64))
 
     clearLocalPairing(storage)
 
     expect(storage.getItem('plix.pairing.baseUrl')).toBeNull()
     expect(storage.getItem('plix.pairing.token')).toBeNull()
-    expect(storage.getItem(PLIX_PAIRING_DEVICE_ID_KEY)).toBeNull()
+    expect(storage.getItem(PLIX_STORAGE_KEYS.pairingDeviceId)).toBeNull()
     expect(storage.getItem('plix.pairing.certSha256')).toBeNull()
   })
 

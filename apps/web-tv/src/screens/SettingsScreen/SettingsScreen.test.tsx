@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react'
+import { fireEvent, render, screen } from '@testing-library/react'
 import { describe, expect, test, vi } from 'vitest'
 import { buildSettingsContent } from './buildSettingsContent'
 import { SettingsScreen } from './SettingsScreen'
@@ -48,5 +48,57 @@ describe('SettingsScreen', () => {
   test('exposes unpair control', () => {
     render(<SettingsScreen {...baseProps} />)
     expect(screen.getByTestId('settings-unpair')).toBeInTheDocument()
+  })
+
+  test('Back key calls onBack', () => {
+    const onBack = vi.fn()
+    render(<SettingsScreen {...baseProps} onBack={onBack} />)
+    fireEvent.keyDown(window, { keyCode: 27 })
+    expect(onBack).toHaveBeenCalledTimes(1)
+  })
+
+  test('D-pad right moves focus from category to unpair action', () => {
+    render(<SettingsScreen {...baseProps} />)
+    const unpair = screen.getByRole('button', { name: 'Unpair this TV' })
+    expect(unpair).toHaveStyle({ transform: 'scale(1)' })
+    fireEvent.keyDown(window, { keyCode: 39 })
+    expect(unpair).toHaveStyle({ transform: 'scale(1.05)' })
+  })
+
+  test('recover focus when unpair server error clears', () => {
+    const { rerender } = render(
+      <SettingsScreen
+        {...baseProps}
+        unpairServerError
+        unpairMessage="Could not reach the server."
+      />,
+    )
+    fireEvent.keyDown(window, { keyCode: 39 })
+    fireEvent.keyDown(window, { keyCode: 40 })
+    const forget = screen.getByRole('button', { name: 'Forget on this TV' })
+    expect(forget).toHaveStyle({ transform: 'scale(1.05)' })
+
+    rerender(<SettingsScreen {...baseProps} unpairServerError={false} />)
+    fireEvent.keyDown(window, { keyCode: 39 })
+    expect(screen.queryByRole('button', { name: 'Forget on this TV' })).not.toBeInTheDocument()
+    expect(forget).not.toBeInTheDocument()
+    const unpair = screen.getByRole('button', { name: 'Unpair this TV' })
+    expect(unpair).toHaveStyle({ transform: 'scale(1.05)' })
+  })
+
+  test('Enter on Forget on this TV calls onForgetOnThisTv', () => {
+    const onForgetOnThisTv = vi.fn()
+    render(
+      <SettingsScreen
+        {...baseProps}
+        unpairServerError
+        unpairMessage="offline"
+        onForgetOnThisTv={onForgetOnThisTv}
+      />,
+    )
+    fireEvent.keyDown(window, { keyCode: 39 })
+    fireEvent.keyDown(window, { keyCode: 40 })
+    fireEvent.keyDown(window, { keyCode: 13 })
+    expect(onForgetOnThisTv).toHaveBeenCalledTimes(1)
   })
 })

@@ -39,28 +39,35 @@ export function useSettingsScreen(input: UseSettingsScreenInput) {
   useEffect(() => {
     let cancelled = false
     const load = async () => {
+      let info: ServerInfoDto | null = null
+      let reachable = false
       try {
-        const [info, devices] = await Promise.all([
-          client.serverInfo(),
-          client.listDevices(),
-        ])
-        if (cancelled) {
-          return
-        }
-        setServerInfo(info)
-        setServerReachable(true)
-        const own =
-          deviceId.length > 0
-            ? devices.find((device) => device.id === deviceId) ?? null
-            : null
-        setOwnDevice(own)
+        info = await client.serverInfo()
+        reachable = true
       } catch {
-        if (!cancelled) {
-          setServerInfo(null)
-          setServerReachable(false)
-          setOwnDevice(null)
+        info = null
+        reachable = false
+      }
+
+      let own: DeviceDto | null = null
+      if (reachable) {
+        try {
+          const devices = await client.listDevices()
+          own =
+            deviceId.length > 0
+              ? devices.find((device) => device.id === deviceId) ?? null
+              : null
+        } catch {
+          own = null
         }
       }
+
+      if (cancelled) {
+        return
+      }
+      setServerInfo(info)
+      setServerReachable(reachable)
+      setOwnDevice(own)
     }
     void load()
     return () => {
