@@ -36,6 +36,12 @@ const platformHead = `    <script src="js/platform-tizen.js"></script>
     <script>window.PlixTizenBootstrap.bootstrapTizenPlatform();</script>
 `
 if (!html.includes('platform-tizen.js')) {
+  if (!html.includes('</head>')) {
+    console.error(
+      `${indexPath}: missing </head> — cannot inject platform bootstrap scripts`,
+    )
+    process.exit(1)
+  }
   html = html.replace('</head>', `${platformHead}  </head>`)
 }
 if (html.includes('bootstrapTizenPlatform();</script>\n  </body>')) {

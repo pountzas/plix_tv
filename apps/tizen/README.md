@@ -24,6 +24,8 @@ npm run package:wgt
 
 # or
 node scripts/package-wgt.mjs --profile YourAuthorProfile
+# or
+node scripts/package-wgt.mjs YourAuthorProfile
 ```
 
 If the Tizen CLI is not on `PATH`, the script exits 0 with a skip message (same as CI).

@@ -1,10 +1,10 @@
 import { existsSync } from 'node:fs'
-import { dirname, join } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { spawnSync } from 'node:child_process'
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
-const staging = join(root, 'staging')
+const staging = resolve(root, 'staging')
 
 function readSecurityProfile(argv) {
   if (process.env.TIZEN_PROFILE?.trim()) {
@@ -22,6 +22,10 @@ function readSecurityProfile(argv) {
       return arg.slice('--profile='.length).trim()
     }
   }
+  const positional = argv.find((arg) => !arg.startsWith('-'))
+  if (positional) {
+    return positional.trim()
+  }
   return ''
 }
 
@@ -31,11 +35,12 @@ if (!existsSync(staging)) {
 }
 
 const tizenCli = process.env.TIZEN_CLI ?? 'tizen'
-const profile = readSecurityProfile(process.argv.slice(2))
+const userArgs = process.argv.slice(2)
+const profile = readSecurityProfile(userArgs)
 
 if (!profile) {
   console.error(
-    'Missing Tizen security profile: set TIZEN_PROFILE or pass --profile <Certificate Manager profile name>',
+    'Missing Tizen security profile: set TIZEN_PROFILE, pass --profile <name>, or npm run package:wgt -- <profile>',
   )
   process.exit(1)
 }
@@ -43,7 +48,7 @@ if (!profile) {
 const result = spawnSync(
   tizenCli,
   ['package', '-t', 'wgt', '-s', profile, '--', staging],
-  { stdio: 'inherit', shell: process.platform === 'win32' },
+  { stdio: 'inherit', shell: false },
 )
 
 if (result.error?.code === 'ENOENT' || result.status === 127) {

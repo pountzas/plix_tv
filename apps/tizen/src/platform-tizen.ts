@@ -27,6 +27,7 @@ export const TIZEN_MANDATORY_REGISTER_KEY_NAMES = [
   'ArrowUp',
   'ArrowDown',
   'Return',
+  'Enter',
   'Back',
 ] as const
 
