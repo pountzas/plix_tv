@@ -4,6 +4,9 @@ export const RELEASES_FALLBACK_URL =
 const PLIX_RELEASE_ASSET_URL_PREFIX =
   'https://github.com/pountzas/plix_tv/releases/download/' as const
 
+const PLIX_RELEASE_PAGE_URL_PREFIX =
+  'https://github.com/pountzas/plix_tv/releases/' as const
+
 type GitHubReleaseAsset = {
   name: string
   browser_download_url: string
@@ -69,9 +72,7 @@ function parseVersion(tagName: string, prefix: string): string | null {
 
 function compareVersions(a: string, b: string): number {
   const normalize = (version: string): number[] =>
-    version
-      .split(/[.+]/)[0]
-      .split('-')[0]
+    (version.split(/[+-]/)[0] ?? '')
       .split('.')
       .map((part) => Number.parseInt(part, 10))
 
@@ -142,6 +143,12 @@ function pickAndroidTvAsset(release: GitHubRelease): string | null {
   return match?.browser_download_url ?? null
 }
 
+function releasePageUrl(htmlUrl: string): string {
+  return htmlUrl.startsWith(PLIX_RELEASE_PAGE_URL_PREFIX)
+    ? htmlUrl
+    : RELEASES_FALLBACK_URL
+}
+
 function pickAssetUrl(
   app: DownloadAppKey,
   release: GitHubRelease,
@@ -182,7 +189,7 @@ export function selectDownloads(releases: GitHubRelease[]): DownloadsResult {
     const version = parseVersion(release.tag_name, prefix)
     result[app] = {
       version: version ?? '',
-      releasePageUrl: release.html_url,
+      releasePageUrl: releasePageUrl(release.html_url),
       assetUrl: pickAssetUrl(app, release),
     }
   }

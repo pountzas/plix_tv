@@ -84,9 +84,3 @@ The deploy workflow fails fast with named errors if any of these are missing.
 Expect a URL like `https://plix-tv-landing.vercel.app` (exact hostname depends on the project name and team).
 
 Optionally set that URL as the GitHub repo **homepage**.
-
-## Agent / automation note
-
-Automated linking via Vercel MCP did not complete in the delegated run: the `vercel` MCP namespace was not available for tool calls in the local SDK harness (`mcp_auth` is not supported there), and the Vercel CLI reported `login_required` without `VERCEL_TOKEN`. Complete Option A, B, or C above manually, then fill in the IDs locally.
-
-**Production deploy was intentionally not run** as part of issue #363 automation.
