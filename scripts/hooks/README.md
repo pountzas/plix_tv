@@ -10,6 +10,12 @@ From the repository root:
 ./scripts/hooks/install-git-hooks.ps1
 ```
 
+On Linux or macOS (or any shell), the same effect:
+
+```bash
+git config core.hooksPath .githooks
+```
+
 That sets `core.hooksPath` to `.githooks` for **this clone only** (not `--global`).
 
 ## Rust pre-commit (#219)

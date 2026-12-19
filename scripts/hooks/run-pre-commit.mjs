@@ -14,10 +14,10 @@ const repoRoot = path.resolve(hooksDir, '../..');
 /** @returns {string[]} */
 function readStagedPaths() {
   const fromEnv = process.env.PLIX_PRE_COMMIT_STAGED;
-  if (fromEnv) {
+  if (fromEnv !== undefined) {
     return fromEnv.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
   }
-  const r = spawnSync('git', ['diff', '--cached', '--name-only', '--diff-filter=ACM'], {
+  const r = spawnSync('git', ['diff', '--cached', '--name-only', '--diff-filter=ACMR'], {
     cwd: repoRoot,
     encoding: 'utf8',
   });
@@ -39,8 +39,11 @@ function runCargo(command, cwdRel) {
   const r = spawnSync(command[0], command.slice(1), {
     cwd,
     stdio: 'inherit',
-    shell: process.platform === 'win32',
   });
+  if (r.error) {
+    console.error(`pre-commit: ${r.error.message}`);
+    process.exit(1);
+  }
   if (r.status !== 0) {
     process.exit(r.status ?? 1);
   }
