@@ -2,7 +2,7 @@
  * Dev-only control plane matching native/lan-pinned-proxy (emulator / simulator).
  * Run: npx tsx scripts/lan-proxy-control-dev-server.ts
  */
-import { createServer } from 'node:http'
+import { createServer, type IncomingMessage } from 'node:http'
 import { startLanPinnedProxyServer } from '../../web-tv/src/platform/node/lanPinnedProxyServer'
 
 const CONTROL_HOST = '127.0.0.1'
@@ -29,7 +29,7 @@ async function closeActive(): Promise<void> {
   active = null
 }
 
-function readJsonBody(req: import('node:http').IncomingMessage): Promise<Record<string, string>> {
+function readJsonBody(req: IncomingMessage): Promise<Record<string, string>> {
   return new Promise((resolve, reject) => {
     const chunks: Buffer[] = []
     req.on('data', (chunk: Buffer) => {
@@ -40,7 +40,7 @@ function readJsonBody(req: import('node:http').IncomingMessage): Promise<Record<
         const text = Buffer.concat(chunks).toString('utf8')
         resolve(text ? (JSON.parse(text) as Record<string, string>) : {})
       } catch (error) {
-        reject(error)
+        reject(error instanceof Error ? error : new Error('invalid json body'))
       }
     })
     req.on('error', reject)
