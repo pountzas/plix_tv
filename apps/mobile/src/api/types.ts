@@ -179,6 +179,11 @@ export type PairingCompleteResponse = {
   certSha256?: string
 }
 
+export type PairingStartResponse = {
+  pin: string
+  expiresAt: string
+}
+
 export type ServerInfoDto = {
   name: string
   version: string
@@ -206,6 +211,7 @@ export type PlixClient = {
     deviceName: string
     deviceKind: DeviceKindDto
   }) => Promise<PairingCompleteResponse>
+  startPairing: () => Promise<PairingStartResponse>
   listLibraries: () => Promise<LibraryDto[]>
   listMovies: () => Promise<MovieDto[]>
   getMovie: (movieId: string) => Promise<MovieDetailDto>

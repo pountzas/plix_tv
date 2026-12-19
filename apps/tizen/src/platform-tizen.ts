@@ -4,6 +4,7 @@ import { createLanProxiedOpenMediaWithEnsure } from '../../web-tv/src/platform/l
 import { warmLanProxyIfPaired } from '../../web-tv/src/platform/warmLanProxyIfPaired'
 import type { PlixPlatform, PlatformStorage } from '../../web-tv/src/platform/types'
 import { installPlixLanProxyNative } from './install-plix-lan-proxy-native'
+import { createControlPlaneTvPairListenHost } from '../../web-tv/src/platform/controlPlaneTvPairListenHost'
 import { createTizenLanProxyHost } from './lan-proxy-tizen-bridge'
 
 /** Names passed to `registerKeyBatch` / `registerKey` (not mandatory system keys). */
@@ -119,6 +120,7 @@ export function registerTizenKeys(): void {
 }
 
 const tizenLanProxyHost = createTizenLanProxyHost()
+const tizenTvPairListen = createControlPlaneTvPairListenHost()
 
 export function createTizenPlatform(): PlixPlatform {
   const storage = webStorage()
@@ -154,6 +156,7 @@ export function createTizenPlatform(): PlixPlatform {
       }
     },
     storage,
+    tvPairListen: tizenTvPairListen,
   }
 }
 

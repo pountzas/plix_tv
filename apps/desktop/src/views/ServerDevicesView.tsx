@@ -10,6 +10,7 @@ import {
   serverSummaryLine,
   splitPairingPin,
 } from './serverDevicesCopy'
+import { ServerPinQr } from './ServerPinQr'
 
 export type ServerDevicesViewProps = {
   client: PlixClient
@@ -150,6 +151,12 @@ export function ServerDevicesView({
           )}
           {pinExpiry != null ? (
             <p className="server-devices-pin-expiry">{pinExpiry}</p>
+          ) : null}
+          {pairing != null &&
+          lanEnabled &&
+          lanAddress != null &&
+          lanAddress !== '' ? (
+            <ServerPinQr lanBaseUrl={lanAddress} pin={pairing.pin} />
           ) : null}
           <button
             type="button"

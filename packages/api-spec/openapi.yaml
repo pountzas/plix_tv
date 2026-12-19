@@ -23,7 +23,10 @@ info:
     `?accessTicket=` instead of `Authorization`. The long-lived device bearer is never
     accepted in the query string.
 
-    Public without bearer: `GET /health`, `POST /api/pairing/start`, `POST /api/pairing/complete`.
+    Public without bearer: `GET /health`, `POST /api/pairing/complete`.
+    `POST /api/pairing/start` accepts trusted-local loopback (desktop Show PIN) or
+    `Authorization: Bearer` from an already-paired device; unauthenticated LAN
+    callers receive `403`.
 
     Protected catalog/playback routes include `GET/PUT /api/progress/{mediaId}` for resume position.
 
@@ -1044,6 +1047,11 @@ paths:
     post:
       operationId: startPairing
       summary: Generate a short-lived 6-digit pairing PIN
+      description: |
+        Trusted-local loopback (desktop Show PIN) or a valid bearer from an
+        already-paired device. Unauthenticated LAN requests are rejected.
+      security:
+        - bearerAuth: []
       responses:
         '200':
           description: PIN and expiry
@@ -1051,6 +1059,10 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/PairingStartResponse'
+        '401':
+          description: Invalid bearer (LAN on)
+        '403':
+          description: Not trusted-local and no bearer
         '500':
           $ref: '#/components/responses/InternalError'
 

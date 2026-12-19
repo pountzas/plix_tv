@@ -28,6 +28,7 @@ import { HomeScreen, usePairedHomeScreen } from './screens/HomeScreen'
 import type { HomeNavigationTarget } from './screens/HomeScreen/homeNavigation'
 import { MovieDetailScreen } from './screens/MovieDetail'
 import { PairScreen } from './screens/PairScreen/PairScreen'
+import { useTvQrPairing } from './pairing/tvQr/useTvQrPairing'
 import { SettingsRoute } from './screens/SettingsScreen'
 import { ShowDetailScreen } from './screens/ShowDetail'
 import { plixColors, plixSafeArea } from './theme/tokens'
@@ -236,6 +237,27 @@ function PairRoute({ platform, onPaired }: PairRouteProps) {
   const canSubmitPairing =
     pinCanSubmit(pinEntry) && resolvedServerUrl !== null && !pairingBusy
 
+  const qrPairing = useTvQrPairing({
+    platform,
+    tvPairListen: platform.tvPairListen,
+    deviceName: resolveOnConfirm(
+      deviceNameInput,
+      suggestedDeviceName(platform.getDeviceName()),
+    ),
+    capabilities: pairingCapabilities,
+    onPaired: () => {
+      const stored = readStoredPairingSession(platform.storage)
+      if (stored !== null) {
+        urlSelection.onPaired(stored.baseUrl)
+      }
+      setPinEntry(createPinEntryState())
+      onPaired()
+    },
+  })
+
+  const screenBusy = pairingBusy || qrPairing.busy
+  const screenError = pairingError ?? qrPairing.error
+
   async function runPairing(deviceName: string) {
     if (resolvedServerUrl === null || !pinCanSubmit(pinEntry)) {
       return
@@ -271,6 +293,9 @@ function PairRoute({ platform, onPaired }: PairRouteProps) {
   return (
     <main style={shellStyle} data-testid="web-tv-shell">
       <PairScreen
+        screenMode={qrPairing.mode === 'qr' && qrPairing.qrAvailable ? 'qr' : 'manual'}
+        qrPayload={qrPairing.qrPayload}
+        onEnterPinMode={qrPairing.switchToManual}
         serverAddressInput={serverAddressInput}
         onServerAddressInputChange={(value) => {
           urlSelection.onManual(value)
@@ -302,8 +327,8 @@ function PairRoute({ platform, onPaired }: PairRouteProps) {
           void runPairing(generated)
         }}
         canSubmit={canSubmitPairing}
-        busy={pairingBusy}
-        error={pairingError}
+        busy={screenBusy}
+        error={screenError}
         serverCardTitle={serverCardLabel(
           resolvedServerUrl ?? serverAddressInput,
           urlSelection.discoveredName,
