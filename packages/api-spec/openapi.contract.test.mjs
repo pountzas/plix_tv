@@ -11,6 +11,7 @@ const specPath = join(here, 'openapi.yaml')
 const REQUIRED_PATHS = new Set([
   '/health',
   '/api/libraries',
+  '/api/libraries/{id}',
   '/api/libraries/{id}/scan',
   '/api/movies',
   '/api/movies/{id}',
@@ -56,6 +57,7 @@ const REQUIRED_SCHEMAS = new Set([
   'MemoryItemDto',
   'MemoryMediaKind',
   'CreateLibraryRequest',
+  'PatchLibraryRequest',
   'ScanSummaryDto',
   'LastScanDto',
   'LibraryScanStatusDto',

@@ -10,9 +10,10 @@ use media_core::{
     ScanSummary,
 };
 use media_db::{
-    get_library, get_library_scan, get_show, list_movies, list_shows,
-    scan_memories_library_for_record, scan_music_library, set_movie_tmdb_id_if_null,
-    set_show_tmdb_id_if_null, upsert_library_scan, LibraryRecord, LibraryScanRecord,
+    get_library, get_library_scan, get_show_in_library, list_movies_for_library,
+    list_shows_for_library, scan_memories_library_for_record, scan_music_library,
+    set_movie_tmdb_id_if_null, set_show_tmdb_id_if_null, upsert_library_scan, LibraryRecord,
+    LibraryScanRecord,
 };
 use serde::{Deserialize, Serialize};
 use time::format_description::well_known::Rfc3339;
@@ -338,13 +339,10 @@ async fn run_library_scan(
 }
 
 async fn store_movie_posters(state: &AppState, library_id: &str) {
-    let Ok(movies) = list_movies(&state.pool).await else {
+    let Ok(movies) = list_movies_for_library(&state.pool, library_id).await else {
         return;
     };
-    for movie in movies
-        .into_iter()
-        .filter(|movie| movie.library_id == library_id)
-    {
+    for movie in movies {
         let needs_tmdb_id = movie.tmdb_id.is_none();
         let needs_poster = !state.posters.contains(&movie.id);
         if !needs_tmdb_id && !needs_poster {
@@ -374,24 +372,18 @@ async fn store_movie_posters(state: &AppState, library_id: &str) {
 }
 
 async fn prefetch_watch_providers_for_library(state: &AppState, library_id: &str) {
-    let Ok(movies) = list_movies(&state.pool).await else {
+    let Ok(movies) = list_movies_for_library(&state.pool, library_id).await else {
         return;
     };
-    for movie in movies
-        .into_iter()
-        .filter(|movie| movie.library_id == library_id)
-    {
+    for movie in movies {
         if let Some(tmdb_id) = movie.tmdb_id {
             crate::watch_providers::prefetch_movie_watch_providers(state, &movie.id, tmdb_id).await;
         }
     }
-    let Ok(shows) = list_shows(&state.pool).await else {
+    let Ok(shows) = list_shows_for_library(&state.pool, library_id).await else {
         return;
     };
-    for show in shows
-        .into_iter()
-        .filter(|show| show.library_id == library_id)
-    {
+    for show in shows {
         if let Some(tmdb_id) = show.tmdb_id {
             crate::watch_providers::prefetch_show_watch_providers(state, &show.id, tmdb_id).await;
         }
@@ -399,13 +391,10 @@ async fn prefetch_watch_providers_for_library(state: &AppState, library_id: &str
 }
 
 async fn enrich_shows_from_tmdb(state: &AppState, library_id: &str) {
-    let Ok(shows) = list_shows(&state.pool).await else {
+    let Ok(shows) = list_shows_for_library(&state.pool, library_id).await else {
         return;
     };
-    for show in shows
-        .into_iter()
-        .filter(|show| show.library_id == library_id)
-    {
+    for show in shows {
         let needs_tmdb_id = show.tmdb_id.is_none();
         let needs_poster = !state.posters.contains(&show.id);
         if needs_tmdb_id || needs_poster {
@@ -427,7 +416,7 @@ async fn enrich_shows_from_tmdb(state: &AppState, library_id: &str) {
                 }
             }
         }
-        let Ok(Some(current)) = get_show(&state.pool, &show.id).await else {
+        let Ok(Some(current)) = get_show_in_library(&state.pool, &show.id).await else {
             continue;
         };
         if current.tmdb_id.is_some() {

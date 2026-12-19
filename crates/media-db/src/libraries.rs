@@ -9,6 +9,7 @@ pub struct LibraryRecord {
     pub name: String,
     pub kind: LibraryKind,
     pub path: String,
+    pub hidden: bool,
 }
 
 fn kind_to_db(kind: LibraryKind) -> &'static str {
@@ -30,49 +31,70 @@ fn kind_from_db(value: &str) -> Result<LibraryKind, DbError> {
     }
 }
 
+fn hidden_from_db(value: i64) -> bool {
+    value != 0
+}
+
+fn hidden_to_db(hidden: bool) -> i32 {
+    i32::from(hidden)
+}
+
+type LibraryRow = (String, String, String, String, i64);
+
+fn row_to_record((id, name, kind, path, hidden): LibraryRow) -> Result<LibraryRecord, DbError> {
+    Ok(LibraryRecord {
+        id,
+        name,
+        kind: kind_from_db(&kind)?,
+        path,
+        hidden: hidden_from_db(hidden),
+    })
+}
+
 pub async fn insert_library(pool: &SqlitePool, rec: &LibraryRecord) -> Result<(), DbError> {
-    sqlx::query("INSERT INTO libraries (id, name, kind, path) VALUES ($1, $2, $3, $4)")
+    sqlx::query("INSERT INTO libraries (id, name, kind, path, hidden) VALUES ($1, $2, $3, $4, $5)")
         .bind(&rec.id)
         .bind(&rec.name)
         .bind(kind_to_db(rec.kind))
         .bind(&rec.path)
+        .bind(hidden_to_db(rec.hidden))
         .execute(pool)
         .await?;
     Ok(())
 }
 
 pub async fn get_library(pool: &SqlitePool, id: &str) -> Result<Option<LibraryRecord>, DbError> {
-    let row: Option<(String, String, String, String)> =
-        sqlx::query_as("SELECT id, name, kind, path FROM libraries WHERE id = $1")
+    let row: Option<LibraryRow> =
+        sqlx::query_as("SELECT id, name, kind, path, hidden FROM libraries WHERE id = $1")
             .bind(id)
             .fetch_optional(pool)
             .await?;
 
-    Ok(match row {
-        Some((id, name, kind, path)) => Some(LibraryRecord {
-            id,
-            name,
-            kind: kind_from_db(&kind)?,
-            path,
-        }),
-        None => None,
-    })
+    row.map(row_to_record).transpose()
 }
 
 pub async fn list_libraries(pool: &SqlitePool) -> Result<Vec<LibraryRecord>, DbError> {
-    let rows: Vec<(String, String, String, String)> =
-        sqlx::query_as("SELECT id, name, kind, path FROM libraries ORDER BY name")
+    let rows: Vec<LibraryRow> =
+        sqlx::query_as("SELECT id, name, kind, path, hidden FROM libraries ORDER BY name")
             .fetch_all(pool)
             .await?;
 
     let mut out = Vec::with_capacity(rows.len());
-    for (id, name, kind, path) in rows {
-        out.push(LibraryRecord {
-            id,
-            name,
-            kind: kind_from_db(&kind)?,
-            path,
-        });
+    for row in rows {
+        out.push(row_to_record(row)?);
     }
     Ok(out)
+}
+
+pub async fn set_library_hidden(
+    pool: &SqlitePool,
+    id: &str,
+    hidden: bool,
+) -> Result<bool, DbError> {
+    let result = sqlx::query("UPDATE libraries SET hidden = $1 WHERE id = $2")
+        .bind(hidden_to_db(hidden))
+        .bind(id)
+        .execute(pool)
+        .await?;
+    Ok(result.rows_affected() > 0)
 }

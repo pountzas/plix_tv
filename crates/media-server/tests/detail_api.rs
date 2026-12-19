@@ -78,6 +78,7 @@ async fn scan_movies(state: &AppState) -> String {
             name: "Movies".to_string(),
             kind: LibraryKind::Movies,
             path: movies_fixture_path().to_string_lossy().into_owned(),
+            hidden: false,
         },
     )
     .await
@@ -106,6 +107,7 @@ async fn scan_shows(state: &AppState) -> (String, String) {
             name: "TV".to_string(),
             kind: LibraryKind::Tv,
             path: shows_fixture_path().to_string_lossy().into_owned(),
+            hidden: false,
         },
     )
     .await

@@ -136,8 +136,18 @@ pub async fn list_continue_watching(
          FROM playback_progress pp
          LEFT JOIN media_files mf ON mf.id = pp.media_id
          WHERE pp.position_ms > 0
-           AND (pp.media_id IN (SELECT id FROM movies)
-                OR pp.media_id IN (SELECT id FROM episodes))
+           AND (
+             pp.media_id IN (
+               SELECT m.id FROM movies m
+               INNER JOIN libraries lm ON lm.id = m.library_id AND lm.hidden = 0
+             )
+             OR pp.media_id IN (
+               SELECT e.id FROM episodes e
+               INNER JOIN seasons s ON s.id = e.season_id
+               INNER JOIN shows sh ON sh.id = s.show_id
+               INNER JOIN libraries ls ON ls.id = sh.library_id AND ls.hidden = 0
+             )
+           )
            AND (COALESCE(pp.duration_ms, mf.duration_ms) IS NULL
                 OR COALESCE(pp.duration_ms, mf.duration_ms) <= 0
                 OR pp.position_ms * 100 < COALESCE(pp.duration_ms, mf.duration_ms) * 95)

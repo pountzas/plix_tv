@@ -128,6 +128,7 @@ async fn list_movies_after_insert() {
             name: "Films".to_string(),
             kind: LibraryKind::Movies,
             path: "/media/movies".to_string(),
+            hidden: false,
         },
     )
     .await

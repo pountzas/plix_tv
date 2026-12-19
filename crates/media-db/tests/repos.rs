@@ -38,6 +38,7 @@ async fn replace_streams_for_file_persists_duration_and_track_rows() {
         name: "Movies".to_string(),
         kind: LibraryKind::Movies,
         path: "/media/movies".to_string(),
+        hidden: false,
     };
     insert_library(&pool, &library)
         .await
@@ -116,6 +117,7 @@ async fn replace_streams_for_file_replaces_rows_on_rescan() {
         name: "Movies".to_string(),
         kind: LibraryKind::Movies,
         path: "/media/movies".to_string(),
+        hidden: false,
     };
     insert_library(&pool, &library)
         .await
@@ -212,6 +214,7 @@ async fn insert_then_list_libraries() {
         name: "Films".to_string(),
         kind: LibraryKind::Movies,
         path: "/media/movies".to_string(),
+        hidden: false,
     };
 
     insert_library(&pool, &rec).await.expect("insert");
@@ -228,6 +231,7 @@ async fn upsert_then_get_movie_heat() {
         name: "Movies".to_string(),
         kind: LibraryKind::Movies,
         path: "/media/movies".to_string(),
+        hidden: false,
     };
     insert_library(&pool, &library)
         .await
@@ -254,6 +258,7 @@ async fn movie_and_show_tmdb_id_round_trip_and_stays_null_until_set() {
         name: "Movies".to_string(),
         kind: LibraryKind::Movies,
         path: "/media/movies".to_string(),
+        hidden: false,
     };
     insert_library(&pool, &library)
         .await
@@ -303,6 +308,7 @@ async fn movie_and_show_tmdb_id_round_trip_and_stays_null_until_set() {
         name: "TV".to_string(),
         kind: LibraryKind::Tv,
         path: "/media/shows".to_string(),
+        hidden: false,
     };
     insert_library(&pool, &tv_library)
         .await
@@ -341,6 +347,7 @@ async fn upsert_show_tree_lands_show_season_episode() {
         name: "TV".to_string(),
         kind: LibraryKind::Tv,
         path: "/media/shows".to_string(),
+        hidden: false,
     };
     insert_library(&pool, &library)
         .await
@@ -394,6 +401,7 @@ async fn upsert_show_tree_rolls_back_when_episode_insert_fails() {
         name: "TV".to_string(),
         kind: LibraryKind::Tv,
         path: "/media/shows".to_string(),
+        hidden: false,
     };
     insert_library(&pool, &library)
         .await
@@ -437,6 +445,7 @@ async fn continue_watching_lists_older_in_progress_behind_many_watched() {
         name: "Movies".to_string(),
         kind: LibraryKind::Movies,
         path: "/media/movies".to_string(),
+        hidden: false,
     };
     insert_library(&pool, &library)
         .await
@@ -587,6 +596,7 @@ async fn music_scan_upserts_radiohead_airbag() {
         name: "Music".to_string(),
         kind: LibraryKind::Music,
         path: dir.path().display().to_string(),
+        hidden: false,
     };
     insert_library(&pool, &library)
         .await
@@ -636,6 +646,7 @@ async fn music_scan_reads_nested_folders_and_skips_other_files() {
         name: "Music".to_string(),
         kind: LibraryKind::Music,
         path: dir.path().display().to_string(),
+        hidden: false,
     };
     insert_library(&pool, &library)
         .await
@@ -663,6 +674,7 @@ async fn music_scan_ignores_artist_folder_as_album() {
         name: "Music".to_string(),
         kind: LibraryKind::Music,
         path: dir.path().display().to_string(),
+        hidden: false,
     };
     insert_library(&pool, &library)
         .await
@@ -711,6 +723,7 @@ async fn music_scan_fills_album_and_keeps_unnumbered_tracks() {
         name: "Music".to_string(),
         kind: LibraryKind::Music,
         path: dir.path().display().to_string(),
+        hidden: false,
     };
     insert_library(&pool, &library)
         .await
@@ -778,6 +791,7 @@ async fn list_music_returns_radiohead_airbag() {
             name: "Music".to_string(),
             kind: LibraryKind::Music,
             path: "/music".to_string(),
+            hidden: false,
         },
     )
     .await
