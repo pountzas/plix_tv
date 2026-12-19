@@ -68,11 +68,11 @@ describe('AuthenticatedPoster', () => {
       .mockReturnValueOnce('blob:second')
     vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {})
 
-    let resolveSecond: (() => void) | null = null
+    const pendingSecond = { resolve: null as (() => void) | null }
     const secureFetch = vi.fn((init: SecureFetchInit) => {
       if (init.url.includes('m2')) {
         return new Promise<Response>((resolve) => {
-          resolveSecond = () => {
+          pendingSecond.resolve = () => {
             resolve(mockPosterResponse('second'))
           }
         })
@@ -115,7 +115,7 @@ describe('AuthenticatedPoster', () => {
 
     expect(screen.queryByRole('img')).toBeNull()
 
-    resolveSecond?.()
+    pendingSecond.resolve?.()
     await waitFor(() => {
       expect(screen.getByRole('img', { name: 'Second' })).toHaveAttribute(
         'src',
