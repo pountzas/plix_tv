@@ -1,5 +1,7 @@
-import { createLanProxiedOpenMedia } from '../../web-tv/src/platform/lanProxiedOpenMedia'
+import { forgetLanProxySession } from '../../web-tv/src/platform/lanProxyEnsure'
 import { createLanProxiedFetchWithEnsure } from '../../web-tv/src/platform/lanProxiedFetchWithEnsure'
+import { createLanProxiedOpenMediaWithEnsure } from '../../web-tv/src/platform/lanProxiedOpenMediaWithEnsure'
+import { warmLanProxyIfPaired } from '../../web-tv/src/platform/warmLanProxyIfPaired'
 import type { PlixPlatform, PlatformStorage } from '../../web-tv/src/platform/types'
 import { mapKeyCode } from './keys/index'
 import { createWebosLanProxyHost } from './lan-proxy-webos-bridge'
@@ -134,9 +136,9 @@ export function createWebosPlatform(): PlixPlatform {
       (input, init) => fetch(input, init),
       webosLanProxyHost,
     ),
-    openMedia: createLanProxiedOpenMedia(storage, (url) => {
+    openMedia: createLanProxiedOpenMediaWithEnsure(storage, (url) => {
       window.open(url)
-    }),
+    }, webosLanProxyHost),
     getDeviceName: () => readWebosDeviceName() ?? 'webOS TV',
     registerPlatformKeys: () => {
       if (uninstallRemoteHandler) {
@@ -157,8 +159,10 @@ type WebosBootstrapWindow = Window & {
 
 export function bootstrapWebosPlatform(): void {
   const platform = createWebosPlatform()
+  forgetLanProxySession(platform.storage)
   ;(window as WebosBootstrapWindow).__PLIX_PLATFORM__ = platform
   platform.registerPlatformKeys()
+  warmLanProxyIfPaired(platform.storage, webosLanProxyHost)
 }
 
 /** Test-only reset for listener idempotency checks. */

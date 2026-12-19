@@ -42,5 +42,3 @@ export function decideStoredCertPin(
   }
   return { ok: true, pin: stored }
 }
-
-export const CERT_SHA256_LENGTH = CERT_SHA256_HEX_LEN

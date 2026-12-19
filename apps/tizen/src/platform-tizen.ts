@@ -1,6 +1,9 @@
-import { createLanProxiedOpenMedia } from '../../web-tv/src/platform/lanProxiedOpenMedia'
+import { forgetLanProxySession } from '../../web-tv/src/platform/lanProxyEnsure'
 import { createLanProxiedFetchWithEnsure } from '../../web-tv/src/platform/lanProxiedFetchWithEnsure'
+import { createLanProxiedOpenMediaWithEnsure } from '../../web-tv/src/platform/lanProxiedOpenMediaWithEnsure'
+import { warmLanProxyIfPaired } from '../../web-tv/src/platform/warmLanProxyIfPaired'
 import type { PlixPlatform, PlatformStorage } from '../../web-tv/src/platform/types'
+import { installPlixLanProxyNative } from './install-plix-lan-proxy-native'
 import { createTizenLanProxyHost } from './lan-proxy-tizen-bridge'
 
 /** Names passed to `registerKeyBatch` / `registerKey` (not mandatory system keys). */
@@ -125,7 +128,7 @@ export function createTizenPlatform(): PlixPlatform {
       (input, init) => fetch(input, init),
       tizenLanProxyHost,
     ),
-    openMedia: createLanProxiedOpenMedia(storage, (_url) => {}),
+    openMedia: createLanProxiedOpenMediaWithEnsure(storage, (_url) => {}, tizenLanProxyHost),
     getDeviceName: () => {
       try {
         const model = tizenApi()?.systeminfo?.getCapability?.(
@@ -155,7 +158,10 @@ export function createTizenPlatform(): PlixPlatform {
 }
 
 export function bootstrapTizenPlatform(): void {
+  installPlixLanProxyNative()
   const platform = createTizenPlatform()
+  forgetLanProxySession(platform.storage)
   ;(window as TizenWindow).__PLIX_PLATFORM__ = platform
   platform.registerPlatformKeys()
+  warmLanProxyIfPaired(platform.storage, tizenLanProxyHost)
 }

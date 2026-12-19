@@ -1,4 +1,11 @@
 import { stripTrailingSlash } from './lanProxyUrls'
+import {
+  clearActiveLanProxyBaseUrl,
+  lanProxyCacheKey,
+  readActiveLanProxyBaseUrl,
+  readActiveLanProxyCacheKey,
+  writeActiveLanProxyBaseUrl,
+} from './lanProxyMemoryCache'
 import { loadStoredCertPin } from './pairingCertPin'
 import { PLIX_STORAGE_KEYS } from './storageKeys'
 import type { PlatformStorage } from './types'
@@ -12,38 +19,34 @@ export type LanProxyHost = {
   ensureProxy: (options: LanProxyStartOptions) => Promise<{ proxyBaseUrl: string }>
 }
 
-export function readLanProxyBaseUrl(storage: PlatformStorage): string | null {
-  const raw = storage.getItem(PLIX_STORAGE_KEYS.lanProxyBaseUrl)
-  if (raw === null || raw.trim() === '') {
-    return null
-  }
-  return stripTrailingSlash(raw.trim())
-}
-
-export function writeLanProxyBaseUrl(
-  storage: PlatformStorage,
-  proxyBaseUrl: string,
-): void {
-  storage.setItem(PLIX_STORAGE_KEYS.lanProxyBaseUrl, stripTrailingSlash(proxyBaseUrl))
+/** Drop ephemeral loopback proxy state (e.g. unpair or pairing rotation). */
+export function forgetLanProxySession(storage: PlatformStorage): void {
+  clearActiveLanProxyBaseUrl()
+  storage.removeItem(PLIX_STORAGE_KEYS.legacyLanProxyBaseUrl)
 }
 
 export async function ensureLanProxyForPairing(
   storage: PlatformStorage,
   host: LanProxyHost,
 ): Promise<string> {
-  const existing = readLanProxyBaseUrl(storage)
-  if (existing) {
-    return existing
-  }
   const upstream = storage.getItem(PLIX_STORAGE_KEYS.pairingBaseUrl)
   const pin = loadStoredCertPin(storage)
   if (!upstream || !pin) {
     throw new Error('pairing baseUrl and certSha256 required before LAN proxy')
   }
+  const upstreamNormalized = stripTrailingSlash(upstream)
+  const key = lanProxyCacheKey(upstreamNormalized, pin)
+  const cached = readActiveLanProxyBaseUrl()
+  if (cached && readActiveLanProxyCacheKey() === key) {
+    return cached
+  }
+  clearActiveLanProxyBaseUrl()
   const started = await host.ensureProxy({
-    upstreamBaseUrl: stripTrailingSlash(upstream),
+    upstreamBaseUrl: upstreamNormalized,
     certSha256: pin,
   })
-  writeLanProxyBaseUrl(storage, started.proxyBaseUrl)
-  return started.proxyBaseUrl
+  writeActiveLanProxyBaseUrl(upstreamNormalized, pin, started.proxyBaseUrl)
+  return readActiveLanProxyBaseUrl() as string
 }
+
+export { readActiveLanProxyBaseUrl as readLanProxyBaseUrl }

@@ -29,7 +29,7 @@ export function createWebosLanProxyHost(): LanProxyHost {
           reject(new Error('webOS pinned LAN proxy service unavailable'))
           return
         }
-        request(`${SERVICE_URI}/start`, {
+        request(SERVICE_URI, {
           method: 'start',
           parameters: {
             upstreamBaseUrl: options.upstreamBaseUrl,

@@ -50,13 +50,19 @@ describe('createTizenPlatform', () => {
   test('rewrites paired LAN HTTPS URLs through loopback proxy base', async () => {
     const fetchSpy = vi.fn().mockResolvedValue(new Response('ok'))
     vi.stubGlobal('fetch', fetchSpy)
+    ;(window as Window & {
+      plixLanProxyNative?: {
+        start: ReturnType<typeof vi.fn>
+      }
+    }).plixLanProxyNative = {
+      start: vi.fn().mockResolvedValue({ proxyBaseUrl: 'http://127.0.0.1:41234' }),
+    }
     const platform = createTizenPlatform()
     platform.storage.setItem(
       'plix.pairing.baseUrl',
       'https://192.168.1.5:32400',
     )
     platform.storage.setItem('plix.pairing.certSha256', 'a'.repeat(64))
-    platform.storage.setItem('plix.lan.proxyBaseUrl', 'http://127.0.0.1:41234')
     await platform.secureFetch({
       url: 'https://192.168.1.5:32400/api/movies',
     })

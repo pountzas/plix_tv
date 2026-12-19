@@ -20,7 +20,7 @@ npm ci
 npm run stage
 ```
 
-Output is written to `apps/webos/stage/` (`appinfo.json`, icons, `index.html`, legacy bundles, `webos-platform.js` for Back/media key handling).
+Output is written to `apps/webos/stage/` (`appinfo.json`, icons, `index.html`, and `webos-platform-bundle.js` for Back/media keys + LAN proxy wiring).
 
 ## Package `.ipk` (local only)
 

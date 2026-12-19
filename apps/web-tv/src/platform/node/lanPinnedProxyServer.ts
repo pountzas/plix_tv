@@ -141,6 +141,22 @@ export async function startLanPinnedProxyServer(
       const pinnedSocket = await openPinnedTlsSocket(upstreamParts, expectedPin)
       activeSocket = pinnedSocket
       await new Promise<void>((resolve) => {
+        let settled = false
+        const finish = (error?: Error) => {
+          if (settled) {
+            return
+          }
+          settled = true
+          if (error && !res.writableEnded) {
+            if (!res.headersSent) {
+              res.statusCode = 502
+              res.end(error.message)
+            } else {
+              res.destroy()
+            }
+          }
+          resolve()
+        }
         const upstreamReq = httpsRequest(
           {
             protocol: upstreamParts.protocol,
@@ -154,14 +170,24 @@ export async function startLanPinnedProxyServer(
           },
           (upstreamRes) => {
             res.writeHead(upstreamRes.statusCode ?? 502, upstreamRes.headers)
+            upstreamRes.on('error', (error) => {
+              upstreamReq.destroy()
+              finish(error)
+            })
             upstreamRes.pipe(res)
-            upstreamRes.on('end', resolve)
+            upstreamRes.on('end', () => {
+              finish()
+            })
           },
         )
         upstreamReq.on('error', (error) => {
-          res.statusCode = 502
-          res.end(error.message)
-          resolve()
+          finish(error)
+        })
+        res.on('close', () => {
+          if (!res.writableEnded) {
+            upstreamReq.destroy()
+            finish(new Error('client aborted'))
+          }
         })
         if (body) {
           upstreamReq.write(body)
@@ -169,8 +195,12 @@ export async function startLanPinnedProxyServer(
         upstreamReq.end()
       })
     } catch (error) {
-      res.statusCode = 502
-      res.end(error instanceof Error ? error.message : 'upstream failed')
+      if (!res.headersSent) {
+        res.statusCode = 502
+        res.end(error instanceof Error ? error.message : 'upstream failed')
+      } else {
+        res.destroy()
+      }
     } finally {
       activeSocket?.destroy()
     }
