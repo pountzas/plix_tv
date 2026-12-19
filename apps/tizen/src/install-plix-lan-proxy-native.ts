@@ -4,7 +4,7 @@ import {
   waitForTizenLanProxyControl,
 } from './lan-proxy-tizen-control-client'
 
-export const PLIX_TIZEN_LAN_PROXY_SERVICE_APP_ID =
+const PLIX_TIZEN_LAN_PROXY_SERVICE_APP_ID =
   'PLACEHOLDER.lanpinnedproxy'
 
 type TizenApplicationNamespace = {

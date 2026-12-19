@@ -157,6 +157,7 @@ type WebosBootstrapWindow = Window & {
   __PLIX_PLATFORM__?: PlixPlatform
 }
 
+// fallow-ignore-next-line unused-export -- staged IPK calls window.PlixWebosBootstrap.bootstrapWebosPlatform()
 export function bootstrapWebosPlatform(): void {
   const platform = createWebosPlatform()
   forgetLanProxySession(platform.storage)

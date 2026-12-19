@@ -15,6 +15,19 @@ function needsLanProxy(storage: PlatformStorage, url: string): boolean {
   return isLanHttpsTarget(url, pairingBase)
 }
 
+function openLanMediaOrThrow(
+  storage: PlatformStorage,
+  openImpl: (url: string) => void,
+  url: string,
+): void {
+  const proxyBase = readLanProxyBaseUrl()
+  const pairingBase = storage.getItem(PLIX_STORAGE_KEYS.pairingBaseUrl)
+  if (!proxyBase || !pairingBase || !isLanHttpsTarget(url, pairingBase)) {
+    throw new Error('LAN proxy unavailable for media playback')
+  }
+  openImpl(rewriteUrlForLanProxy(proxyBase, url))
+}
+
 export function createLanProxiedOpenMediaWithEnsure(
   storage: PlatformStorage,
   openImpl: (url: string) => void,
@@ -22,24 +35,19 @@ export function createLanProxiedOpenMediaWithEnsure(
 ): (url: string) => void {
   let queue: Promise<void> = Promise.resolve()
 
-  const openRewritten = (url: string) => {
-    const proxyBase = readLanProxyBaseUrl()
-    const pairingBase = storage.getItem(PLIX_STORAGE_KEYS.pairingBaseUrl)
-    if (proxyBase && pairingBase && isLanHttpsTarget(url, pairingBase)) {
-      openImpl(rewriteUrlForLanProxy(proxyBase, url))
-      return
-    }
-  }
-
   return (url) => {
-    queue = queue.then(async () => {
-      if (needsLanProxy(storage, url)) {
-        await ensureLanProxyForPairing(storage, host)
-        openRewritten(url)
-        return
-      }
-      openImpl(url)
-    })
+    queue = queue
+      .then(async () => {
+        if (needsLanProxy(storage, url)) {
+          await ensureLanProxyForPairing(storage, host)
+          openLanMediaOrThrow(storage, openImpl, url)
+          return
+        }
+        openImpl(url)
+      })
+      .catch(() => {
+        // Per-call failure must not poison later openMedia invocations.
+      })
     void queue
   }
 }

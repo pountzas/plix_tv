@@ -14,20 +14,20 @@ import { normalizeCertSha256 } from '../certPin'
 import { stripTrailingSlash } from '../lanProxyUrls'
 
 /** CN on the media-server LAN certificate (see crates/media-server tls.rs). */
-export const PLIX_LAN_TLS_SERVER_NAME = 'plix.local'
+const PLIX_LAN_TLS_SERVER_NAME = 'plix.local'
 
-export type LanPinnedProxyServerOptions = {
+type LanPinnedProxyServerOptions = {
   upstreamBaseUrl: string
   certSha256: string
   host?: string
 }
 
-export type LanPinnedProxyServer = {
+type LanPinnedProxyServer = {
   proxyBaseUrl: string
   close: () => Promise<void>
 }
 
-export function leafCertSha256Hex(peerCertificate: { raw: Buffer }): string {
+function leafCertSha256Hex(peerCertificate: { raw: Buffer }): string {
   return createHash('sha256').update(peerCertificate.raw).digest('hex')
 }
 
@@ -64,7 +64,7 @@ export function openPinnedTlsSocket(
   })
 }
 
-export function createPinnedUpstreamTlsOptions(
+function createPinnedUpstreamTlsOptions(
   expectedPin: string,
 ): Pick<HttpsRequestOptions, 'rejectUnauthorized' | 'servername' | 'checkServerIdentity'> {
   const pin = normalizeCertSha256(expectedPin)

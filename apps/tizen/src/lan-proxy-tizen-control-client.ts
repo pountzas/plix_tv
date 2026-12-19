@@ -1,7 +1,6 @@
 import type { LanProxyStartOptions } from '../../web-tv/src/platform/lanProxyEnsure'
 
-/** Control plane for the Tizen native pinned LAN proxy service (see native/lan-pinned-proxy). */
-export const PLIX_TIZEN_LAN_PROXY_CONTROL_BASE = 'http://127.0.0.1:37654'
+const PLIX_TIZEN_LAN_PROXY_CONTROL_BASE = 'http://127.0.0.1:37654'
 
 export async function startTizenLanProxyViaControl(
   options: LanProxyStartOptions,
@@ -26,6 +25,7 @@ export async function startTizenLanProxyViaControl(
   return { proxyBaseUrl }
 }
 
+// fallow-ignore-next-line unused-export -- called on unpair when Tizen service is wired
 export async function stopTizenLanProxyViaControl(): Promise<void> {
   await fetch(`${PLIX_TIZEN_LAN_PROXY_CONTROL_BASE}/v1/stop`, { method: 'POST' })
 }

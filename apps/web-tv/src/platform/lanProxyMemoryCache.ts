@@ -1,7 +1,7 @@
 import { stripTrailingSlash } from './lanProxyUrls'
 import { normalizeCertSha256 } from './certPin'
 
-export type LanProxyMemoryEntry = {
+type LanProxyMemoryEntry = {
   cacheKey: string
   proxyBaseUrl: string
 }

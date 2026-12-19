@@ -1,3 +1,4 @@
+// fallow-ignore-file unused-file -- webOS JS service entry registered by ares-package
 const Service = require('webos-service')
 const crypto = require('crypto')
 const http = require('http')

@@ -18,7 +18,7 @@ export function assertCertPinMatch(expected: string, peer: string): void {
   }
 }
 
-export type CertPinDecision =
+type CertPinDecision =
   | { ok: true; pin: string }
   | { ok: false; reason: 'mismatch' | 'pin_required' }
 

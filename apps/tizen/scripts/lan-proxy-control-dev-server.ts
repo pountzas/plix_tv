@@ -1,3 +1,4 @@
+// fallow-ignore-file unused-file -- dev entry; see native/lan-pinned-proxy/README.md
 /**
  * Dev-only control plane matching native/lan-pinned-proxy (emulator / simulator).
  * Run: npx tsx scripts/lan-proxy-control-dev-server.ts

@@ -1,6 +1,6 @@
 import type { LanProxyHost, LanProxyStartOptions } from '../../web-tv/src/platform/lanProxyEnsure'
 
-export type TizenLanProxyNative = {
+type TizenLanProxyNative = {
   start: (
     options: LanProxyStartOptions,
   ) => { proxyBaseUrl: string } | Promise<{ proxyBaseUrl: string }>
