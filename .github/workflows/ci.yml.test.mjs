@@ -142,6 +142,10 @@ test('test job path-filters cargo and Android TV steps and caches their builds',
   )
   assert.match(
     linux,
+    /name: npm test tizen wrapper\s*\n\s*if:[\s\S]*?steps\.changes\.outputs\.web_tv == 'true'/,
+  )
+  assert.match(
+    linux,
     /name: npm test plix-api\s*\n\s*if:[\s\S]*?steps\.changes\.outputs\.web_tv == 'true'/,
   )
   assert.match(linux, /working-directory: packages\/plix-api[\s\S]*?npm run lint/m)
