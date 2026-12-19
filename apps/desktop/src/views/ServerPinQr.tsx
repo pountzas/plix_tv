@@ -27,10 +27,7 @@ export function ServerPinQr({ lanBaseUrl, pin }: ServerPinQrProps) {
   return (
     <div className="server-pin-qr" data-testid="server-pin-qr" aria-label="Server pairing QR">
       {svg !== null ? (
-        <span
-          // eslint-disable-next-line react/no-danger -- SVG from trusted local encoder
-          dangerouslySetInnerHTML={{ __html: svg }}
-        />
+        <span dangerouslySetInnerHTML={{ __html: svg }} />
       ) : null}
       <span className="server-pin-qr-url">{lanBaseUrl}</span>
     </div>
