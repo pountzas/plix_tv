@@ -1,4 +1,3 @@
-const CERT_SHA256_HEX_LEN = 64
 const CERT_SHA256_RE = /^[0-9a-f]{64}$/
 
 export function normalizeCertSha256(value: string): string {

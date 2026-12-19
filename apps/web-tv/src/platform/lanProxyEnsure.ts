@@ -46,7 +46,11 @@ export async function ensureLanProxyForPairing(
     certSha256: pin,
   })
   writeActiveLanProxyBaseUrl(upstreamNormalized, pin, started.proxyBaseUrl)
-  return readActiveLanProxyBaseUrl() as string
+  const proxyBaseUrl = readActiveLanProxyBaseUrl()
+  if (!proxyBaseUrl) {
+    throw new Error('LAN proxy missing after ensure')
+  }
+  return proxyBaseUrl
 }
 
 export { readActiveLanProxyBaseUrl as readLanProxyBaseUrl }
