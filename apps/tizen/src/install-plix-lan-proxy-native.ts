@@ -32,7 +32,8 @@ let serviceLaunchAttempted = false
 
 function launchLanProxyServiceIfNeeded(): Promise<void> {
   const tizen = (window as InstallWindow).tizen
-  if (!tizen?.application?.launch) {
+  const launch = tizen?.application.launch
+  if (typeof launch !== 'function') {
     return Promise.resolve()
   }
   if (serviceLaunchAttempted) {
@@ -40,7 +41,7 @@ function launchLanProxyServiceIfNeeded(): Promise<void> {
   }
   serviceLaunchAttempted = true
   return new Promise((resolve) => {
-    tizen.application.launch(
+    launch(
       PLIX_TIZEN_LAN_PROXY_SERVICE_APP_ID,
       () => {
         resolve()
