@@ -1,3 +1,15 @@
+#![allow(
+    clippy::expect_used,
+    clippy::unwrap_used,
+    clippy::panic,
+    clippy::too_many_lines,
+    clippy::items_after_statements,
+    clippy::unreadable_literal,
+    clippy::cast_possible_truncation,
+    clippy::cast_possible_wrap,
+    clippy::cast_precision_loss,
+    clippy::used_underscore_binding
+)]
 use std::convert::Infallible;
 
 use axum::body::Body;
@@ -562,7 +574,7 @@ async fn hidden_tv_music_and_memories_absent_from_catalog() {
     }
 
     let thumb = app
-        .call(bearer(&format!("/thumbnails/{}", memory_id)))
+        .call(bearer(&format!("/thumbnails/{memory_id}")))
         .await
         .unwrap();
     assert_eq!(thumb.status(), StatusCode::NOT_FOUND);

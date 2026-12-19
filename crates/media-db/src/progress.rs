@@ -6,6 +6,7 @@ use crate::error::DbError;
 
 const WATCHED_THRESHOLD_PERCENT: u64 = 95;
 
+#[must_use]
 pub fn is_watched(position_ms: u64, duration_ms: Option<u64>) -> bool {
     let Some(duration_ms) = duration_ms.filter(|&d| d > 0) else {
         return false;
@@ -14,6 +15,7 @@ pub fn is_watched(position_ms: u64, duration_ms: Option<u64>) -> bool {
     position_ms >= threshold
 }
 
+#[must_use]
 pub fn is_in_progress(position_ms: u64, duration_ms: Option<u64>) -> bool {
     position_ms > 0 && !is_watched(position_ms, duration_ms)
 }
@@ -21,8 +23,7 @@ pub fn is_in_progress(position_ms: u64, duration_ms: Option<u64>) -> bool {
 fn now_ms() -> i64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
-        .map(|d| i64::try_from(d.as_millis()).unwrap_or(i64::MAX))
-        .unwrap_or(0)
+        .map_or(0, |d| i64::try_from(d.as_millis()).unwrap_or(i64::MAX))
 }
 
 pub async fn put_progress(
@@ -116,6 +117,7 @@ pub enum ContinueWatchingKind {
 }
 
 impl ContinueWatchingKind {
+    #[must_use]
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Movie => "movie",

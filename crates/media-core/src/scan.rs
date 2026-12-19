@@ -117,6 +117,10 @@ pub trait Catalog: Send + Sync {
 ///
 /// Signature diverges from the plan's `(&SqlitePool, &LibraryRecord, &P)` to take
 /// `&C: Catalog` + `ScanLibrary` and avoid a `media-core` → `media-db` dependency cycle.
+///
+/// # Errors
+///
+/// Propagates walk failures and catalog errors as [`ScanError`].
 pub async fn scan_library<P: Probe, C: Catalog>(
     catalog: &C,
     library: &ScanLibrary,
@@ -125,6 +129,10 @@ pub async fn scan_library<P: Probe, C: Catalog>(
     scan_library_with_progress(catalog, library, probe, None).await
 }
 
+/// # Errors
+///
+/// Propagates walk failures and catalog errors as [`ScanError`].
+#[allow(clippy::too_many_lines)] // One pass over files coordinates probe, parse, and catalog upserts.
 pub async fn scan_library_with_progress<P: Probe, C: Catalog>(
     catalog: &C,
     library: &ScanLibrary,
@@ -164,6 +172,20 @@ pub async fn scan_library_with_progress<P: Probe, C: Catalog>(
             continue;
         };
         let parsed = parse_media_file_name(file_name);
+
+        #[allow(clippy::unnested_or_patterns)]
+        // Readable list of library/kind pairs that share the same no-op.
+        if matches!(
+            (library.kind, &parsed),
+            (LibraryKind::Music, _)
+                | (LibraryKind::Memories, _)
+                | (LibraryKind::Movies, ParsedMediaName::Episode(_))
+                | (LibraryKind::Movies, ParsedMediaName::Unrecognized)
+                | (LibraryKind::Tv, ParsedMediaName::Movie(_))
+                | (LibraryKind::Tv, ParsedMediaName::Unrecognized)
+        ) {
+            continue;
+        }
 
         match (library.kind, parsed) {
             (LibraryKind::Movies, ParsedMediaName::Movie(movie)) => {
@@ -240,10 +262,7 @@ pub async fn scan_library_with_progress<P: Probe, C: Catalog>(
                     .map_err(|e| ScanError::Catalog(e.to_string()))?;
                 summary.episodes_upserted += 1;
             }
-            (LibraryKind::Music, _) => {}
-            (LibraryKind::Memories, _) => {}
-            (LibraryKind::Movies, ParsedMediaName::Episode(_) | ParsedMediaName::Unrecognized) => {}
-            (LibraryKind::Tv, ParsedMediaName::Movie(_) | ParsedMediaName::Unrecognized) => {}
+            _ => {}
         }
     }
 
@@ -297,6 +316,7 @@ fn is_video_extension(path: &Path) -> bool {
         .is_some_and(|ext| matches!(ext.to_ascii_lowercase().as_str(), "mkv" | "mp4" | "avi"))
 }
 
+#[must_use]
 pub fn stable_movie_id(library_id: &str, title: &str, year: Option<i32>) -> String {
     match year {
         Some(y) => format!("movie:{library_id}:{title}:{y}"),
@@ -304,14 +324,17 @@ pub fn stable_movie_id(library_id: &str, title: &str, year: Option<i32>) -> Stri
     }
 }
 
+#[must_use]
 pub fn stable_show_id(library_id: &str, title: &str) -> String {
     format!("show:{library_id}:{title}")
 }
 
+#[must_use]
 pub fn stable_season_id(show_id: &str, season: i32) -> String {
     format!("season:{show_id}:{season}")
 }
 
+#[must_use]
 pub fn stable_episode_id(season_id: &str, episode: i32) -> String {
     format!("episode:{season_id}:{episode}")
 }

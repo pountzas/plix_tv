@@ -1,3 +1,4 @@
+#![allow(clippy::expect_used, clippy::unwrap_used, clippy::panic)]
 use media_core::{parse_media_file_name, ParsedEpisode, ParsedMediaName, ParsedMovie};
 
 #[test]

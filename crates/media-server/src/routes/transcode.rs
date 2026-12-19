@@ -43,8 +43,7 @@ pub async fn master_playlist(
             let still_there = state
                 .hls_jobs
                 .lock()
-                .map(|jobs| jobs.contains_key(&session_id))
-                .unwrap_or(true);
+                .map_or(true, |jobs| jobs.contains_key(&session_id));
             Err(if still_there {
                 StatusCode::INTERNAL_SERVER_ERROR
             } else {

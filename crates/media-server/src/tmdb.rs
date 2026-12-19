@@ -27,10 +27,12 @@ pub struct TmdbClient {
 }
 
 impl TmdbClient {
+    #[must_use]
     pub fn from_env() -> Self {
         Self::from_key(api_key_from_env())
     }
 
+    #[must_use]
     pub fn from_key(api_key: Option<String>) -> Self {
         Self::with_bases(API_BASE, IMAGE_BASE, api_key)
     }
@@ -48,6 +50,7 @@ impl TmdbClient {
         }
     }
 
+    #[must_use]
     pub fn with_timeout(mut self, timeout: Duration) -> Self {
         self.http = http_client_with(timeout);
         self
@@ -69,9 +72,8 @@ impl TmdbClient {
         let Some(key) = self.api_key.as_ref() else {
             return ArtworkLookup::empty();
         };
-        let mut url = match reqwest::Url::parse(&format!("{}/search/movie", self.api_base)) {
-            Ok(url) => url,
-            Err(_) => return ArtworkLookup::empty(),
+        let Ok(mut url) = reqwest::Url::parse(&format!("{}/search/movie", self.api_base)) else {
+            return ArtworkLookup::empty();
         };
         {
             let mut pairs = url.query_pairs_mut();
@@ -108,9 +110,8 @@ impl TmdbClient {
         let Some(key) = self.api_key.as_ref() else {
             return ArtworkLookup::empty();
         };
-        let mut url = match reqwest::Url::parse(&format!("{}/search/tv", self.api_base)) {
-            Ok(url) => url,
-            Err(_) => return ArtworkLookup::empty(),
+        let Ok(mut url) = reqwest::Url::parse(&format!("{}/search/tv", self.api_base)) else {
+            return ArtworkLookup::empty();
         };
         {
             let mut pairs = url.query_pairs_mut();
@@ -278,7 +279,7 @@ impl TmdbClient {
         if response.status() == reqwest::StatusCode::UNAUTHORIZED {
             static WARNED: std::sync::Once = std::sync::Once::new();
             WARNED.call_once(|| {
-                eprintln!(
+                log::warn!(
                     "TMDB rejected TMDB_API_KEY (401); it must be the v4 API Read Access Token. Posters are disabled."
                 );
             });
@@ -557,13 +558,10 @@ fn choose_tv_hit(results: Vec<TvSearchHit>) -> Option<(i32, Option<String>)> {
 }
 
 fn choose_tv_poster_path(results: Vec<TvSearchHit>) -> Option<String> {
-    results
-        .into_iter()
-        .filter_map(|hit| {
-            let path = hit.poster_path?;
-            poster_path_ok(&path).then_some(path)
-        })
-        .next()
+    results.into_iter().find_map(|hit| {
+        let path = hit.poster_path?;
+        poster_path_ok(&path).then_some(path)
+    })
 }
 
 fn poster_path_ok(path: &str) -> bool {
@@ -587,7 +585,7 @@ fn http_client_with(timeout: Duration) -> reqwest::Client {
         .connect_timeout(CONNECT_TIMEOUT)
         .timeout(timeout)
         .build()
-        .expect("tmdb http client")
+        .unwrap_or_else(|_| reqwest::Client::new())
 }
 
 impl ArtworkSource for TmdbClient {
@@ -630,7 +628,7 @@ impl std::fmt::Debug for TmdbClient {
             .field("api_base", &self.api_base)
             .field("image_base", &self.image_base)
             .field("has_api_key", &self.api_key.is_some())
-            .finish()
+            .finish_non_exhaustive()
     }
 }
 
@@ -638,8 +636,8 @@ pub fn api_key_from_env() -> Option<String> {
     std::env::var(TMDB_API_KEY_ENV).ok().and_then(normalize_key)
 }
 
-fn normalize_key(key: String) -> Option<String> {
-    let trimmed = key.trim();
+fn normalize_key(key: impl AsRef<str>) -> Option<String> {
+    let trimmed = key.as_ref().trim();
     if trimmed.is_empty() {
         None
     } else {
@@ -647,12 +645,13 @@ fn normalize_key(key: String) -> Option<String> {
     }
 }
 
-fn trim_base(base: String) -> String {
-    base.trim_end_matches('/').to_string()
+fn trim_base(base: impl AsRef<str>) -> String {
+    base.as_ref().trim_end_matches('/').to_string()
 }
 
 #[cfg(test)]
 mod tests {
+    #![allow(clippy::expect_used, clippy::panic, clippy::missing_panics_doc)]
     use std::sync::{Arc, Mutex};
     use std::time::Duration;
 

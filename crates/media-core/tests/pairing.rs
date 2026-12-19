@@ -1,3 +1,4 @@
+#![allow(clippy::expect_used, clippy::unwrap_used, clippy::panic)]
 use media_core::{new_pairing_pin, pin_matches, PairingError, PairingPin};
 
 #[test]

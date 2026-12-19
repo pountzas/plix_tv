@@ -81,8 +81,7 @@ pub struct DeviceDto {
 fn now_unix() -> u64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_secs())
-        .unwrap_or(0)
+        .map_or(0, |d| d.as_secs())
 }
 
 fn unix_to_rfc3339(unix: u64) -> String {
@@ -251,7 +250,7 @@ pub async fn delete_device_handler(
     bearer: Option<Extension<BearerDevice>>,
     trusted: Option<Extension<TrustedLocal>>,
 ) -> Result<StatusCode, StatusCode> {
-    authorize_delete_device(bearer, trusted, &id)?;
+    authorize_delete_device(bearer.as_ref(), trusted.as_ref(), &id)?;
     delete_device(&state.pool, &id)
         .await
         .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;

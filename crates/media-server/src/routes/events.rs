@@ -17,17 +17,17 @@ use crate::AppState;
 
 const POLL_WAIT_SLICE: Duration = Duration::from_millis(50);
 
-/// Shorter than OkHttp's historical 10s read timeout, so a quiet stream still sends bytes.
+/// Shorter than `OkHttp`'s historical 10s read timeout, so a quiet stream still sends bytes.
 const EVENT_STREAM_KEEP_ALIVE: Duration = Duration::from_secs(1);
 
 fn authorize_device_events(
     lan_enabled: bool,
     device_id: &str,
-    bearer: Option<Extension<BearerDevice>>,
-    trusted: Option<Extension<TrustedLocal>>,
+    bearer: Option<&Extension<BearerDevice>>,
+    trusted: Option<&Extension<TrustedLocal>>,
 ) -> Result<(), StatusCode> {
     if lan_enabled {
-        let allowed = match (&bearer, &trusted) {
+        let allowed = match (bearer, trusted) {
             (Some(Extension(device)), _) => device.id == device_id,
             (None, Some(Extension(TrustedLocal))) => true,
             (None, None) => false,
@@ -45,7 +45,7 @@ pub async fn device_events(
     bearer: Option<Extension<BearerDevice>>,
     trusted: Option<Extension<TrustedLocal>>,
 ) -> Result<Sse<impl Stream<Item = Result<Event, Infallible>> + Send>, StatusCode> {
-    authorize_device_events(state.lan_enabled, &id, bearer, trusted)?;
+    authorize_device_events(state.lan_enabled, &id, bearer.as_ref(), trusted.as_ref())?;
 
     get_device(&state.pool, &id)
         .await
@@ -68,7 +68,7 @@ pub async fn device_events_poll(
     bearer: Option<Extension<BearerDevice>>,
     trusted: Option<Extension<TrustedLocal>>,
 ) -> Result<Json<DeviceEventsPollResponse>, StatusCode> {
-    authorize_device_events(state.lan_enabled, &id, bearer, trusted)?;
+    authorize_device_events(state.lan_enabled, &id, bearer.as_ref(), trusted.as_ref())?;
 
     get_device(&state.pool, &id)
         .await

@@ -36,10 +36,12 @@ pub struct DeviceHub {
 }
 
 impl DeviceHub {
+    #[must_use]
     pub fn new() -> Self {
         Self::with_poll_grace(DEFAULT_POLL_CONNECTION_GRACE)
     }
 
+    #[must_use]
     pub fn with_poll_grace(poll_grace: Duration) -> Self {
         Self {
             devices: Arc::new(Mutex::new(HashMap::new())),
@@ -48,7 +50,11 @@ impl DeviceHub {
     }
 
     fn clear_closed_sse(slot: &mut DeviceSlot) {
-        if slot.sse.as_ref().is_some_and(|tx| tx.is_closed()) {
+        if slot
+            .sse
+            .as_ref()
+            .is_some_and(tokio::sync::mpsc::Sender::is_closed)
+        {
             slot.sse = None;
         }
     }
@@ -71,7 +77,7 @@ impl DeviceHub {
 
     pub fn connect(&self, device_id: &str) -> mpsc::Receiver<DeviceEvent> {
         let (tx, rx) = mpsc::channel(HUB_CHANNEL_CAPACITY);
-        let mut devices = self.devices.lock().expect("device hub lock");
+        let mut devices = crate::sync::lock_mutex(&self.devices);
         let slot = devices
             .entry(device_id.to_string())
             .or_insert_with(DeviceSlot::new);
@@ -80,23 +86,25 @@ impl DeviceHub {
     }
 
     pub fn record_poll(&self, device_id: &str) {
-        let mut devices = self.devices.lock().expect("device hub lock");
+        let mut devices = crate::sync::lock_mutex(&self.devices);
         let slot = devices
             .entry(device_id.to_string())
             .or_insert_with(DeviceSlot::new);
         slot.last_poll = Some(Instant::now());
     }
 
+    #[must_use]
     pub fn drain_poll_queue(&self, device_id: &str) -> Vec<DeviceEvent> {
-        let mut devices = self.devices.lock().expect("device hub lock");
+        let mut devices = crate::sync::lock_mutex(&self.devices);
         devices
             .get_mut(device_id)
             .map(|slot| slot.poll_queue.drain(..).collect())
             .unwrap_or_default()
     }
 
+    #[must_use]
     pub fn is_connected(&self, device_id: &str) -> bool {
-        let mut devices = self.devices.lock().expect("device hub lock");
+        let mut devices = crate::sync::lock_mutex(&self.devices);
         devices.get_mut(device_id).is_some_and(|slot| {
             Self::clear_closed_sse(slot);
             self.slot_connected(slot)
@@ -105,7 +113,7 @@ impl DeviceHub {
 
     pub async fn send(&self, device_id: &str, event: DeviceEvent) -> Result<(), HubError> {
         let (sse_tx, poll_live) = {
-            let mut devices = self.devices.lock().expect("device hub lock");
+            let mut devices = crate::sync::lock_mutex(&self.devices);
             let slot = devices.get_mut(device_id).ok_or(HubError::NotConnected)?;
             Self::clear_closed_sse(slot);
             if !self.slot_connected(slot) {
@@ -126,19 +134,18 @@ impl DeviceHub {
             };
         };
 
-        match tx.send(event).await {
-            Ok(()) => Ok(()),
-            Err(_) => {
-                let mut devices = self.devices.lock().expect("device hub lock");
-                let Some(slot) = devices.get_mut(device_id) else {
-                    return Err(HubError::NotConnected);
-                };
-                Self::clear_closed_sse(slot);
-                if self.poll_live(slot) {
-                    Ok(())
-                } else {
-                    Err(HubError::NotConnected)
-                }
+        if let Ok(()) = tx.send(event).await {
+            Ok(())
+        } else {
+            let mut devices = crate::sync::lock_mutex(&self.devices);
+            let Some(slot) = devices.get_mut(device_id) else {
+                return Err(HubError::NotConnected);
+            };
+            Self::clear_closed_sse(slot);
+            if self.poll_live(slot) {
+                Ok(())
+            } else {
+                Err(HubError::NotConnected)
             }
         }
     }

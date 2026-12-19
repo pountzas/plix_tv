@@ -1,3 +1,4 @@
+#![allow(clippy::expect_used, clippy::unwrap_used, clippy::panic)]
 use std::io::Cursor;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -89,7 +90,7 @@ fn write_jpeg_with_datetime_original(dest: &Path, base_jpeg: &Path, datetime_ori
     assert!(base.starts_with(&[0xff, 0xd8]), "jpeg SOI");
     let mut out = vec![0xff, 0xd8];
     out.extend_from_slice(&[0xff, 0xe1]);
-    out.extend_from_slice(&(u16::try_from(seg_len).expect("segment size") as u16).to_be_bytes());
+    out.extend_from_slice(&u16::try_from(seg_len).expect("segment size").to_be_bytes());
     out.extend_from_slice(&app1_payload);
     out.extend_from_slice(&base[2..]);
     std::fs::write(dest, out).expect("write jpeg");
@@ -203,7 +204,7 @@ async fn scan_memories_photo_taken_at_comes_from_exif() {
     );
     let no_exif_photo = dir.path().join("holiday.jpg");
     std::fs::copy(fixture_root().join("holiday.jpg"), &no_exif_photo).expect("copy jpg");
-    let fixed_mtime = SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(1_567_664_400); // 2019-09-05T10:00:00Z
+    let fixed_mtime = SystemTime::UNIX_EPOCH + std::time::Duration::from_mins(26_127_740); // 2019-09-05T10:00:00Z
     std::fs::OpenOptions::new()
         .write(true)
         .open(&no_exif_photo)

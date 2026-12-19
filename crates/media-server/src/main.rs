@@ -17,6 +17,7 @@ use media_server::{
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
+    env_logger::try_init().ok();
     let db_path =
         PathBuf::from(std::env::var("PLIX_DB_PATH").unwrap_or_else(|_| "media.db".into()));
     let lan_enabled = parse_lan_enabled(std::env::var("PLIX_LAN_ENABLED").ok().as_deref());

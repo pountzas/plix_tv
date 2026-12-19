@@ -1,3 +1,15 @@
+#![allow(
+    clippy::expect_used,
+    clippy::unwrap_used,
+    clippy::panic,
+    clippy::too_many_lines,
+    clippy::items_after_statements,
+    clippy::unreadable_literal,
+    clippy::cast_possible_truncation,
+    clippy::cast_possible_wrap,
+    clippy::cast_precision_loss,
+    clippy::used_underscore_binding
+)]
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
@@ -140,6 +152,7 @@ async fn spawn_tmdb_fake() -> (TmdbClient, FakeTmdbControls) {
 #[derive(Clone)]
 struct FakeTmdbControls {
     watch_hits: Arc<AtomicUsize>,
+    #[allow(dead_code)]
     logo_hits: Arc<AtomicUsize>,
     fail_watch_requests: Arc<AtomicBool>,
     fail_first_logo: Arc<AtomicBool>,

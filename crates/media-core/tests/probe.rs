@@ -1,3 +1,4 @@
+#![allow(clippy::expect_used, clippy::unwrap_used, clippy::panic)]
 use std::path::Path;
 
 use media_core::{FakeProbe, Probe, ProbeResult, VideoStream};

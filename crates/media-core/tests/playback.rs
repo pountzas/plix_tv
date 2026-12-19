@@ -1,3 +1,4 @@
+#![allow(clippy::expect_used, clippy::unwrap_used, clippy::panic)]
 use media_core::{decide_direct_play, PlaybackMode};
 
 #[test]

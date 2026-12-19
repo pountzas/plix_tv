@@ -1,6 +1,7 @@
 const MDNS_FALLBACK_NAME: &str = "Plix";
 
 /// Display name shared by mDNS advertisement and `GET /api/server` (`name`).
+#[must_use]
 pub fn server_display_name() -> String {
     local_hostname().unwrap_or_else(|| MDNS_FALLBACK_NAME.to_string())
 }

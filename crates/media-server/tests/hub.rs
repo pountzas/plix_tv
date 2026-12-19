@@ -1,3 +1,15 @@
+#![allow(
+    clippy::expect_used,
+    clippy::unwrap_used,
+    clippy::panic,
+    clippy::too_many_lines,
+    clippy::items_after_statements,
+    clippy::unreadable_literal,
+    clippy::cast_possible_truncation,
+    clippy::cast_possible_wrap,
+    clippy::cast_precision_loss,
+    clippy::used_underscore_binding
+)]
 use std::time::Duration;
 
 use media_core::DeviceEvent;
@@ -61,7 +73,7 @@ async fn pause_follows_play() {
 
 #[tokio::test]
 async fn send_queues_for_poll_after_sse_disconnects() {
-    let hub = DeviceHub::with_poll_grace(Duration::from_secs(60));
+    let hub = DeviceHub::with_poll_grace(Duration::from_mins(1));
     let rx = hub.connect("tv1");
     hub.record_poll("tv1");
     drop(rx);

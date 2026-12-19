@@ -85,7 +85,7 @@ impl Probe for LogProbe {
         match self.inner.probe(path) {
             ok @ Ok(_) => ok,
             Err(err) => {
-                eprintln!(
+                log::warn!(
                     "skipping probe during library scan: path={} error={err}",
                     path.display()
                 );
@@ -130,7 +130,7 @@ fn record_to_summary(record: &LibraryScanRecord) -> ScanSummaryDto {
 fn idle_scan_status(
     state: &AppState,
     library_id: &str,
-    last: Option<LibraryScanRecord>,
+    last: Option<&LibraryScanRecord>,
 ) -> LibraryScanStatusDto {
     let last_error = state.library_scans.get_last_error(library_id);
     LibraryScanStatusDto {
@@ -139,7 +139,7 @@ fn idle_scan_status(
         files_total: 0,
         started_at: None,
         finished_at: last.as_ref().map(|row| row.finished_at.clone()),
-        last_summary: last.as_ref().map(record_to_summary),
+        last_summary: last.map(record_to_summary),
         last_error: last_error.as_ref().map(|e| e.message.clone()),
         last_error_at: last_error.and_then(|e| e.at.format(&Rfc3339).ok()),
     }
@@ -172,7 +172,7 @@ pub async fn get_library_scan_handler(
     let last = get_library_scan(&state.pool, &library_id)
         .await
         .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
-    Ok(Json(idle_scan_status(&state, &library_id, last)))
+    Ok(Json(idle_scan_status(&state, &library_id, last.as_ref())))
 }
 
 pub async fn scan_library_handler(
@@ -202,7 +202,7 @@ pub async fn scan_library_handler(
             match run_library_scan(run_state.clone(), run_library, guard).await {
                 Ok(_) => {}
                 Err(status) => {
-                    eprintln!(
+                    log::warn!(
                         "async library scan failed: library_id={library_id_log} http_status={status}"
                     );
                 }
@@ -356,7 +356,7 @@ async fn store_movie_posters(state: &AppState, library_id: &str) {
         if needs_tmdb_id {
             if let Some(tmdb_id) = lookup.tmdb_id {
                 if let Err(err) = set_movie_tmdb_id_if_null(&state.pool, &movie.id, tmdb_id).await {
-                    eprintln!(
+                    log::warn!(
                         "failed to store movie tmdb_id during library scan: movie_id={} tmdb_id={tmdb_id} error={err}",
                         movie.id
                     );
@@ -403,7 +403,7 @@ async fn enrich_shows_from_tmdb(state: &AppState, library_id: &str) {
                 if let Some(tmdb_id) = lookup.tmdb_id {
                     if let Err(err) = set_show_tmdb_id_if_null(&state.pool, &show.id, tmdb_id).await
                     {
-                        eprintln!(
+                        log::warn!(
                             "failed to store show tmdb_id during library scan: show_id={} tmdb_id={tmdb_id} error={err}",
                             show.id
                         );

@@ -1,3 +1,6 @@
+// Axum handlers take extractors by value; Clippy's `needless_pass_by_value` does not apply here.
+#![allow(clippy::needless_pass_by_value)]
+
 mod capabilities;
 pub mod catalog;
 pub mod episodes;

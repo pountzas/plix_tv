@@ -1,3 +1,4 @@
+#![allow(clippy::expect_used, clippy::unwrap_used, clippy::panic)]
 use media_core::{stable_memory_item_id, LibraryKind, MemoryMediaKind};
 use media_db::{
     get_memory_item, insert_library, list_memory_items,
@@ -107,6 +108,7 @@ async fn memory_items_list_newest_first() {
 }
 
 #[tokio::test]
+#[allow(clippy::too_many_lines)] // One fixture covers prune rules for multiple libraries in a single scenario.
 async fn delete_memory_items_not_seen_since_drops_stale_and_null_for_library_only() {
     let pool = test_pool().await;
     for (lib_id, lib_name) in [("lib-a", "A"), ("lib-b", "B")] {

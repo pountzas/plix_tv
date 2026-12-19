@@ -66,6 +66,8 @@ fn cors_layer(lan_enabled: bool) -> CorsLayer {
     }
 }
 
+#[allow(clippy::too_many_lines)] // Router wiring is intentionally one function for route overview.
+#[allow(clippy::needless_pass_by_value)] // `state` is cloned into middleware layers and `with_state`.
 pub fn app(state: AppState) -> Router {
     playback::spawn_idle_sweeper(state.clone());
 

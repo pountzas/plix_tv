@@ -35,6 +35,11 @@ pub enum MpvPlayerEvent {
     },
 }
 
+#[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+fn seconds_to_millis(seconds: f64) -> u64 {
+    (seconds.max(0.0) * 1000.0).round() as u64
+}
+
 pub fn parse_mpv_ipc_event_line(line: &str) -> Option<MpvPlayerEvent> {
     let value: Value = serde_json::from_str(line).ok()?;
     if value.get("event")?.as_str()? != "property-change" {
@@ -46,13 +51,13 @@ pub fn parse_mpv_ipc_event_line(line: &str) -> Option<MpvPlayerEvent> {
         "time-pos" => {
             let seconds = data.as_f64()?;
             Some(MpvPlayerEvent::TimePos {
-                position_ms: (seconds.max(0.0) * 1000.0).round() as u64,
+                position_ms: seconds_to_millis(seconds),
             })
         }
         "duration" => {
             let seconds = data.as_f64()?;
             Some(MpvPlayerEvent::Duration {
-                duration_ms: (seconds.max(0.0) * 1000.0).round() as u64,
+                duration_ms: seconds_to_millis(seconds),
             })
         }
         "pause" => Some(MpvPlayerEvent::Pause {

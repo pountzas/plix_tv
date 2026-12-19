@@ -151,9 +151,7 @@ pub async fn media_playback_detail(
     if duration_ms.is_none() {
         duration_ms = probe_duration;
     }
-    let watched = progress_ms
-        .map(|position| is_watched(position, duration_ms))
-        .unwrap_or(false);
+    let watched = progress_ms.is_some_and(|position| is_watched(position, duration_ms));
 
     Ok(MediaPlaybackDetailDto {
         file_name,

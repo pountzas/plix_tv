@@ -1,3 +1,15 @@
+#![allow(
+    clippy::expect_used,
+    clippy::unwrap_used,
+    clippy::panic,
+    clippy::too_many_lines,
+    clippy::items_after_statements,
+    clippy::unreadable_literal,
+    clippy::cast_possible_truncation,
+    clippy::cast_possible_wrap,
+    clippy::cast_precision_loss,
+    clippy::used_underscore_binding
+)]
 use std::time::Instant;
 
 use axum::body::Body;
@@ -457,7 +469,7 @@ async fn continue_watching_lists_in_progress_newest_first() {
     assert_eq!(items[1]["seasonNumber"], 2);
     assert_eq!(items[1]["episodeNumber"], 4);
     assert_eq!(items[1]["positionMs"], 5000);
-    assert_eq!(items[1]["durationMs"], 100000);
+    assert_eq!(items[1]["durationMs"], 100_000);
 }
 
 #[tokio::test]

@@ -1,6 +1,6 @@
 //! Native mpv `--wid` surface on Windows.
 //!
-//! WebView2 does not punch a hole for a child HWND under the compositor
+//! `WebView2` does not punch a hole for a child HWND under the compositor
 //! (audio-only). The spike fallback is a borderless owned popup that tracks
 //! the player rectangle in screen coordinates.
 
@@ -25,6 +25,7 @@ mod win32 {
             .collect()
     }
 
+    #[allow(clippy::unnecessary_wraps)]
     fn ensure_class_registered() -> Result<(), String> {
         if CLASS_REGISTERED.load(Ordering::Relaxed) {
             return Ok(());

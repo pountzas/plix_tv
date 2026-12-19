@@ -1,3 +1,15 @@
+#![allow(
+    clippy::expect_used,
+    clippy::unwrap_used,
+    clippy::panic,
+    clippy::too_many_lines,
+    clippy::items_after_statements,
+    clippy::unreadable_literal,
+    clippy::cast_possible_truncation,
+    clippy::cast_possible_wrap,
+    clippy::cast_precision_loss,
+    clippy::used_underscore_binding
+)]
 use std::path::Path;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -1063,7 +1075,7 @@ async fn idle_expiry_skips_stop_when_a_newer_cast_targets_the_tv() {
     assert!(matches!(rx.recv().await, Some(DeviceEvent::Play { .. })));
 
     let idle_at = Instant::now()
-        .checked_sub(Duration::from_secs(60))
+        .checked_sub(Duration::from_mins(1))
         .expect("clock");
     let old_dir = std::env::temp_dir().join("plix-hls-old-cast");
     std::fs::create_dir_all(&old_dir).expect("old hls dir");
@@ -1156,7 +1168,7 @@ async fn expired_session_stop_names_itself_when_a_newer_cast_starts() {
         let mut guard = sessions.lock().expect("sessions");
         let session = guard.get_mut(&session_a).expect("session A");
         session.last_activity = Instant::now()
-            .checked_sub(Duration::from_secs(60))
+            .checked_sub(Duration::from_mins(1))
             .expect("clock");
     }
 

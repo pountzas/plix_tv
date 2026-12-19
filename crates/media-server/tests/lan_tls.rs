@@ -1,3 +1,15 @@
+#![allow(
+    clippy::expect_used,
+    clippy::unwrap_used,
+    clippy::panic,
+    clippy::too_many_lines,
+    clippy::items_after_statements,
+    clippy::unreadable_literal,
+    clippy::cast_possible_truncation,
+    clippy::cast_possible_wrap,
+    clippy::cast_precision_loss,
+    clippy::used_underscore_binding
+)]
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -16,14 +28,12 @@ use tokio_rustls::TlsAcceptor;
 const TEST_LAN_HOST: &str = "127.0.0.2";
 
 fn parse_first_cert_der_for_test(pem: &str) -> Vec<u8> {
-    let mut reader = pem.as_bytes();
-    let item = rustls_pemfile::read_one(&mut reader)
+    use rustls::pki_types::pem::PemObject;
+    use rustls::pki_types::CertificateDer;
+    CertificateDer::from_pem_slice(pem.as_bytes())
         .expect("read certificate PEM")
-        .expect("missing certificate PEM block");
-    match item {
-        rustls_pemfile::Item::X509Certificate(der) => der.to_vec(),
-        _ => panic!("expected X509 certificate in PEM"),
-    }
+        .as_ref()
+        .to_vec()
 }
 
 async fn wait_for_tcp(host_port: &str) {
@@ -99,6 +109,14 @@ async fn pinned_client_rejects_same_cert_with_wrong_signing_key() {
     use rustls::server::ResolvesServerCert;
     use rustls::sign::CertifiedKey;
 
+    #[derive(Debug)]
+    struct WrongKeyResolver(Arc<CertifiedKey>);
+    impl ResolvesServerCert for WrongKeyResolver {
+        fn resolve(&self, _client_hello: ClientHello<'_>) -> Option<Arc<CertifiedKey>> {
+            Some(self.0.clone())
+        }
+    }
+
     let dir = tempfile::tempdir().expect("tempdir");
     let _legit = load_or_generate_lan_tls(dir.path()).expect("tls");
     let cert_path = dir.path().join("lan-cert.pem");
@@ -111,13 +129,6 @@ async fn pinned_client_rejects_same_cert_with_wrong_signing_key() {
     ))
     .expect("wrong signing key");
     let certified = CertifiedKey::new(vec![CertificateDer::from(cert_der.clone())], wrong_signer);
-    #[derive(Debug)]
-    struct WrongKeyResolver(Arc<CertifiedKey>);
-    impl ResolvesServerCert for WrongKeyResolver {
-        fn resolve(&self, _client_hello: ClientHello<'_>) -> Option<Arc<CertifiedKey>> {
-            Some(self.0.clone())
-        }
-    }
     #[allow(deprecated)]
     let provider = rustls::crypto::ring::default_provider();
     let rustls_config = RustlsServerConfig::builder_with_provider(provider.into())

@@ -32,14 +32,15 @@ pub struct FakeBonjour {
 }
 
 impl FakeBonjour {
+    #[must_use]
     pub fn last(&self) -> Option<ServiceInfo> {
-        self.state.lock().expect("bonjour lock").last.clone()
+        crate::sync::lock_mutex(&self.state).last.clone()
     }
 
     pub async fn wait_settled(&self) {
         loop {
             let notified = self.notify.notified();
-            if self.state.lock().expect("bonjour lock").settled {
+            if crate::sync::lock_mutex(&self.state).settled {
                 return;
             }
             notified.await;
@@ -47,7 +48,7 @@ impl FakeBonjour {
     }
 
     fn settle(&self, last: Option<ServiceInfo>) {
-        let mut guard = self.state.lock().expect("bonjour lock");
+        let mut guard = crate::sync::lock_mutex(&self.state);
         guard.last = last;
         guard.settled = true;
         self.notify.notify_waiters();

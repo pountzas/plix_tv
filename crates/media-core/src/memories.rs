@@ -58,10 +58,14 @@ pub trait MemoryCatalog: Send + Sync {
     ) -> impl Future<Output = Result<(), CatalogError>> + Send;
 }
 
+#[must_use]
 pub fn stable_memory_item_id(library_id: &str, path: &str) -> String {
     format!("memory:{library_id}:{path}")
 }
 
+/// # Errors
+///
+/// Propagates filesystem walk failures and catalog errors as [`MemoriesScanError`].
 pub async fn scan_memories_library<P: Probe + ?Sized, C: MemoryCatalog>(
     catalog: &C,
     library: &ScanLibrary,
@@ -103,7 +107,7 @@ pub async fn scan_memories_library<P: Probe + ?Sized, C: MemoryCatalog>(
             .await
             .map_err(|e| MemoriesScanError::Catalog(e.to_string()))?;
     } else {
-        eprintln!(
+        log::warn!(
             "memories scan: skipping prune for library {} after partial walk ({skipped} skipped paths)",
             library.id
         );
@@ -118,8 +122,7 @@ static NEXT_SCAN_STAMP: AtomicI64 = AtomicI64::new(0);
 fn scan_started_at_ms() -> i64 {
     let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| i64::try_from(d.as_millis()).unwrap_or(i64::MAX))
-        .unwrap_or(0);
+        .map_or(0, |d| i64::try_from(d.as_millis()).unwrap_or(i64::MAX));
     loop {
         let prev = NEXT_SCAN_STAMP.load(Ordering::Relaxed);
         let stamp = if now > prev { now } else { prev + 1 };
@@ -250,7 +253,7 @@ fn collect_memory_files_rec(
                     source,
                 });
             }
-            eprintln!(
+            log::warn!(
                 "memories scan: skipping unreadable directory {}: {source}",
                 dir.display()
             );
@@ -268,7 +271,7 @@ fn collect_memory_files_rec(
                         source,
                     });
                 }
-                eprintln!(
+                log::warn!(
                     "memories scan: skipping unreadable directory {}: {source}",
                     dir.display()
                 );
@@ -280,7 +283,7 @@ fn collect_memory_files_rec(
         let file_type = match entry.file_type() {
             Ok(file_type) => file_type,
             Err(source) => {
-                eprintln!(
+                log::warn!(
                     "memories scan: skipping file with unknown type {}: {source}",
                     path.display()
                 );

@@ -20,7 +20,7 @@ use crate::ServerConfig;
 
 /// How long a playback session and its HLS job may sit with no playback
 /// command and no playlist or segment read before they are stopped and removed.
-pub const SESSION_IDLE_TIMEOUT: Duration = Duration::from_secs(30 * 60);
+pub const SESSION_IDLE_TIMEOUT: Duration = Duration::from_mins(30);
 
 #[derive(Clone)]
 pub struct PlaybackSession {
@@ -77,6 +77,7 @@ pub struct AppState {
 }
 
 impl AppState {
+    #[must_use]
     pub fn new(pool: SqlitePool) -> Self {
         let tmdb = Arc::new(TmdbClient::from_key(None));
         Self {
@@ -107,6 +108,7 @@ impl AppState {
         }
     }
 
+    #[must_use]
     pub fn from_config(pool: SqlitePool, cfg: &ServerConfig) -> Self {
         Self::from_config_with_tls(pool, cfg, None)
     }
@@ -147,8 +149,7 @@ impl AppState {
             updates_dir: cfg.updates_dir.clone().unwrap_or_else(|| {
                 cfg.db_path
                     .as_deref()
-                    .map(crate::config::updates_dir_for)
-                    .unwrap_or_else(|| PathBuf::from("updates"))
+                    .map_or_else(|| PathBuf::from("updates"), crate::config::updates_dir_for)
             }),
             device_last_seen_throttle: Arc::new(Mutex::new(HashMap::new())),
             library_scans: LibraryScanRegistry::default(),

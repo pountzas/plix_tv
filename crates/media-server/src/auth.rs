@@ -31,11 +31,11 @@ pub fn require_trusted_local(trusted: Option<Extension<TrustedLocal>>) -> Result
 
 /// Trusted-local may remove any device; a bearer may unpair only itself.
 pub fn authorize_delete_device(
-    bearer: Option<Extension<BearerDevice>>,
-    trusted: Option<Extension<TrustedLocal>>,
+    bearer: Option<&Extension<BearerDevice>>,
+    trusted: Option<&Extension<TrustedLocal>>,
     device_id: &str,
 ) -> Result<(), StatusCode> {
-    match (&bearer, &trusted) {
+    match (bearer, trusted) {
         (_, Some(Extension(TrustedLocal))) => Ok(()),
         (Some(Extension(device)), None) if device.id == device_id => Ok(()),
         _ => Err(StatusCode::FORBIDDEN),
@@ -51,6 +51,7 @@ const TRUSTED_DESKTOP_ORIGINS_ALWAYS: &[&str] = &[
 /// Vite dev server; trusted for loopback CORS only in debug builds.
 pub const VITE_DEV_ORIGIN: &str = "http://localhost:5173";
 
+#[must_use]
 pub fn trusted_desktop_origins() -> Vec<&'static str> {
     let mut origins: Vec<&'static str> = TRUSTED_DESKTOP_ORIGINS_ALWAYS.to_vec();
     if cfg!(debug_assertions) {
@@ -63,6 +64,7 @@ fn origin_allowed_for_loopback(origin: &str) -> bool {
     trusted_desktop_origins().contains(&origin)
 }
 
+#[must_use]
 pub fn trusted_desktop_origin_header_values() -> Vec<axum::http::HeaderValue> {
     trusted_desktop_origins()
         .iter()
@@ -126,8 +128,7 @@ const LAST_SEEN_THROTTLE_SECS: u64 = 60;
 fn now_unix_ms() -> i64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| i64::try_from(d.as_millis()).unwrap_or(i64::MAX))
-        .unwrap_or(0)
+        .map_or(0, |d| i64::try_from(d.as_millis()).unwrap_or(i64::MAX))
 }
 
 pub async fn require_bearer(
@@ -218,7 +219,7 @@ async fn authenticate_bearer_token(
     };
     if should_write {
         if let Err(err) = set_device_last_seen_at(&state.pool, &device_id, now_ms).await {
-            eprintln!("failed to update last_seen_at for device {device_id}: {err}");
+            log::warn!("failed to update last_seen_at for device {device_id}: {err}");
             if let Ok(mut cache) = state.device_last_seen_throttle.lock() {
                 cache.remove(&device_id);
             }
@@ -313,7 +314,7 @@ mod tests {
     #[test]
     fn vite_dev_origin_only_in_debug_builds() {
         let origins = trusted_desktop_origins();
-        let has_vite = origins.iter().any(|origin| *origin == VITE_DEV_ORIGIN);
+        let has_vite = origins.contains(&VITE_DEV_ORIGIN);
         assert_eq!(has_vite, cfg!(debug_assertions));
     }
 }
