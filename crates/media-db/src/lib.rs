@@ -24,7 +24,9 @@ pub use devices::{
     set_device_capabilities, set_device_last_seen_at, DeviceRecord,
 };
 pub use error::DbError;
-pub use libraries::{get_library, insert_library, list_libraries, LibraryRecord};
+pub use libraries::{
+    get_library, insert_library, list_libraries, set_library_hidden, LibraryRecord,
+};
 pub use library_scans::{
     get_library_scan, list_library_scans, upsert_library_scan, LibraryScanRecord,
 };

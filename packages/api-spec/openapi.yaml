@@ -113,6 +113,40 @@ paths:
         '500':
           $ref: '#/components/responses/InternalError'
 
+  /api/libraries/{id}:
+    patch:
+      operationId: patchLibrary
+      summary: Update library settings (hidden visibility)
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchLibraryRequest'
+      responses:
+        '200':
+          description: Updated library
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LibraryDto'
+        '401':
+          description: Missing or invalid bearer (LAN on)
+        '403':
+          description: Device bearer; hiding libraries requires trusted-local (desktop)
+        '404':
+          description: Unknown library id
+        '500':
+          $ref: '#/components/responses/InternalError'
+
   /api/libraries/{id}/scan:
     get:
       operationId: getLibraryScanStatus
@@ -1288,9 +1322,17 @@ components:
       type: string
       enum: [movies, tv, music, memories]
 
+    PatchLibraryRequest:
+      type: object
+      required: [hidden]
+      properties:
+        hidden:
+          type: boolean
+          description: When true, titles from this library are omitted from browse and playback APIs.
+
     LibraryDto:
       type: object
-      required: [id, name, kind, path]
+      required: [id, name, kind, path, hidden]
       properties:
         id:
           type: string
@@ -1300,6 +1342,8 @@ components:
           $ref: '#/components/schemas/LibraryKind'
         path:
           type: string
+        hidden:
+          type: boolean
         lastScan:
           $ref: '#/components/schemas/LastScanDto'
 

@@ -1,6 +1,6 @@
 use axum::http::{header, HeaderName, Method};
 use axum::middleware;
-use axum::routing::{delete, get, post, put};
+use axum::routing::{delete, get, patch, post, put};
 use axum::Router;
 use tower_http::cors::{AllowOrigin, Any, CorsLayer, ExposeHeaders};
 
@@ -12,11 +12,12 @@ use crate::routes::{
 };
 use crate::AppState;
 
-fn cors_methods() -> [Method; 5] {
+fn cors_methods() -> [Method; 6] {
     [
         Method::GET,
         Method::POST,
         Method::PUT,
+        Method::PATCH,
         Method::DELETE,
         Method::OPTIONS,
     ]
@@ -99,6 +100,10 @@ pub fn app(state: AppState) -> Router {
         .route(
             "/api/libraries",
             get(libraries::list_libraries_handler).post(libraries::create_library),
+        )
+        .route(
+            "/api/libraries/{id}",
+            patch(libraries::patch_library_handler),
         )
         .route("/api/movies", get(catalog::list_movies_handler))
         .route("/api/movies/{id}", get(catalog::get_movie_detail_handler))
