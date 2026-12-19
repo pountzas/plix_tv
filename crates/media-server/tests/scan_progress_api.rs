@@ -9,8 +9,8 @@
     clippy::cast_possible_wrap,
     clippy::cast_precision_loss,
     clippy::used_underscore_binding
-)]
-#![allow(clippy::await_holding_lock)]
+)] // Integration tests assert HTTP/DB behavior with expect/unwrap and long fixtures.
+#![allow(clippy::await_holding_lock)] // Test coordinates scan state under a mutex while awaiting HTTP responses.
 
 use std::path::Path;
 use std::path::PathBuf;

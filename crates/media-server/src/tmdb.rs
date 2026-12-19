@@ -651,7 +651,7 @@ fn trim_base(base: impl AsRef<str>) -> String {
 
 #[cfg(test)]
 mod tests {
-    #![allow(clippy::expect_used, clippy::panic, clippy::missing_panics_doc)]
+    #![allow(clippy::expect_used, clippy::panic, clippy::missing_panics_doc)] // TMDB routing unit tests use expect on canned HTTP fixtures.
     use std::sync::{Arc, Mutex};
     use std::time::Duration;
 

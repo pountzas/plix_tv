@@ -291,12 +291,12 @@ fn open_path_in_file_manager(path: &std::path::Path) -> Result<(), String> {
             .map_err(|err| format!("open folder failed: {err}"))?;
         return Ok(());
     }
-    #[allow(unreachable_code)]
+    #[allow(unreachable_code)] // Earlier `cfg` branches return; this Err is only for unsupported targets.
     Err("open folder is not supported on this platform".to_string())
 }
 
 #[tauri::command]
-#[allow(clippy::needless_pass_by_value)]
+#[allow(clippy::needless_pass_by_value)] // `#[tauri::command]` requires owned `AppHandle`.
 fn get_app_paths(app: tauri::AppHandle) -> Result<AppPaths, String> {
     let app_data = app.path().app_data_dir().map_err(|e| e.to_string())?;
     let log_dir = app.path().app_log_dir().map_err(|e| e.to_string())?;
@@ -304,7 +304,7 @@ fn get_app_paths(app: tauri::AppHandle) -> Result<AppPaths, String> {
 }
 
 #[tauri::command]
-#[allow(clippy::needless_pass_by_value)]
+#[allow(clippy::needless_pass_by_value)] // `#[tauri::command]` requires owned `AppHandle`.
 fn get_desktop_app_version(app: tauri::AppHandle) -> String {
     app.package_info().version.to_string()
 }
@@ -315,7 +315,7 @@ fn is_tmdb_api_key_configured() -> bool {
 }
 
 #[tauri::command]
-#[allow(clippy::needless_pass_by_value)]
+#[allow(clippy::needless_pass_by_value)] // `#[tauri::command]` requires owned `AppHandle`.
 fn open_log_folder(app: tauri::AppHandle) -> Result<(), String> {
     let log_dir = app.path().app_log_dir().map_err(|e| e.to_string())?;
     std::fs::create_dir_all(&log_dir).map_err(|e| e.to_string())?;
@@ -339,7 +339,7 @@ fn get_lan_address() -> Option<String> {
 }
 
 #[tauri::command]
-#[allow(clippy::needless_pass_by_value)]
+#[allow(clippy::needless_pass_by_value)] // `#[tauri::command]` requires owned `AppHandle`.
 fn get_sidecar_startup(app: tauri::AppHandle) -> Result<sidecar::SidecarStartupStatus, String> {
     let sidecar_state = app.state::<AppSidecar>();
     let manager = sidecar_state
@@ -388,7 +388,7 @@ fn set_sidecar_startup_failed(app: &tauri::AppHandle, message: String) {
     sidecar::emit_sidecar_startup(app, &manager.startup);
 }
 
-#[allow(clippy::needless_pass_by_value)]
+#[allow(clippy::needless_pass_by_value)] // Called from async command after cloning `AppHandle` for blocking work.
 fn set_lan_enabled_blocking(
     app: tauri::AppHandle,
     enabled: bool,
@@ -579,9 +579,10 @@ fn quit_app(app: &tauri::AppHandle) {
 ///
 /// If the Tauri application fails to build.
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
-#[allow(clippy::too_many_lines, clippy::panic)]
+#[allow(clippy::too_many_lines)] // One builder wires tray, sidecar, and player for the desktop shell.
+#[allow(clippy::panic)] // Fatal misconfiguration during startup; user cannot recover without a fix.
 pub fn run() {
-    let Ok(app) = tauri::Builder::default()
+    let app = match tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_shell::init())
         .manage(AppPlayer(Mutex::new(desktop_player(
@@ -707,8 +708,9 @@ pub fn run() {
             Ok(())
         })
         .build(tauri::generate_context!())
-    else {
-        panic!("error while building tauri application");
+    {
+        Ok(app) => app,
+        Err(err) => panic!("error while building tauri application: {err}"),
     };
     app.run(|app, event| {
         if let tauri::RunEvent::Exit = event {

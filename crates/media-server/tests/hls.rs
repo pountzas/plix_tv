@@ -9,7 +9,7 @@
     clippy::cast_possible_wrap,
     clippy::cast_precision_loss,
     clippy::used_underscore_binding
-)]
+)] // Integration tests assert HTTP/DB behavior with expect/unwrap and long fixtures.
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 

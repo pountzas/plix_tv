@@ -1,4 +1,4 @@
-#![allow(clippy::expect_used, clippy::unwrap_used, clippy::panic)]
+#![allow(clippy::expect_used, clippy::unwrap_used, clippy::panic)] // Integration tests use expect/unwrap for fixtures and assertions.
 use media_core::{stable_memory_item_id, LibraryKind, MemoryMediaKind};
 use media_db::{
     get_memory_item, insert_library, list_memory_items,

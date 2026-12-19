@@ -213,7 +213,7 @@ fn read_exif_orientation(path: &Path) -> Option<u16> {
     field.value.get_uint(0).and_then(|v| u16::try_from(v).ok())
 }
 
-#[allow(clippy::match_same_arms)]
+#[allow(clippy::match_same_arms)] // Unknown EXIF orientations fall through like identity (arm 1).
 pub fn apply_exif_orientation(img: DynamicImage, orientation: u16) -> DynamicImage {
     use image::imageops;
     match orientation {
@@ -237,7 +237,7 @@ pub fn apply_exif_orientation(img: DynamicImage, orientation: u16) -> DynamicIma
     clippy::cast_possible_truncation,
     clippy::cast_precision_loss,
     clippy::cast_sign_loss
-)]
+)] // Scale factors come from `image` crate dimensions and floating ratios.
 fn resize_to_fit(img: DynamicImage, max_edge: u32) -> DynamicImage {
     let (w, h) = (img.width(), img.height());
     let longest = w.max(h);
@@ -292,7 +292,7 @@ fn decode_video_frame_bytes(bytes: &[u8]) -> Result<DynamicImage, ()> {
 }
 
 /// Synchronous ffmpeg frame extract for tests and diagnostics.
-#[allow(clippy::result_unit_err)]
+#[allow(clippy::result_unit_err)] // Test helper maps ffmpeg/decode failures to a single `()` error.
 pub fn extract_video_frame_with(ffmpeg: &Path, video_path: &Path) -> Result<DynamicImage, ()> {
     let output = std::process::Command::new(ffmpeg)
         .args([

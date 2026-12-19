@@ -9,7 +9,7 @@
     clippy::cast_possible_wrap,
     clippy::cast_precision_loss,
     clippy::used_underscore_binding
-)]
+)] // Integration tests assert HTTP/DB behavior with expect/unwrap and long fixtures.
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -130,6 +130,7 @@ async fn pinned_client_rejects_same_cert_with_wrong_signing_key() {
     .expect("wrong signing key");
     let certified = CertifiedKey::new(vec![CertificateDer::from(cert_der.clone())], wrong_signer);
     #[allow(deprecated)]
+    // Test builds a mismatched cert resolver via the ring provider API we ship today.
     let provider = rustls::crypto::ring::default_provider();
     let rustls_config = RustlsServerConfig::builder_with_provider(provider.into())
         .with_safe_default_protocol_versions()

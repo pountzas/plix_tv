@@ -527,9 +527,10 @@ async fn resolve_playback_plan(
     };
 
     let probe = state.probe.clone();
-    let Ok(Ok(probed)) = tokio::task::spawn_blocking(move || probe.probe(Path::new(&path))).await
-    else {
-        return Ok(decide_direct_play(true, media_id));
+    let probed = match tokio::task::spawn_blocking(move || probe.probe(Path::new(&path))).await {
+        Ok(Ok(probed)) => probed,
+        Ok(Err(_)) => return Ok(decide_direct_play(true, media_id)),
+        Err(_) => return Err(StatusCode::INTERNAL_SERVER_ERROR),
     };
 
     caps.hw_accel = state.hw_accel;

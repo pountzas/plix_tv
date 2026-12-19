@@ -25,7 +25,7 @@ mod win32 {
             .collect()
     }
 
-    #[allow(clippy::unnecessary_wraps)]
+    #[allow(clippy::unnecessary_wraps)] // Returns `Result` so callers share the same error type as `attach`.
     fn ensure_class_registered() -> Result<(), String> {
         if CLASS_REGISTERED.load(Ordering::Relaxed) {
             return Ok(());
@@ -160,9 +160,8 @@ pub use win32::VideoEmbedSurface;
 #[cfg(not(windows))]
 pub struct VideoEmbedSurface;
 
-// Method signatures mirror the Windows impl so callers stay platform-agnostic.
 #[cfg(not(windows))]
-#[allow(clippy::unused_self)]
+#[allow(clippy::unused_self)] // Stub keeps instance methods matching the Windows `VideoEmbedSurface` API.
 impl VideoEmbedSurface {
     pub fn attach(_host_hwnd: isize) -> Result<Self, String> {
         Err("embedded mpv video is not supported on this platform yet".into())

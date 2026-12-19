@@ -1,4 +1,4 @@
-#![allow(clippy::expect_used, clippy::unwrap_used, clippy::panic)]
+#![allow(clippy::expect_used, clippy::unwrap_used, clippy::panic)] // Integration tests use expect/unwrap for fixtures and assertions.
 use media_core::{parse_music_file_name, DeviceKind, LibraryKind};
 use media_core::{AudioStream, ProbeResult, SubtitleStream, VideoStream};
 use media_db::{

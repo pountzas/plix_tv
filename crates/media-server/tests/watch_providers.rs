@@ -9,7 +9,7 @@
     clippy::cast_possible_wrap,
     clippy::cast_precision_loss,
     clippy::used_underscore_binding
-)]
+)] // Integration tests assert HTTP/DB behavior with expect/unwrap and long fixtures.
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
@@ -152,7 +152,7 @@ async fn spawn_tmdb_fake() -> (TmdbClient, FakeTmdbControls) {
 #[derive(Clone)]
 struct FakeTmdbControls {
     watch_hits: Arc<AtomicUsize>,
-    #[allow(dead_code)]
+    #[allow(dead_code)] // Logo fetch counter reserved for upcoming provider logo coverage.
     logo_hits: Arc<AtomicUsize>,
     fail_watch_requests: Arc<AtomicBool>,
     fail_first_logo: Arc<AtomicBool>,

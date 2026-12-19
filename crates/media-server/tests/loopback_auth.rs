@@ -9,7 +9,7 @@
     clippy::cast_possible_wrap,
     clippy::cast_precision_loss,
     clippy::used_underscore_binding
-)]
+)] // Integration tests assert HTTP/DB behavior with expect/unwrap and long fixtures.
 use std::net::SocketAddr;
 use std::time::Duration;
 

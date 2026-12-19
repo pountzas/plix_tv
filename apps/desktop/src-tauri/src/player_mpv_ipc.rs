@@ -35,7 +35,7 @@ pub enum MpvPlayerEvent {
     },
 }
 
-#[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+#[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)] // mpv IPC emits playback time as JSON `f64` seconds.
 fn seconds_to_millis(seconds: f64) -> u64 {
     (seconds.max(0.0) * 1000.0).round() as u64
 }

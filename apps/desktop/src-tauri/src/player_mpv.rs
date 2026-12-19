@@ -247,7 +247,7 @@ impl Drop for MpvPlayer {
     }
 }
 
-#[allow(clippy::cast_precision_loss)]
+#[allow(clippy::cast_precision_loss)] // mpv `start` property is sent as fractional seconds.
 fn millis_to_seconds(ms: u64) -> f64 {
     ms as f64 / 1000.0
 }
@@ -324,7 +324,7 @@ impl MpvPlayer {
     }
 }
 
-#[allow(clippy::needless_return)]
+#[allow(clippy::needless_return)] // Unix branch returns early; Windows cfg shares the tail `Ok`.
 fn connect_ipc(path: &str, on_line: &LineHandler) -> std::io::Result<IpcClient> {
     let stop_drain = Arc::new(AtomicBool::new(false));
     #[cfg(unix)]
@@ -464,12 +464,8 @@ fn default_ipc_path() -> String {
 }
 
 #[cfg(test)]
-#[allow(
-    clippy::cast_possible_wrap,
-    clippy::expect_used,
-    clippy::unwrap_used,
-    clippy::panic
-)]
+#[allow(clippy::cast_possible_wrap)] // Win32 pipe tests use raw `HANDLE` values in assertions.
+#[allow(clippy::expect_used, clippy::unwrap_used, clippy::panic)] // IPC tests fail fast on broken fixtures.
 mod tests {
     #[cfg(windows)]
     use std::ffi::OsString;
@@ -1050,10 +1046,7 @@ mod tests {
                 };
                 if handle == INVALID_HANDLE_VALUE {
                     if !announced {
-                        #[allow(clippy::cast_possible_wrap)]
-                        let err = std::io::Error::from_raw_os_error(unsafe {
-                            i32::try_from(GetLastError()).unwrap_or(i32::MAX)
-                        });
+                        let err = std::io::Error::last_os_error();
                         let _ = ready_tx.send(Err(err));
                     }
                     return;
@@ -1084,7 +1077,7 @@ mod tests {
     }
 
     #[cfg(windows)]
-    #[allow(clippy::cast_possible_truncation, clippy::cast_possible_wrap)]
+    #[allow(clippy::cast_possible_truncation, clippy::cast_possible_wrap)] // `ReadFile` reports lengths as `u32`.
     fn read_pipe_lines(handle: HANDLE, commands: &CommandLog) {
         let mut pending: Vec<u8> = Vec::new();
         let mut buf = [0u8; 1024];
