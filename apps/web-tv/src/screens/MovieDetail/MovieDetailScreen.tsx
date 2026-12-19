@@ -142,11 +142,12 @@ export function MovieDetailScreen({
   )
 
   const defaultFocusId = showResume ? MOVIE_RESUME_ID : MOVIE_PLAY_ID
-  const [focusedId, setFocusedId] = useState(MOVIE_BACK_ID)
+  const [focusedId, setFocusedId] = useState<string | null>(null)
 
-  const activeFocusId = focusNodes.some((node) => node.id === focusedId)
-    ? focusedId
-    : defaultFocusId
+  const activeFocusId =
+    focusedId != null && focusNodes.some((node) => node.id === focusedId)
+      ? focusedId
+      : defaultFocusId
 
   const startPlayback = useCallback(
     (fromStart: boolean) => {

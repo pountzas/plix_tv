@@ -19,7 +19,7 @@ function formatDurationShort(ms: number | null): string | null {
   if (ms == null || ms <= 0) {
     return null
   }
-  const totalMinutes = Math.round((ms + 30_000) / 60_000)
+  const totalMinutes = Math.round(ms / 60_000)
   const hours = Math.floor(totalMinutes / 60)
   const minutes = totalMinutes % 60
   if (hours > 0 && minutes > 0) {

@@ -1,5 +1,5 @@
 import type { EpisodeDto } from '@plix/api'
-import { useEffect, useMemo, useState, type CSSProperties } from 'react'
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { findNextFocus } from '../../focus/spatial'
 import { mapKeyCode, type RemotePlatform } from '../../keys/remoteKeys'
 import { requestPlayback } from '../../playback/requestPlayback'
@@ -191,11 +191,29 @@ export function ShowDetailScreen({
     [focusLayout],
   )
 
-  const [focusedId, setFocusedId] = useState(SHOW_DETAIL_BACK_FOCUS_ID)
+  const [focusedId, setFocusedId] = useState<string | null>(null)
+  const episodeListRef = useRef<HTMLDivElement>(null)
 
-  const activeFocusId = focusNodes.some((node) => node.id === focusedId)
-    ? focusedId
-    : initialShowDetailFocusId(focusLayout)
+  const defaultFocusId = initialShowDetailFocusId(focusLayout)
+  const activeFocusId =
+    focusedId != null && focusNodes.some((node) => node.id === focusedId)
+      ? focusedId
+      : defaultFocusId
+
+  useEffect(() => {
+    if (!activeFocusId.startsWith('show-detail:episode:')) {
+      return
+    }
+    const root = episodeListRef.current
+    if (root == null) {
+      return
+    }
+    const selector = `[data-focus-id="${CSS.escape(activeFocusId)}"]`
+    const focusedEl = root.querySelector(selector)
+    if (focusedEl instanceof HTMLElement) {
+      focusedEl.scrollIntoView(false)
+    }
+  }, [activeFocusId])
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -231,7 +249,7 @@ export function ShowDetailScreen({
         if (episodeMatch != null) {
           const episode = visibleEpisodes.find((row) => row.id === episodeMatch[1])
           if (episode != null) {
-            playEpisode(episode, true)
+            playEpisode(episode, false)
           }
         }
         return
@@ -383,7 +401,11 @@ export function ShowDetailScreen({
           )
         })}
       </div>
-      <div style={scrollStyle} data-testid="show-detail-episode-list">
+      <div
+        ref={episodeListRef}
+        style={scrollStyle}
+        data-testid="show-detail-episode-list"
+      >
         {visibleEpisodes.map((episode) => {
           const id = focusIdForEpisode(episode.id)
           const tag = episodeProgressTag(episode)
@@ -400,7 +422,7 @@ export function ShowDetailScreen({
               }}
               tabIndex={activeFocusId === id ? 0 : -1}
               onClick={() => {
-                playEpisode(episode, true)
+                playEpisode(episode, false)
               }}
             >
               <span style={{ flex: 1 }}>{episodeRowTitle(episode)}</span>

@@ -9,6 +9,9 @@ import {
 describe('movieDetailCopy', () => {
   test('formatMovieHeaderMeta joins year and duration', () => {
     expect(formatMovieHeaderMeta(2024, 7_470_000)).toBe('2024 · 2h 5m')
+    expect(formatMovieHeaderMeta(2024, 7_200_000)).toBe('2024 · 2h')
+    expect(formatMovieHeaderMeta(2024, 3_600_000)).toBe('2024 · 1h')
+    expect(formatMovieHeaderMeta(2024, 120_000)).toBe('2024 · 2m')
     expect(formatMovieHeaderMeta(null, null)).toBe('')
   })
 

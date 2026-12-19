@@ -100,8 +100,7 @@ function PairedAppShell({ platform, onUnpaired }: PairedAppShellProps) {
 
   const handleBackToHome = useCallback(() => {
     setDetailRoute({ screen: 'home' })
-    pairedHome?.setBrowseTab('home')
-  }, [pairedHome])
+  }, [])
 
   const onNavigate = useCallback(
     (target: HomeNavigationTarget) => {
