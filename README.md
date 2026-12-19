@@ -49,6 +49,8 @@ Installers and APKs are on [GitHub Releases](https://github.com/pountzas/plix_tv
 
 ## Development
 
+Optional local **pre-commit** hooks (Rust `rustfmt` + Clippy per staged `*.rs` file) are documented in [scripts/hooks/README.md](scripts/hooks/README.md). Enable with `./scripts/hooks/install-git-hooks.ps1`.
+
 CI on pull requests runs:
 
 ```bash

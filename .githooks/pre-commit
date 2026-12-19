@@ -1,0 +1,5 @@
+#!/bin/sh
+# plix-pre-commit v1 — tracked hooks dir; enable with scripts/hooks/install-git-hooks.ps1
+set -e
+root=$(git rev-parse --show-toplevel)
+exec "$root/scripts/hooks/run-pre-commit.sh"
