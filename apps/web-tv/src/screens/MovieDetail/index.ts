@@ -1,0 +1,1 @@
+export { MovieDetailScreen } from './MovieDetailScreen'

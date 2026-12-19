@@ -1,11 +1,16 @@
-import { useEffect, useMemo, useState, type CSSProperties } from 'react'
+import { useCallback, useEffect, useMemo, useState, type CSSProperties } from 'react'
 import { detectCapabilities } from './capabilities/detect'
 import { FocusableTile } from './components/FocusableTile'
 import { findNextFocus, type FocusRect } from './focus/spatial'
 import { mapKeyCode as mapRemoteKey, type RemotePlatform } from './keys/remoteKeys'
 import { createBrowserPlatform } from './platform/browserPlatform'
 import type { PlixPlatform } from './platform/types'
+import { type AppRoute, homeNavigationResult } from './appNavigation'
+import { requestPlayback } from './playback/requestPlayback'
 import { HomeScreen, usePairedHomeScreen } from './screens/HomeScreen'
+import type { HomeNavigationTarget } from './screens/HomeScreen/homeNavigation'
+import { MovieDetailScreen } from './screens/MovieDetail'
+import { ShowDetailScreen } from './screens/ShowDetail'
 import { plixColors, plixSafeArea } from './theme/tokens'
 import './app.css'
 
@@ -123,12 +128,68 @@ function UnpairedPlaceholderShell() {
 export default function App() {
   const platform = useMemo(() => resolvePlatform(), [])
   const pairedHome = usePairedHomeScreen(platform)
+  const [route, setRoute] = useState<AppRoute>({ screen: 'home' })
 
   useEffect(() => {
     platform.registerPlatformKeys()
   }, [platform])
 
+  const handleHomeNavigate = useCallback((target: HomeNavigationTarget) => {
+    const result = homeNavigationResult(target)
+    if (result.type === 'route') {
+      setRoute(result.route)
+      return
+    }
+    if (result.type === 'playback') {
+      requestPlayback({
+        mediaId: result.mediaId,
+        mediaKind: result.mediaKind,
+        positionMs: 0,
+      })
+      return
+    }
+  }, [])
+
+  const handleBackToHome = useCallback(() => {
+    setRoute({ screen: 'home' })
+  }, [])
+
   if (pairedHome != null) {
+    if (route.screen === 'showDetail') {
+      return (
+        <ShowDetailScreen
+          key={route.showId}
+          showId={route.showId}
+          baseUrl={pairedHome.baseUrl}
+          token={pairedHome.token}
+          secureFetch={pairedHome.secureFetch}
+          onBack={handleBackToHome}
+        />
+      )
+    }
+    if (route.screen === 'movieDetail') {
+      const movie = pairedHome.movies.find((entry) => entry.id === route.movieId)
+      if (movie == null) {
+        return (
+          <main style={shellStyle} data-testid="movie-detail-missing">
+            <p>Movie not found</p>
+            <button type="button" onClick={handleBackToHome}>
+              Back
+            </button>
+          </main>
+        )
+      }
+      return (
+        <MovieDetailScreen
+          key={movie.id}
+          movie={movie}
+          baseUrl={pairedHome.baseUrl}
+          token={pairedHome.token}
+          secureFetch={pairedHome.secureFetch}
+          onBack={handleBackToHome}
+        />
+      )
+    }
     return (
       <HomeScreen
         browseTab={pairedHome.browseTab}
@@ -140,7 +201,7 @@ export default function App() {
         token={pairedHome.token}
         secureFetch={pairedHome.secureFetch}
         statusMessage={pairedHome.statusMessage}
-        onNavigate={pairedHome.onNavigate}
+        onNavigate={handleHomeNavigate}
       />
     )
   }
