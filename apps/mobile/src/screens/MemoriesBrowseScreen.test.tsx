@@ -63,6 +63,7 @@ function mockClient(): PlixClient {
     getContinueWatching: vi.fn(),
     createPlaybackSession: vi.fn(),
     listDevices: vi.fn(),
+    patchDeviceParentalLimit: vi.fn(),
     deleteDevice: vi.fn(),
     getServerInfo: vi.fn().mockResolvedValue({
       name: 'NIKOS-PC',
