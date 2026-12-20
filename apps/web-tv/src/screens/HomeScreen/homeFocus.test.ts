@@ -24,6 +24,7 @@ const cw = (mediaId: string): ContinueWatchingItemDto => ({
   mediaId,
   mediaKind: 'movie',
   title: mediaId,
+  progressMode: 'position',
   positionMs: 0,
   posterUrl: null,
 })
