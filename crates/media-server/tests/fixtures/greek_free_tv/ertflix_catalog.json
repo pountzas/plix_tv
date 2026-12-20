@@ -1,0 +1,14 @@
+{
+  "entries": [
+    {
+      "title": "Η πολιτιστική κληρονομιά",
+      "officialPageUrl": "https://www.ertflix.gr/en/vod/heritage-1",
+      "posterImageId": "ertflix:fixture:heritage"
+    },
+    {
+      "title": "Ειδήσεις",
+      "officialPageUrl": "https://www.ertflix.gr/en/vod/news-evening",
+      "posterImageId": "ertflix:fixture:news"
+    }
+  ]
+}
