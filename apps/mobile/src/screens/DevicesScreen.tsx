@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
 import {
   ActivityIndicator,
@@ -15,7 +15,13 @@ import { loadPairing } from '../pairing/pairingStore'
 import { createSecureStoreAdapter } from '../pairing/secureStoreAdapter'
 import { colors, fonts, radius, spacing, typography } from '../theme/tokens'
 import { serverConnectionStyles as shared } from './serverConnectionStyles'
-import { pairAnotherDeviceInstructions } from './devicesScreenCopy'
+import { DevicePegiLimitRow } from './DevicePegiLimitRow'
+import { viewerIsAdmin } from './deviceParental'
+import {
+  devicesAdminFootnote,
+  DEVICES_SCREEN_SUBTITLE,
+  pairAnotherDeviceInstructions,
+} from './devicesScreenCopy'
 import { healthCheckLineForUi } from './devicesScreenHealth'
 import { ServerHealthBadge } from './ServerHealthBadge'
 import { pairedDeviceRows } from './devicesView'
@@ -28,7 +34,9 @@ type DevicesScreenProps = {
 
 export function DevicesScreen({ onNeedPair, onSetupTv, store }: DevicesScreenProps) {
   const insets = useSafeAreaInsets()
+  const queryClient = useQueryClient()
   const [pairing, setPairing] = useState<StoredPairing | undefined>(undefined)
+  const [savingDeviceId, setSavingDeviceId] = useState<string | null>(null)
 
   const pairingLoadAliveRef = useRef(true)
   useEffect(() => {
@@ -92,6 +100,22 @@ export function DevicesScreen({ onNeedPair, onSetupTv, store }: DevicesScreenPro
     },
   })
 
+  const updatePegiMutation = useMutation({
+    mutationFn: async (input: { deviceId: string; maxPegi: number | null }) => {
+      if (client == null) {
+        throw new Error('client not ready')
+      }
+      setSavingDeviceId(input.deviceId)
+      await client.patchDeviceParentalLimit(input.deviceId, input.maxPegi)
+    },
+    onSettled: () => {
+      setSavingDeviceId(null)
+    },
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ['devices', pairing?.baseUrl] })
+    },
+  })
+
   if (pairing === undefined) {
     return (
       <View style={shared.centered}>
@@ -102,8 +126,10 @@ export function DevicesScreen({ onNeedPair, onSetupTv, store }: DevicesScreenPro
 
   const serverName = serverInfoQuery.data?.name ?? 'Plix server'
   const healthLine = healthCheckLineForUi(healthQuery.data)
+  const rawDevices = devicesQuery.data ?? []
+  const viewerAdmin = viewerIsAdmin(rawDevices, pairing.deviceId)
   const deviceRows = devicesQuery.data
-    ? pairedDeviceRows(devicesQuery.data, pairing.deviceId)
+    ? pairedDeviceRows(devicesQuery.data, pairing.deviceId, viewerAdmin)
     : []
 
   return (
@@ -115,6 +141,7 @@ export function DevicesScreen({ onNeedPair, onSetupTv, store }: DevicesScreenPro
       ]}
     >
       <Text style={shared.screenTitle}>Devices</Text>
+      <Text style={styles.screenSubtitle}>{DEVICES_SCREEN_SUBTITLE}</Text>
 
       <View style={shared.card}>
         <View style={styles.serverHeader}>
@@ -143,15 +170,46 @@ export function DevicesScreen({ onNeedPair, onSetupTv, store }: DevicesScreenPro
         <View style={styles.deviceList}>
           {deviceRows.map((device) => (
             <View key={device.id} style={styles.deviceRow}>
-              <Text style={styles.deviceName}>{device.name}</Text>
+              <View style={styles.deviceTitleRow}>
+                <Text style={styles.deviceName}>{device.name}</Text>
+                <View
+                  style={[
+                    styles.adminBadge,
+                    device.isAdmin === true ? styles.adminBadgeAdmin : styles.adminBadgeMember,
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.adminBadgeText,
+                      device.isAdmin === true
+                        ? styles.adminBadgeTextAdmin
+                        : styles.adminBadgeTextMember,
+                    ]}
+                  >
+                    {device.adminStatusLabel}
+                  </Text>
+                </View>
+              </View>
               <Text style={styles.deviceMeta}>
                 {device.kindLabel}
                 {device.isThisDevice ? ' · this device · You' : ''}
               </Text>
+              {device.pegiLimitVisible ? (
+                <DevicePegiLimitRow
+                  currentMaxPegi={device.maxPegi}
+                  editable={device.pegiLimitEditable}
+                  saving={savingDeviceId === device.id && updatePegiMutation.isPending}
+                  onSelectLimit={(maxPegi) => {
+                    updatePegiMutation.mutate({ deviceId: device.id, maxPegi })
+                  }}
+                />
+              ) : null}
             </View>
           ))}
         </View>
       )}
+
+      <Text style={styles.footnote}>{devicesAdminFootnote(viewerAdmin)}</Text>
 
       <Text style={shared.sectionTitle}>Pair another device</Text>
       <View style={shared.card}>
@@ -171,6 +229,13 @@ export function DevicesScreen({ onNeedPair, onSetupTv, store }: DevicesScreenPro
 }
 
 const styles = StyleSheet.create({
+  screenSubtitle: {
+    fontFamily: fonts.sans,
+    fontSize: typography.size.body,
+    color: colors.textMuted,
+    marginTop: -spacing.sm,
+    marginBottom: spacing.md,
+  },
   serverHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
@@ -203,16 +268,52 @@ const styles = StyleSheet.create({
     padding: spacing.lg,
     gap: spacing.xs,
   },
+  deviceTitleRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'flex-start',
+    gap: spacing.sm,
+  },
   deviceName: {
+    flex: 1,
     fontFamily: fonts.sans,
     fontSize: typography.size.body,
     fontWeight: '600',
     color: colors.text,
   },
+  adminBadge: {
+    borderRadius: radius.full,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.xs,
+  },
+  adminBadgeAdmin: {
+    backgroundColor: colors.accentBg,
+  },
+  adminBadgeMember: {
+    backgroundColor: colors.surfaceRaised,
+  },
+  adminBadgeText: {
+    fontFamily: fonts.sans,
+    fontSize: typography.size.caption,
+    fontWeight: '600',
+  },
+  adminBadgeTextAdmin: {
+    color: colors.accent,
+  },
+  adminBadgeTextMember: {
+    color: colors.textMuted,
+  },
   deviceMeta: {
     fontFamily: fonts.sans,
     fontSize: typography.size.caption,
     color: colors.textMuted,
+  },
+  footnote: {
+    fontFamily: fonts.sans,
+    fontSize: typography.size.caption,
+    color: colors.textSubtle,
+    lineHeight: 18,
+    marginTop: spacing.sm,
   },
   instructions: {
     fontFamily: fonts.sans,
