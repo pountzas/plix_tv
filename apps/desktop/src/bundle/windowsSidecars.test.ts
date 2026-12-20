@@ -9,8 +9,10 @@ import { crc32 } from 'node:zlib'
 import { promisify } from 'node:util'
 /* eslint-disable @typescript-eslint/no-dynamic-delete, @typescript-eslint/no-unnecessary-condition -- process.env cleanup in integration tests */
 import { expect, test } from 'vitest'
-import { FFMPEG_ROOT } from '../../scripts/download-windows-sidecars.mjs'
 import { WINDOWS_SIDECAR_NAMES, windowsSidecarFileNames } from './windowsSidecars'
+
+/** Mirrors `FFMPEG_ROOT` in `scripts/download-windows-sidecars.mjs` (test-only). */
+const FFMPEG_ROOT = 'ffmpeg-N-129944-ge061d2c014-win64-lgpl'
 
 function storedZip(name: string, data: Buffer): Buffer {
   const n = Buffer.from(name)

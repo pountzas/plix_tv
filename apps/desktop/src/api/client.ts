@@ -250,6 +250,46 @@ export function createClient(baseUrl: string): PlixClient {
       }
       return (await response.json()) as DeviceDto[]
     },
+    patchDeviceAdmin: async (
+      deviceId: string,
+      isAdmin: boolean,
+    ): Promise<void> => {
+      const response = await fetch(
+        joinUrl(
+          baseUrl,
+          `/api/devices/${encodeURIComponent(deviceId)}/admin`,
+        ),
+        {
+          method: 'PATCH',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ isAdmin }),
+        },
+      )
+      if (!response.ok) {
+        throw new Error(`patchDeviceAdmin failed: ${response.status}`)
+      }
+    },
+    patchDeviceParentalLimit: async (
+      deviceId: string,
+      maxPegi: number | null,
+    ): Promise<void> => {
+      const response = await fetch(
+        joinUrl(
+          baseUrl,
+          `/api/devices/${encodeURIComponent(deviceId)}/parental-limit`,
+        ),
+        {
+          method: 'PATCH',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ maxPegi }),
+        },
+      )
+      if (!response.ok) {
+        throw new Error(
+          `patchDeviceParentalLimit failed: ${response.status}`,
+        )
+      }
+    },
     deleteDevice: async (deviceId: string): Promise<void> => {
       const response = await fetch(
         joinUrl(baseUrl, `/api/devices/${encodeURIComponent(deviceId)}`),
