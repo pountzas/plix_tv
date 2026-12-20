@@ -3,6 +3,7 @@ import type { MediaVersionDto } from '../api/types'
 import {
   formatVersionsSectionTitle,
   pickDefaultMovieVersionId,
+  resolvePickedVersionId,
   shouldShowMovieVersionsPicker,
 } from './movieVersions'
 
@@ -39,5 +40,35 @@ describe('movieVersions', () => {
 
   it('formatVersionsSectionTitle pluralizes file count', () => {
     expect(formatVersionsSectionTitle(2)).toBe('Versions · 2 files')
+  })
+
+  it('resolvePickedVersionId returns null when pick is for another movie', () => {
+    expect(
+      resolvePickedVersionId(
+        { movieId: 'other', versionId: 'file-1080' },
+        'movie-heat',
+        [hd],
+      ),
+    ).toBeNull()
+  })
+
+  it('resolvePickedVersionId returns null when picked version was removed', () => {
+    expect(
+      resolvePickedVersionId(
+        { movieId: 'movie-heat', versionId: 'file-removed' },
+        'movie-heat',
+        [uhd],
+      ),
+    ).toBeNull()
+  })
+
+  it('resolvePickedVersionId returns version id when still present', () => {
+    expect(
+      resolvePickedVersionId(
+        { movieId: 'movie-heat', versionId: 'file-1080' },
+        'movie-heat',
+        [uhd, hd],
+      ),
+    ).toBe('file-1080')
   })
 })
