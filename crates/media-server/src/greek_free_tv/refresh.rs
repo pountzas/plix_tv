@@ -283,7 +283,7 @@ mod tests {
         let titles = media_db::list_greek_free_tv_titles(&pool)
             .await
             .expect("list");
-        assert!(titles.is_empty());
+        assert_eq!(titles, [] as [GreekFreeTvTitleRecord; 0]);
     }
 
     #[tokio::test]
