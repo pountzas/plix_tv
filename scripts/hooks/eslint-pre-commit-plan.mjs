@@ -41,6 +41,9 @@ export function stagedTsFilesForApp(stagedPaths, appPrefix) {
     .filter(Boolean);
 }
 
+/** ESLint CLI flags shared by pre-commit (staged ignored files must not warn under --max-warnings 0). */
+const ESLINT_PRE_COMMIT_FLAGS = ['--max-warnings', '0', '--no-warn-ignored'];
+
 /**
  * @param {string[]} stagedPaths
  */
@@ -57,7 +60,7 @@ export function planEslintPreCommit(stagedPaths) {
     if (files.length > 0) {
       steps.push({
         root: 'desktop',
-        command: ['node', 'node_modules/eslint/bin/eslint.js', '--max-warnings', '0', ...files],
+        command: ['node', 'node_modules/eslint/bin/eslint.js', ...ESLINT_PRE_COMMIT_FLAGS, ...files],
         cwd: 'apps/desktop',
       });
     }
@@ -68,7 +71,7 @@ export function planEslintPreCommit(stagedPaths) {
     if (files.length > 0) {
       steps.push({
         root: 'mobile',
-        command: ['node', 'node_modules/eslint/bin/eslint.js', '--max-warnings', '0', ...files],
+        command: ['node', 'node_modules/eslint/bin/eslint.js', ...ESLINT_PRE_COMMIT_FLAGS, ...files],
         cwd: 'apps/mobile',
       });
     }

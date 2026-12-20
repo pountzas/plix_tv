@@ -40,13 +40,14 @@ test('desktop-only staging runs eslint with max-warnings 0 on staged files', () 
   assert.equal(plan.runMobile, false);
   assert.equal(plan.steps.length, 1);
   assert.equal(plan.steps[0].cwd, 'apps/desktop');
-  assert.deepEqual(plan.steps[0].command.slice(0, 4), [
+  assert.deepEqual(plan.steps[0].command.slice(0, 5), [
     'node',
     'node_modules/eslint/bin/eslint.js',
     '--max-warnings',
     '0',
+    '--no-warn-ignored',
   ]);
-  assert.deepEqual(plan.steps[0].command.slice(4), ['src/foo.tsx']);
+  assert.deepEqual(plan.steps[0].command.slice(5), ['src/foo.tsx']);
 });
 
 test('mobile-only staging runs eslint in apps/mobile', () => {
@@ -54,6 +55,7 @@ test('mobile-only staging runs eslint in apps/mobile', () => {
   assert.equal(plan.runMobile, true);
   assert.equal(plan.runDesktop, false);
   assert.equal(plan.steps[0].cwd, 'apps/mobile');
+  assert.ok(plan.steps[0].command.includes('--no-warn-ignored'));
   assert.deepEqual(plan.steps[0].command.slice(-1), ['App.tsx']);
 });
 

@@ -35,6 +35,6 @@ Desktop Tauri includes Windows-only code (`player_embed.rs`, `player_mpv.rs`). O
 
 ## ESLint pre-commit (#222)
 
-When you stage `*.{ts,tsx}` under `apps/desktop` or `apps/mobile`, the shared runner runs that app's local ESLint with `--max-warnings 0` on **those staged files only** (`node node_modules/eslint/bin/eslint.js`, so the hook does not depend on `npx` on `PATH`). Full-tree `npm run lint` uses the same flag in each app's `package.json`.
+When you stage `*.{ts,tsx}` under `apps/desktop` or `apps/mobile`, the shared runner runs that app's local ESLint with `--max-warnings 0` and `--no-warn-ignored` on **those staged files only** (`node node_modules/eslint/bin/eslint.js`, so the hook does not depend on `npx` on `PATH`). Full-tree `npm run lint` uses `--max-warnings 0` in each app's `package.json`.
 
 Enable the tracked hook with `install-git-hooks.ps1` (or `git config core.hooksPath .githooks`). There is no root npm workspace; do not rely on per-app `simple-git-hooks` installs when `core.hooksPath` is set.
