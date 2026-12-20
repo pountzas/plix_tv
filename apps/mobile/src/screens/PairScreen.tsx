@@ -53,6 +53,9 @@ export function PairScreen({
   const androidEmulator = isAndroidEmulator()
   const pairingServerPlaceholder = resolvePairingServerPlaceholder(androidEmulator)
   const [baseUrl, setBaseUrl] = useState(() => {
+    if (scanPrefill !== undefined) {
+      return scanPrefill.baseUrl
+    }
     if (browse) {
       return resolveInitialPairingBaseUrl({
         isAndroidEmulator: androidEmulator,
@@ -66,6 +69,10 @@ export function PairScreen({
       browsePlixUrl,
     })
   })
+  const [pin, setPin] = useState(() => scanPrefill?.pin ?? '')
+  const [deviceName, setDeviceName] = useState('Pixel')
+  const [error, setError] = useState<string | null>(null)
+  const [submitting, setSubmitting] = useState(false)
 
   useEffect(() => {
     if (!browse) {
@@ -81,18 +88,6 @@ export function PairScreen({
       discoverAliveRef.current = false
     }
   }, [browse])
-  useEffect(() => {
-    if (scanPrefill === undefined) {
-      return
-    }
-    setBaseUrl(scanPrefill.baseUrl)
-    setPin(scanPrefill.pin)
-    setError(null)
-  }, [scanPrefill])
-  const [pin, setPin] = useState('')
-  const [deviceName, setDeviceName] = useState('Pixel')
-  const [error, setError] = useState<string | null>(null)
-  const [submitting, setSubmitting] = useState(false)
 
   const pinSlots = pinBoxDigits(pin)
   const canSubmit = canSubmitPairing({ submitting, pin, baseUrl })

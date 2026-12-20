@@ -30,9 +30,9 @@ describe('QrScanScreen', () => {
       { granted: false, canAskAgain: true },
       requestPermission,
     ])
-    let tree: TestRenderer.ReactTestRenderer
+    let rendered: TestRenderer.ReactTestRenderer | undefined
     act(() => {
-      tree = TestRenderer.create(
+      rendered = TestRenderer.create(
         <QrScanScreen
           mode="tv-setup"
           pairing={pairing}
@@ -42,7 +42,8 @@ describe('QrScanScreen', () => {
         />,
       )
     })
-    expect(JSON.stringify(tree!.toJSON())).toContain('Camera access needed')
+    expect(rendered).toBeDefined()
+    expect(JSON.stringify(rendered?.toJSON())).toContain('Camera access needed')
   })
 
   it('shows active scanner when permission is granted', () => {
@@ -50,9 +51,9 @@ describe('QrScanScreen', () => {
       { granted: true, canAskAgain: true },
       requestPermission,
     ])
-    let tree: TestRenderer.ReactTestRenderer
+    let rendered: TestRenderer.ReactTestRenderer | undefined
     act(() => {
-      tree = TestRenderer.create(
+      rendered = TestRenderer.create(
         <QrScanScreen
           mode="server-pin"
           pairing={pairing}
@@ -62,6 +63,7 @@ describe('QrScanScreen', () => {
         />,
       )
     })
-    expect(JSON.stringify(tree!.toJSON())).toContain('Scan server PIN QR')
+    expect(rendered).toBeDefined()
+    expect(JSON.stringify(rendered?.toJSON())).toContain('Scan server PIN QR')
   })
 })

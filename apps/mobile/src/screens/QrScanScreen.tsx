@@ -1,4 +1,4 @@
-import { CameraView, useCameraPermissions } from 'expo-camera'
+import { CameraView, useCameraPermissions, type BarcodeScanningResult } from 'expo-camera'
 import { useCallback, useRef, useState } from 'react'
 import {
   ActivityIndicator,
@@ -143,8 +143,11 @@ export function QrScanScreen({
           style={styles.camera}
           facing="back"
           barcodeScannerSettings={{ barcodeTypes: ['qr'] }}
-          onBarcodeScanned={({ data }) => {
-            onBarcode(data)
+          onBarcodeScanned={(scan: BarcodeScanningResult) => {
+            const raw = scan.data
+            if (typeof raw === 'string') {
+              onBarcode(raw)
+            }
           }}
         />
         {busy ? (
@@ -201,7 +204,11 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   busyOverlay: {
-    ...StyleSheet.absoluteFillObject,
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    top: 0,
+    bottom: 0,
     alignItems: 'center',
     justifyContent: 'center',
     gap: spacing.sm,

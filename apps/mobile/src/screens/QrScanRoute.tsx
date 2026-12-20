@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { ActivityIndicator, StyleSheet, View } from 'react-native'
 import { loadPairing, type KeyValueStore, type StoredPairing } from '../pairing/pairingStore'
 import { createSecureStoreAdapter } from '../pairing/secureStoreAdapter'
@@ -26,11 +26,12 @@ export function QrScanRoute({
 }: QrScanRouteProps) {
   const [pairing, setPairing] = useState<StoredPairing | null | undefined>(undefined)
 
+  const loadAliveRef = useRef(true)
   useEffect(() => {
-    let alive = true
+    loadAliveRef.current = true
     void (async () => {
       const loaded = await loadPairing(store ?? createSecureStoreAdapter())
-      if (!alive) {
+      if (!loadAliveRef.current) {
         return
       }
       if (loaded === null) {
@@ -40,19 +41,11 @@ export function QrScanRoute({
       setPairing(loaded)
     })()
     return () => {
-      alive = false
+      loadAliveRef.current = false
     }
   }, [onNeedPair, store])
 
   if (pairing === undefined) {
-    return (
-      <View style={styles.centered}>
-        <ActivityIndicator color={colors.accent} />
-      </View>
-    )
-  }
-
-  if (pairing === null) {
     return (
       <View style={styles.centered}>
         <ActivityIndicator color={colors.accent} />

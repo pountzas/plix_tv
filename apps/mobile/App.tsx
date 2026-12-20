@@ -163,6 +163,11 @@ export default function App() {
     case 'pair':
       body = (
         <PairScreen
+          key={
+            screen.scanPrefill
+              ? `pair:${screen.scanPrefill.baseUrl}:${screen.scanPrefill.pin}`
+              : 'pair'
+          }
           onPaired={goLibrary}
           onScanServerPin={goServerPinScan}
           scanPrefill={screen.scanPrefill}
