@@ -37,6 +37,8 @@ function mockClient(dto: WatchProvidersDto = providersDto): PlixClient {
     listLibraries: vi.fn(),
     listMovies: vi.fn(),
     getMovie: vi.fn(),
+    listMovieVersions: vi.fn().mockResolvedValue([]),
+    listEpisodeVersions: vi.fn().mockResolvedValue([]),
     getMovieWatchProviders: vi.fn().mockResolvedValue(dto),
     listShows: vi.fn(),
     getShow: vi.fn(),

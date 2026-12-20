@@ -74,6 +74,8 @@ function mockClient(overrides?: {
     listLibraries: vi.fn(),
     listMovies: vi.fn(),
     getMovie: vi.fn(),
+    listMovieVersions: vi.fn().mockResolvedValue([]),
+    listEpisodeVersions: vi.fn().mockResolvedValue([]),
     getMovieWatchProviders: vi.fn().mockResolvedValue({ region: 'GR', providers: [] }),
     listShows: vi.fn(),
     getShow: vi.fn().mockResolvedValue(show),

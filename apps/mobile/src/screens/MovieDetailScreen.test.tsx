@@ -6,6 +6,15 @@ import { expect, test, vi } from 'vitest'
 import type { MovieDetailDto, PlixClient } from '../api/types'
 import { MovieDetailScreen } from './MovieDetailScreen'
 
+vi.mock('../player/probeVersionPlaybackModes', () => ({
+  probeVersionPlaybackModes: vi.fn().mockResolvedValue(
+    new Map([
+      ['file-4k', 'transcode'],
+      ['file-1080', 'direct_play'],
+    ]),
+  ),
+}))
+
 vi.mock('../pairing/secureStoreAdapter', () => ({
   createSecureStoreAdapter: () => ({
     getItem: async () => null,
@@ -41,6 +50,16 @@ function mockClient(): PlixClient {
     ]),
     listMovies: vi.fn(),
     getMovie: vi.fn().mockResolvedValue(movieDetail),
+    listMovieVersions: vi.fn().mockResolvedValue([
+      {
+        id: 'file-1080',
+        label: '1080p',
+        height: 1080,
+        edition: null,
+        fileName: 'Heat (1995).mkv',
+      },
+    ]),
+    listEpisodeVersions: vi.fn().mockResolvedValue([]),
     getMovieWatchProviders: vi.fn().mockResolvedValue({ region: 'GR', providers: [] }),
     listShows: vi.fn(),
     getShow: vi.fn(),
@@ -49,14 +68,29 @@ function mockClient(): PlixClient {
     listMemories: vi.fn(),
     listTracks: vi.fn(),
     getContinueWatching: vi.fn(),
-    createPlaybackSession: vi.fn(),
+    createPlaybackSession: vi.fn().mockImplementation(async (request) => {
+      if (request.mediaId === 'file-4k') {
+        return {
+          mode: 'transcode',
+          url: null,
+          reason: null,
+          sessionId: 'probe-4k',
+        }
+      }
+      return {
+        mode: 'direct_play',
+        url: '/stream/file',
+        reason: null,
+        sessionId: 'probe-1080',
+      }
+    }),
+    deletePlaybackSession: vi.fn(),
     listDevices: vi.fn(),
     patchDeviceParentalLimit: vi.fn(),
     deleteDevice: vi.fn(),
     getServerInfo: vi.fn(),
     probeServerHealth: vi.fn(),
     sendPlaybackCommand: vi.fn(),
-    deletePlaybackSession: vi.fn(),
     putProgress: vi.fn(),
     getProgress: vi.fn(),
     getSessionPosition: vi.fn(),
@@ -102,4 +136,55 @@ test('MovieDetailScreen renders meta, chips, resume, and file rows', async () =>
     }
   }
   expect(JSON.stringify(tree.toJSON())).toContain('Heat')
+})
+
+test('MovieDetailScreen shows the version picker when multiple files exist', async () => {
+  const client = mockClient()
+  vi.mocked(client.listMovieVersions).mockResolvedValue([
+    {
+      id: 'file-4k',
+      label: '2160p · 4K HDR10',
+      height: 2160,
+      edition: null,
+      fileName: 'Heat.2160p.mkv',
+    },
+    {
+      id: 'file-1080',
+      label: '1080p · Full HD',
+      height: 1080,
+      edition: null,
+      fileName: 'Heat (1995).mkv',
+    },
+  ])
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  })
+  const tree = TestRenderer.create(
+    <QueryClientProvider client={queryClient}>
+      <MovieDetailScreen
+        movieId="m-heat"
+        title="Heat"
+        client={client}
+        onBack={() => undefined}
+        onNeedPair={() => undefined}
+        onPlay={() => undefined}
+        onPlayOnTv={() => undefined}
+      />
+    </QueryClientProvider>,
+  )
+  for (let attempt = 0; attempt < 40; attempt += 1) {
+    await new Promise((resolve) => {
+      setTimeout(resolve, 0)
+    })
+    const json = JSON.stringify(tree.toJSON())
+    if (
+      json.includes('Heat has 2 files.') &&
+      json.includes('Plays directly on this phone')
+    ) {
+      expect(json).toContain('Play 1080p · Full HD')
+      expect(json).toContain('DEFAULT')
+      return
+    }
+  }
+  expect(JSON.stringify(tree.toJSON())).toContain('Plays directly on this phone')
 })
