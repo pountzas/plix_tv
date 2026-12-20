@@ -1,5 +1,6 @@
 package tv.plix.playback
 
+import tv.plix.api.PlixHttpException
 import java.io.IOException
 import java.net.ConnectException
 import java.net.SocketTimeoutException
@@ -58,6 +59,18 @@ fun describePlaybackFailure(
     exception: Throwable,
     serverDisplayName: String,
 ): PlaybackFailureDescription {
+    if (exception is PlixHttpException && exception.code == 404) {
+        val path = exception.message.orEmpty()
+        if (path.contains("/api/playback/session")) {
+            return PlaybackFailureDescription(
+                icon = "!",
+                title = "Not available on this device",
+                body = "Not available on this device",
+                primaryAction = StateScreenAction.Back,
+                primaryActionLabel = "Back",
+            )
+        }
+    }
     if (isNetworkFailure(exception)) {
         return PlaybackFailureDescription(
             icon = "!",

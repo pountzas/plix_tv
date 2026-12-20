@@ -169,6 +169,8 @@ export type DeviceDto = {
   name: string
   kind: DeviceKindDto
   lastSeenAt?: number | null
+  isAdmin: boolean
+  maxPegi?: number | null
 }
 
 export type ServerInfoDto = {
@@ -222,6 +224,11 @@ export type PlixClient = {
   startPairing: () => Promise<PairingStartResponse>
   checkHealth: () => Promise<boolean>
   listDevices: () => Promise<DeviceDto[]>
+  patchDeviceAdmin: (deviceId: string, isAdmin: boolean) => Promise<void>
+  patchDeviceParentalLimit: (
+    deviceId: string,
+    maxPegi: number | null,
+  ) => Promise<void>
   deleteDevice: (deviceId: string) => Promise<void>
   getServerInfo: () => Promise<ServerInfoDto>
   getMovieWatchProviders: (

@@ -4,6 +4,7 @@ import type {
   PlaybackSessionResponse,
   PlixClient,
 } from '../api/types'
+import { PlixHttpError } from '../api/types'
 import type { MediaPlayer } from './MediaPlayer'
 import {
   buildPhonePlaybackSessionRequest,
@@ -54,9 +55,17 @@ export async function startLocalPlayback(
   baseUrl: string,
   options?: StartLocalPlaybackOptions,
 ): Promise<LocalPlaybackResult> {
-  const session = await client.createPlaybackSession(
-    buildPhonePlaybackSessionRequest(mediaId, mediaKind, 'android'),
-  )
+  let session: PlaybackSessionResponse
+  try {
+    session = await client.createPlaybackSession(
+      buildPhonePlaybackSessionRequest(mediaId, mediaKind, 'android'),
+    )
+  } catch (error) {
+    if (error instanceof PlixHttpError && error.status === 404) {
+      throw new PlaybackUnavailableError('device_parental_blocked')
+    }
+    throw error
+  }
   const mode: PlaybackModeDto = session.mode
   const resumePositionMs = options?.resumePositionMs
 

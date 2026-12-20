@@ -1002,10 +1002,38 @@ html.player-active .app-view[aria-label='Player'] {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex-wrap: wrap;
   gap: var(--space-3);
   padding: var(--space-3);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-sm);
+}
+
+.server-devices-row__controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+  flex: 1 1 16rem;
+}
+
+.server-devices-row__admin,
+.server-devices-row__pegi {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: 0.875rem;
+  color: var(--color-text-muted);
+}
+
+.server-devices-row__pegi-static {
+  margin: 0;
+  font-size: 0.875rem;
+  color: var(--color-text-muted);
+}
+
+.server-devices-row__pegi select {
+  min-width: 6rem;
 }
 
 .server-devices-row__name {

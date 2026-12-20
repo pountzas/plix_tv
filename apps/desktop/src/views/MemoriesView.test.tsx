@@ -48,6 +48,8 @@ function createClient(
     startPairing: vi.fn(),
     checkHealth: vi.fn(),
     listDevices: vi.fn(),
+    patchDeviceAdmin: vi.fn(),
+    patchDeviceParentalLimit: vi.fn(),
     deleteDevice: vi.fn(),
     getServerInfo: vi.fn(),
     getMovieWatchProviders: vi.fn(),

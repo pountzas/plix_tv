@@ -473,6 +473,8 @@ describe('PlixClient', () => {
           name: 'Pixel 8',
           kind: 'phone',
           lastSeenAt: 1_700_000_000_000,
+          isAdmin: false,
+          maxPegi: 12,
         },
       ],
     })
@@ -484,6 +486,40 @@ describe('PlixClient', () => {
     expect(devices[0].name).toBe('Pixel 8')
     expect(fetchMock).toHaveBeenCalledWith(
       'http://127.0.0.1:32400/api/devices',
+    )
+  })
+
+  it('patchDeviceAdmin', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({ ok: true, status: 204 })
+    vi.stubGlobal('fetch', fetchMock)
+
+    const client = createClient('http://127.0.0.1:32400')
+    await client.patchDeviceAdmin('dev-1', true)
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      'http://127.0.0.1:32400/api/devices/dev-1/admin',
+      {
+        method: 'PATCH',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ isAdmin: true }),
+      },
+    )
+  })
+
+  it('patchDeviceParentalLimit', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({ ok: true, status: 204 })
+    vi.stubGlobal('fetch', fetchMock)
+
+    const client = createClient('http://127.0.0.1:32400')
+    await client.patchDeviceParentalLimit('dev-1', 16)
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      'http://127.0.0.1:32400/api/devices/dev-1/parental-limit',
+      {
+        method: 'PATCH',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ maxPegi: 16 }),
+      },
     )
   })
 
