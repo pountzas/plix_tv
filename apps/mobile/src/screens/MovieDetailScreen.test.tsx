@@ -1,7 +1,8 @@
-/* eslint-disable @typescript-eslint/no-deprecated -- react-test-renderer smoke tests */
+/* eslint-disable @typescript-eslint/no-deprecated, testing-library/await-async-queries -- react-test-renderer sync tree queries */
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type * as React from 'react'
-import TestRenderer from 'react-test-renderer'
+import { Pressable, Text } from 'react-native'
+import TestRenderer, { act } from 'react-test-renderer'
 import { expect, test, vi } from 'vitest'
 import type { MovieDetailDto, PlixClient } from '../api/types'
 import { MovieDetailScreen } from './MovieDetailScreen'
@@ -187,4 +188,117 @@ test('MovieDetailScreen shows the version picker when multiple files exist', asy
     }
   }
   expect(JSON.stringify(tree.toJSON())).toContain('Plays directly on this phone')
+})
+
+test('MovieDetailScreen single version plays the file id without showing the picker', async () => {
+  const client = mockClient()
+  const onPlay = vi.fn()
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  })
+  const tree = TestRenderer.create(
+    <QueryClientProvider client={queryClient}>
+      <MovieDetailScreen
+        movieId="m-heat"
+        title="Heat"
+        client={client}
+        onBack={() => undefined}
+        onNeedPair={() => undefined}
+        onPlay={onPlay}
+        onPlayOnTv={() => undefined}
+      />
+    </QueryClientProvider>,
+  )
+  for (let attempt = 0; attempt < 30; attempt += 1) {
+    await act(async () => {
+      await Promise.resolve()
+    })
+    if (JSON.stringify(tree.toJSON()).includes('Play from start')) {
+      break
+    }
+  }
+  expect(JSON.stringify(tree.toJSON())).not.toContain('Heat has 2 files.')
+  const playFromStart = tree.root
+    .findAllByType(Pressable)
+    .find((node) =>
+      node
+        .findAllByType(Text)
+        .some((text) => text.props.children === 'Play from start'),
+    )
+  expect(playFromStart).toBeDefined()
+  await act(async () => {
+    playFromStart?.props.onPress()
+  })
+  expect(onPlay).toHaveBeenCalledWith(
+    'file-1080',
+    'movie',
+    'Heat',
+    0,
+    'm-heat',
+  )
+})
+
+test('MovieDetailScreen picker play passes chosen file id and catalog progress id', async () => {
+  const client = mockClient()
+  vi.mocked(client.listMovieVersions).mockResolvedValue([
+    {
+      id: 'file-4k',
+      label: '2160p · 4K HDR10',
+      height: 2160,
+      edition: null,
+      fileName: 'Heat.2160p.mkv',
+    },
+    {
+      id: 'file-1080',
+      label: '1080p · Full HD',
+      height: 1080,
+      edition: null,
+      fileName: 'Heat (1995).mkv',
+    },
+  ])
+  const onPlay = vi.fn()
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  })
+  const tree = TestRenderer.create(
+    <QueryClientProvider client={queryClient}>
+      <MovieDetailScreen
+        movieId="m-heat"
+        title="Heat"
+        client={client}
+        onBack={() => undefined}
+        onNeedPair={() => undefined}
+        onPlay={onPlay}
+        onPlayOnTv={() => undefined}
+      />
+    </QueryClientProvider>,
+  )
+  for (let attempt = 0; attempt < 40; attempt += 1) {
+    await act(async () => {
+      await Promise.resolve()
+    })
+  }
+  const select4k = tree.root.findAllByType(Pressable).find((node) =>
+    node.findAllByType(Text).some((text) => text.props.children === '2160p · 4K HDR10'),
+  )
+  expect(select4k).toBeDefined()
+  await act(async () => {
+    select4k?.props.onPress()
+  })
+  const play4k = tree.root.findAllByType(Pressable).find((node) =>
+    node
+      .findAllByType(Text)
+      .some((text) => text.props.children === 'Play 2160p · 4K HDR10'),
+  )
+  expect(play4k).toBeDefined()
+  await act(async () => {
+    play4k?.props.onPress()
+  })
+  expect(onPlay).toHaveBeenCalledWith(
+    'file-4k',
+    'movie',
+    'Heat',
+    6_312_000,
+    'm-heat',
+  )
 })
