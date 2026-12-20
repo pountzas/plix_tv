@@ -1,11 +1,9 @@
+use std::collections::HashSet;
 use std::sync::Arc;
 use std::time::Duration;
 
 use media_core::stable_greek_free_tv_title_id;
-use media_db::{
-    delete_greek_free_tv_titles_for_library, get_library, list_greek_free_tv_enabled_channels,
-    list_greek_free_tv_libraries, upsert_greek_free_tv_title, GreekFreeTvTitleRecord,
-};
+use media_db::{get_library, list_greek_free_tv_enabled_channels, list_greek_free_tv_libraries};
 use sqlx::SqlitePool;
 
 use crate::greek_free_tv::provider::{ChannelCatalogEntry, GreekFreeTvProvider};
@@ -15,7 +13,7 @@ use crate::AppState;
 pub async fn refresh_greek_free_tv_library(
     pool: &SqlitePool,
     library_id: &str,
-    provider: &(dyn GreekFreeTvProvider + Send + Sync),
+    provider: Arc<dyn GreekFreeTvProvider + Send + Sync>,
 ) -> Result<u32, media_db::DbError> {
     let Some(library) = get_library(pool, library_id).await? else {
         return Err(media_db::DbError::LibraryNotFound(library_id.to_string()));
@@ -23,57 +21,116 @@ pub async fn refresh_greek_free_tv_library(
     media_db::ensure_greek_free_tv_library(&library)?;
     let enabled = list_greek_free_tv_enabled_channels(pool, library_id).await?;
     if enabled.is_empty() {
-        delete_greek_free_tv_titles_for_library(pool, library_id).await?;
+        delete_all_titles_tx(pool, library_id).await?;
         return Ok(0);
     }
+    let enabled_set: HashSet<&str> = enabled.iter().map(String::as_str).collect();
+    let mut succeeded_channels: Vec<String> = Vec::new();
     let mut fetched: Vec<ChannelCatalogEntry> = Vec::new();
     for channel_id in &enabled {
-        match provider.fetch_channel_catalog(channel_id) {
-            Ok(mut entries) => {
+        let channel_id = channel_id.clone();
+        let fetch_channel_id = channel_id.clone();
+        let provider = Arc::clone(&provider);
+        let fetch_result =
+            tokio::task::spawn_blocking(move || provider.fetch_channel_catalog(&fetch_channel_id))
+                .await;
+        match fetch_result {
+            Ok(Ok(mut entries)) => {
                 for entry in &mut entries {
                     if entry.channel_id.is_empty() {
-                        entry.channel_id.clone_from(channel_id);
+                        entry.channel_id.clone_from(&channel_id);
                     }
                 }
+                succeeded_channels.push(channel_id);
                 fetched.extend(entries);
             }
-            Err(err) => {
+            Ok(Err(err)) => {
                 log::warn!(
                     "greek free TV channel refresh skipped: library_id={library_id} channel_id={channel_id} error={err}"
                 );
             }
+            Err(join_err) => {
+                log::warn!(
+                    "greek free TV channel refresh task failed: library_id={library_id} channel_id={channel_id} error={join_err}"
+                );
+            }
         }
     }
-    delete_greek_free_tv_titles_for_library(pool, library_id).await?;
+
+    let stored_channels = list_library_channel_ids(pool, library_id).await?;
+    let mut channels_to_clear: HashSet<String> = succeeded_channels.into_iter().collect();
+    for channel_id in stored_channels {
+        if !enabled_set.contains(channel_id.as_str()) {
+            channels_to_clear.insert(channel_id);
+        }
+    }
+
     let mut upserted = 0u32;
+    let mut tx = pool.begin().await?;
+    for channel_id in &channels_to_clear {
+        sqlx::query("DELETE FROM greek_free_tv_titles WHERE library_id = ? AND channel_id = ?")
+            .bind(library_id)
+            .bind(channel_id)
+            .execute(&mut *tx)
+            .await?;
+    }
     for entry in fetched {
         let id =
             stable_greek_free_tv_title_id(library_id, &entry.channel_id, &entry.official_page_url);
-        upsert_greek_free_tv_title(
-            pool,
-            &GreekFreeTvTitleRecord {
-                id,
-                library_id: library_id.to_string(),
-                channel_id: entry.channel_id,
-                title: entry.title,
-                official_page_url: entry.official_page_url,
-                poster_image_id: entry.poster_image_id,
-            },
+        sqlx::query(
+            "INSERT INTO greek_free_tv_titles (id, library_id, channel_id, title, official_page_url, poster_image_id)
+             VALUES (?, ?, ?, ?, ?, ?)
+             ON CONFLICT(library_id, channel_id, official_page_url) DO UPDATE SET
+               title = excluded.title,
+               poster_image_id = excluded.poster_image_id",
         )
+        .bind(&id)
+        .bind(library_id)
+        .bind(&entry.channel_id)
+        .bind(&entry.title)
+        .bind(&entry.official_page_url)
+        .bind(&entry.poster_image_id)
+        .execute(&mut *tx)
         .await?;
         upserted = upserted.saturating_add(1);
     }
+    tx.commit().await?;
     Ok(upserted)
+}
+
+async fn delete_all_titles_tx(
+    pool: &SqlitePool,
+    library_id: &str,
+) -> Result<(), media_db::DbError> {
+    sqlx::query("DELETE FROM greek_free_tv_titles WHERE library_id = ?")
+        .bind(library_id)
+        .execute(pool)
+        .await?;
+    Ok(())
+}
+
+async fn list_library_channel_ids(
+    pool: &SqlitePool,
+    library_id: &str,
+) -> Result<Vec<String>, media_db::DbError> {
+    let rows = sqlx::query_scalar::<_, String>(
+        "SELECT DISTINCT channel_id FROM greek_free_tv_titles WHERE library_id = ?",
+    )
+    .bind(library_id)
+    .fetch_all(pool)
+    .await?;
+    Ok(rows)
 }
 
 pub async fn refresh_all_greek_free_tv_libraries(
     pool: &SqlitePool,
-    provider: &(dyn GreekFreeTvProvider + Send + Sync),
+    provider: Arc<dyn GreekFreeTvProvider + Send + Sync>,
 ) {
     let Ok(library_ids) = list_greek_free_tv_libraries(pool).await else {
         return;
     };
     for library_id in library_ids {
+        let provider = Arc::clone(&provider);
         if let Err(err) = refresh_greek_free_tv_library(pool, &library_id, provider).await {
             log::warn!("greek free TV periodic refresh failed for {library_id}: {err}");
         }
@@ -91,7 +148,7 @@ pub fn spawn_periodic_refresh(state: AppState, interval: Duration) {
         ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
         loop {
             ticker.tick().await;
-            refresh_all_greek_free_tv_libraries(&state.pool, provider.as_ref()).await;
+            refresh_all_greek_free_tv_libraries(&state.pool, Arc::clone(&provider)).await;
         }
     });
 }
@@ -205,7 +262,7 @@ mod tests {
             .await
             .expect("channels");
 
-        let upserted = refresh_greek_free_tv_library(&pool, &library_id, &FixtureProvider)
+        let upserted = refresh_greek_free_tv_library(&pool, &library_id, Arc::new(FixtureProvider))
             .await
             .expect("refresh");
         assert_eq!(upserted, 1);
@@ -236,9 +293,10 @@ mod tests {
             .await
             .expect("channels");
 
-        let upserted = refresh_greek_free_tv_library(&pool, &library_id, &MultiTitleProvider)
-            .await
-            .expect("refresh");
+        let upserted =
+            refresh_greek_free_tv_library(&pool, &library_id, Arc::new(MultiTitleProvider))
+                .await
+                .expect("refresh");
         assert_eq!(upserted, 2);
         let titles = media_db::list_greek_free_tv_titles(&pool)
             .await
@@ -276,7 +334,7 @@ mod tests {
         .await
         .expect("stale title");
 
-        let upserted = refresh_greek_free_tv_library(&pool, &library_id, &FixtureProvider)
+        let upserted = refresh_greek_free_tv_library(&pool, &library_id, Arc::new(FixtureProvider))
             .await
             .expect("refresh");
         assert_eq!(upserted, 0);
@@ -308,26 +366,90 @@ mod tests {
         upsert_greek_free_tv_title(
             &pool,
             &GreekFreeTvTitleRecord {
-                id: stable_greek_free_tv_title_id(&library_id, "open", "https://example.test/keep"),
+                id: stable_greek_free_tv_title_id(
+                    &library_id,
+                    "mega",
+                    "https://example.test/mega-keep",
+                ),
                 library_id: library_id.clone(),
-                channel_id: "open".to_string(),
-                title: "Keep".to_string(),
-                official_page_url: "https://example.test/keep".to_string(),
+                channel_id: "mega".to_string(),
+                title: "Mega cached".to_string(),
+                official_page_url: "https://example.test/mega-keep".to_string(),
                 poster_image_id: None,
             },
         )
         .await
-        .expect("seed");
+        .expect("seed mega");
 
-        let upserted = refresh_greek_free_tv_library(&pool, &library_id, &FailMegaProvider)
+        let upserted =
+            refresh_greek_free_tv_library(&pool, &library_id, Arc::new(FailMegaProvider))
+                .await
+                .expect("open channel still refreshes");
+        assert_eq!(upserted, 1);
+        let titles = media_db::list_greek_free_tv_titles(&pool)
             .await
-            .expect("open channel still refreshes");
+            .expect("list");
+        assert_eq!(titles.len(), 2);
+        let mega = titles
+            .iter()
+            .find(|row| row.channel_id == "mega")
+            .expect("failed channel keeps cached mega row");
+        assert_eq!(mega.official_page_url, "https://example.test/mega-keep");
+        assert_eq!(
+            titles
+                .iter()
+                .find(|row| row.channel_id == "open")
+                .expect("open row")
+                .official_page_url,
+            "https://example.test/other"
+        );
+    }
+
+    #[tokio::test]
+    async fn refresh_clears_titles_only_for_disabled_channels() {
+        let pool = migrated_pool().await;
+        let library_id = Uuid::new_v4().to_string();
+        insert_library(
+            &pool,
+            &LibraryRecord {
+                id: library_id.clone(),
+                name: "GR".to_string(),
+                kind: LibraryKind::GreekFreeTv,
+                path: String::new(),
+                hidden: false,
+            },
+        )
+        .await
+        .expect("insert");
+        media_db::replace_greek_free_tv_enabled_channels(&pool, &library_id, ["mega", "open"])
+            .await
+            .expect("channels");
+        upsert_greek_free_tv_title(
+            &pool,
+            &GreekFreeTvTitleRecord {
+                id: stable_greek_free_tv_title_id(&library_id, "open", "https://example.test/open"),
+                library_id: library_id.clone(),
+                channel_id: "open".to_string(),
+                title: "Open stale".to_string(),
+                official_page_url: "https://example.test/open".to_string(),
+                poster_image_id: None,
+            },
+        )
+        .await
+        .expect("seed open");
+        media_db::replace_greek_free_tv_enabled_channels(&pool, &library_id, ["mega"])
+            .await
+            .expect("disable open");
+
+        let upserted = refresh_greek_free_tv_library(&pool, &library_id, Arc::new(FixtureProvider))
+            .await
+            .expect("refresh");
         assert_eq!(upserted, 1);
         let titles = media_db::list_greek_free_tv_titles(&pool)
             .await
             .expect("list");
         assert_eq!(titles.len(), 1);
-        assert_eq!(titles[0].channel_id, "open");
+        assert_eq!(titles[0].channel_id, "mega");
     }
 
     #[tokio::test]
@@ -352,7 +474,7 @@ mod tests {
                 .await
                 .expect("channels");
         }
-        refresh_all_greek_free_tv_libraries(&pool, &FailMegaProvider).await;
+        refresh_all_greek_free_tv_libraries(&pool, Arc::new(FailMegaProvider)).await;
         let titles = media_db::list_greek_free_tv_titles(&pool)
             .await
             .expect("list");

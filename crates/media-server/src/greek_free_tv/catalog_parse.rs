@@ -111,8 +111,40 @@ fn normalize_href(href: &str, url_prefix: &str) -> String {
 }
 
 fn title_from_url(url: &str) -> String {
-    url.rsplit('/')
+    let path_only = url.split(&['?', '#'][..]).next().unwrap_or(url);
+    path_only
+        .rsplit('/')
         .find(|segment| !segment.is_empty())
         .unwrap_or("Episode")
         .replace('-', " ")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parse_official_link_catalog_skips_root_and_query_fragments_in_title() {
+        let html = r#"<a href="https://www.antenna.gr/webtv/">Root</a>
+<a href="https://www.antenna.gr/webtv/show/1/episode/2?autoplay=1#play">Episode</a>"#;
+        let entries =
+            parse_official_link_catalog(html, "ant1", "https://www.antenna.gr/webtv/", |url| {
+                url.starts_with("https://www.antenna.gr/webtv/")
+                    && url != "https://www.antenna.gr/webtv/"
+            });
+        assert_eq!(entries.len(), 1);
+        assert_eq!(entries[0].title, "2");
+        assert_eq!(
+            entries[0].official_page_url,
+            "https://www.antenna.gr/webtv/show/1/episode/2?autoplay=1#play"
+        );
+    }
+
+    #[test]
+    fn title_from_url_strips_query_and_fragment() {
+        assert_eq!(
+            title_from_url("https://example.test/show/name?x=1#frag"),
+            "name"
+        );
+    }
 }

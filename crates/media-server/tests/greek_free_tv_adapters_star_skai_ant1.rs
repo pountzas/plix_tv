@@ -125,11 +125,13 @@ async fn scan_upserts_star_skai_ant1_fixture_catalog() {
     .await
     .expect("channels");
 
-    let provider = CompositeGreekFreeTvProvider::new(std::sync::Arc::new(fixture_fetcher()));
+    let provider = std::sync::Arc::new(CompositeGreekFreeTvProvider::new(std::sync::Arc::new(
+        fixture_fetcher(),
+    )));
     let upserted = media_server::greek_free_tv::refresh_greek_free_tv_library(
         &state.pool,
         &library_id,
-        &provider,
+        provider,
     )
     .await
     .expect("refresh");

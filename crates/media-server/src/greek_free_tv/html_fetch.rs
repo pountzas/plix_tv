@@ -8,15 +8,57 @@ pub trait GreekFreeTvHtmlFetcher: Send + Sync {
     fn fetch_text(&self, url: &str) -> Result<String, GreekFreeTvProviderError>;
 }
 
-fn shared_blocking_client() -> &'static reqwest::blocking::Client {
-    static CLIENT: OnceLock<reqwest::blocking::Client> = OnceLock::new();
+fn shared_async_client() -> &'static reqwest::Client {
+    static CLIENT: OnceLock<reqwest::Client> = OnceLock::new();
     CLIENT.get_or_init(|| {
-        reqwest::blocking::Client::builder()
+        reqwest::Client::builder()
             .timeout(Duration::from_secs(30))
             .user_agent("PlixGreekFreeTvCatalog/1.0")
             .build()
-            .unwrap_or_else(|_| reqwest::blocking::Client::new())
+            .unwrap_or_else(|_| reqwest::Client::new())
     })
+}
+
+fn shared_fetch_runtime() -> &'static tokio::runtime::Runtime {
+    static RUNTIME: OnceLock<tokio::runtime::Runtime> = OnceLock::new();
+    RUNTIME.get_or_init(|| {
+        match tokio::runtime::Builder::new_multi_thread()
+            .enable_all()
+            .worker_threads(2)
+            .build()
+        {
+            Ok(rt) => rt,
+            Err(_) => match tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()
+            {
+                Ok(rt) => rt,
+                Err(_) => std::process::abort(),
+            },
+        }
+    })
+}
+
+async fn fetch_text_async(url: &str) -> Result<String, GreekFreeTvProviderError> {
+    let response = shared_async_client().get(url).send().await.map_err(|err| {
+        GreekFreeTvProviderError::FetchFailed {
+            url: url.to_string(),
+            detail: err.to_string(),
+        }
+    })?;
+    if !response.status().is_success() {
+        return Err(GreekFreeTvProviderError::FetchFailed {
+            url: url.to_string(),
+            detail: format!("HTTP {}", response.status()),
+        });
+    }
+    response
+        .text()
+        .await
+        .map_err(|err| GreekFreeTvProviderError::FetchFailed {
+            url: url.to_string(),
+            detail: err.to_string(),
+        })
 }
 
 #[derive(Clone, Default)]
@@ -27,35 +69,11 @@ impl RemoteGreekFreeTvHtmlFetcher {
     pub fn new() -> Self {
         Self
     }
-
-    fn fetch_text_blocking(url: &str) -> Result<String, GreekFreeTvProviderError> {
-        let response = shared_blocking_client().get(url).send().map_err(|err| {
-            GreekFreeTvProviderError::FetchFailed {
-                url: url.to_string(),
-                detail: err.to_string(),
-            }
-        })?;
-        if !response.status().is_success() {
-            return Err(GreekFreeTvProviderError::FetchFailed {
-                url: url.to_string(),
-                detail: format!("HTTP {}", response.status()),
-            });
-        }
-        response
-            .text()
-            .map_err(|err| GreekFreeTvProviderError::FetchFailed {
-                url: url.to_string(),
-                detail: err.to_string(),
-            })
-    }
 }
 
 impl GreekFreeTvHtmlFetcher for RemoteGreekFreeTvHtmlFetcher {
     fn fetch_text(&self, url: &str) -> Result<String, GreekFreeTvProviderError> {
-        if tokio::runtime::Handle::try_current().is_ok() {
-            return tokio::task::block_in_place(|| Self::fetch_text_blocking(url));
-        }
-        Self::fetch_text_blocking(url)
+        shared_fetch_runtime().block_on(fetch_text_async(url))
     }
 }
 
