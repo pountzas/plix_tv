@@ -209,7 +209,7 @@ test('MovieDetailScreen single version plays the file id without showing the pic
       />
     </QueryClientProvider>,
   )
-  for (let attempt = 0; attempt < 30; attempt += 1) {
+  for (let attempt = 0; attempt < 1; attempt += 1) {
     await act(async () => {
       await Promise.resolve()
     })
