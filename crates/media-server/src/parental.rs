@@ -64,7 +64,7 @@ pub async fn playback_allowed(
         .await
         .map_err(|_| ())?;
     let Some(title_pegi) = pegi else {
-        return Ok(false);
+        return Ok(true);
     };
     Ok(policy.allows_title(title_pegi))
 }
