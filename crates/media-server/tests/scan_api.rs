@@ -18,8 +18,8 @@ use http_body_util::BodyExt;
 use std::sync::Arc;
 
 use media_core::{
-    encode_path_segment, stable_movie_id, AudioStream, FakeProbe, LibraryKind, ProbeResult,
-    SubtitleStream, VideoStream,
+    encode_path_segment, stable_media_file_id, stable_movie_id, AudioStream, FakeProbe,
+    LibraryKind, ProbeResult, SubtitleStream, VideoStream,
 };
 use media_db::{get_media_info, insert_library, LibraryRecord};
 use media_server::{app, AppState};
@@ -196,8 +196,9 @@ async fn post_scan_persists_duration_and_stream_rows() {
         .unwrap();
     assert_eq!(scan_response.status(), StatusCode::OK);
 
-    let movie_id = stable_movie_id(&library_id, "Heat", Some(1995));
-    let info = get_media_info(&state.pool, &movie_id)
+    let heat_path = movies_fixture_path().join("Heat (1995).mkv");
+    let file_id = stable_media_file_id(&library_id, &heat_path.to_string_lossy());
+    let info = get_media_info(&state.pool, &file_id)
         .await
         .expect("get media info")
         .expect("media info");
