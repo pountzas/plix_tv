@@ -496,6 +496,7 @@ async fn start_hls_for_session(
             HlsJob {
                 out_dir,
                 ffmpeg_session,
+                media_id: media_id.to_string(),
                 last_activity: Instant::now(),
             },
         );

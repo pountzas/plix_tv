@@ -1095,6 +1095,7 @@ async fn idle_expiry_skips_stop_when_a_newer_cast_targets_the_tv() {
             ffmpeg_session: FfmpegSession {
                 id: "old-ffmpeg".to_string(),
             },
+            media_id: "media-old-cast".to_string(),
             last_activity: idle_at,
         },
     );

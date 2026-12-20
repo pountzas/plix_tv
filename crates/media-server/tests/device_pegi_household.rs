@@ -297,20 +297,6 @@ async fn four_phone_household_pegi_enforcement() {
     assert_eq!(adult_sets_kid.status(), StatusCode::NO_CONTENT);
     let _ = adult_sets_kid.into_body().collect().await;
 
-    let grant_kid_admin = service
-        .call(local_patch(
-            &format!("/api/devices/{}/admin", kid16.id),
-            r#"{"isAdmin":true}"#,
-        ))
-        .await
-        .unwrap();
-    assert_eq!(grant_kid_admin.status(), StatusCode::NO_CONTENT);
-    let _ = grant_kid_admin.into_body().collect().await;
-
-    let cleared = movie_ids_for_token(&mut service, &kid16.token).await;
-    assert!(cleared.contains(&id18));
-    assert!(cleared.contains(&id_unrated));
-
     let blocked_playback = service
         .call(bearer(
             "POST",
@@ -322,4 +308,44 @@ async fn four_phone_household_pegi_enforcement() {
         .unwrap();
     assert_eq!(blocked_playback.status(), StatusCode::NOT_FOUND);
     let _ = blocked_playback.into_body().collect().await;
+
+    let grant_kid_admin = service
+        .call(local_patch(
+            &format!("/api/devices/{}/admin", kid16.id),
+            r#"{"isAdmin":true}"#,
+        ))
+        .await
+        .unwrap();
+    assert_eq!(grant_kid_admin.status(), StatusCode::NO_CONTENT);
+    let _ = grant_kid_admin.into_body().collect().await;
+
+    let admin_parental_patch = service
+        .call(local_patch(
+            &format!("/api/devices/{}/parental-limit", adult_a.id),
+            r#"{"maxPegi":12}"#,
+        ))
+        .await
+        .unwrap();
+    assert_eq!(admin_parental_patch.status(), StatusCode::FORBIDDEN);
+    let _ = admin_parental_patch.into_body().collect().await;
+
+    let clear_limit = service
+        .call(bearer(
+            "PATCH",
+            &format!("/api/devices/{}/parental-limit", kid12.id),
+            &adult_a.token,
+            Some(r#"{"maxPegi":null}"#),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(clear_limit.status(), StatusCode::NO_CONTENT);
+    let _ = clear_limit.into_body().collect().await;
+
+    let kid12_after_clear = movie_ids_for_token(&mut service, &kid12.token).await;
+    assert!(kid12_after_clear.contains(&id_unrated));
+    assert!(kid12_after_clear.contains(&id18));
+
+    let cleared = movie_ids_for_token(&mut service, &kid16.token).await;
+    assert!(cleared.contains(&id18));
+    assert!(cleared.contains(&id_unrated));
 }

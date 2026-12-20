@@ -378,6 +378,9 @@ async fn enrich_pegi_from_tmdb(state: &AppState, library_id: &str) {
         return;
     };
     for movie in &movies {
+        if movie.pegi_age.is_some() {
+            continue;
+        }
         let Some(tmdb_id) = movie.tmdb_id else {
             continue;
         };
@@ -394,6 +397,9 @@ async fn enrich_pegi_from_tmdb(state: &AppState, library_id: &str) {
         return;
     };
     for show in &shows {
+        if show.pegi_age.is_some() {
+            continue;
+        }
         let Some(tmdb_id) = show.tmdb_id else {
             continue;
         };

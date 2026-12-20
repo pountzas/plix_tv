@@ -3,7 +3,7 @@ use axum::http::StatusCode;
 use axum::Json;
 use media_core::encode_path_segment;
 use media_db::{
-    get_movie, get_progress, get_show, list_continue_watching, put_progress, ContinueWatchingKind,
+    get_progress, list_continue_watching, put_progress, ContinueWatchingKind,
     ContinueWatchingRecord,
 };
 use serde::{Deserialize, Serialize};
@@ -98,36 +98,6 @@ pub async fn put_progress_handler(
     Ok(StatusCode::NO_CONTENT)
 }
 
-async fn continue_watching_allowed(
-    pool: &sqlx::SqlitePool,
-    policy: crate::parental::ViewerPolicy,
-    row: &ContinueWatchingRecord,
-) -> Result<bool, StatusCode> {
-    match row.media_kind {
-        ContinueWatchingKind::Movie => {
-            let Some(movie) = get_movie(pool, &row.media_id)
-                .await
-                .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
-            else {
-                return Ok(false);
-            };
-            Ok(policy.allows_title(movie.pegi_age))
-        }
-        ContinueWatchingKind::Episode => {
-            let Some(show_id) = row.show_id.as_deref() else {
-                return Ok(false);
-            };
-            let Some(show) = get_show(pool, show_id)
-                .await
-                .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
-            else {
-                return Ok(false);
-            };
-            Ok(policy.allows_title(show.pegi_age))
-        }
-    }
-}
-
 pub async fn list_continue_watching_handler(
     State(state): State<AppState>,
     trusted: Option<Extension<TrustedLocal>>,
@@ -137,16 +107,18 @@ pub async fn list_continue_watching_handler(
     let policy = viewer_policy(&state.pool, trusted.as_ref(), bearer.as_ref())
         .await
         .map_err(|()| StatusCode::INTERNAL_SERVER_ERROR)?;
-    let rows = list_continue_watching(&state.pool, query.limit)
+    let max_pegi = if policy.is_admin || policy.max_pegi.is_none() {
+        None
+    } else {
+        policy.max_pegi
+    };
+    let rows = list_continue_watching(&state.pool, query.limit, max_pegi)
         .await
         .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
-    let mut items = Vec::with_capacity(rows.len());
-    for row in rows {
-        if !continue_watching_allowed(&state.pool, policy, &row).await? {
-            continue;
-        }
-        items.push(to_continue_watching_dto(&state, row));
-    }
+    let items = rows
+        .into_iter()
+        .map(|row| to_continue_watching_dto(&state, row))
+        .collect();
     Ok(Json(items))
 }
 

@@ -328,13 +328,14 @@ pub async fn patch_parental_limit_handler(
         }
     }
 
-    let updated = set_device_max_pegi(&state.pool, &id, body.max_pegi)
+    let outcome = set_device_max_pegi(&state.pool, &id, body.max_pegi)
         .await
         .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
-    if !updated {
-        return Err(StatusCode::NOT_FOUND);
+    match outcome {
+        media_db::SetMaxPegiOutcome::Updated => Ok(StatusCode::NO_CONTENT),
+        media_db::SetMaxPegiOutcome::TargetIsAdmin => Err(StatusCode::FORBIDDEN),
+        media_db::SetMaxPegiOutcome::NotFound => Err(StatusCode::NOT_FOUND),
     }
-    Ok(StatusCode::NO_CONTENT)
 }
 
 pub async fn delete_device_handler(

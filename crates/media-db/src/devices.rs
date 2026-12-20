@@ -137,24 +137,34 @@ pub async fn set_device_admin(
     Ok(true)
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SetMaxPegiOutcome {
+    Updated,
+    TargetIsAdmin,
+    NotFound,
+}
+
 pub async fn set_device_max_pegi(
     pool: &SqlitePool,
     id: &str,
     max_pegi: Option<i32>,
-) -> Result<bool, DbError> {
+) -> Result<SetMaxPegiOutcome, DbError> {
     let result = sqlx::query("UPDATE devices SET max_pegi = $1 WHERE id = $2 AND is_admin = 0")
         .bind(max_pegi)
         .bind(id)
         .execute(pool)
         .await?;
     if result.rows_affected() > 0 {
-        return Ok(true);
+        return Ok(SetMaxPegiOutcome::Updated);
     }
-    let exists: Option<i64> = sqlx::query_scalar("SELECT 1 FROM devices WHERE id = $1")
+    let is_admin: Option<i64> = sqlx::query_scalar("SELECT is_admin FROM devices WHERE id = $1")
         .bind(id)
         .fetch_optional(pool)
         .await?;
-    Ok(exists.is_some())
+    match is_admin {
+        Some(flag) if flag != 0 => Ok(SetMaxPegiOutcome::TargetIsAdmin),
+        None | Some(_) => Ok(SetMaxPegiOutcome::NotFound),
+    }
 }
 
 pub async fn find_device_by_token_hash(

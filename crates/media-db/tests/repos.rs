@@ -523,7 +523,7 @@ async fn continue_watching_lists_older_in_progress_behind_many_watched() {
         tokio::time::sleep(std::time::Duration::from_millis(2)).await;
     }
 
-    let items = list_continue_watching(&pool, 3)
+    let items = list_continue_watching(&pool, 3, None)
         .await
         .expect("list continue watching");
     assert_eq!(items.len(), 1);
