@@ -6,10 +6,3 @@ export function formatPegiLimitLabel(maxPegi: number | null | undefined): string
   }
   return `PEGI ${maxPegi}`
 }
-
-export function isValidPegiLimit(maxPegi: number | null): boolean {
-  if (maxPegi === null) {
-    return true
-  }
-  return (PEGI_LIMIT_OPTIONS as readonly (number | null)[]).includes(maxPegi)
-}

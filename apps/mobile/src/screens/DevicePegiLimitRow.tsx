@@ -7,6 +7,7 @@ import { formatPegiLimitLabel, PEGI_LIMIT_OPTIONS } from './devicePegi'
 
 type DevicePegiLimitRowProps = {
   currentMaxPegi: number | null | undefined
+  valueLabel: string
   editable: boolean
   saving?: boolean
   onSelectLimit: (maxPegi: number | null) => void
@@ -14,13 +15,14 @@ type DevicePegiLimitRowProps = {
 
 export function DevicePegiLimitRow({
   currentMaxPegi,
+  valueLabel,
   editable,
   saving = false,
   onSelectLimit,
 }: DevicePegiLimitRowProps) {
   const insets = useSafeAreaInsets()
   const [pickerOpen, setPickerOpen] = useState(false)
-  const label = formatPegiLimitLabel(currentMaxPegi)
+  const label = valueLabel
 
   return (
     <View style={styles.row}>

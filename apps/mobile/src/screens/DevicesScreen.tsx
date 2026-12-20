@@ -19,6 +19,7 @@ import { DevicePegiLimitRow } from './DevicePegiLimitRow'
 import { viewerIsAdmin } from './deviceParental'
 import {
   devicesAdminFootnote,
+  devicesPegiUpdateFailedMessage,
   DEVICES_SCREEN_SUBTITLE,
   pairAnotherDeviceInstructions,
 } from './devicesScreenCopy'
@@ -197,9 +198,11 @@ export function DevicesScreen({ onNeedPair, onSetupTv, store }: DevicesScreenPro
               {device.pegiLimitVisible ? (
                 <DevicePegiLimitRow
                   currentMaxPegi={device.maxPegi}
+                  valueLabel={device.pegiLimitLabel}
                   editable={device.pegiLimitEditable}
                   saving={savingDeviceId === device.id && updatePegiMutation.isPending}
                   onSelectLimit={(maxPegi) => {
+                    updatePegiMutation.reset()
                     updatePegiMutation.mutate({ deviceId: device.id, maxPegi })
                   }}
                 />
@@ -208,6 +211,11 @@ export function DevicesScreen({ onNeedPair, onSetupTv, store }: DevicesScreenPro
           ))}
         </View>
       )}
+      {updatePegiMutation.isError ? (
+        <Text accessibilityRole="alert" style={styles.errorText}>
+          {devicesPegiUpdateFailedMessage}
+        </Text>
+      ) : null}
 
       <Text style={styles.footnote}>{devicesAdminFootnote(viewerAdmin)}</Text>
 

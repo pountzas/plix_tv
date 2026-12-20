@@ -27,6 +27,7 @@ import type * as React from 'react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import TestRenderer, { act } from 'react-test-renderer'
 import { PAIRING_KEY } from '../pairing/pairingStore'
+import { devicesPegiUpdateFailedMessage } from './devicesScreenCopy'
 import { DevicesScreen } from './DevicesScreen'
 
 const pairingJson = JSON.stringify({
@@ -48,8 +49,17 @@ beforeEach(() => {
   getItemMock.mockReset()
   listDevices.mockReset()
   patchDeviceParentalLimit.mockReset()
+  patchDeviceParentalLimit.mockResolvedValue(undefined)
   getItemMock.mockImplementation(async (key) => (key === PAIRING_KEY ? pairingJson : null))
 })
+
+async function flushUi() {
+  await act(async () => {
+    await new Promise((resolve) => {
+      setTimeout(resolve, 0)
+    })
+  })
+}
 
 async function renderDevices(viewerDeviceId: string) {
   getItemMock.mockImplementation(async (key) =>
@@ -58,7 +68,7 @@ async function renderDevices(viewerDeviceId: string) {
       : null,
   )
   const queryClient = new QueryClient({
-    defaultOptions: { queries: { retry: false } },
+    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   })
   let view: TestRenderer.ReactTestRenderer | undefined
   await act(async () => {
@@ -75,22 +85,57 @@ async function renderDevices(viewerDeviceId: string) {
   return view
 }
 
-test('admin phone shows editable PEGI control on non-admin rows', async () => {
+function pressableByA11yLabel(
+  root: TestRenderer.ReactTestInstance,
+  label: string,
+): TestRenderer.ReactTestInstance {
+  const matches = root.findAll(
+    (node) =>
+      node.props.accessibilityLabel === label && typeof node.props.onPress === 'function',
+  )
+  if (matches.length === 0) {
+    throw new Error(`Pressable not found: ${label}`)
+  }
+  return matches[0]
+}
+
+function pressOptionWithLabel(root: TestRenderer.ReactTestInstance, optionLabel: string) {
+  const matches = root.findAll(
+    (node) =>
+      typeof node.props.onPress === 'function' &&
+      node
+        .findAll(
+          (child) =>
+            typeof child.props.children === 'string' && child.props.children === optionLabel,
+        )
+        .length > 0,
+  )
+  if (matches.length === 0) {
+    throw new Error(`Option not found: ${optionLabel}`)
+  }
+  act(() => {
+    matches[0].props.onPress()
+  })
+}
+
+async function seedAdminAndKidDevices() {
   listDevices.mockResolvedValue([
     { id: 'admin-phone', name: 'Admin', kind: 'phone', isAdmin: true, maxPegi: null },
     { id: 'kid-phone', name: 'Kid', kind: 'phone', isAdmin: false, maxPegi: 12 },
   ])
   const view = await renderDevices('admin-phone')
-  await act(async () => {
-    await new Promise((resolve) => {
-      setTimeout(resolve, 0)
-    })
-  })
+  await flushUi()
   await vi.waitFor(() => {
-    const json = JSON.stringify(view.toJSON())
-    expect(json).toContain('PEGI 12')
-    expect(json).toContain('Change age limit')
+    expect(JSON.stringify(view.toJSON())).toContain('Change age limit')
   })
+  return view
+}
+
+test('admin phone shows editable PEGI control on non-admin rows', async () => {
+  const view = await seedAdminAndKidDevices()
+  const json = JSON.stringify(view.toJSON())
+  expect(json).toContain('PEGI 12')
+  expect(json).toContain('Change age limit')
 })
 
 test('non-admin phone does not show editable PEGI control', async () => {
@@ -98,14 +143,45 @@ test('non-admin phone does not show editable PEGI control', async () => {
     { id: 'kid-phone', name: 'Kid', kind: 'phone', isAdmin: false, maxPegi: 12 },
   ])
   const view = await renderDevices('kid-phone')
-  await act(async () => {
-    await new Promise((resolve) => {
-      setTimeout(resolve, 0)
-    })
-  })
+  await flushUi()
   await vi.waitFor(() => {
     const json = JSON.stringify(view.toJSON())
     expect(json).toContain('PEGI 12')
     expect(json).not.toContain('Change age limit')
+  })
+})
+
+test('admin can set PEGI 16 and clear to no limit via the picker', async () => {
+  const view = await seedAdminAndKidDevices()
+  act(() => {
+    pressableByA11yLabel(view.root, 'Change age limit').props.onPress()
+  })
+  pressOptionWithLabel(view.root, 'PEGI 16')
+  await flushUi()
+  await vi.waitFor(() => {
+    expect(patchDeviceParentalLimit).toHaveBeenCalledWith('kid-phone', 16)
+  })
+
+  patchDeviceParentalLimit.mockClear()
+  act(() => {
+    pressableByA11yLabel(view.root, 'Change age limit').props.onPress()
+  })
+  pressOptionWithLabel(view.root, 'No limit')
+  await flushUi()
+  await vi.waitFor(() => {
+    expect(patchDeviceParentalLimit).toHaveBeenCalledWith('kid-phone', null)
+  })
+})
+
+test('shows an inline error when updating the age limit fails', async () => {
+  patchDeviceParentalLimit.mockRejectedValue(new Error('network'))
+  const view = await seedAdminAndKidDevices()
+  act(() => {
+    pressableByA11yLabel(view.root, 'Change age limit').props.onPress()
+  })
+  pressOptionWithLabel(view.root, 'PEGI 16')
+  await flushUi()
+  await vi.waitFor(() => {
+    expect(JSON.stringify(view.toJSON())).toContain(devicesPegiUpdateFailedMessage)
   })
 })
