@@ -32,7 +32,7 @@ fn accept_star_url(url: &str) -> bool {
         .strip_prefix("https://www.star.gr")
         .unwrap_or("")
         .trim_end_matches('/');
-    path == "/tv"
+    path != "/tv"
 }
 
 fn fetch_failed_as_login_wall(err: &GreekFreeTvProviderError) -> bool {

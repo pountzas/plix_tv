@@ -25,7 +25,10 @@ fn accept_ant1_free_webtv_url(url: &str) -> bool {
         .strip_prefix("https://www.antenna.gr")
         .unwrap_or("")
         .trim_end_matches('/');
-    path != "/webtv"
+    if path == "/webtv" {
+        return false;
+    }
+    true
 }
 
 pub fn fetch_ant1_catalog(
