@@ -68,6 +68,7 @@ async fn attach_episode_media_file(pool: &sqlx::SqlitePool, library_id: &str, ep
             path: format!(r"C:\tv\{episode_id}.mkv"),
             movie_id: None,
             episode_id: Some(episode_id.to_string()),
+            edition: None,
         },
     )
     .await

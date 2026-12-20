@@ -66,6 +66,7 @@ async fn replace_streams_for_file_persists_duration_and_track_rows() {
             path: "/media/movies/Heat (1995).mkv".to_string(),
             movie_id: Some(movie_id.clone()),
             episode_id: None,
+            edition: None,
         },
     )
     .await
@@ -146,6 +147,7 @@ async fn replace_streams_for_file_replaces_rows_on_rescan() {
             path: "/media/movies/Heat (1995).mkv".to_string(),
             movie_id: Some(movie_id.clone()),
             episode_id: None,
+            edition: None,
         },
     )
     .await
@@ -482,6 +484,7 @@ async fn continue_watching_lists_older_in_progress_behind_many_watched() {
             path: "/media/resume.mkv".to_string(),
             movie_id: Some(in_progress_id.clone()),
             episode_id: None,
+            edition: None,
         },
     )
     .await
@@ -513,6 +516,7 @@ async fn continue_watching_lists_older_in_progress_behind_many_watched() {
                 path: format!("/media/{index}.mkv"),
                 movie_id: Some(movie_id.clone()),
                 episode_id: None,
+                edition: None,
             },
         )
         .await

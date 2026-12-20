@@ -337,6 +337,7 @@ async fn continue_watching_lists_in_progress_newest_first() {
             path: "/x/heat.mkv".to_string(),
             movie_id: Some(movie_id.clone()),
             episode_id: None,
+            edition: None,
         },
     )
     .await
@@ -367,6 +368,7 @@ async fn continue_watching_lists_in_progress_newest_first() {
                 path: format!("/x/{title}.mkv"),
                 movie_id: Some(id),
                 episode_id: None,
+                edition: None,
             },
         )
         .await
@@ -402,6 +404,7 @@ async fn continue_watching_lists_in_progress_newest_first() {
             path: "/x/bear.mkv".to_string(),
             movie_id: None,
             episode_id: Some(episode.id.clone()),
+            edition: None,
         },
     )
     .await

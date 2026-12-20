@@ -163,6 +163,7 @@ async fn seed_show_with_two_episodes(state: &AppState) -> (String, String) {
                 path: format!(r"C:\tv\S01E0{episode_number}.mkv"),
                 movie_id: None,
                 episode_id: Some(episode_id),
+                edition: None,
             },
         )
         .await

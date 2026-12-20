@@ -184,6 +184,7 @@ async fn seed_rated_movies(state: &AppState) -> (String, String, String, String)
                 path: path.into(),
                 movie_id: Some(id.into()),
                 episode_id: None,
+                edition: None,
             },
         )
         .await
