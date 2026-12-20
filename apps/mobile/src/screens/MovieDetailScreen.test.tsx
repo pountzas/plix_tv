@@ -209,9 +209,11 @@ test('MovieDetailScreen single version plays the file id without showing the pic
       />
     </QueryClientProvider>,
   )
-  for (let attempt = 0; attempt < 1; attempt += 1) {
+  for (let attempt = 0; attempt < 40; attempt += 1) {
     await act(async () => {
-      await Promise.resolve()
+      await new Promise((resolve) => {
+        setTimeout(resolve, 0)
+      })
     })
     if (JSON.stringify(tree.toJSON()).includes('Play from start')) {
       break

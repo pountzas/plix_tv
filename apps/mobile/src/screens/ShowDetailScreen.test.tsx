@@ -308,12 +308,16 @@ test('ShowDetailScreen opens the version sheet and plays the chosen episode file
     resumePlay?.props.onPress()
   })
   await act(async () => {
-    await Promise.resolve()
+    await new Promise((resolve) => {
+      setTimeout(resolve, 0)
+    })
   })
   expect(client.listEpisodeVersions).toHaveBeenCalledTimes(1)
   for (let attempt = 0; attempt < 40; attempt += 1) {
     await act(async () => {
-      await Promise.resolve()
+      await new Promise((resolve) => {
+        setTimeout(resolve, 0)
+      })
     })
     const json = JSON.stringify(tree.toJSON())
     if (
