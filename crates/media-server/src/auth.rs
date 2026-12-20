@@ -271,6 +271,8 @@ mod tests {
                 token_hash: hash_token("secret-token"),
                 capabilities_json: None,
                 last_seen_at: None,
+                is_admin: false,
+                max_pegi: None,
             },
         )
         .await

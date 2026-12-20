@@ -2,7 +2,10 @@ use axum::extract::{Extension, Path, Request, State};
 use axum::http::StatusCode;
 use axum::Json;
 use media_core::{new_pairing_pin, pin_matches, DeviceKind, PairingError};
-use media_db::{delete_device, insert_device, list_devices, set_device_capabilities, DeviceRecord};
+use media_db::{
+    delete_device, get_device, insert_device, list_devices, set_device_admin,
+    set_device_capabilities, set_device_max_pegi, DeviceRecord,
+};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
@@ -76,6 +79,21 @@ pub struct DeviceDto {
     pub capabilities: Option<Value>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub last_seen_at: Option<i64>,
+    pub is_admin: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub max_pegi: Option<i32>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PatchDeviceAdminRequest {
+    pub is_admin: bool,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PatchParentalLimitRequest {
+    pub max_pegi: Option<i32>,
 }
 
 fn now_unix() -> u64 {
@@ -168,13 +186,16 @@ pub async fn complete_pairing(
 
     let token = generate_token();
     let device_id = Uuid::new_v4().to_string();
+    let kind = body.device_kind.into();
     let rec = DeviceRecord {
         id: device_id.clone(),
         name: body.device_name,
-        kind: body.device_kind.into(),
+        kind,
         token_hash: hash_token(&token),
         capabilities_json: None,
         last_seen_at: None,
+        is_admin: matches!(body.device_kind, DeviceKindDto::Desktop),
+        max_pegi: None,
     };
     insert_device(&state.pool, &rec)
         .await
@@ -206,6 +227,8 @@ pub async fn list_devices_handler(
             kind: row.kind.into(),
             capabilities: capabilities_value(row.capabilities_json)?,
             last_seen_at: row.last_seen_at,
+            is_admin: row.is_admin,
+            max_pegi: row.max_pegi,
         });
     }
     Ok(Json(devices))
@@ -251,6 +274,67 @@ fn capabilities_value(raw: Option<String>) -> Result<Option<Value>, StatusCode> 
     serde_json::from_str(&raw)
         .map(Some)
         .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)
+}
+
+pub async fn patch_device_admin_handler(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    trusted: Option<Extension<TrustedLocal>>,
+    Json(body): Json<PatchDeviceAdminRequest>,
+) -> Result<StatusCode, StatusCode> {
+    crate::auth::require_trusted_local(trusted)?;
+    let updated = set_device_admin(&state.pool, &id, body.is_admin)
+        .await
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    if !updated {
+        return Err(StatusCode::NOT_FOUND);
+    }
+    Ok(StatusCode::NO_CONTENT)
+}
+
+pub async fn patch_parental_limit_handler(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    bearer: Option<Extension<BearerDevice>>,
+    trusted: Option<Extension<TrustedLocal>>,
+    Json(body): Json<PatchParentalLimitRequest>,
+) -> Result<StatusCode, StatusCode> {
+    let allowed = match (&trusted, &bearer) {
+        (Some(Extension(TrustedLocal)), _) => true,
+        (None, Some(Extension(device))) => {
+            let actor = get_device(&state.pool, &device.id)
+                .await
+                .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
+                .ok_or(StatusCode::UNAUTHORIZED)?;
+            actor.is_admin
+        }
+        _ => false,
+    };
+    if !allowed {
+        return Err(StatusCode::FORBIDDEN);
+    }
+
+    let target = get_device(&state.pool, &id)
+        .await
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
+        .ok_or(StatusCode::NOT_FOUND)?;
+    if target.is_admin {
+        return Err(StatusCode::FORBIDDEN);
+    }
+
+    if let Some(max) = body.max_pegi {
+        if !matches!(max, 3 | 7 | 12 | 16 | 18) {
+            return Err(StatusCode::BAD_REQUEST);
+        }
+    }
+
+    let updated = set_device_max_pegi(&state.pool, &id, body.max_pegi)
+        .await
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    if !updated {
+        return Err(StatusCode::NOT_FOUND);
+    }
+    Ok(StatusCode::NO_CONTENT)
 }
 
 pub async fn delete_device_handler(

@@ -7,6 +7,7 @@ pub mod filename_music;
 pub mod memories;
 pub mod metadata;
 pub mod pairing;
+pub mod pegi;
 pub mod playback;
 pub mod probe;
 pub mod scan;
@@ -23,6 +24,7 @@ pub use memories::{
 };
 pub use metadata::{FakeMetadataProvider, MetadataError, MetadataMatch, MetadataProvider};
 pub use pairing::{new_pairing_pin, pin_matches, DeviceKind, PairingError, PairingPin};
+pub use pegi::title_allowed_for_viewer;
 pub use playback::{
     decide, decide_direct_play, encode_path_segment, primary_video_height, PlaybackMode,
     PlaybackPlan,

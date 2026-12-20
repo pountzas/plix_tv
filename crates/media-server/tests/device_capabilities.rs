@@ -189,6 +189,8 @@ async fn known_device_stores_a_report_and_an_unknown_device_is_not_found() {
             token_hash: "hash-tv-1".into(),
             capabilities_json: None,
             last_seen_at: None,
+            is_admin: false,
+            max_pegi: None,
         },
     )
     .await
@@ -238,6 +240,8 @@ async fn incomplete_capability_report_is_rejected_and_not_stored() {
             token_hash: "hash-tv-1".into(),
             capabilities_json: None,
             last_seen_at: None,
+            is_admin: false,
+            max_pegi: None,
         },
     )
     .await

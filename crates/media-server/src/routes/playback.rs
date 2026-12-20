@@ -3,7 +3,7 @@ use std::time::{Duration, Instant};
 
 use crate::state::{HlsJob, PlaybackSession};
 
-use axum::extract::{Path as AxumPath, State};
+use axum::extract::{Extension, Path as AxumPath, State};
 use axum::http::StatusCode;
 use axum::Json;
 use media_core::{
@@ -17,6 +17,8 @@ use uuid::Uuid;
 
 use super::media_path::resolve_media_path;
 
+use crate::auth::{BearerDevice, TrustedLocal};
+use crate::parental::{playback_allowed, viewer_policy};
 use crate::AppState;
 
 #[derive(Debug, Deserialize)]
@@ -106,8 +108,19 @@ fn to_device_event(command: PlaybackCommand, session_id: &str) -> DeviceEvent {
 
 pub async fn create_playback_session(
     State(state): State<AppState>,
+    trusted: Option<Extension<TrustedLocal>>,
+    bearer: Option<Extension<BearerDevice>>,
     Json(body): Json<PlaybackSessionRequest>,
 ) -> Result<Json<PlaybackSessionResponse>, StatusCode> {
+    let policy = viewer_policy(&state.pool, trusted.as_ref(), bearer.as_ref())
+        .await
+        .map_err(|()| StatusCode::INTERNAL_SERVER_ERROR)?;
+    if !playback_allowed(&state.pool, policy, &body.media_id)
+        .await
+        .map_err(|()| StatusCode::INTERNAL_SERVER_ERROR)?
+    {
+        return Err(StatusCode::NOT_FOUND);
+    }
     let capabilities = body.client_capabilities;
     if let Some(device_id) = body.target_device_id.as_deref() {
         let device = get_device(&state.pool, device_id)

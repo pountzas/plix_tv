@@ -12,7 +12,8 @@ use media_db::{
 };
 use serde::Serialize;
 
-use crate::auth::TrustedLocal;
+use crate::auth::{BearerDevice, TrustedLocal};
+use crate::parental::viewer_policy;
 use crate::AppState;
 
 use super::media_detail::{media_playback_detail, MediaPlaybackDetailFields};
@@ -100,7 +101,12 @@ fn counts_for_show(counts: &HashMap<String, (i32, i32)>, show_id: &str) -> (i32,
 
 pub async fn list_shows_handler(
     State(state): State<AppState>,
+    trusted: Option<Extension<TrustedLocal>>,
+    bearer: Option<Extension<BearerDevice>>,
 ) -> Result<Json<Vec<ShowDto>>, StatusCode> {
+    let policy = viewer_policy(&state.pool, trusted.as_ref(), bearer.as_ref())
+        .await
+        .map_err(|()| StatusCode::INTERNAL_SERVER_ERROR)?;
     let rows = list_shows(&state.pool)
         .await
         .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
@@ -113,6 +119,7 @@ pub async fn list_shows_handler(
         .collect();
     Ok(Json(
         rows.into_iter()
+            .filter(|rec| policy.allows_title(rec.pegi_age))
             .map(|rec| {
                 let show_id = rec.id.clone();
                 let poster_url = poster_url_for(&state, &show_id);
@@ -125,14 +132,22 @@ pub async fn list_shows_handler(
 
 pub async fn get_show_handler(
     State(state): State<AppState>,
+    trusted: Option<Extension<TrustedLocal>>,
+    bearer: Option<Extension<BearerDevice>>,
     Path(show_id): Path<String>,
 ) -> Result<Json<ShowDetailDto>, StatusCode> {
+    let policy = viewer_policy(&state.pool, trusted.as_ref(), bearer.as_ref())
+        .await
+        .map_err(|()| StatusCode::INTERNAL_SERVER_ERROR)?;
     let Some(rec) = get_show(&state.pool, &show_id)
         .await
         .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
     else {
         return Err(StatusCode::NOT_FOUND);
     };
+    if !policy.allows_title(rec.pegi_age) {
+        return Err(StatusCode::NOT_FOUND);
+    }
     let seasons = list_season_episode_counts_for_show(&state.pool, &show_id)
         .await
         .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
@@ -210,6 +225,7 @@ pub struct EpisodeDetailDto {
 pub async fn get_episode_detail_handler(
     State(state): State<AppState>,
     trusted: Option<Extension<TrustedLocal>>,
+    bearer: Option<Extension<BearerDevice>>,
     Path(episode_id): Path<String>,
 ) -> Result<Json<EpisodeDetailDto>, StatusCode> {
     let Some(episode) = get_episode(&state.pool, &episode_id)
@@ -236,6 +252,12 @@ pub async fn get_episode_detail_handler(
     else {
         return Err(StatusCode::NOT_FOUND);
     };
+    let policy = viewer_policy(&state.pool, trusted.as_ref(), bearer.as_ref())
+        .await
+        .map_err(|()| StatusCode::INTERNAL_SERVER_ERROR)?;
+    if !policy.allows_title(show.pegi_age) {
+        return Err(StatusCode::NOT_FOUND);
+    }
     let playback = media_playback_detail(&state.pool, &episode_id, trusted.is_some()).await?;
     let file_name = playback.file_name.clone();
     Ok(Json(EpisodeDetailDto {
@@ -252,13 +274,20 @@ pub async fn get_episode_detail_handler(
 
 pub async fn list_show_episodes_handler(
     State(state): State<AppState>,
+    trusted: Option<Extension<TrustedLocal>>,
+    bearer: Option<Extension<BearerDevice>>,
     Path(show_id): Path<String>,
 ) -> Result<Json<Vec<EpisodeDto>>, StatusCode> {
-    if get_show(&state.pool, &show_id)
+    let policy = viewer_policy(&state.pool, trusted.as_ref(), bearer.as_ref())
+        .await
+        .map_err(|()| StatusCode::INTERNAL_SERVER_ERROR)?;
+    let Some(show) = get_show(&state.pool, &show_id)
         .await
         .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
-        .is_none()
-    {
+    else {
+        return Err(StatusCode::NOT_FOUND);
+    };
+    if !policy.allows_title(show.pegi_age) {
         return Err(StatusCode::NOT_FOUND);
     }
     let rows = list_episodes_for_show(&state.pool, &show_id)

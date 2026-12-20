@@ -172,6 +172,14 @@ pub fn app(state: AppState) -> Router {
             "/api/devices/{id}/capabilities",
             put(pairing::put_device_capabilities),
         )
+        .route(
+            "/api/devices/{id}/admin",
+            patch(pairing::patch_device_admin_handler),
+        )
+        .route(
+            "/api/devices/{id}/parental-limit",
+            patch(pairing::patch_parental_limit_handler),
+        )
         .route("/api/media-access", post(media_access::post_media_access))
         .route_layer(middleware::from_fn_with_state(
             state.clone(),

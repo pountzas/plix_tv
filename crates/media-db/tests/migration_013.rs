@@ -85,6 +85,7 @@ async fn migration_013_adds_hidden_default_visible() {
             title: "Heat".to_string(),
             year: Some(1995),
             tmdb_id: None,
+            pegi_age: None,
         },
     )
     .await

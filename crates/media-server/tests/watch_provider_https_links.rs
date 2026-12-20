@@ -121,6 +121,7 @@ async fn seed_movie(state: &AppState, movie_id: &str) {
             title: "Heat".to_string(),
             year: Some(1995),
             tmdb_id: Some(TMDB_MOVIE_ID),
+            pegi_age: None,
         },
     )
     .await

@@ -17,13 +17,15 @@ pub use catalog::{
     get_next_episode, get_season, get_show, get_show_in_library, list_all_show_aggregate_counts,
     list_episodes_for_show, list_movies, list_movies_for_library,
     list_season_episode_counts_for_show, list_shows, list_shows_for_library,
-    set_movie_tmdb_id_if_null, set_show_tmdb_id_if_null, upsert_media_file, upsert_movie,
-    upsert_show_tree, upsert_tmdb_episode_placeholder, EpisodeRecord, MediaFileRecord, MovieRecord,
+    pegi_for_playback_media_id, set_movie_pegi_age, set_movie_tmdb_id_if_null, set_show_pegi_age,
+    set_show_tmdb_id_if_null, upsert_media_file, upsert_movie, upsert_show_tree,
+    upsert_tmdb_episode_placeholder, EpisodeRecord, MediaFileRecord, MovieRecord,
     SeasonEpisodeCount, SeasonRecord, ShowAggregateCounts, ShowEpisodeRecord, ShowRecord,
 };
 pub use devices::{
     delete_device, find_device_by_token_hash, get_device, insert_device, list_devices,
-    set_device_capabilities, set_device_last_seen_at, DeviceRecord,
+    set_device_admin, set_device_capabilities, set_device_last_seen_at, set_device_max_pegi,
+    DeviceRecord,
 };
 pub use error::DbError;
 pub use libraries::{

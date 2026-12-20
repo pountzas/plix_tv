@@ -124,6 +124,8 @@ async fn seed_tv(state: &AppState, id: &str) {
             token_hash: format!("hash-{id}"),
             capabilities_json: None,
             last_seen_at: None,
+            is_admin: false,
+            max_pegi: None,
         },
     )
     .await

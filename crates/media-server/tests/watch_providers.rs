@@ -207,6 +207,7 @@ async fn seed_movie(state: &AppState, movie_id: &str, tmdb_id: Option<i32>) {
             title: "Heat".to_string(),
             year: Some(1995),
             tmdb_id,
+            pegi_age: None,
         },
     )
     .await
@@ -231,6 +232,7 @@ async fn seed_show(state: &AppState, show_id: &str, tmdb_id: Option<i32>) {
         library_id: "lib-tv".to_string(),
         title: "The Bear".to_string(),
         tmdb_id,
+        pegi_age: None,
     };
     let season_id = stable_season_id(show_id, 1);
     let season = SeasonRecord {
