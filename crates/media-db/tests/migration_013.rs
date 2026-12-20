@@ -93,6 +93,7 @@ async fn migration_013_adds_hidden_default_visible() {
 
     let migrations = Path::new(env!("CARGO_MANIFEST_DIR")).join("migrations");
     apply_sql_file(&pool, &migrations.join("013_libraries_hidden.sql")).await;
+    apply_sql_file(&pool, &migrations.join("014_pegi_parental.sql")).await;
 
     let lib = get_library(&pool, "lib-legacy")
         .await
