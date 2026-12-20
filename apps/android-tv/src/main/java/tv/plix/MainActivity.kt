@@ -851,10 +851,6 @@ fun PlixTvApp(
                 movieSelectedVersionId = null
                 try {
                     movieDetail = api.getMovie(listing.id)
-                    val versions = api.listMovieVersions(listing.id)
-                    movieVersions = versions
-                    val defaultVersionId = pickDefaultMovieVersionId(versions, TvCapabilities.detect())
-                    movieSelectedVersionId = defaultVersionId
                     if (failureScreen?.returnTo == movieReturn) {
                         failureScreen = null
                     }
@@ -876,6 +872,17 @@ fun PlixTvApp(
                 } finally {
                     movieDetailLoading = false
                 }
+                val versions =
+                    try {
+                        api.listMovieVersions(listing.id)
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (_: Exception) {
+                        emptyList()
+                    }
+                movieVersions = versions
+                val defaultVersionId = pickDefaultMovieVersionId(versions, TvCapabilities.detect())
+                movieSelectedVersionId = defaultVersionId
             }
             LaunchedEffect(listing.id, movieDetailLoadKey, watchPrefs.region) {
                 movieWatchProvidersLoading = true

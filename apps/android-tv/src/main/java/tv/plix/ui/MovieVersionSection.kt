@@ -5,8 +5,11 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.Button
+import androidx.tv.material3.ButtonDefaults
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import tv.plix.api.MediaVersionDto
@@ -35,8 +38,22 @@ fun MovieVersionSection(
     ) {
         Text(text = "Versions", style = MaterialTheme.typography.titleMedium)
         versions.forEach { version ->
+            val isSelected = version.id == selectedVersionId
             Button(
                 onClick = { onVersionSelect(version) },
+                modifier =
+                    Modifier.semantics {
+                        selected = isSelected
+                    },
+                colors =
+                    if (isSelected) {
+                        ButtonDefaults.colors(
+                            containerColor = MaterialTheme.colorScheme.primary,
+                            contentColor = MaterialTheme.colorScheme.onPrimary,
+                        )
+                    } else {
+                        ButtonDefaults.colors()
+                    },
                 scale = plixButtonScale(),
                 shape = plixButtonShape(),
                 border = plixButtonBorder(),

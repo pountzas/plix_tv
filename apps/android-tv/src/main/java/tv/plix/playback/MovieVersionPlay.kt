@@ -33,15 +33,33 @@ fun moviePlaybackMediaId(
     when {
         versions.isEmpty() -> catalogId
         versions.size == 1 -> versions.first().id
-        else -> selectedVersionId ?: pickDefaultMovieVersionId(versions, caps) ?: catalogId
+        else -> {
+            val selected = selectedVersionId
+            if (selected != null && versions.any { it.id == selected }) {
+                selected
+            } else {
+                pickDefaultMovieVersionId(versions, caps) ?: catalogId
+            }
+        }
     }
+
+fun mediaVersionDisplayLabel(version: MediaVersionDto): String {
+    val edition = version.edition?.trim().orEmpty().takeIf { it.isNotEmpty() }
+    val height = version.height
+    return if (edition != null && height != null) {
+        "${height}p · $edition"
+    } else {
+        version.label
+    }
+}
 
 fun formatMovieVersionRowLabel(
     version: MediaVersionDto,
     isDefault: Boolean,
 ): String {
+    val base = mediaVersionDisplayLabel(version)
     if (!isDefault) {
-        return version.label
+        return base
     }
-    return "${version.label} · Default"
+    return "$base · Default"
 }
