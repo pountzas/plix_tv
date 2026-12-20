@@ -171,6 +171,7 @@ mod tests {
     async fn migrated_pool() -> sqlx::SqlitePool {
         let dir = tempfile::tempdir().expect("tempdir");
         let db_path = dir.path().join("media.db");
+        std::mem::forget(dir);
         let options = sqlx::sqlite::SqliteConnectOptions::new()
             .filename(&db_path)
             .create_if_missing(true);
