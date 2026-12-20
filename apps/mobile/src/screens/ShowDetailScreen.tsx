@@ -298,7 +298,7 @@ export function ShowDetailScreen({
           />
         ))}
       </View>
-      {client !== null && episodeVersionPick !== null && (
+      {episodeVersionPick !== null && (
         <TitleVersionPickerSheet
           visible
           client={client}
