@@ -3,6 +3,7 @@ package tv.plix.pairing
 import tv.plix.api.ContinueWatchingItemDto
 import tv.plix.api.DeviceDto
 import tv.plix.api.EpisodeDto
+import tv.plix.api.MediaVersionDto
 import tv.plix.api.MemoryItemDto
 import tv.plix.api.MovieDetailDto
 import tv.plix.api.MovieDto
@@ -27,6 +28,7 @@ class FakePlixApi(
     private val episodes: List<EpisodeDto> = emptyList(),
     private val showDetails: Map<String, ShowDetailDto> = emptyMap(),
     private val movieDetails: Map<String, MovieDetailDto> = emptyMap(),
+    private val movieVersions: Map<String, List<MediaVersionDto>> = emptyMap(),
     private val session: PlaybackSessionDto =
         PlaybackSessionDto(mode = "direct_play", url = "/stream/m1", reason = null),
 ) : PlixApi {
@@ -86,6 +88,9 @@ class FakePlixApi(
                 libraryId = "lib",
                 fileName = "movie.mkv",
             )
+
+    override suspend fun listMovieVersions(movieId: String): List<MediaVersionDto> =
+        movieVersions[movieId].orEmpty()
 
     override suspend fun getMovieWatchProviders(
         movieId: String,

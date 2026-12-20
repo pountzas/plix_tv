@@ -157,6 +157,15 @@ data class DeviceDto(
 )
 
 @Serializable
+data class MediaVersionDto(
+    val id: String,
+    val label: String,
+    val height: Int? = null,
+    val edition: String? = null,
+    val fileName: String,
+)
+
+@Serializable
 data class WatchProviderDto(
   val providerId: Int,
   val name: String,
@@ -200,5 +209,7 @@ fun decodeContinueWatchingList(json: String): List<ContinueWatchingItemDto> =
 fun decodeMemoryItemList(json: String): List<MemoryItemDto> = Json.decodeFromString(json)
 
 fun decodePlaybackSession(json: String): PlaybackSessionDto = Json.decodeFromString(json)
+
+fun decodeMediaVersionList(json: String): List<MediaVersionDto> = Json.decodeFromString(json)
 
 fun decodeWatchProviders(json: String): WatchProvidersDto = Json.decodeFromString(json)

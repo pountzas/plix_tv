@@ -16,6 +16,8 @@ interface PlixApi {
 
     suspend fun getMovie(movieId: String): MovieDetailDto
 
+    suspend fun listMovieVersions(movieId: String): List<MediaVersionDto>
+
     suspend fun getMovieWatchProviders(movieId: String, region: String = "GR"): WatchProvidersDto
 
     suspend fun getShowWatchProviders(showId: String, region: String = "GR"): WatchProvidersDto

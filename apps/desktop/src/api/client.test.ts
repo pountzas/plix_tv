@@ -223,6 +223,33 @@ describe('PlixClient', () => {
     )
   })
 
+  it('listMovieVersions', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({
+        ok: true,
+        json: async () => [
+          {
+            id: 'file-2160',
+            label: '2160p',
+            height: 2160,
+            edition: null,
+            fileName: 'Heat (1995) 2160p.mkv',
+          },
+        ],
+      }),
+    )
+
+    const client = createClient('http://127.0.0.1:32400')
+    const versions = await client.listMovieVersions('movie-heat')
+
+    expect(versions).toHaveLength(1)
+    expect(versions[0]?.id).toBe('file-2160')
+    expect(fetch).toHaveBeenCalledWith(
+      'http://127.0.0.1:32400/api/movies/movie-heat/versions',
+    )
+  })
+
   it('createPlaybackSession', async () => {
     vi.stubGlobal(
       'fetch',

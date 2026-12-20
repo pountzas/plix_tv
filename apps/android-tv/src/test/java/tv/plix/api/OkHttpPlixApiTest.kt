@@ -332,6 +332,34 @@ class OkHttpPlixApiTest {
     }
 
     @Test
+    fun listMovieVersions_getsBearerVersionsPath() = runTest {
+        tokenStore.save(
+            StoredDevice(
+                baseUrl = "http://localhost",
+                token = "tok",
+                deviceId = "dev1",
+                certSha256 = "a".repeat(64),
+            ),
+        )
+        server.enqueue(
+            MockResponse()
+                .setResponseCode(200)
+                .setBody(
+                    """[{"id":"file-hd","label":"1080p","height":1080,"fileName":"1080.mkv"},{"id":"file-uhd","label":"2160p","height":2160,"fileName":"2160.mkv"}]""",
+                ),
+        )
+
+        val versions = api.listMovieVersions("movie/heat")
+
+        assertEquals(2, versions.size)
+        assertEquals("file-uhd", versions[1].id)
+        val recorded = server.takeRequest()
+        assertEquals("GET", recorded.method)
+        assertEquals("/api/movies/movie%2Fheat/versions", recorded.path)
+        assertEquals("Bearer tok", recorded.getHeader("Authorization"))
+    }
+
+    @Test
     fun createPlaybackSession_postsMediaFieldsWithBearer() = runTest {
         tokenStore.save(StoredDevice(
             baseUrl = "http://localhost",
