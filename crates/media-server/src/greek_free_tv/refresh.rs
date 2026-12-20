@@ -3,18 +3,70 @@ use std::time::Duration;
 
 use media_core::stable_greek_free_tv_title_id;
 use media_db::{
-    delete_greek_free_tv_titles_for_library, get_library, list_greek_free_tv_enabled_channels,
-    list_greek_free_tv_libraries, upsert_greek_free_tv_title, GreekFreeTvTitleRecord,
+    delete_greek_free_tv_titles_for_library, delete_greek_free_tv_titles_for_library_channel,
+    get_library, list_greek_free_tv_enabled_channels, list_greek_free_tv_libraries,
+    upsert_greek_free_tv_title, GreekFreeTvTitleRecord,
 };
 use sqlx::SqlitePool;
 
+use crate::greek_free_tv::composite::default_greek_free_tv_provider;
 use crate::greek_free_tv::provider::{ChannelCatalogEntry, GreekFreeTvProvider};
+use crate::greek_free_tv::source::GreekFreeTvSource;
+use crate::poster_cache::PosterCache;
 use crate::AppState;
 
-fn map_provider_err(
-    err: &crate::greek_free_tv::provider::GreekFreeTvProviderError,
-) -> media_db::DbError {
-    media_db::DbError::InvalidData(err.to_string())
+fn cache_poster(
+    posters: Option<&PosterCache>,
+    source: &Arc<dyn GreekFreeTvSource>,
+    poster_image_id: &str,
+    poster_source_url: &str,
+) -> Option<String> {
+    let posters = posters?;
+    if posters.contains(poster_image_id) {
+        return Some(poster_image_id.to_string());
+    }
+    let bytes = source.fetch(poster_source_url).ok()?;
+    if bytes.is_empty() {
+        return None;
+    }
+    posters.insert(poster_image_id, bytes);
+    Some(poster_image_id.to_string())
+}
+
+async fn upsert_channel_catalog(
+    pool: &SqlitePool,
+    library_id: &str,
+    channel_id: &str,
+    entries: &[ChannelCatalogEntry],
+    posters: Option<&PosterCache>,
+    poster_source: Option<&Arc<dyn GreekFreeTvSource>>,
+) -> Result<u32, media_db::DbError> {
+    delete_greek_free_tv_titles_for_library_channel(pool, library_id, channel_id).await?;
+    let mut upserted = 0u32;
+    for entry in entries {
+        let stable_id =
+            stable_greek_free_tv_title_id(library_id, channel_id, &entry.official_page_url);
+        let poster_image_id = match (&entry.poster_source_url, posters, poster_source) {
+            (Some(url), Some(cache), Some(source)) => {
+                cache_poster(Some(cache), source, &stable_id, url)
+            }
+            _ => entry.poster_image_id.clone(),
+        };
+        upsert_greek_free_tv_title(
+            pool,
+            &GreekFreeTvTitleRecord {
+                id: stable_id,
+                library_id: library_id.to_string(),
+                channel_id: channel_id.to_string(),
+                title: entry.title.clone(),
+                official_page_url: entry.official_page_url.clone(),
+                poster_image_id,
+            },
+        )
+        .await?;
+        upserted = upserted.saturating_add(1);
+    }
+    Ok(upserted)
 }
 
 /// Refreshes one Greek free TV library from the provider without touching the filesystem.
@@ -22,6 +74,8 @@ pub async fn refresh_greek_free_tv_library(
     pool: &SqlitePool,
     library_id: &str,
     provider: &(dyn GreekFreeTvProvider + Send + Sync),
+    posters: Option<&PosterCache>,
+    poster_source: Option<&Arc<dyn GreekFreeTvSource>>,
 ) -> Result<u32, media_db::DbError> {
     let Some(library) = get_library(pool, library_id).await? else {
         return Err(media_db::DbError::LibraryNotFound(library_id.to_string()));
@@ -32,49 +86,49 @@ pub async fn refresh_greek_free_tv_library(
         delete_greek_free_tv_titles_for_library(pool, library_id).await?;
         return Ok(0);
     }
-    let mut fetched: Vec<ChannelCatalogEntry> = Vec::new();
+    let mut total_upserted = 0u32;
     for channel_id in &enabled {
-        let mut entries = provider
-            .fetch_channel_catalog(channel_id)
-            .map_err(|err| map_provider_err(&err))?;
-        for entry in &mut entries {
-            if entry.channel_id.is_empty() {
-                entry.channel_id.clone_from(channel_id);
+        match provider.fetch_channel_catalog(channel_id) {
+            Ok(mut entries) => {
+                for entry in &mut entries {
+                    if entry.channel_id.is_empty() {
+                        entry.channel_id.clone_from(channel_id);
+                    }
+                }
+                let upserted = upsert_channel_catalog(
+                    pool,
+                    library_id,
+                    channel_id,
+                    &entries,
+                    posters,
+                    poster_source,
+                )
+                .await?;
+                total_upserted = total_upserted.saturating_add(upserted);
+            }
+            Err(err) => {
+                log::warn!(
+                    "greek free TV refresh skipped channel {channel_id} for library {library_id}: {err}"
+                );
             }
         }
-        fetched.extend(entries);
     }
-    delete_greek_free_tv_titles_for_library(pool, library_id).await?;
-    let mut upserted = 0u32;
-    for entry in fetched {
-        let id =
-            stable_greek_free_tv_title_id(library_id, &entry.channel_id, &entry.official_page_url);
-        upsert_greek_free_tv_title(
-            pool,
-            &GreekFreeTvTitleRecord {
-                id,
-                library_id: library_id.to_string(),
-                channel_id: entry.channel_id,
-                title: entry.title,
-                official_page_url: entry.official_page_url,
-                poster_image_id: entry.poster_image_id,
-            },
-        )
-        .await?;
-        upserted = upserted.saturating_add(1);
-    }
-    Ok(upserted)
+    Ok(total_upserted)
 }
 
 pub async fn refresh_all_greek_free_tv_libraries(
     pool: &SqlitePool,
     provider: &(dyn GreekFreeTvProvider + Send + Sync),
+    posters: Option<&PosterCache>,
+    poster_source: Option<&Arc<dyn GreekFreeTvSource>>,
 ) {
     let Ok(library_ids) = list_greek_free_tv_libraries(pool).await else {
         return;
     };
     for library_id in library_ids {
-        if let Err(err) = refresh_greek_free_tv_library(pool, &library_id, provider).await {
+        if let Err(err) =
+            refresh_greek_free_tv_library(pool, &library_id, provider, posters, poster_source).await
+        {
             log::warn!("greek free TV periodic refresh failed for {library_id}: {err}");
         }
     }
@@ -85,13 +139,21 @@ pub fn spawn_periodic_refresh(state: AppState, interval: Duration) {
         return;
     }
     let provider: Arc<dyn GreekFreeTvProvider + Send + Sync> =
-        Arc::new(crate::greek_free_tv::StubGreekFreeTvProvider);
+        Arc::new(default_greek_free_tv_provider());
+    let poster_source: Arc<dyn GreekFreeTvSource> =
+        Arc::new(crate::greek_free_tv::ReqwestGreekFreeTvSource::new());
     tokio::spawn(async move {
         let mut ticker = tokio::time::interval(interval);
         ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
         loop {
             ticker.tick().await;
-            refresh_all_greek_free_tv_libraries(&state.pool, provider.as_ref()).await;
+            refresh_all_greek_free_tv_libraries(
+                &state.pool,
+                provider.as_ref(),
+                Some(&state.posters),
+                Some(&poster_source),
+            )
+            .await;
         }
     });
 }
@@ -119,6 +181,7 @@ mod tests {
                 channel_id: channel_id.to_string(),
                 title: "Mega".to_string(),
                 official_page_url: "https://example.test/mega".to_string(),
+                poster_source_url: None,
                 poster_image_id: None,
             }])
         }
@@ -136,12 +199,14 @@ mod tests {
                     channel_id: channel_id.to_string(),
                     title: "Show A".to_string(),
                     official_page_url: "https://example.test/a".to_string(),
+                    poster_source_url: None,
                     poster_image_id: None,
                 },
                 ChannelCatalogEntry {
                     channel_id: channel_id.to_string(),
                     title: "Show B".to_string(),
                     official_page_url: "https://example.test/b".to_string(),
+                    poster_source_url: None,
                     poster_image_id: None,
                 },
             ])
@@ -162,6 +227,7 @@ mod tests {
                     channel_id: channel_id.to_string(),
                     title: "Other".to_string(),
                     official_page_url: "https://example.test/other".to_string(),
+                    poster_source_url: None,
                     poster_image_id: None,
                 }])
             }
@@ -205,9 +271,10 @@ mod tests {
             .await
             .expect("channels");
 
-        let upserted = refresh_greek_free_tv_library(&pool, &library_id, &FixtureProvider)
-            .await
-            .expect("refresh");
+        let upserted =
+            refresh_greek_free_tv_library(&pool, &library_id, &FixtureProvider, None, None)
+                .await
+                .expect("refresh");
         assert_eq!(upserted, 1);
         let titles = media_db::list_greek_free_tv_titles(&pool)
             .await
@@ -236,9 +303,10 @@ mod tests {
             .await
             .expect("channels");
 
-        let upserted = refresh_greek_free_tv_library(&pool, &library_id, &MultiTitleProvider)
-            .await
-            .expect("refresh");
+        let upserted =
+            refresh_greek_free_tv_library(&pool, &library_id, &MultiTitleProvider, None, None)
+                .await
+                .expect("refresh");
         assert_eq!(upserted, 2);
         let titles = media_db::list_greek_free_tv_titles(&pool)
             .await
@@ -276,9 +344,10 @@ mod tests {
         .await
         .expect("stale title");
 
-        let upserted = refresh_greek_free_tv_library(&pool, &library_id, &FixtureProvider)
-            .await
-            .expect("refresh");
+        let upserted =
+            refresh_greek_free_tv_library(&pool, &library_id, &FixtureProvider, None, None)
+                .await
+                .expect("refresh");
         assert_eq!(upserted, 0);
         let titles = media_db::list_greek_free_tv_titles(&pool)
             .await
@@ -287,7 +356,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn refresh_leaves_catalog_unchanged_when_provider_fails() {
+    async fn refresh_keeps_failed_channel_and_updates_successful_ones() {
         let pool = migrated_pool().await;
         let library_id = Uuid::new_v4().to_string();
         insert_library(
@@ -305,29 +374,35 @@ mod tests {
         media_db::replace_greek_free_tv_enabled_channels(&pool, &library_id, ["mega", "open"])
             .await
             .expect("channels");
+        let mega_id =
+            stable_greek_free_tv_title_id(&library_id, "mega", "https://example.test/mega-keep");
         upsert_greek_free_tv_title(
             &pool,
             &GreekFreeTvTitleRecord {
-                id: stable_greek_free_tv_title_id(&library_id, "open", "https://example.test/keep"),
+                id: mega_id,
                 library_id: library_id.clone(),
-                channel_id: "open".to_string(),
-                title: "Keep".to_string(),
-                official_page_url: "https://example.test/keep".to_string(),
+                channel_id: "mega".to_string(),
+                title: "Mega keep".to_string(),
+                official_page_url: "https://example.test/mega-keep".to_string(),
                 poster_image_id: None,
             },
         )
         .await
-        .expect("seed");
+        .expect("seed mega");
 
-        let err = refresh_greek_free_tv_library(&pool, &library_id, &FailMegaProvider)
-            .await
-            .expect_err("mega fails");
-        assert!(matches!(err, media_db::DbError::InvalidData(_)));
+        let upserted =
+            refresh_greek_free_tv_library(&pool, &library_id, &FailMegaProvider, None, None)
+                .await
+                .expect("refresh");
+        assert_eq!(upserted, 1);
         let titles = media_db::list_greek_free_tv_titles(&pool)
             .await
             .expect("list");
-        assert_eq!(titles.len(), 1);
-        assert_eq!(titles[0].official_page_url, "https://example.test/keep");
+        assert_eq!(titles.len(), 2);
+        assert!(titles.iter().any(|row| row.channel_id == "mega"));
+        assert!(titles
+            .iter()
+            .any(|row| row.official_page_url == "https://example.test/other"));
     }
 
     #[tokio::test]
@@ -352,7 +427,7 @@ mod tests {
                 .await
                 .expect("channels");
         }
-        refresh_all_greek_free_tv_libraries(&pool, &FailMegaProvider).await;
+        refresh_all_greek_free_tv_libraries(&pool, &FailMegaProvider, None, None).await;
         let titles = media_db::list_greek_free_tv_titles(&pool)
             .await
             .expect("list");
