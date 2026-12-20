@@ -42,10 +42,10 @@ export default function App() {
   const [screen, dispatch] = useReducer(appScreenReducer, INITIAL_APP_SCREEN)
 
   useEffect(() => {
-    let cancelled = false
+    const ac = new AbortController()
     void (async () => {
       const pairing = await loadPairing(createSecureStoreAdapter())
-      if (cancelled) {
+      if (ac.signal.aborted) {
         return
       }
       dispatch({
@@ -54,12 +54,16 @@ export default function App() {
       })
     })()
     return () => {
-      cancelled = true
+      ac.abort()
     }
   }, [])
 
-  const goPair = useCallback(() => dispatch({ type: 'goPair' }), [])
-  const goLibrary = useCallback(() => dispatch({ type: 'goLibrary' }), [])
+  const goPair = useCallback(() => {
+    dispatch({ type: 'goPair' })
+  }, [])
+  const goLibrary = useCallback(() => {
+    dispatch({ type: 'goLibrary' })
+  }, [])
   const playMedia = useCallback(
     (
       mediaId: string,
@@ -77,28 +81,24 @@ export default function App() {
     },
     [],
   )
-  const closeShowDetail = useCallback(
-    () => dispatch({ type: 'closeShowDetail' }),
-    [],
-  )
-  const closeMovieDetail = useCallback(
-    () => dispatch({ type: 'closeMovieDetail' }),
-    [],
-  )
-  const openShow = useCallback(
-    (showId: string) => dispatch({ type: 'openShow', showId }),
-    [],
-  )
+  const closeShowDetail = useCallback(() => {
+    dispatch({ type: 'closeShowDetail' })
+  }, [])
+  const closeMovieDetail = useCallback(() => {
+    dispatch({ type: 'closeMovieDetail' })
+  }, [])
+  const openShow = useCallback((showId: string) => {
+    dispatch({ type: 'openShow', showId })
+  }, [])
   const openMovie = useCallback((movieId: string, title: string) => {
     dispatch({ type: 'openMovie', movieId, title })
   }, [])
   const openMemoryPhoto = useCallback((memoryId: string) => {
     dispatch({ type: 'openMemoryPhoto', memoryId })
   }, [])
-  const closeMemoryPhoto = useCallback(
-    () => dispatch({ type: 'closeMemoryPhoto' }),
-    [],
-  )
+  const closeMemoryPhoto = useCallback(() => {
+    dispatch({ type: 'closeMemoryPhoto' })
+  }, [])
   const playMemoryVideo = useCallback(
     (memoryId: string, title: string) => {
       playMedia(memoryId, 'movie', title)
@@ -274,13 +274,7 @@ export default function App() {
       break
     default: {
       const _exhaustive: never = screen
-      body = (
-        <View style={styles.centered}>
-          <ActivityIndicator color={colors.accent} />
-        </View>
-      )
-      void _exhaustive
-      break
+      throw new Error(`Unhandled screen: ${String(_exhaustive)}`)
     }
   }
 

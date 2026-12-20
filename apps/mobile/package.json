@@ -42,7 +42,7 @@
     "web": "expo start --web",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
-    "lint": "expo lint",
+    "lint": "eslint . --max-warnings 0",
     "doctor": "npx expo-doctor",
     "bundle:android": "expo export --platform android"
   },
