@@ -599,7 +599,10 @@ async fn greek_free_tv_sentinel_position_without_duration_not_continue_watching(
             .to_bytes(),
     )
     .expect("json");
-    assert!(body.as_array().expect("array").is_empty());
+    assert_eq!(
+        body.as_array().expect("array").as_slice(),
+        &[] as &[serde_json::Value]
+    );
 }
 
 #[tokio::test]
@@ -659,7 +662,10 @@ async fn greek_free_tv_mark_watched_removes_from_continue_watching() {
             .to_bytes(),
     )
     .expect("json");
-    assert!(body.as_array().expect("array").is_empty());
+    assert_eq!(
+        body.as_array().expect("array").as_slice(),
+        &[] as &[serde_json::Value]
+    );
 
     let get = local(
         Request::builder()
