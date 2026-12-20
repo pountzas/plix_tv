@@ -5,6 +5,7 @@ mod capabilities;
 pub mod catalog;
 pub mod episodes;
 pub mod events;
+pub mod greek_free_tv;
 pub mod health;
 pub mod images;
 pub mod libraries;

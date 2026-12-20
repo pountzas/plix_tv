@@ -4,6 +4,7 @@
 pub mod catalog;
 pub mod devices;
 pub mod error;
+pub mod greek_free_tv;
 pub mod libraries;
 pub mod library_scans;
 pub mod media_files;
@@ -29,6 +30,12 @@ pub use devices::{
     DeviceRecord, SetMaxPegiOutcome,
 };
 pub use error::DbError;
+pub use greek_free_tv::{
+    delete_greek_free_tv_titles_for_library, enabled_channel_count, ensure_greek_free_tv_library,
+    is_known_channel_id, list_greek_free_tv_enabled_channels, list_greek_free_tv_libraries,
+    list_greek_free_tv_titles, normalize_channel_id, replace_greek_free_tv_enabled_channels,
+    upsert_greek_free_tv_title, GreekFreeTvTitleRecord, KNOWN_CHANNEL_IDS,
+};
 pub use libraries::{
     get_library, insert_library, list_libraries, set_library_hidden, LibraryRecord,
 };

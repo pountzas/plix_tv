@@ -6,9 +6,9 @@ use tower_http::cors::{AllowOrigin, Any, CorsLayer, ExposeHeaders};
 
 use crate::auth;
 use crate::routes::{
-    catalog, episodes, events, health, images, libraries, media_access, memories, music, pairing,
-    playback, progress, scan, server, shows, stream, thumbnails, transcode, updates, versions,
-    watch_providers,
+    catalog, episodes, events, greek_free_tv, health, images, libraries, media_access, memories,
+    music, pairing, playback, progress, scan, server, shows, stream, thumbnails, transcode,
+    updates, versions, watch_providers,
 };
 use crate::AppState;
 
@@ -131,6 +131,14 @@ pub fn app(state: AppState) -> Router {
         .route("/api/music/albums", get(music::list_albums_handler))
         .route("/api/music/tracks", get(music::list_tracks_handler))
         .route("/api/memories", get(memories::list_memories_handler))
+        .route(
+            "/api/greek-free-tv/channels",
+            get(greek_free_tv::list_greek_free_tv_channels_handler),
+        )
+        .route(
+            "/api/greek-free-tv/player-selector-config",
+            get(greek_free_tv::get_player_selector_config_handler),
+        )
         .route(
             "/api/libraries/{id}/scan",
             get(scan::get_library_scan_handler).post(scan::scan_library_handler),
