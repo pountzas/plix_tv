@@ -1,4 +1,3 @@
-use std::sync::Arc;
 use std::time::Duration;
 
 use media_core::stable_greek_free_tv_title_id;
@@ -10,12 +9,6 @@ use sqlx::SqlitePool;
 
 use crate::greek_free_tv::provider::{ChannelCatalogEntry, GreekFreeTvProvider};
 use crate::AppState;
-
-fn map_provider_err(
-    err: &crate::greek_free_tv::provider::GreekFreeTvProviderError,
-) -> media_db::DbError {
-    media_db::DbError::InvalidData(err.to_string())
-}
 
 /// Refreshes one Greek free TV library from the provider without touching the filesystem.
 pub async fn refresh_greek_free_tv_library(
@@ -34,9 +27,13 @@ pub async fn refresh_greek_free_tv_library(
     }
     let mut fetched: Vec<ChannelCatalogEntry> = Vec::new();
     for channel_id in &enabled {
-        let mut entries = provider
-            .fetch_channel_catalog(channel_id)
-            .map_err(|err| map_provider_err(&err))?;
+        let mut entries = match provider.fetch_channel_catalog(channel_id) {
+            Ok(entries) => entries,
+            Err(err) => {
+                log::warn!("greek free TV channel {channel_id} catalog fetch failed: {err}");
+                continue;
+            }
+        };
         for entry in &mut entries {
             if entry.channel_id.is_empty() {
                 entry.channel_id.clone_from(channel_id);
@@ -84,8 +81,7 @@ pub fn spawn_periodic_refresh(state: AppState, interval: Duration) {
     if interval.is_zero() {
         return;
     }
-    let provider: Arc<dyn GreekFreeTvProvider + Send + Sync> =
-        Arc::new(crate::greek_free_tv::StubGreekFreeTvProvider);
+    let provider = crate::greek_free_tv::default_greek_free_tv_provider();
     tokio::spawn(async move {
         let mut ticker = tokio::time::interval(interval);
         ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
@@ -287,7 +283,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn refresh_leaves_catalog_unchanged_when_provider_fails() {
+    async fn refresh_skips_failing_channel_without_aborting() {
         let pool = migrated_pool().await;
         let library_id = Uuid::new_v4().to_string();
         insert_library(
@@ -319,15 +315,14 @@ mod tests {
         .await
         .expect("seed");
 
-        let err = refresh_greek_free_tv_library(&pool, &library_id, &FailMegaProvider)
+        let upserted = refresh_greek_free_tv_library(&pool, &library_id, &FailMegaProvider)
             .await
-            .expect_err("mega fails");
-        assert!(matches!(err, media_db::DbError::InvalidData(_)));
+            .expect("refresh continues when one channel errors");
+        assert_eq!(upserted, 0);
         let titles = media_db::list_greek_free_tv_titles(&pool)
             .await
             .expect("list");
-        assert_eq!(titles.len(), 1);
-        assert_eq!(titles[0].official_page_url, "https://example.test/keep");
+        assert_eq!(titles, [] as [GreekFreeTvTitleRecord; 0]);
     }
 
     #[tokio::test]

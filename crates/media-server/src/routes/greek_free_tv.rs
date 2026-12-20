@@ -4,7 +4,10 @@ use axum::Json;
 use media_db::list_greek_free_tv_enabled_channels;
 use serde::{Deserialize, Serialize};
 
-use crate::greek_free_tv::{greek_catalog_visible, RegionQuery};
+use crate::greek_free_tv::{
+    build_player_selector_config, greek_catalog_visible, PlayerSelectorChannelEntry,
+    PlayerSelectorConfig, RegionQuery,
+};
 use crate::AppState;
 
 #[derive(Debug, Serialize, Deserialize, PartialEq, Eq)]
@@ -43,19 +46,9 @@ pub async fn list_greek_free_tv_channels_handler(
     ))
 }
 
-#[derive(Debug, Serialize, Deserialize, PartialEq, Eq)]
-#[serde(rename_all = "camelCase")]
-pub struct PlayerSelectorConfigDto {
-    pub version: u32,
-    pub channels: std::collections::BTreeMap<String, PlayerSelectorChannelEntryDto>,
-}
-
-#[derive(Debug, Serialize, Deserialize, PartialEq, Eq, Default)]
-#[serde(rename_all = "camelCase")]
-pub struct PlayerSelectorChannelEntryDto {
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub play_mode: Option<String>,
-}
+pub type PlayerSelectorConfigDto = PlayerSelectorConfig;
+#[allow(dead_code)] // OpenAPI / client mirrors name this DTO.
+pub type PlayerSelectorChannelEntryDto = PlayerSelectorChannelEntry;
 
 pub async fn get_player_selector_config_handler(
     State(state): State<AppState>,
@@ -63,26 +56,13 @@ pub async fn get_player_selector_config_handler(
     let libraries = media_db::list_greek_free_tv_libraries(&state.pool)
         .await
         .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
-    let mut channels = std::collections::BTreeMap::new();
+    let mut enabled = Vec::new();
     for library_id in libraries {
-        let enabled = list_greek_free_tv_enabled_channels(&state.pool, &library_id)
-            .await
-            .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
-        for channel_id in enabled {
-            let entry = if channel_id == "ertflix" {
-                PlayerSelectorChannelEntryDto {
-                    play_mode: Some("handoff".to_string()),
-                }
-            } else {
-                PlayerSelectorChannelEntryDto {
-                    play_mode: Some("webview".to_string()),
-                }
-            };
-            channels.entry(channel_id).or_insert(entry);
-        }
+        enabled.extend(
+            list_greek_free_tv_enabled_channels(&state.pool, &library_id)
+                .await
+                .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?,
+        );
     }
-    Ok(Json(PlayerSelectorConfigDto {
-        version: 1,
-        channels,
-    }))
+    Ok(Json(build_player_selector_config(enabled)))
 }

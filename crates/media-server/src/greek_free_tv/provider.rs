@@ -31,3 +31,31 @@ impl GreekFreeTvProvider for StubGreekFreeTvProvider {
         Ok(Vec::new())
     }
 }
+
+pub struct DefaultGreekFreeTvProvider;
+
+impl DefaultGreekFreeTvProvider {
+    #[must_use]
+    pub const fn new() -> Self {
+        Self
+    }
+}
+
+impl Default for DefaultGreekFreeTvProvider {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl GreekFreeTvProvider for DefaultGreekFreeTvProvider {
+    fn fetch_channel_catalog(
+        &self,
+        channel_id: &str,
+    ) -> Result<Vec<ChannelCatalogEntry>, GreekFreeTvProviderError> {
+        if channel_id == super::ertflix::CHANNEL_ID {
+            super::ertflix::fetch_ertflix_catalog()
+        } else {
+            Ok(Vec::new())
+        }
+    }
+}
