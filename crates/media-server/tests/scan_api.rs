@@ -116,6 +116,13 @@ async fn post_scan_upserts_movies_and_media_files_for_playback() {
     assert_eq!(movies[0]["id"], movie_id);
     assert!(movies[0]["posterUrl"].is_null());
 
+    let file_id: String =
+        sqlx::query_scalar("SELECT id FROM media_files WHERE movie_id = ? LIMIT 1")
+            .bind(&movie_id)
+            .fetch_one(&state.pool)
+            .await
+            .expect("scanned media file");
+
     let session_response = app(state)
         .oneshot(local(
             Request::builder()
@@ -142,7 +149,8 @@ async fn post_scan_upserts_movies_and_media_files_for_playback() {
     assert_eq!(session["mode"], "direct_play");
     assert_eq!(
         session["url"],
-        format!("/stream/{}", encode_path_segment(&movie_id))
+        format!("/stream/{}", encode_path_segment(&file_id)),
+        "playback should stream the resolved media_files.id, not the title id"
     );
 }
 

@@ -1,11 +1,14 @@
-use axum::extract::{Path, State};
+use axum::extract::{Extension, Path, State};
 use axum::http::StatusCode;
 use axum::Json;
 use media_db::{
-    get_episode, get_movie, list_episode_media_file_versions, list_movie_media_file_versions,
+    get_episode, get_movie, get_season, get_show, list_episode_media_file_versions,
+    list_movie_media_file_versions,
 };
 use serde::Serialize;
 
+use crate::auth::{BearerDevice, TrustedLocal};
+use crate::parental::viewer_policy;
 use crate::AppState;
 
 #[derive(Debug, Serialize, PartialEq, Eq)]
@@ -47,13 +50,20 @@ fn rows_to_dtos(rows: Vec<media_db::MediaFileVersionRecord>) -> Vec<MediaVersion
 
 pub async fn list_movie_versions_handler(
     State(state): State<AppState>,
+    trusted: Option<Extension<TrustedLocal>>,
+    bearer: Option<Extension<BearerDevice>>,
     Path(movie_id): Path<String>,
 ) -> Result<Json<Vec<MediaVersionDto>>, StatusCode> {
-    if get_movie(&state.pool, &movie_id)
+    let policy = viewer_policy(&state.pool, trusted.as_ref(), bearer.as_ref())
+        .await
+        .map_err(|()| StatusCode::INTERNAL_SERVER_ERROR)?;
+    let Some(movie) = get_movie(&state.pool, &movie_id)
         .await
         .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
-        .is_none()
-    {
+    else {
+        return Err(StatusCode::NOT_FOUND);
+    };
+    if !policy.allows_title(movie.pegi_age) {
         return Err(StatusCode::NOT_FOUND);
     }
     let rows = list_movie_media_file_versions(&state.pool, &movie_id)
@@ -64,13 +74,28 @@ pub async fn list_movie_versions_handler(
 
 pub async fn list_episode_versions_handler(
     State(state): State<AppState>,
+    trusted: Option<Extension<TrustedLocal>>,
+    bearer: Option<Extension<BearerDevice>>,
     Path(episode_id): Path<String>,
 ) -> Result<Json<Vec<MediaVersionDto>>, StatusCode> {
-    if get_episode(&state.pool, &episode_id)
+    let policy = viewer_policy(&state.pool, trusted.as_ref(), bearer.as_ref())
+        .await
+        .map_err(|()| StatusCode::INTERNAL_SERVER_ERROR)?;
+    let Some(episode) = get_episode(&state.pool, &episode_id)
         .await
         .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
-        .is_none()
-    {
+    else {
+        return Err(StatusCode::NOT_FOUND);
+    };
+    let season = get_season(&state.pool, &episode.season_id)
+        .await
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
+        .ok_or(StatusCode::NOT_FOUND)?;
+    let show = get_show(&state.pool, &season.show_id)
+        .await
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
+        .ok_or(StatusCode::NOT_FOUND)?;
+    if !policy.allows_title(show.pegi_age) {
         return Err(StatusCode::NOT_FOUND);
     }
     let rows = list_episode_media_file_versions(&state.pool, &episode_id)

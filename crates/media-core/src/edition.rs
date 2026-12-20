@@ -3,8 +3,8 @@
 const EDITION_TOKENS: &[(&str, &str)] = &[
     ("director's cut", "Director's Cut"),
     ("directors cut", "Director's Cut"),
-    ("extended", "Extended"),
     ("extended cut", "Extended Cut"),
+    ("extended", "Extended"),
     ("theatrical", "Theatrical"),
     ("remux", "Remux"),
 ];
@@ -13,6 +13,9 @@ const EDITION_TOKENS: &[(&str, &str)] = &[
 fn normalize_for_edition(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     for ch in text.chars() {
+        if ch == '\'' || ch == '\u{2019}' {
+            continue;
+        }
         if ch.is_ascii_alphanumeric() {
             out.push(ch.to_ascii_lowercase());
         } else {
@@ -61,5 +64,21 @@ mod tests {
     #[test]
     fn no_edition() {
         assert_eq!(parse_edition_from_stem("Heat (1995)"), None);
+    }
+
+    #[test]
+    fn parse_apostrophe_directors_cut() {
+        assert_eq!(
+            parse_edition_from_stem("Dune.Director's.Cut.2021"),
+            Some("Director's Cut".to_string())
+        );
+    }
+
+    #[test]
+    fn parse_extended_cut_before_extended() {
+        assert_eq!(
+            parse_edition_from_stem("Avatar.Extended.Cut.2009"),
+            Some("Extended Cut".to_string())
+        );
     }
 }

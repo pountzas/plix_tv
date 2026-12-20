@@ -2,7 +2,7 @@ use media_core::stable_media_file_id;
 use sqlx::SqlitePool;
 
 use crate::error::DbError;
-use crate::media_info::{get_media_info, replace_streams_for_file};
+use crate::media_info::{get_media_info, replace_streams_in_transaction};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MediaFileVersionRecord {
@@ -133,11 +133,10 @@ async fn rewrite_one_media_file_id(
     .bind(edition)
     .execute(&mut *tx)
     .await?;
-    tx.commit().await?;
-
-    if let Some(probe) = probe {
-        replace_streams_for_file(pool, new_id, &probe).await?;
+    if let Some(ref probe) = probe {
+        replace_streams_in_transaction(&mut tx, new_id, probe).await?;
     }
+    tx.commit().await?;
     Ok(())
 }
 
@@ -223,6 +222,21 @@ pub async fn media_file_exists_visible(pool: &SqlitePool, file_id: &str) -> Resu
         "SELECT COUNT(*) FROM media_files mf
          INNER JOIN libraries l ON l.id = mf.library_id AND l.hidden = 0
          WHERE mf.id = $1",
+    )
+    .bind(file_id)
+    .fetch_one(pool)
+    .await?;
+    Ok(count > 0)
+}
+
+pub async fn episode_media_file_exists_visible(
+    pool: &SqlitePool,
+    file_id: &str,
+) -> Result<bool, DbError> {
+    let count: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM media_files mf
+         INNER JOIN libraries l ON l.id = mf.library_id AND l.hidden = 0
+         WHERE mf.id = $1 AND mf.episode_id IS NOT NULL",
     )
     .bind(file_id)
     .fetch_one(pool)

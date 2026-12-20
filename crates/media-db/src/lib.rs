@@ -36,9 +36,9 @@ pub use library_scans::{
     get_library_scan, list_library_scans, upsert_library_scan, LibraryScanRecord,
 };
 pub use media_files::{
-    ensure_media_file_migrations, get_media_file_row, list_episode_media_file_versions,
-    list_movie_media_file_versions, media_file_exists_visible, pick_default_file_for_title,
-    rewrite_legacy_media_file_ids, MediaFileVersionRecord,
+    ensure_media_file_migrations, episode_media_file_exists_visible, get_media_file_row,
+    list_episode_media_file_versions, list_movie_media_file_versions, media_file_exists_visible,
+    pick_default_file_for_title, rewrite_legacy_media_file_ids, MediaFileVersionRecord,
 };
 pub use media_info::{
     get_media_info, replace_streams_for_file, AudioStreamRecord, MediaInfo, SubtitleStreamRecord,
