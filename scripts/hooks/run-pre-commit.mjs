@@ -6,6 +6,7 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 
+import { planEslintPreCommit } from './eslint-pre-commit-plan.mjs';
 import { planRustPreCommit } from './rust-pre-commit-plan.mjs';
 
 const hooksDir = path.dirname(fileURLToPath(import.meta.url));
@@ -34,7 +35,7 @@ function readStagedPaths() {
  * @param {string[]} command
  * @param {string} cwdRel
  */
-function runCargo(command, cwdRel) {
+function runCommand(command, cwdRel) {
   const cwd = path.resolve(repoRoot, cwdRel);
   const label = `${command.join(' ')} (cwd: ${cwdRel || '.'})`;
   console.error(`pre-commit: ${label}`);
@@ -53,18 +54,21 @@ function runCargo(command, cwdRel) {
 
 const staged = readStagedPaths();
 const isWindows = process.platform === 'win32';
-const plan = planRustPreCommit(staged, { isWindows });
+const rustPlan = planRustPreCommit(staged, { isWindows });
+const eslintPlan = planEslintPreCommit(staged);
 
-if (plan.steps.length === 0) {
+const steps = [...rustPlan.steps, ...eslintPlan.steps];
+
+if (steps.length === 0) {
   process.exit(0);
 }
 
-for (const step of plan.steps) {
+for (const step of steps) {
   if ('skipped' in step) {
     console.error(`pre-commit: skip ${step.root} ${step.skipped}: ${step.reason}`);
     continue;
   }
-  runCargo(step.command, step.cwd);
+  runCommand(step.command, step.cwd);
 }
 
 process.exit(0);
