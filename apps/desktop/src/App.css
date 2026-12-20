@@ -977,7 +977,20 @@ html.player-active .app-view[aria-label='Player'] {
   box-shadow: 0 0 0 1px color-mix(in srgb, var(--color-accent) 45%, transparent);
 }
 
+.movie-detail__version-accessible {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
 .movie-detail__version-radio {
+  order: -1;
   margin-top: 0.2rem;
   flex-shrink: 0;
   accent-color: var(--color-accent);

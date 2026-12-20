@@ -19,6 +19,7 @@ import {
 import { MovieVersionsSection } from './MovieVersionsSection'
 import {
   pickDefaultMovieVersionId,
+  resolvePickedVersionId,
   shouldShowMovieVersionsPicker,
 } from './movieVersions'
 
@@ -102,8 +103,7 @@ export function MovieDetailView({
     [versions],
   )
 
-  const selectedVersionId =
-    versionPick?.movieId === movieId ? versionPick.versionId : null
+  const selectedVersionId = resolvePickedVersionId(versionPick, movieId, versions)
 
   const playbackMediaId = useMemo(() => {
     if (!shouldShowMovieVersionsPicker(versions)) {

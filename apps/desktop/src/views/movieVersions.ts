@@ -6,6 +6,23 @@ export function shouldShowMovieVersionsPicker(
   return versions.length > 1
 }
 
+export type MovieVersionPick = {
+  movieId: string
+  versionId: string
+}
+
+export function resolvePickedVersionId(
+  versionPick: MovieVersionPick | null,
+  movieId: string,
+  versions: MediaVersionDto[],
+): string | null {
+  if (versionPick?.movieId !== movieId) {
+    return null
+  }
+  const stillListed = versions.some((version) => version.id === versionPick.versionId)
+  return stillListed ? versionPick.versionId : null
+}
+
 export function pickDefaultMovieVersionId(
   versions: MediaVersionDto[],
 ): string | null {
@@ -34,6 +51,18 @@ export function formatVersionOptionTitle(version: MediaVersionDto): string {
     return label
   }
   return version.fileName
+}
+
+export function formatVersionAccessibleName(
+  version: MediaVersionDto,
+  isDefault: boolean,
+): string {
+  const parts = [formatVersionOptionTitle(version)]
+  if (isDefault) {
+    parts.push('Default')
+  }
+  parts.push(formatVersionOptionSubtitle(version))
+  return parts.join(', ')
 }
 
 export function formatVersionOptionSubtitle(version: MediaVersionDto): string {

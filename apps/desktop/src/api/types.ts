@@ -61,7 +61,7 @@ export type MediaVersionDto = {
   id: string
   label: string
   height: number | null
-  edition: string | null
+  edition?: string | null
   fileName: string
 }
 

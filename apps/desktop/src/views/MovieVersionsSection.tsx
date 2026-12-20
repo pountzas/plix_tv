@@ -1,5 +1,6 @@
 import type { MediaVersionDto } from '../api/types'
 import {
+  formatVersionAccessibleName,
   formatVersionsSectionTitle,
   formatVersionOptionSubtitle,
   formatVersionOptionTitle,
@@ -39,6 +40,7 @@ export function MovieVersionsSection({
           const isDefault = defaultId != null && version.id === defaultId
           const isSelected = version.id === selectedId
           const optionTitle = formatVersionOptionTitle(version)
+          const accessibleName = formatVersionAccessibleName(version, isDefault)
           return (
             <label
               key={version.id}
@@ -48,17 +50,10 @@ export function MovieVersionsSection({
                   : 'movie-detail__version-option'
               }
             >
-              <input
-                type="radio"
-                name="movie-version"
-                className="movie-detail__version-radio"
-                checked={isSelected}
-                aria-label={optionTitle}
-                onChange={() => {
-                  onSelect(version.id)
-                }}
-              />
-              <span className="movie-detail__version-copy">
+              <span className="movie-detail__version-accessible">
+                {accessibleName}
+              </span>
+              <span className="movie-detail__version-copy" aria-hidden="true">
                 <span className="movie-detail__version-title">
                   {optionTitle}
                   {isDefault ? (
@@ -69,6 +64,15 @@ export function MovieVersionsSection({
                   {formatVersionOptionSubtitle(version)}
                 </span>
               </span>
+              <input
+                type="radio"
+                name="movie-version"
+                className="movie-detail__version-radio"
+                checked={isSelected}
+                onChange={() => {
+                  onSelect(version.id)
+                }}
+              />
             </label>
           )
         })}
