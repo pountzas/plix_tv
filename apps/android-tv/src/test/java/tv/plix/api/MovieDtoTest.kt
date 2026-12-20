@@ -72,4 +72,25 @@ class MovieDtoTest {
         assertEquals(1080, movie.video?.height)
         assertEquals(1, movie.audioTracks.single().index)
     }
+
+    @Test
+    fun decodeMediaVersionList_mapsEditionAndHeight() {
+        val versions =
+            decodeMediaVersionList(
+                """
+                [
+                  {
+                    "id": "file-1",
+                    "label": "2160p",
+                    "height": 2160,
+                    "edition": "Extended",
+                    "fileName": "Movie.2160p.mkv"
+                  }
+                ]
+                """.trimIndent(),
+            )
+
+        assertEquals("Extended", versions.single().edition)
+        assertEquals(2160, versions.single().height)
+    }
 }
