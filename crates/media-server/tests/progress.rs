@@ -479,6 +479,199 @@ async fn continue_watching_lists_in_progress_newest_first() {
 }
 
 #[tokio::test]
+async fn greek_free_tv_opened_title_lists_continue_watching_without_position_ms() {
+    use media_core::LibraryKind;
+    use media_db::{
+        insert_library, upsert_greek_free_tv_title, GreekFreeTvTitleRecord, LibraryRecord,
+    };
+
+    let state = test_state().await;
+    let library_id = "lib-gftv-cw".to_string();
+    insert_library(
+        &state.pool,
+        &LibraryRecord {
+            id: library_id.clone(),
+            name: "GR TV".to_string(),
+            kind: LibraryKind::GreekFreeTv,
+            path: String::new(),
+            hidden: false,
+        },
+    )
+    .await
+    .expect("library");
+    let title_id = "gftv-opened-title".to_string();
+    upsert_greek_free_tv_title(
+        &state.pool,
+        &GreekFreeTvTitleRecord {
+            id: title_id.clone(),
+            library_id,
+            channel_id: "mega".to_string(),
+            title: "Official drama".to_string(),
+            official_page_url: "https://www.megatv.com/watch/opened".to_string(),
+            poster_image_id: None,
+        },
+    )
+    .await
+    .expect("title");
+
+    put_progress_http(&state, &title_id, r#"{"opened":true}"#).await;
+
+    let list_response = app(state)
+        .oneshot(local(
+            Request::builder()
+                .uri("/api/continue-watching?limit=20")
+                .body(Body::empty())
+                .unwrap(),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(list_response.status(), StatusCode::OK);
+    let body: serde_json::Value = serde_json::from_slice(
+        &list_response
+            .into_body()
+            .collect()
+            .await
+            .unwrap()
+            .to_bytes(),
+    )
+    .expect("json");
+    let items = body.as_array().expect("array");
+    assert_eq!(items.len(), 1);
+    assert_eq!(items[0]["mediaId"], title_id);
+    assert_eq!(items[0]["progressMode"], "opened");
+    assert!(items[0].get("positionMs").is_none());
+}
+
+#[tokio::test]
+async fn greek_free_tv_sentinel_position_without_duration_not_continue_watching() {
+    use media_core::LibraryKind;
+    use media_db::{
+        insert_library, upsert_greek_free_tv_title, GreekFreeTvTitleRecord, LibraryRecord,
+    };
+
+    let state = test_state().await;
+    let library_id = "lib-gftv-fake".to_string();
+    insert_library(
+        &state.pool,
+        &LibraryRecord {
+            id: library_id.clone(),
+            name: "GR TV".to_string(),
+            kind: LibraryKind::GreekFreeTv,
+            path: String::new(),
+            hidden: false,
+        },
+    )
+    .await
+    .expect("library");
+    let title_id = "gftv-fake-pos".to_string();
+    upsert_greek_free_tv_title(
+        &state.pool,
+        &GreekFreeTvTitleRecord {
+            id: title_id.clone(),
+            library_id,
+            channel_id: "mega".to_string(),
+            title: "Fake position".to_string(),
+            official_page_url: "https://www.megatv.com/watch/fake".to_string(),
+            poster_image_id: None,
+        },
+    )
+    .await
+    .expect("title");
+
+    put_progress_http(&state, &title_id, r#"{"positionMs":1}"#).await;
+
+    let list_response = app(state)
+        .oneshot(local(
+            Request::builder()
+                .uri("/api/continue-watching?limit=20")
+                .body(Body::empty())
+                .unwrap(),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(list_response.status(), StatusCode::OK);
+    let body: serde_json::Value = serde_json::from_slice(
+        &list_response
+            .into_body()
+            .collect()
+            .await
+            .unwrap()
+            .to_bytes(),
+    )
+    .expect("json");
+    assert!(body.as_array().expect("array").is_empty());
+}
+
+#[tokio::test]
+async fn greek_free_tv_mark_watched_removes_from_continue_watching() {
+    use media_core::LibraryKind;
+    use media_db::{
+        insert_library, upsert_greek_free_tv_title, GreekFreeTvTitleRecord, LibraryRecord,
+    };
+
+    let state = test_state().await;
+    let library_id = "lib-gftv-watched".to_string();
+    insert_library(
+        &state.pool,
+        &LibraryRecord {
+            id: library_id.clone(),
+            name: "GR TV".to_string(),
+            kind: LibraryKind::GreekFreeTv,
+            path: String::new(),
+            hidden: false,
+        },
+    )
+    .await
+    .expect("library");
+    let title_id = "gftv-watched-title".to_string();
+    upsert_greek_free_tv_title(
+        &state.pool,
+        &GreekFreeTvTitleRecord {
+            id: title_id.clone(),
+            library_id,
+            channel_id: "mega".to_string(),
+            title: "Done".to_string(),
+            official_page_url: "https://www.megatv.com/watch/done".to_string(),
+            poster_image_id: None,
+        },
+    )
+    .await
+    .expect("title");
+
+    put_progress_http(&state, &title_id, r#"{"opened":true}"#).await;
+    put_progress_http(&state, &title_id, r#"{"watched":true}"#).await;
+
+    let list_response = app(state.clone())
+        .oneshot(local(
+            Request::builder()
+                .uri("/api/continue-watching?limit=20")
+                .body(Body::empty())
+                .unwrap(),
+        ))
+        .await
+        .unwrap();
+    let body: serde_json::Value = serde_json::from_slice(
+        &list_response
+            .into_body()
+            .collect()
+            .await
+            .unwrap()
+            .to_bytes(),
+    )
+    .expect("json");
+    assert!(body.as_array().expect("array").is_empty());
+
+    let get = local(
+        Request::builder()
+            .uri(format!("/api/progress/{}", encode_path_segment(&title_id)))
+            .body(Body::empty())
+            .unwrap(),
+    );
+    let get_response = app(state).oneshot(get).await.unwrap();
+    assert_eq!(get_response.status(), StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
 async fn get_progress_missing_returns_404() {
     let state = test_state().await;
     let app = app(state);

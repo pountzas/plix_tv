@@ -673,6 +673,137 @@ async fn episode_list_includes_progress_and_watched() {
 }
 
 #[tokio::test]
+async fn greek_free_tv_show_resume_episode_is_last_opened_unwatched() {
+    use media_core::{stable_episode_id, stable_season_id, stable_show_id};
+    use media_db::{upsert_show_tree, EpisodeRecord, SeasonRecord, ShowRecord};
+
+    let state = test_state().await;
+    let library_id = "lib-gftv-resume".to_string();
+    insert_library(
+        &state.pool,
+        &LibraryRecord {
+            id: library_id.clone(),
+            name: "GR TV".to_string(),
+            kind: LibraryKind::GreekFreeTv,
+            path: String::new(),
+            hidden: false,
+        },
+    )
+    .await
+    .expect("insert library");
+
+    let show = ShowRecord {
+        id: stable_show_id(&library_id, "GR Series"),
+        library_id: library_id.clone(),
+        tmdb_id: None,
+        pegi_age: None,
+        title: "GR Series".to_string(),
+    };
+    let season = SeasonRecord {
+        id: stable_season_id(&show.id, 1),
+        show_id: show.id.clone(),
+        season_number: 1,
+    };
+    let ep1 = EpisodeRecord {
+        id: stable_episode_id(&season.id, 1),
+        season_id: season.id.clone(),
+        episode_number: 1,
+        title: Some("First".to_string()),
+    };
+    let ep2 = EpisodeRecord {
+        id: stable_episode_id(&season.id, 2),
+        season_id: season.id.clone(),
+        episode_number: 2,
+        title: Some("Second".to_string()),
+    };
+    for ep in [&ep1, &ep2] {
+        upsert_show_tree(&state.pool, &show, &season, ep)
+            .await
+            .expect("upsert");
+    }
+
+    put_progress(&state, &ep1.id, r#"{"opened":true}"#).await;
+    tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    put_progress(&state, &ep2.id, r#"{"opened":true}"#).await;
+
+    let response = app(state.clone())
+        .oneshot(local(
+            Request::builder()
+                .uri(format!("/api/shows/{}", encode_path_segment(&show.id)))
+                .body(Body::empty())
+                .unwrap(),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    let detail: serde_json::Value =
+        serde_json::from_slice(&response.into_body().collect().await.unwrap().to_bytes())
+            .expect("show detail json");
+    assert_eq!(detail["resumeEpisodeId"], ep2.id);
+
+    let episodes_response = app(state.clone())
+        .oneshot(local(
+            Request::builder()
+                .uri(format!(
+                    "/api/shows/{}/episodes",
+                    encode_path_segment(&show.id)
+                ))
+                .body(Body::empty())
+                .unwrap(),
+        ))
+        .await
+        .unwrap();
+    let listed: serde_json::Value = serde_json::from_slice(
+        &episodes_response
+            .into_body()
+            .collect()
+            .await
+            .unwrap()
+            .to_bytes(),
+    )
+    .expect("episodes json");
+    let by_id: std::collections::HashMap<String, &serde_json::Value> = listed
+        .as_array()
+        .expect("array")
+        .iter()
+        .map(|row| (row["id"].as_str().unwrap().to_string(), row))
+        .collect();
+    assert_eq!(by_id[&ep2.id]["progressMode"], "opened");
+    assert!(by_id[&ep2.id].get("progressMs").is_none());
+    assert_eq!(by_id[&ep2.id]["watched"], false);
+
+    put_progress(&state, &ep2.id, r#"{"watched":true}"#).await;
+    let after_watched = app(state.clone())
+        .oneshot(local(
+            Request::builder()
+                .uri(format!(
+                    "/api/shows/{}/episodes",
+                    encode_path_segment(&show.id)
+                ))
+                .body(Body::empty())
+                .unwrap(),
+        ))
+        .await
+        .unwrap();
+    let after_json: serde_json::Value = serde_json::from_slice(
+        &after_watched
+            .into_body()
+            .collect()
+            .await
+            .unwrap()
+            .to_bytes(),
+    )
+    .expect("episodes after watched");
+    let after_by_id: std::collections::HashMap<String, &serde_json::Value> = after_json
+        .as_array()
+        .expect("array")
+        .iter()
+        .map(|row| (row["id"].as_str().unwrap().to_string(), row))
+        .collect();
+    assert_eq!(after_by_id[&ep2.id]["watched"], true);
+}
+
+#[tokio::test]
 async fn show_detail_includes_resume_episode_id() {
     let state = test_state().await;
     let library_id = "lib-tv".to_string();

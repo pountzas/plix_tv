@@ -61,9 +61,10 @@ pub use music::{
     scan_music_library, upsert_parsed_track, AlbumRecord, ArtistRecord, TrackRecord,
 };
 pub use progress::{
-    effective_duration_ms, get_progress, get_progress_for_media, is_in_progress, is_watched,
-    list_continue_watching, put_progress, resume_episode_id_for_show, ContinueWatchingKind,
-    ContinueWatchingRecord,
+    effective_duration_ms, get_playback_progress, get_progress, get_progress_for_media,
+    is_in_progress, is_official_page_media, is_watched, list_continue_watching, put_progress,
+    record_opened, resume_episode_id_for_show, set_progress_watched, ContinueWatchingKind,
+    ContinueWatchingRecord, PlaybackProgress, ProgressMode,
 };
 pub use watch_providers::{
     get_watch_provider_cache, upsert_watch_provider_cache, StoredWatchProvider, WatchCatalogKind,
