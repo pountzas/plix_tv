@@ -70,6 +70,10 @@ export function QrScanScreen({
         onServerPinScanned(patch)
         return
       }
+      if (classified.kind !== 'tv-setup') {
+        return
+      }
+      const tvPayload = classified.payload
       handledRef.current = true
       setBusy(true)
       setError(null)
@@ -81,7 +85,7 @@ export function QrScanScreen({
             certSha256: pairing.certSha256,
           })
           await pushTvSetupFromPhone({
-            payload: classified.payload,
+            payload: tvPayload,
             baseUrl: pairing.baseUrl,
             client,
             ...(pairing.certSha256

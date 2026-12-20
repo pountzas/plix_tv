@@ -24,7 +24,7 @@ export function QrScanRoute({
   onNeedPair,
   store,
 }: QrScanRouteProps) {
-  const [pairing, setPairing] = useState<StoredPairing | null | undefined>(undefined)
+  const [pairing, setPairing] = useState<StoredPairing | undefined>(undefined)
 
   const loadAliveRef = useRef(true)
   useEffect(() => {
