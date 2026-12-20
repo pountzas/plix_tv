@@ -29,6 +29,7 @@ impl Catalog for DbCatalog<'_> {
                 title: movie.title.clone(),
                 year: movie.year,
                 tmdb_id: None,
+                pegi_age: None,
             },
         )
         .await
@@ -48,6 +49,7 @@ impl Catalog for DbCatalog<'_> {
                 library_id: show.library_id.clone(),
                 title: show.title.clone(),
                 tmdb_id: None,
+                pegi_age: None,
             },
             &SeasonRecord {
                 id: season.id.clone(),

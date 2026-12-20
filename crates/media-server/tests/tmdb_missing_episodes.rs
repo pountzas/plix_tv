@@ -136,6 +136,7 @@ async fn seed_show_with_two_episodes(state: &AppState) -> (String, String) {
         library_id: library_id.clone(),
         title: "Sync Show".to_string(),
         tmdb_id: Some(TMDB_SHOW_ID),
+        pegi_age: None,
     };
     let season = SeasonRecord {
         id: season_id.clone(),

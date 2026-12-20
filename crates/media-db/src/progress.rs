@@ -126,39 +126,84 @@ impl ContinueWatchingKind {
     }
 }
 
+type ContinueWatchingRow = (String, i64, Option<i64>, i64);
+
+async fn fetch_continue_watching_rows(
+    pool: &SqlitePool,
+    limit: i64,
+    max_pegi: Option<i32>,
+) -> Result<Vec<ContinueWatchingRow>, DbError> {
+    Ok(if let Some(max) = max_pegi {
+        sqlx::query_as(
+            "SELECT pp.media_id, pp.position_ms,
+                    COALESCE(pp.duration_ms, mf.duration_ms) AS duration_ms,
+                    pp.updated_at
+             FROM playback_progress pp
+             LEFT JOIN media_files mf ON mf.id = pp.media_id
+             WHERE pp.position_ms > 0
+               AND (
+                 pp.media_id IN (
+                   SELECT m.id FROM movies m
+                   INNER JOIN libraries lm ON lm.id = m.library_id AND lm.hidden = 0
+                   WHERE m.pegi_age IS NOT NULL AND m.pegi_age <= $2
+                 )
+                 OR pp.media_id IN (
+                   SELECT e.id FROM episodes e
+                   INNER JOIN seasons s ON s.id = e.season_id
+                   INNER JOIN shows sh ON sh.id = s.show_id
+                   INNER JOIN libraries ls ON ls.id = sh.library_id AND ls.hidden = 0
+                   WHERE sh.pegi_age IS NOT NULL AND sh.pegi_age <= $2
+                 )
+               )
+               AND (COALESCE(pp.duration_ms, mf.duration_ms) IS NULL
+                    OR COALESCE(pp.duration_ms, mf.duration_ms) <= 0
+                    OR pp.position_ms * 100 < COALESCE(pp.duration_ms, mf.duration_ms) * 95)
+             ORDER BY pp.updated_at DESC
+             LIMIT $1",
+        )
+        .bind(limit)
+        .bind(max)
+        .fetch_all(pool)
+        .await?
+    } else {
+        sqlx::query_as(
+            "SELECT pp.media_id, pp.position_ms,
+                    COALESCE(pp.duration_ms, mf.duration_ms) AS duration_ms,
+                    pp.updated_at
+             FROM playback_progress pp
+             LEFT JOIN media_files mf ON mf.id = pp.media_id
+             WHERE pp.position_ms > 0
+               AND (
+                 pp.media_id IN (
+                   SELECT m.id FROM movies m
+                   INNER JOIN libraries lm ON lm.id = m.library_id AND lm.hidden = 0
+                 )
+                 OR pp.media_id IN (
+                   SELECT e.id FROM episodes e
+                   INNER JOIN seasons s ON s.id = e.season_id
+                   INNER JOIN shows sh ON sh.id = s.show_id
+                   INNER JOIN libraries ls ON ls.id = sh.library_id AND ls.hidden = 0
+                 )
+               )
+               AND (COALESCE(pp.duration_ms, mf.duration_ms) IS NULL
+                    OR COALESCE(pp.duration_ms, mf.duration_ms) <= 0
+                    OR pp.position_ms * 100 < COALESCE(pp.duration_ms, mf.duration_ms) * 95)
+             ORDER BY pp.updated_at DESC
+             LIMIT $1",
+        )
+        .bind(limit)
+        .fetch_all(pool)
+        .await?
+    })
+}
+
 pub async fn list_continue_watching(
     pool: &SqlitePool,
     limit: u32,
+    max_pegi: Option<i32>,
 ) -> Result<Vec<ContinueWatchingRecord>, DbError> {
     let limit = i64::from(limit.clamp(1, 100));
-    let rows: Vec<(String, i64, Option<i64>, i64)> = sqlx::query_as(
-        "SELECT pp.media_id, pp.position_ms,
-                COALESCE(pp.duration_ms, mf.duration_ms) AS duration_ms,
-                pp.updated_at
-         FROM playback_progress pp
-         LEFT JOIN media_files mf ON mf.id = pp.media_id
-         WHERE pp.position_ms > 0
-           AND (
-             pp.media_id IN (
-               SELECT m.id FROM movies m
-               INNER JOIN libraries lm ON lm.id = m.library_id AND lm.hidden = 0
-             )
-             OR pp.media_id IN (
-               SELECT e.id FROM episodes e
-               INNER JOIN seasons s ON s.id = e.season_id
-               INNER JOIN shows sh ON sh.id = s.show_id
-               INNER JOIN libraries ls ON ls.id = sh.library_id AND ls.hidden = 0
-             )
-           )
-           AND (COALESCE(pp.duration_ms, mf.duration_ms) IS NULL
-                OR COALESCE(pp.duration_ms, mf.duration_ms) <= 0
-                OR pp.position_ms * 100 < COALESCE(pp.duration_ms, mf.duration_ms) * 95)
-         ORDER BY pp.updated_at DESC
-         LIMIT $1",
-    )
-    .bind(limit)
-    .fetch_all(pool)
-    .await?;
+    let rows = fetch_continue_watching_rows(pool, limit, max_pegi).await?;
 
     let mut out = Vec::with_capacity(rows.len());
     for (media_id, position_i, duration_i, _updated_at) in rows {

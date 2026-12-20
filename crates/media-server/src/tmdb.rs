@@ -242,6 +242,22 @@ impl TmdbClient {
         self.download_poster(logo_path.to_string()).await
     }
 
+    pub async fn fetch_movie_pegi_age(&self, tmdb_id: i32) -> Option<i32> {
+        let key = self.api_key.as_ref()?;
+        let url = reqwest::Url::parse(&format!("{}/movie/{tmdb_id}/release_dates", self.api_base))
+            .ok()?;
+        let body = self.authorized_get(key, url).await?;
+        parse_pegi_from_release_dates(&body)
+    }
+
+    pub async fn fetch_show_pegi_age(&self, tmdb_id: i32) -> Option<i32> {
+        let key = self.api_key.as_ref()?;
+        let url =
+            reqwest::Url::parse(&format!("{}/tv/{tmdb_id}/content_ratings", self.api_base)).ok()?;
+        let body = self.authorized_get(key, url).await?;
+        parse_pegi_from_content_ratings(&body)
+    }
+
     pub async fn fetch_tv_season_episodes(
         &self,
         tmdb_id: i32,
@@ -380,6 +396,153 @@ impl<'de> serde::Deserialize<'de> for TmdbRegionProvider {
             provider_name: raw.provider_name,
         })
     }
+}
+
+#[derive(serde::Deserialize)]
+struct ReleaseDatesResponse {
+    results: Vec<ReleaseDatesCountry>,
+}
+
+#[derive(serde::Deserialize)]
+struct ReleaseDatesCountry {
+    iso_3166_1: String,
+    release_dates: Vec<ReleaseDateEntry>,
+}
+
+#[derive(serde::Deserialize)]
+struct ReleaseDateEntry {
+    certification: String,
+}
+
+#[derive(serde::Deserialize)]
+struct ContentRatingsResponse {
+    results: Vec<ContentRatingCountry>,
+}
+
+#[derive(serde::Deserialize)]
+struct ContentRatingCountry {
+    iso_3166_1: String,
+    rating: String,
+}
+
+fn normalize_gr_k_age_to_pegi(age: i32) -> Option<i32> {
+    if age < 0 {
+        return None;
+    }
+    Some(match age {
+        0..=3 => 3,
+        4..=7 => 7,
+        8..=12 => 12,
+        13..=16 => 16,
+        _ => 18,
+    })
+}
+
+fn parse_gr_pegi_cert(cert: &str) -> Option<i32> {
+    let upper = cert.trim().to_uppercase();
+    if upper == "K" {
+        return Some(3);
+    }
+    if let Some(suffix) = upper.strip_prefix('K') {
+        let suffix = suffix.trim();
+        if suffix.is_empty() {
+            return Some(3);
+        }
+        let digits = if let Some(rest) = suffix.strip_prefix('-') {
+            if rest.is_empty() || rest.starts_with('-') {
+                return None;
+            }
+            rest
+        } else if suffix.chars().all(|c| c.is_ascii_digit()) {
+            suffix
+        } else {
+            return None;
+        };
+        if !digits.chars().all(|c| c.is_ascii_digit()) {
+            return None;
+        }
+        let age = digits.parse::<i32>().ok()?;
+        return normalize_gr_k_age_to_pegi(age);
+    }
+    upper
+        .parse::<i32>()
+        .ok()
+        .filter(|&age| matches!(age, 3 | 7 | 12 | 16 | 18))
+}
+
+#[allow(clippy::match_same_arms)]
+pub(crate) fn map_country_cert_to_pegi(country: &str, cert: &str) -> Option<i32> {
+    let country = country.trim().to_uppercase();
+    let cert = cert.trim().to_uppercase();
+    if country == "GR" {
+        return parse_gr_pegi_cert(&cert);
+    }
+    if country == "US" {
+        if let Some(pegi) = match cert.as_str() {
+            "TV-Y" | "TV-G" => Some(3),
+            "TV-Y7" | "TV-Y7-FV" => Some(7),
+            "TV-PG" => Some(12),
+            "TV-14" => Some(16),
+            "TV-MA" => Some(18),
+            _ => None,
+        } {
+            return Some(pegi);
+        }
+    }
+    match (country.as_str(), cert.as_str()) {
+        ("US", "G" | "PG") => Some(3),
+        ("US", "PG-13") => Some(12),
+        ("US", "R") => Some(16),
+        ("US", "NC-17") => Some(18),
+        ("GB", "U") => Some(3),
+        ("GB", "PG") => Some(12),
+        ("GB", "12" | "12A") => Some(12),
+        ("GB", "15") => Some(16),
+        ("GB", "18") => Some(18),
+        ("DE", "0") => Some(3),
+        ("DE", "6") => Some(7),
+        ("DE", "12") => Some(12),
+        ("DE", "16") => Some(16),
+        ("DE", "18") => Some(18),
+        _ => None,
+    }
+}
+
+pub(crate) fn parse_pegi_from_release_dates(body: &str) -> Option<i32> {
+    let parsed: ReleaseDatesResponse = serde_json::from_str(body).ok()?;
+    for block in &parsed.results {
+        if !block.iso_3166_1.eq_ignore_ascii_case("GR") {
+            continue;
+        }
+        for entry in &block.release_dates {
+            if let Some(pegi) = map_country_cert_to_pegi(&block.iso_3166_1, &entry.certification) {
+                return Some(pegi);
+            }
+        }
+    }
+    for block in &parsed.results {
+        for entry in &block.release_dates {
+            if let Some(pegi) = map_country_cert_to_pegi(&block.iso_3166_1, &entry.certification) {
+                return Some(pegi);
+            }
+        }
+    }
+    None
+}
+
+pub(crate) fn parse_pegi_from_content_ratings(body: &str) -> Option<i32> {
+    let parsed: ContentRatingsResponse = serde_json::from_str(body).ok()?;
+    let mut fallback = None;
+    for row in &parsed.results {
+        let Some(pegi) = map_country_cert_to_pegi(&row.iso_3166_1, &row.rating) else {
+            continue;
+        };
+        if row.iso_3166_1.eq_ignore_ascii_case("GR") {
+            return Some(pegi);
+        }
+        fallback.get_or_insert(pegi);
+    }
+    fallback
 }
 
 fn parse_watch_providers_body(body: &str, region: &str) -> Option<TmdbWatchProvidersPayload> {
@@ -932,6 +1095,55 @@ mod tests {
         let client = TmdbClient::with_bases(&base, &base, Some("header-key".into()));
         assert!(client.fetch_show_poster("The Bear").await.is_none());
         assert_eq!(hits.lock().expect("hits").len(), 1);
+    }
+
+    #[test]
+    fn pegi_prefers_gr_release_cert() {
+        let body = r#"{"results":[
+          {"iso_3166_1":"US","release_dates":[{"certification":"R"}]},
+          {"iso_3166_1":"GR","release_dates":[{"certification":"16"}]}
+        ]}"#;
+        assert_eq!(super::parse_pegi_from_release_dates(body), Some(16));
+    }
+
+    #[test]
+    fn pegi_maps_us_when_gr_missing() {
+        let body = r#"{"results":[
+          {"iso_3166_1":"US","release_dates":[{"certification":"PG-13"}]}
+        ]}"#;
+        assert_eq!(super::parse_pegi_from_release_dates(body), Some(12));
+    }
+
+    #[test]
+    fn pegi_maps_gr_k_suffix() {
+        assert_eq!(super::map_country_cert_to_pegi("GR", "K"), Some(3));
+        assert_eq!(super::map_country_cert_to_pegi("GR", "K-12"), Some(12));
+        assert_eq!(super::map_country_cert_to_pegi("GR", "K-8"), Some(12));
+        assert_eq!(super::map_country_cert_to_pegi("GR", "K-15"), Some(16));
+        assert_eq!(super::map_country_cert_to_pegi("GR", "K--1"), None);
+        assert_eq!(super::map_country_cert_to_pegi("GR", "18"), Some(18));
+    }
+
+    #[test]
+    fn pegi_maps_us_tv_content_ratings() {
+        assert_eq!(super::map_country_cert_to_pegi("US", "tv-y"), Some(3));
+        assert_eq!(super::map_country_cert_to_pegi("US", "TV-G"), Some(3));
+        assert_eq!(super::map_country_cert_to_pegi("US", "TV-Y7"), Some(7));
+        assert_eq!(super::map_country_cert_to_pegi("US", "TV-Y7-FV"), Some(7));
+        assert_eq!(super::map_country_cert_to_pegi("US", "TV-PG"), Some(12));
+        assert_eq!(super::map_country_cert_to_pegi("US", "TV-14"), Some(16));
+        assert_eq!(super::map_country_cert_to_pegi("US", "TV-MA"), Some(18));
+        let body = r#"{"results":[{"iso_3166_1":"US","rating":"TV-14"}]}"#;
+        assert_eq!(super::parse_pegi_from_content_ratings(body), Some(16));
+    }
+
+    #[test]
+    fn tv_content_ratings_prefer_gr() {
+        let body = r#"{"results":[
+          {"iso_3166_1":"US","rating":"PG-13"},
+          {"iso_3166_1":"GR","rating":"12"}
+        ]}"#;
+        assert_eq!(super::parse_pegi_from_content_ratings(body), Some(12));
     }
 
     #[test]

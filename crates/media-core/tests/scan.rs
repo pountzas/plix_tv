@@ -50,6 +50,7 @@ impl Catalog for DbCatalog<'_> {
                 title: movie.title.clone(),
                 year: movie.year,
                 tmdb_id: None,
+                pegi_age: None,
             },
         )
         .await
@@ -69,6 +70,7 @@ impl Catalog for DbCatalog<'_> {
                 library_id: show.library_id.clone(),
                 title: show.title.clone(),
                 tmdb_id: None,
+                pegi_age: None,
             },
             &SeasonRecord {
                 id: season.id.clone(),
@@ -180,6 +182,7 @@ async fn scan_movies_library_upserts_heat() {
             title: "Heat".to_string(),
             year: Some(1995),
             tmdb_id: None,
+            pegi_age: None,
         })
     );
 
@@ -245,6 +248,7 @@ async fn scan_movies_library_upserts_yify_style_scene_release() {
             title: "Movie Name".to_string(),
             year: Some(2019),
             tmdb_id: None,
+            pegi_age: None,
         })
     );
 }
@@ -320,6 +324,7 @@ async fn scan_tv_library_upserts_the_bear_s02e04() {
             library_id: library.id,
             title: "The Bear".to_string(),
             tmdb_id: None,
+            pegi_age: None,
         })
     );
     assert_eq!(

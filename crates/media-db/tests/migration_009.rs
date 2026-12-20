@@ -89,6 +89,7 @@ async fn migration_009_adds_tmdb_id_columns_on_legacy_database() {
     let migrations = Path::new(env!("CARGO_MANIFEST_DIR")).join("migrations");
     apply_sql_file(&pool, &migrations.join("009_tmdb_ids.sql")).await;
     apply_sql_file(&pool, &migrations.join("013_libraries_hidden.sql")).await;
+    apply_sql_file(&pool, &migrations.join("014_pegi_parental.sql")).await;
 
     let movie = get_movie(&pool, "movie-legacy")
         .await

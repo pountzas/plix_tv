@@ -5,7 +5,8 @@ use media_core::encode_path_segment;
 use media_db::{get_movie, list_movies, MovieRecord};
 use serde::Serialize;
 
-use crate::auth::TrustedLocal;
+use crate::auth::{BearerDevice, TrustedLocal};
+use crate::parental::viewer_policy;
 use crate::AppState;
 
 use super::media_detail::{media_playback_detail, MediaPlaybackDetailFields};
@@ -46,14 +47,21 @@ pub struct MovieDetailDto {
 pub async fn get_movie_detail_handler(
     State(state): State<AppState>,
     trusted: Option<Extension<TrustedLocal>>,
+    bearer: Option<Extension<BearerDevice>>,
     Path(movie_id): Path<String>,
 ) -> Result<Json<MovieDetailDto>, StatusCode> {
+    let policy = viewer_policy(&state.pool, trusted.as_ref(), bearer.as_ref())
+        .await
+        .map_err(|()| StatusCode::INTERNAL_SERVER_ERROR)?;
     let Some(movie) = get_movie(&state.pool, &movie_id)
         .await
         .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
     else {
         return Err(StatusCode::NOT_FOUND);
     };
+    if !policy.allows_title(movie.pegi_age) {
+        return Err(StatusCode::NOT_FOUND);
+    }
     let playback = media_playback_detail(&state.pool, &movie_id, trusted.is_some()).await?;
     let poster_url = state
         .posters
@@ -73,12 +81,18 @@ pub async fn get_movie_detail_handler(
 
 pub async fn list_movies_handler(
     State(state): State<AppState>,
+    trusted: Option<Extension<TrustedLocal>>,
+    bearer: Option<Extension<BearerDevice>>,
 ) -> Result<Json<Vec<MovieDto>>, StatusCode> {
+    let policy = viewer_policy(&state.pool, trusted.as_ref(), bearer.as_ref())
+        .await
+        .map_err(|()| StatusCode::INTERNAL_SERVER_ERROR)?;
     let rows = list_movies(&state.pool)
         .await
         .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
     Ok(Json(
         rows.into_iter()
+            .filter(|rec| policy.allows_title(rec.pegi_age))
             .map(|rec| {
                 let poster_url = state
                     .posters

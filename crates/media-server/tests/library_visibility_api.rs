@@ -167,6 +167,7 @@ async fn seed_visible_and_hidden_movies(state: &AppState) -> (String, String, St
             title: "Visible Film".to_string(),
             year: Some(2020),
             tmdb_id: None,
+            pegi_age: None,
         },
     )
     .await
@@ -179,6 +180,7 @@ async fn seed_visible_and_hidden_movies(state: &AppState) -> (String, String, St
             title: "Hidden Film".to_string(),
             year: Some(2021),
             tmdb_id: None,
+            pegi_age: None,
         },
     )
     .await
@@ -468,6 +470,7 @@ async fn hidden_tv_music_and_memories_absent_from_catalog() {
         library_id: hidden_tv.clone(),
         title: "Secret Show".to_string(),
         tmdb_id: None,
+        pegi_age: None,
     };
     let season = SeasonRecord {
         id: stable_season_id(&show.id, 1),

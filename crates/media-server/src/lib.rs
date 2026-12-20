@@ -10,6 +10,7 @@ mod hub;
 mod mdns;
 mod media_ticket;
 mod pairing_guard;
+mod parental;
 mod poster_cache;
 mod routes;
 mod scan_registry;

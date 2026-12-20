@@ -37,6 +37,7 @@ pub type SessionPositions = Arc<Mutex<HashMap<String, u64>>>;
 pub struct HlsJob {
     pub out_dir: PathBuf,
     pub ffmpeg_session: FfmpegSession,
+    pub media_id: String,
     pub last_activity: Instant,
 }
 

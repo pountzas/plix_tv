@@ -53,6 +53,7 @@ async fn replace_streams_for_file_persists_duration_and_track_rows() {
             title: "Heat".to_string(),
             year: Some(1995),
             tmdb_id: None,
+            pegi_age: None,
         },
     )
     .await
@@ -132,6 +133,7 @@ async fn replace_streams_for_file_replaces_rows_on_rescan() {
             title: "Heat".to_string(),
             year: Some(1995),
             tmdb_id: None,
+            pegi_age: None,
         },
     )
     .await
@@ -244,6 +246,7 @@ async fn upsert_then_get_movie_heat() {
         title: "Heat".to_string(),
         year: Some(1995),
         tmdb_id: None,
+        pegi_age: None,
     };
     upsert_movie(&pool, &movie).await.expect("upsert movie");
 
@@ -271,6 +274,7 @@ async fn movie_and_show_tmdb_id_round_trip_and_stays_null_until_set() {
         title: "Heat".to_string(),
         year: Some(1995),
         tmdb_id: Some(949),
+        pegi_age: None,
     };
     upsert_movie(&pool, &movie).await.expect("upsert movie");
     assert_eq!(
@@ -293,6 +297,7 @@ async fn movie_and_show_tmdb_id_round_trip_and_stays_null_until_set() {
             title: "Heat (director's cut)".to_string(),
             year: Some(1995),
             tmdb_id: Some(999),
+            pegi_age: None,
         },
     )
     .await
@@ -319,6 +324,7 @@ async fn movie_and_show_tmdb_id_round_trip_and_stays_null_until_set() {
         library_id: tv_library.id.clone(),
         title: "The Bear".to_string(),
         tmdb_id: Some(136_315),
+        pegi_age: None,
     };
     let season = SeasonRecord {
         id: "season-tmdb-1".to_string(),
@@ -359,6 +365,7 @@ async fn upsert_show_tree_lands_show_season_episode() {
         library_id: library.id.clone(),
         title: "The Bear".to_string(),
         tmdb_id: None,
+        pegi_age: None,
     };
     let season = SeasonRecord {
         id: "season-bear-2".to_string(),
@@ -413,6 +420,7 @@ async fn upsert_show_tree_rolls_back_when_episode_insert_fails() {
         library_id: library.id.clone(),
         title: "Rollback Test".to_string(),
         tmdb_id: None,
+        pegi_age: None,
     };
     let season = SeasonRecord {
         id: "season-rollback-1".to_string(),
@@ -461,6 +469,7 @@ async fn continue_watching_lists_older_in_progress_behind_many_watched() {
             title: "Resume Me".to_string(),
             year: None,
             tmdb_id: None,
+            pegi_age: None,
         },
     )
     .await
@@ -491,6 +500,7 @@ async fn continue_watching_lists_older_in_progress_behind_many_watched() {
                 title: format!("Watched {index}"),
                 year: None,
                 tmdb_id: None,
+                pegi_age: None,
             },
         )
         .await
@@ -513,7 +523,7 @@ async fn continue_watching_lists_older_in_progress_behind_many_watched() {
         tokio::time::sleep(std::time::Duration::from_millis(2)).await;
     }
 
-    let items = list_continue_watching(&pool, 3)
+    let items = list_continue_watching(&pool, 3, None)
         .await
         .expect("list continue watching");
     assert_eq!(items.len(), 1);
@@ -542,6 +552,8 @@ async fn insert_and_find_device_by_token_hash() {
         token_hash: "abc".to_string(),
         capabilities_json: None,
         last_seen_at: None,
+        is_admin: false,
+        max_pegi: None,
     };
 
     insert_device(&pool, &rec).await.expect("insert device");
@@ -562,6 +574,8 @@ async fn list_and_delete_devices() {
         token_hash: "hash-phone".to_string(),
         capabilities_json: None,
         last_seen_at: None,
+        is_admin: false,
+        max_pegi: None,
     };
     let tv = DeviceRecord {
         id: "dev-tv".to_string(),
@@ -570,6 +584,8 @@ async fn list_and_delete_devices() {
         token_hash: "hash-tv".to_string(),
         capabilities_json: None,
         last_seen_at: None,
+        is_admin: false,
+        max_pegi: None,
     };
 
     insert_device(&pool, &phone).await.expect("insert phone");

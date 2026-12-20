@@ -153,6 +153,7 @@ async fn list_movies_after_insert() {
             title: "Heat".to_string(),
             year: Some(1995),
             tmdb_id: None,
+            pegi_age: None,
         },
     )
     .await

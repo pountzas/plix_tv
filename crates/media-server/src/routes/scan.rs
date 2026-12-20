@@ -12,8 +12,8 @@ use media_core::{
 use media_db::{
     get_library, get_library_scan, get_show_in_library, list_movies_for_library,
     list_shows_for_library, scan_memories_library_for_record, scan_music_library,
-    set_movie_tmdb_id_if_null, set_show_tmdb_id_if_null, upsert_library_scan, LibraryRecord,
-    LibraryScanRecord,
+    set_movie_pegi_age, set_movie_tmdb_id_if_null, set_show_pegi_age, set_show_tmdb_id_if_null,
+    upsert_library_scan, LibraryRecord, LibraryScanRecord,
 };
 use serde::{Deserialize, Serialize};
 use time::format_description::well_known::Rfc3339;
@@ -332,6 +332,7 @@ async fn run_library_scan(
     tokio::spawn(async move {
         store_movie_posters(&poster_state, &poster_library_id).await;
         enrich_shows_from_tmdb(&poster_state, &poster_library_id).await;
+        enrich_pegi_from_tmdb(&poster_state, &poster_library_id).await;
         prefetch_watch_providers_for_library(&poster_state, &poster_library_id).await;
     });
 
@@ -366,6 +367,48 @@ async fn store_movie_posters(state: &AppState, library_id: &str) {
         if needs_poster {
             if let Some(bytes) = lookup.poster_bytes {
                 state.posters.insert(movie.id, bytes);
+            }
+        }
+    }
+}
+
+async fn enrich_pegi_from_tmdb(state: &AppState, library_id: &str) {
+    let tmdb = state.tmdb.as_ref();
+    let Ok(movies) = list_movies_for_library(&state.pool, library_id).await else {
+        return;
+    };
+    for movie in &movies {
+        if movie.pegi_age.is_some() {
+            continue;
+        }
+        let Some(tmdb_id) = movie.tmdb_id else {
+            continue;
+        };
+        if let Some(pegi) = tmdb.fetch_movie_pegi_age(tmdb_id).await {
+            if let Err(err) = set_movie_pegi_age(&state.pool, &movie.id, Some(pegi)).await {
+                log::warn!(
+                    "failed to store movie pegi during library scan: movie_id={} error={err}",
+                    movie.id
+                );
+            }
+        }
+    }
+    let Ok(shows) = list_shows_for_library(&state.pool, library_id).await else {
+        return;
+    };
+    for show in &shows {
+        if show.pegi_age.is_some() {
+            continue;
+        }
+        let Some(tmdb_id) = show.tmdb_id else {
+            continue;
+        };
+        if let Some(pegi) = tmdb.fetch_show_pegi_age(tmdb_id).await {
+            if let Err(err) = set_show_pegi_age(&state.pool, &show.id, Some(pegi)).await {
+                log::warn!(
+                    "failed to store show pegi during library scan: show_id={} error={err}",
+                    show.id
+                );
             }
         }
     }

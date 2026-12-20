@@ -200,6 +200,8 @@ async fn seed_device(state: &AppState, id: &str, kind: DeviceKind) {
             token_hash: format!("hash-{id}"),
             capabilities_json: None,
             last_seen_at: None,
+            is_admin: false,
+            max_pegi: None,
         },
     )
     .await
@@ -1093,6 +1095,7 @@ async fn idle_expiry_skips_stop_when_a_newer_cast_targets_the_tv() {
             ffmpeg_session: FfmpegSession {
                 id: "old-ffmpeg".to_string(),
             },
+            media_id: "media-old-cast".to_string(),
             last_activity: idle_at,
         },
     );

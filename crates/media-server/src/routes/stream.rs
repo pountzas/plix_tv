@@ -1,7 +1,7 @@
 use std::path::Path as FsPath;
 
 use axum::body::Body;
-use axum::extract::{Path, State};
+use axum::extract::{Extension, Path, State};
 use axum::http::{header, HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
 use tokio::io::{AsyncReadExt, AsyncSeekExt, SeekFrom};
@@ -9,14 +9,18 @@ use tokio::io::{AsyncReadExt, AsyncSeekExt, SeekFrom};
 use super::media_path::resolve_media_path;
 use tokio_util::io::ReaderStream;
 
+use crate::auth::{BearerDevice, TrustedLocal};
+use crate::parental::{playback_allowed, viewer_policy};
 use crate::AppState;
 
 pub async fn stream_media(
     State(state): State<AppState>,
+    trusted: Option<Extension<TrustedLocal>>,
+    bearer: Option<Extension<BearerDevice>>,
     Path(id): Path<String>,
     headers: HeaderMap,
 ) -> Response {
-    match stream_media_inner(&state, &id, &headers).await {
+    match stream_media_inner(&state, trusted.as_ref(), bearer.as_ref(), &id, &headers).await {
         Ok(response) => response,
         Err(status) => status.into_response(),
     }
@@ -24,9 +28,20 @@ pub async fn stream_media(
 
 async fn stream_media_inner(
     state: &AppState,
+    trusted: Option<&Extension<TrustedLocal>>,
+    bearer: Option<&Extension<BearerDevice>>,
     id: &str,
     headers: &HeaderMap,
 ) -> Result<Response, StatusCode> {
+    let policy = viewer_policy(&state.pool, trusted, bearer)
+        .await
+        .map_err(|()| StatusCode::INTERNAL_SERVER_ERROR)?;
+    if !playback_allowed(&state.pool, policy, id)
+        .await
+        .map_err(|()| StatusCode::INTERNAL_SERVER_ERROR)?
+    {
+        return Err(StatusCode::NOT_FOUND);
+    }
     let Some(path) = resolve_media_path(&state.pool, id).await? else {
         return Err(StatusCode::NOT_FOUND);
     };

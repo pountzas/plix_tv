@@ -114,6 +114,7 @@ async fn movie_list_poster_url_follows_in_memory_store() {
             title: "Heat".to_string(),
             year: Some(1995),
             tmdb_id: None,
+            pegi_age: None,
         },
     )
     .await
@@ -126,6 +127,7 @@ async fn movie_list_poster_url_follows_in_memory_store() {
             title: "Plain".to_string(),
             year: None,
             tmdb_id: None,
+            pegi_age: None,
         },
     )
     .await

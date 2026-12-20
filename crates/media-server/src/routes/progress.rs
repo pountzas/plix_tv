@@ -1,4 +1,4 @@
-use axum::extract::{Path, Query, State};
+use axum::extract::{Extension, Path, Query, State};
 use axum::http::StatusCode;
 use axum::Json;
 use media_core::encode_path_segment;
@@ -8,6 +8,8 @@ use media_db::{
 };
 use serde::{Deserialize, Serialize};
 
+use crate::auth::{BearerDevice, TrustedLocal};
+use crate::parental::viewer_policy;
 use crate::AppState;
 
 #[derive(Debug, Serialize, Deserialize, PartialEq, Eq)]
@@ -98,16 +100,26 @@ pub async fn put_progress_handler(
 
 pub async fn list_continue_watching_handler(
     State(state): State<AppState>,
+    trusted: Option<Extension<TrustedLocal>>,
+    bearer: Option<Extension<BearerDevice>>,
     Query(query): Query<ContinueWatchingQuery>,
 ) -> Result<Json<Vec<ContinueWatchingItemDto>>, StatusCode> {
-    let rows = list_continue_watching(&state.pool, query.limit)
+    let policy = viewer_policy(&state.pool, trusted.as_ref(), bearer.as_ref())
+        .await
+        .map_err(|()| StatusCode::INTERNAL_SERVER_ERROR)?;
+    let max_pegi = if policy.is_admin || policy.max_pegi.is_none() {
+        None
+    } else {
+        policy.max_pegi
+    };
+    let rows = list_continue_watching(&state.pool, query.limit, max_pegi)
         .await
         .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
-    Ok(Json(
-        rows.into_iter()
-            .map(|row| to_continue_watching_dto(&state, row))
-            .collect(),
-    ))
+    let items = rows
+        .into_iter()
+        .map(|row| to_continue_watching_dto(&state, row))
+        .collect();
+    Ok(Json(items))
 }
 
 pub async fn get_progress_handler(
