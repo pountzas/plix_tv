@@ -7,6 +7,7 @@ use media_core::{probe_result_from_ffprobe_json, HwAccel, PairingPin, Probe, Pro
 use sqlx::SqlitePool;
 
 use crate::artwork::ArtworkSource;
+use crate::greek_free_tv::default_greek_free_tv_provider;
 use crate::hub::DeviceHub;
 use crate::media_ticket::MediaTicketStore;
 use crate::pairing_guard::{new_shared_pairing_guard, SharedPairingGuard};
@@ -17,6 +18,9 @@ use crate::tmdb::TmdbClient;
 use crate::transcode::{CommandFfmpeg, Ffmpeg, FfmpegSession};
 use crate::watch_providers::DEFAULT_WATCH_PROVIDER_CACHE_TTL;
 use crate::ServerConfig;
+
+type GreekFreeTvProviderHandle =
+    std::sync::Arc<dyn crate::greek_free_tv::GreekFreeTvProvider + Send + Sync>;
 
 /// How long a playback session and its HLS job may sit with no playback
 /// command and no playlist or segment read before they are stopped and removed.
@@ -75,6 +79,7 @@ pub struct AppState {
     pub device_last_seen_throttle: Arc<Mutex<HashMap<String, u64>>>,
     pub library_scans: LibraryScanRegistry,
     pub watch_provider_cache_ttl: Duration,
+    pub greek_free_tv_provider: GreekFreeTvProviderHandle,
 }
 
 impl AppState {
@@ -106,6 +111,7 @@ impl AppState {
             device_last_seen_throttle: Arc::new(Mutex::new(HashMap::new())),
             library_scans: LibraryScanRegistry::default(),
             watch_provider_cache_ttl: DEFAULT_WATCH_PROVIDER_CACHE_TTL,
+            greek_free_tv_provider: default_greek_free_tv_provider(),
         }
     }
 
@@ -155,6 +161,7 @@ impl AppState {
             device_last_seen_throttle: Arc::new(Mutex::new(HashMap::new())),
             library_scans: LibraryScanRegistry::default(),
             watch_provider_cache_ttl: DEFAULT_WATCH_PROVIDER_CACHE_TTL,
+            greek_free_tv_provider: default_greek_free_tv_provider(),
         }
     }
 

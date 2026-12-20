@@ -139,6 +139,19 @@ pub async fn delete_greek_free_tv_titles_for_library(
     Ok(())
 }
 
+pub async fn delete_greek_free_tv_titles_for_library_channel(
+    pool: &SqlitePool,
+    library_id: &str,
+    channel_id: &str,
+) -> Result<(), DbError> {
+    sqlx::query("DELETE FROM greek_free_tv_titles WHERE library_id = ? AND channel_id = ?")
+        .bind(library_id)
+        .bind(channel_id)
+        .execute(pool)
+        .await?;
+    Ok(())
+}
+
 pub async fn list_greek_free_tv_titles(
     pool: &SqlitePool,
 ) -> Result<Vec<GreekFreeTvTitleRecord>, DbError> {

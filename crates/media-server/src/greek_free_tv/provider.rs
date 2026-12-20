@@ -11,6 +11,8 @@ pub struct ChannelCatalogEntry {
 pub enum GreekFreeTvProviderError {
     #[error("channel adapter not implemented: {0}")]
     NotImplemented(String),
+    #[error("catalog fetch failed: {0}")]
+    FetchFailed(String),
 }
 
 pub trait GreekFreeTvProvider: Send + Sync {
@@ -32,18 +34,27 @@ impl GreekFreeTvProvider for StubGreekFreeTvProvider {
     }
 }
 
-pub struct DefaultGreekFreeTvProvider;
+pub struct DefaultGreekFreeTvProvider {
+    ertflix_source: std::sync::Arc<dyn super::ertflix::ErtflixCatalogSource>,
+}
 
 impl DefaultGreekFreeTvProvider {
     #[must_use]
-    pub const fn new() -> Self {
-        Self
+    pub fn new(ertflix_source: std::sync::Arc<dyn super::ertflix::ErtflixCatalogSource>) -> Self {
+        Self { ertflix_source }
+    }
+
+    #[must_use]
+    pub fn with_deferred_ertflix_fetch() -> Self {
+        Self::new(std::sync::Arc::new(
+            super::ertflix::DeferredErtflixCatalogSource,
+        ))
     }
 }
 
 impl Default for DefaultGreekFreeTvProvider {
     fn default() -> Self {
-        Self::new()
+        Self::with_deferred_ertflix_fetch()
     }
 }
 
@@ -53,7 +64,7 @@ impl GreekFreeTvProvider for DefaultGreekFreeTvProvider {
         channel_id: &str,
     ) -> Result<Vec<ChannelCatalogEntry>, GreekFreeTvProviderError> {
         if channel_id == super::ertflix::CHANNEL_ID {
-            super::ertflix::fetch_ertflix_catalog()
+            self.ertflix_source.fetch_catalog()
         } else {
             Ok(Vec::new())
         }

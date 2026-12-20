@@ -1,6 +1,6 @@
-//! ERTFLIX catalog adapter (fixture-driven in CI; no stream extraction).
+//! ERTFLIX catalog adapter (fixture-driven in CI; live API deferred in Wave 1b).
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use serde::Deserialize;
 
@@ -22,18 +22,41 @@ struct ErtflixFixtureEntry {
 
 pub const CHANNEL_ID: &str = "ertflix";
 
-/// Loads the ERTFLIX catalog from `PLIX_ERTFLIX_CATALOG_FIXTURE` when set (tests and local fixtures).
-pub fn fetch_ertflix_catalog() -> Result<Vec<ChannelCatalogEntry>, GreekFreeTvProviderError> {
-    let Some(path) = std::env::var_os("PLIX_ERTFLIX_CATALOG_FIXTURE") else {
-        log::debug!("ertflix catalog: PLIX_ERTFLIX_CATALOG_FIXTURE unset; skipping live fetch");
-        return Ok(Vec::new());
-    };
-    load_fixture(Path::new(&path))
+/// Injectable catalog source for ERTFLIX (fixtures in tests; deferred live fetch in production).
+pub trait ErtflixCatalogSource: Send + Sync {
+    fn fetch_catalog(&self) -> Result<Vec<ChannelCatalogEntry>, GreekFreeTvProviderError>;
+}
+
+/// Live ERTFLIX catalog HTTP fetch is not implemented yet; returns an empty catalog.
+pub struct DeferredErtflixCatalogSource;
+
+impl ErtflixCatalogSource for DeferredErtflixCatalogSource {
+    fn fetch_catalog(&self) -> Result<Vec<ChannelCatalogEntry>, GreekFreeTvProviderError> {
+        log::debug!("ertflix: live catalog fetch deferred (Wave 1b); returning empty catalog");
+        Ok(Vec::new())
+    }
+}
+
+pub struct FixtureFileErtflixCatalogSource {
+    path: PathBuf,
+}
+
+impl FixtureFileErtflixCatalogSource {
+    #[must_use]
+    pub fn new(path: impl Into<PathBuf>) -> Self {
+        Self { path: path.into() }
+    }
+}
+
+impl ErtflixCatalogSource for FixtureFileErtflixCatalogSource {
+    fn fetch_catalog(&self) -> Result<Vec<ChannelCatalogEntry>, GreekFreeTvProviderError> {
+        load_fixture(&self.path)
+    }
 }
 
 fn load_fixture(path: &Path) -> Result<Vec<ChannelCatalogEntry>, GreekFreeTvProviderError> {
     let bytes = std::fs::read(path).map_err(|err| {
-        GreekFreeTvProviderError::NotImplemented(format!(
+        GreekFreeTvProviderError::FetchFailed(format!(
             "ertflix fixture read {}: {err}",
             path.display()
         ))
@@ -45,7 +68,7 @@ pub fn parse_fixture_bytes(
     bytes: &[u8],
 ) -> Result<Vec<ChannelCatalogEntry>, GreekFreeTvProviderError> {
     let file: ErtflixFixtureFile = serde_json::from_slice(bytes).map_err(|err| {
-        GreekFreeTvProviderError::NotImplemented(format!("ertflix fixture json: {err}"))
+        GreekFreeTvProviderError::FetchFailed(format!("ertflix fixture json: {err}"))
     })?;
     Ok(file
         .entries
@@ -77,8 +100,8 @@ mod tests {
     fn checked_in_fixture_parses_two_entries() {
         let path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
             .join("tests/fixtures/greek_free_tv/ertflix_catalog.json");
-        let bytes = std::fs::read(path).expect("fixture on disk");
-        let rows = parse_fixture_bytes(&bytes).expect("parse");
+        let source = FixtureFileErtflixCatalogSource::new(path);
+        let rows = source.fetch_catalog().expect("parse");
         assert_eq!(rows.len(), 2);
     }
 
@@ -93,5 +116,11 @@ mod tests {
             "https://www.ertflix.gr/en/vod/demo"
         );
         assert_eq!(rows[0].poster_image_id.as_deref(), Some("ertflix:demo"));
+    }
+
+    #[test]
+    fn deferred_source_returns_empty_catalog() {
+        let rows = DeferredErtflixCatalogSource.fetch_catalog().expect("ok");
+        assert!(rows.is_empty());
     }
 }
