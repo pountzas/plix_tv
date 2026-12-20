@@ -34,6 +34,8 @@ function createClient(): PlixClient {
     startPairing: vi.fn(),
     checkHealth: vi.fn(),
     listDevices: vi.fn(),
+    patchDeviceAdmin: vi.fn(),
+    patchDeviceParentalLimit: vi.fn(),
     deleteDevice: vi.fn(),
     getServerInfo: vi.fn().mockResolvedValue({
       name: 'NIKOS-PC',
