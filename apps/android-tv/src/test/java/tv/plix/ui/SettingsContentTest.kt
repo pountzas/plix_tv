@@ -117,6 +117,80 @@ class SettingsContentTest {
     }
 
     @Test
+    fun buildSettingsContent_showsAdminAndAgeLimitForLimitedNonAdminTv() {
+        val content =
+            buildSettingsContent(
+                serverUrl = "https://192.168.1.9:32400",
+                serverInfo =
+                    ServerInfoDto(
+                        name = "NIKOS-PC",
+                        version = "0.4.0",
+                        apiVersion = "0.3.0-slice3",
+                    ),
+                ownDevice =
+                    DeviceDto(
+                        id = "tv-self",
+                        name = "Living room TV",
+                        kind = "tv",
+                        isAdmin = false,
+                        maxPegi = 12,
+                    ),
+                appVersion = "0.4.0",
+                hasToken = true,
+                serverReachable = true,
+            )
+
+        assertEquals("Not admin", content.adminLabel)
+        assertEquals("PEGI 12", content.ageLimitLabel)
+    }
+
+    @Test
+    fun buildSettingsContent_adminTvShowsNoAgeLimit() {
+        val content =
+            buildSettingsContent(
+                serverUrl = "https://192.168.1.9:32400",
+                serverInfo = null,
+                ownDevice =
+                    DeviceDto(
+                        id = "tv-self",
+                        name = "Living room TV",
+                        kind = "tv",
+                        isAdmin = true,
+                        maxPegi = null,
+                    ),
+                appVersion = "0.4.0",
+                hasToken = true,
+                serverReachable = true,
+            )
+
+        assertEquals("Admin", content.adminLabel)
+        assertEquals("No limit", content.ageLimitLabel)
+    }
+
+    @Test
+    fun buildSettingsContent_nonAdminWithoutCapShowsNoLimit() {
+        val content =
+            buildSettingsContent(
+                serverUrl = "https://192.168.1.9:32400",
+                serverInfo = null,
+                ownDevice =
+                    DeviceDto(
+                        id = "tv-self",
+                        name = "Living room TV",
+                        kind = "tv",
+                        isAdmin = false,
+                        maxPegi = null,
+                    ),
+                appVersion = "0.4.0",
+                hasToken = true,
+                serverReachable = false,
+            )
+
+        assertEquals("Not admin", content.adminLabel)
+        assertEquals("No limit", content.ageLimitLabel)
+    }
+
+    @Test
     fun buildSettingsContent_neverExposesTokenValue() {
         val server =
             buildSettingsContent(
