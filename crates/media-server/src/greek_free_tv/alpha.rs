@@ -6,10 +6,10 @@ use super::source::GreekFreeTvSource;
 const ALPHA_SERIES_URL: &str = "https://www.alphatv.gr/shows/";
 const ALPHA_SITE: &str = "https://www.alphatv.gr";
 
-pub fn fetch_alpha_catalog(
+pub async fn fetch_alpha_catalog(
     source: &dyn GreekFreeTvSource,
 ) -> Result<Vec<ChannelCatalogEntry>, GreekFreeTvProviderError> {
-    let bytes = source.fetch(ALPHA_SERIES_URL)?;
+    let bytes = source.fetch(ALPHA_SERIES_URL).await?;
     let html = std::str::from_utf8(&bytes)
         .map_err(|err| GreekFreeTvProviderError::Parse(format!("alpha series UTF-8: {err}")))?;
     Ok(parse_alpha_series_html(html))

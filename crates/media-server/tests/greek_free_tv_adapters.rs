@@ -122,6 +122,49 @@ async fn fixture_refresh_upserts_mega_open_and_alpha() {
 }
 
 #[tokio::test]
+async fn fixture_refresh_drops_titles_when_channel_is_disabled() {
+    let pool = migrated_pool().await;
+    let library_id = Uuid::new_v4().to_string();
+    insert_library(
+        &pool,
+        &LibraryRecord {
+            id: library_id.clone(),
+            name: "GR".to_string(),
+            kind: LibraryKind::GreekFreeTv,
+            path: String::new(),
+            hidden: false,
+        },
+    )
+    .await
+    .expect("insert");
+    media_db::replace_greek_free_tv_enabled_channels(&pool, &library_id, ["mega", "open"])
+        .await
+        .expect("channels");
+
+    let poster_source = fixture_source();
+    let provider = CompositeGreekFreeTvProvider::new(poster_source.clone());
+    refresh_greek_free_tv_library(&pool, &library_id, &provider, None, None)
+        .await
+        .expect("first refresh");
+    let before = media_db::list_greek_free_tv_titles(&pool)
+        .await
+        .expect("list");
+    assert!(before.iter().any(|row| row.channel_id == "mega"));
+
+    media_db::replace_greek_free_tv_enabled_channels(&pool, &library_id, ["open"])
+        .await
+        .expect("narrow channels");
+    refresh_greek_free_tv_library(&pool, &library_id, &provider, None, None)
+        .await
+        .expect("second refresh");
+    let after = media_db::list_greek_free_tv_titles(&pool)
+        .await
+        .expect("list");
+    assert!(after.iter().all(|row| row.channel_id == "open"));
+    assert!(!after.iter().any(|row| row.channel_id == "mega"));
+}
+
+#[tokio::test]
 async fn fixture_refresh_skips_disabled_channels() {
     let pool = migrated_pool().await;
     let library_id = Uuid::new_v4().to_string();

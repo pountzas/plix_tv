@@ -3,9 +3,10 @@ use std::time::Duration;
 
 use media_core::stable_greek_free_tv_title_id;
 use media_db::{
-    delete_greek_free_tv_titles_for_library, delete_greek_free_tv_titles_for_library_channel,
-    get_library, list_greek_free_tv_enabled_channels, list_greek_free_tv_libraries,
-    upsert_greek_free_tv_title, GreekFreeTvTitleRecord,
+    delete_greek_free_tv_titles_for_library, delete_greek_free_tv_titles_for_library_channel_tx,
+    delete_greek_free_tv_titles_for_library_channels_not_in, get_library,
+    list_greek_free_tv_enabled_channels, list_greek_free_tv_libraries,
+    upsert_greek_free_tv_title_tx, GreekFreeTvTitleRecord,
 };
 use sqlx::SqlitePool;
 
@@ -15,7 +16,7 @@ use crate::greek_free_tv::source::GreekFreeTvSource;
 use crate::poster_cache::PosterCache;
 use crate::AppState;
 
-fn cache_poster(
+async fn cache_poster(
     posters: Option<&PosterCache>,
     source: &Arc<dyn GreekFreeTvSource>,
     poster_image_id: &str,
@@ -25,7 +26,7 @@ fn cache_poster(
     if posters.contains(poster_image_id) {
         return Some(poster_image_id.to_string());
     }
-    let bytes = source.fetch(poster_source_url).ok()?;
+    let bytes = source.fetch(poster_source_url).await.ok()?;
     if bytes.is_empty() {
         return None;
     }
@@ -41,32 +42,33 @@ async fn upsert_channel_catalog(
     posters: Option<&PosterCache>,
     poster_source: Option<&Arc<dyn GreekFreeTvSource>>,
 ) -> Result<u32, media_db::DbError> {
-    delete_greek_free_tv_titles_for_library_channel(pool, library_id, channel_id).await?;
-    let mut upserted = 0u32;
+    let mut prepared = Vec::with_capacity(entries.len());
     for entry in entries {
         let stable_id =
             stable_greek_free_tv_title_id(library_id, channel_id, &entry.official_page_url);
         let poster_image_id = match (&entry.poster_source_url, posters, poster_source) {
             (Some(url), Some(cache), Some(source)) => {
-                cache_poster(Some(cache), source, &stable_id, url)
+                cache_poster(Some(cache), source, &stable_id, url).await
             }
             _ => entry.poster_image_id.clone(),
         };
-        upsert_greek_free_tv_title(
-            pool,
-            &GreekFreeTvTitleRecord {
-                id: stable_id,
-                library_id: library_id.to_string(),
-                channel_id: channel_id.to_string(),
-                title: entry.title.clone(),
-                official_page_url: entry.official_page_url.clone(),
-                poster_image_id,
-            },
-        )
-        .await?;
-        upserted = upserted.saturating_add(1);
+        prepared.push(GreekFreeTvTitleRecord {
+            id: stable_id,
+            library_id: library_id.to_string(),
+            channel_id: channel_id.to_string(),
+            title: entry.title.clone(),
+            official_page_url: entry.official_page_url.clone(),
+            poster_image_id,
+        });
     }
-    Ok(upserted)
+
+    let mut tx = pool.begin().await?;
+    delete_greek_free_tv_titles_for_library_channel_tx(&mut tx, library_id, channel_id).await?;
+    for record in &prepared {
+        upsert_greek_free_tv_title_tx(&mut tx, record).await?;
+    }
+    tx.commit().await?;
+    Ok(u32::try_from(prepared.len()).unwrap_or(u32::MAX))
 }
 
 /// Refreshes one Greek free TV library from the provider without touching the filesystem.
@@ -88,7 +90,7 @@ pub async fn refresh_greek_free_tv_library(
     }
     let mut total_upserted = 0u32;
     for channel_id in &enabled {
-        match provider.fetch_channel_catalog(channel_id) {
+        match provider.fetch_channel_catalog(channel_id).await {
             Ok(mut entries) => {
                 for entry in &mut entries {
                     if entry.channel_id.is_empty() {
@@ -113,6 +115,7 @@ pub async fn refresh_greek_free_tv_library(
             }
         }
     }
+    delete_greek_free_tv_titles_for_library_channels_not_in(pool, library_id, &enabled).await?;
     Ok(total_upserted)
 }
 
@@ -164,6 +167,7 @@ mod tests {
     use crate::greek_free_tv::provider::{
         ChannelCatalogEntry, GreekFreeTvProvider, GreekFreeTvProviderError,
     };
+    use async_trait::async_trait;
     use media_core::LibraryKind;
     use media_db::{
         insert_library, upsert_greek_free_tv_title, GreekFreeTvTitleRecord, LibraryRecord,
@@ -172,8 +176,9 @@ mod tests {
 
     struct FixtureProvider;
 
+    #[async_trait]
     impl GreekFreeTvProvider for FixtureProvider {
-        fn fetch_channel_catalog(
+        async fn fetch_channel_catalog(
             &self,
             channel_id: &str,
         ) -> Result<Vec<ChannelCatalogEntry>, GreekFreeTvProviderError> {
@@ -189,8 +194,9 @@ mod tests {
 
     struct MultiTitleProvider;
 
+    #[async_trait]
     impl GreekFreeTvProvider for MultiTitleProvider {
-        fn fetch_channel_catalog(
+        async fn fetch_channel_catalog(
             &self,
             channel_id: &str,
         ) -> Result<Vec<ChannelCatalogEntry>, GreekFreeTvProviderError> {
@@ -215,8 +221,9 @@ mod tests {
 
     struct FailMegaProvider;
 
+    #[async_trait]
     impl GreekFreeTvProvider for FailMegaProvider {
-        fn fetch_channel_catalog(
+        async fn fetch_channel_catalog(
             &self,
             channel_id: &str,
         ) -> Result<Vec<ChannelCatalogEntry>, GreekFreeTvProviderError> {

@@ -21,14 +21,14 @@ struct WpRendered {
     rendered: String,
 }
 
-pub fn fetch_mega_catalog(
+pub async fn fetch_mega_catalog(
     source: &dyn GreekFreeTvSource,
 ) -> Result<Vec<ChannelCatalogEntry>, GreekFreeTvProviderError> {
     let mut seen = HashSet::new();
     let mut entries = Vec::new();
     for collection in MEGA_COLLECTIONS {
         let url = format!("{MEGA_WP_BASE}{collection}?per_page=100");
-        let bytes = source.fetch(&url)?;
+        let bytes = source.fetch(&url).await?;
         let posts: Vec<WpPost> = serde_json::from_slice(&bytes).map_err(|err| {
             GreekFreeTvProviderError::Parse(format!("mega {collection} JSON: {err}"))
         })?;
@@ -47,7 +47,9 @@ pub fn fetch_mega_catalog(
                 channel_id: "mega".to_string(),
                 title,
                 official_page_url: post.link,
-                poster_source_url: post.jetpack_featured_media_url,
+                poster_source_url: post
+                    .jetpack_featured_media_url
+                    .filter(|u| u.starts_with("https://")),
                 poster_image_id: None,
             });
         }
@@ -81,8 +83,8 @@ mod tests {
     use super::fetch_mega_catalog;
     use crate::greek_free_tv::source::FixtureGreekFreeTvSource;
 
-    #[test]
-    fn mega_fixture_wp_rest_merges_collections() {
+    #[tokio::test]
+    async fn mega_fixture_wp_rest_merges_collections() {
         let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/greek_free_tv");
         let source = Arc::new(
             FixtureGreekFreeTvSource::new()
@@ -107,7 +109,9 @@ mod tests {
                     dir.join("mega_empty.json"),
                 ),
         );
-        let entries = fetch_mega_catalog(source.as_ref()).expect("mega catalog");
+        let entries = fetch_mega_catalog(source.as_ref())
+            .await
+            .expect("mega catalog");
         assert_eq!(entries.len(), 3);
         assert!(entries.iter().any(|row| row.title == "Family Farm"));
         assert!(entries.iter().any(|row| row.poster_source_url.is_some()));

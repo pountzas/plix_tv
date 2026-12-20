@@ -3,19 +3,22 @@ use std::path::PathBuf;
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
+use async_trait::async_trait;
+
 use super::provider::GreekFreeTvProviderError;
 
+#[async_trait]
 pub trait GreekFreeTvSource: Send + Sync {
-    fn fetch(&self, url: &str) -> Result<Vec<u8>, GreekFreeTvProviderError>;
+    async fn fetch(&self, url: &str) -> Result<Vec<u8>, GreekFreeTvProviderError>;
 }
 
-fn shared_blocking_client() -> &'static reqwest::blocking::Client {
-    static CLIENT: OnceLock<reqwest::blocking::Client> = OnceLock::new();
+fn shared_http_client() -> &'static reqwest::Client {
+    static CLIENT: OnceLock<reqwest::Client> = OnceLock::new();
     CLIENT.get_or_init(|| {
-        reqwest::blocking::Client::builder()
+        reqwest::Client::builder()
             .timeout(Duration::from_secs(30))
             .build()
-            .unwrap_or_else(|_| reqwest::blocking::Client::new())
+            .unwrap_or_else(|_| reqwest::Client::new())
     })
 }
 
@@ -29,11 +32,13 @@ impl ReqwestGreekFreeTvSource {
     }
 }
 
+#[async_trait]
 impl GreekFreeTvSource for ReqwestGreekFreeTvSource {
-    fn fetch(&self, url: &str) -> Result<Vec<u8>, GreekFreeTvProviderError> {
-        let response = shared_blocking_client()
+    async fn fetch(&self, url: &str) -> Result<Vec<u8>, GreekFreeTvProviderError> {
+        let response = shared_http_client()
             .get(url)
             .send()
+            .await
             .map_err(|err| GreekFreeTvProviderError::Http(err.to_string()))?;
         if !response.status().is_success() {
             return Err(GreekFreeTvProviderError::Http(format!(
@@ -43,6 +48,7 @@ impl GreekFreeTvSource for ReqwestGreekFreeTvSource {
         }
         response
             .bytes()
+            .await
             .map_err(|err| GreekFreeTvProviderError::Http(err.to_string()))
             .map(|bytes| bytes.to_vec())
     }
@@ -96,8 +102,9 @@ impl Default for FixtureGreekFreeTvSource {
     }
 }
 
+#[async_trait]
 impl GreekFreeTvSource for FixtureGreekFreeTvSource {
-    fn fetch(&self, url: &str) -> Result<Vec<u8>, GreekFreeTvProviderError> {
+    async fn fetch(&self, url: &str) -> Result<Vec<u8>, GreekFreeTvProviderError> {
         let path = self.fixture_path(url)?;
         std::fs::read(&path).map_err(|err| {
             GreekFreeTvProviderError::Http(format!("read fixture {}: {err}", path.display()))

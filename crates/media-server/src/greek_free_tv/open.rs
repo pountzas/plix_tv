@@ -6,10 +6,10 @@ use super::source::GreekFreeTvSource;
 const OPEN_WEBTV_URL: &str = "https://www.tvopen.gr/webtv/";
 const OPEN_SITE: &str = "https://www.tvopen.gr";
 
-pub fn fetch_open_catalog(
+pub async fn fetch_open_catalog(
     source: &dyn GreekFreeTvSource,
 ) -> Result<Vec<ChannelCatalogEntry>, GreekFreeTvProviderError> {
-    let bytes = source.fetch(OPEN_WEBTV_URL)?;
+    let bytes = source.fetch(OPEN_WEBTV_URL).await?;
     let html = std::str::from_utf8(&bytes)
         .map_err(|err| GreekFreeTvProviderError::Parse(format!("open webtv UTF-8: {err}")))?;
     Ok(parse_open_webtv_html(html))

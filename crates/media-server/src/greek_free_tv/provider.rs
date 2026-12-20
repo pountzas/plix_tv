@@ -18,8 +18,11 @@ pub enum GreekFreeTvProviderError {
     Parse(String),
 }
 
+use async_trait::async_trait;
+
+#[async_trait]
 pub trait GreekFreeTvProvider: Send + Sync {
-    fn fetch_channel_catalog(
+    async fn fetch_channel_catalog(
         &self,
         channel_id: &str,
     ) -> Result<Vec<ChannelCatalogEntry>, GreekFreeTvProviderError>;
@@ -27,8 +30,9 @@ pub trait GreekFreeTvProvider: Send + Sync {
 
 pub struct StubGreekFreeTvProvider;
 
+#[async_trait]
 impl GreekFreeTvProvider for StubGreekFreeTvProvider {
-    fn fetch_channel_catalog(
+    async fn fetch_channel_catalog(
         &self,
         channel_id: &str,
     ) -> Result<Vec<ChannelCatalogEntry>, GreekFreeTvProviderError> {
