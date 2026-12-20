@@ -318,11 +318,13 @@ mod tests {
         let upserted = refresh_greek_free_tv_library(&pool, &library_id, &FailMegaProvider)
             .await
             .expect("refresh continues when one channel errors");
-        assert_eq!(upserted, 0);
+        assert_eq!(upserted, 1);
         let titles = media_db::list_greek_free_tv_titles(&pool)
             .await
             .expect("list");
-        assert_eq!(titles, [] as [GreekFreeTvTitleRecord; 0]);
+        assert_eq!(titles.len(), 1);
+        assert_eq!(titles[0].channel_id, "open");
+        assert_eq!(titles[0].official_page_url, "https://example.test/other");
     }
 
     #[tokio::test]
