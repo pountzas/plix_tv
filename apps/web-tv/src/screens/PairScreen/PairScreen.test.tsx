@@ -108,6 +108,18 @@ describe('PairScreen', () => {
     expect(onPinDigit).toHaveBeenCalledWith('5')
   })
 
+  test('enter on QR mode calls onEnterPinMode', () => {
+    const onEnterPinMode = vi.fn()
+    renderPairScreen({
+      screenMode: 'qr',
+      qrPayload: '{"v":1,"kind":"tv-setup"}',
+      onEnterPinMode,
+    })
+
+    fireEvent.keyDown(window, { key: 'Enter', keyCode: 13 })
+    expect(onEnterPinMode).toHaveBeenCalledTimes(1)
+  })
+
   test('enter on PIN pad key activates digit', () => {
     const onPinDigit = vi.fn()
     renderPairScreen({ onPinDigit })

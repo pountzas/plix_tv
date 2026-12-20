@@ -685,6 +685,23 @@ async fn pairing_start_with_bearer_on_lan_returns_pin() {
 }
 
 #[tokio::test]
+async fn pairing_start_on_lan_with_invalid_bearer_returns_unauthorized() {
+    let app = app(test_state_lan().await);
+    let response = app
+        .oneshot(lan_peer(
+            Request::builder()
+                .method("POST")
+                .uri("/api/pairing/start")
+                .header("authorization", "Bearer not-a-real-token")
+                .body(Body::empty())
+                .unwrap(),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+}
+
+#[tokio::test]
 async fn pairing_start_on_lan_without_bearer_stays_forbidden() {
     let app = app(test_state_lan().await);
     let response = app

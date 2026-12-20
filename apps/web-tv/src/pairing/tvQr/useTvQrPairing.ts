@@ -32,9 +32,10 @@ export function useTvQrPairing(options: UseTvQrPairingOptions): TvQrPairingState
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const sessionRef = useRef<{ close: () => Promise<void> } | null>(null)
+  const onPairedRef = useRef(options.onPaired)
+  onPairedRef.current = options.onPaired
 
-  const { platform, tvPairListen: listenHost, deviceName, capabilities, onPaired } =
-    options
+  const { platform, tvPairListen: listenHost, deviceName, capabilities } = options
   const qrActive = mode === 'qr' && listenHost !== undefined
 
   useEffect(() => {
@@ -67,8 +68,11 @@ export function useTvQrPairing(options: UseTvQrPairingOptions): TvQrPairingState
               storage: platform.storage,
               capabilities,
               trustOnFirstUse: true,
+              ...(body.certSha256 !== undefined
+                ? { expectedPeerCertSha256: body.certSha256 }
+                : {}),
             })
-            onPaired()
+            onPairedRef.current()
           } catch (pushError) {
             setError(
               pushError instanceof Error ? pushError.message : 'Pairing failed',
@@ -112,7 +116,6 @@ export function useTvQrPairing(options: UseTvQrPairingOptions): TvQrPairingState
     deviceName,
     listenHost,
     mode,
-    onPaired,
     platform.secureFetch,
     platform.storage,
   ])

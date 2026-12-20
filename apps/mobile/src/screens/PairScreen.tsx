@@ -30,14 +30,25 @@ import {
   resolvePairingServerPlaceholder,
 } from './phonePairingDefault'
 
+import type { ServerPinFormPatch } from '../pairing/applyServerPinQr'
+
 type PairScreenProps = {
   onPaired: () => void
+  onScanServerPin?: () => void
+  scanPrefill?: ServerPinFormPatch
   store?: KeyValueStore
   browse?: () => Promise<DiscoveredService[]>
   serviceRecords?: string
 }
 
-export function PairScreen({ onPaired, store, browse, serviceRecords }: PairScreenProps) {
+export function PairScreen({
+  onPaired,
+  onScanServerPin,
+  scanPrefill,
+  store,
+  browse,
+  serviceRecords,
+}: PairScreenProps) {
   const pinInputRef = useRef<ComponentRef<typeof TextInput>>(null)
   const androidEmulator = isAndroidEmulator()
   const pairingServerPlaceholder = resolvePairingServerPlaceholder(androidEmulator)
@@ -70,6 +81,14 @@ export function PairScreen({ onPaired, store, browse, serviceRecords }: PairScre
       discoverAliveRef.current = false
     }
   }, [browse])
+  useEffect(() => {
+    if (scanPrefill === undefined) {
+      return
+    }
+    setBaseUrl(scanPrefill.baseUrl)
+    setPin(scanPrefill.pin)
+    setError(null)
+  }, [scanPrefill])
   const [pin, setPin] = useState('')
   const [deviceName, setDeviceName] = useState('Pixel')
   const [error, setError] = useState<string | null>(null)
@@ -184,6 +203,16 @@ export function PairScreen({ onPaired, store, browse, serviceRecords }: PairScre
 
       <Text style={styles.pinHint}>{PAIR_SCREEN_COPY.pinExpiryHint}</Text>
 
+      {onScanServerPin ? (
+        <Pressable
+          accessibilityRole="button"
+          style={styles.scanQrButton}
+          onPress={onScanServerPin}
+        >
+          <Text style={styles.scanQrButtonLabel}>{PAIR_SCREEN_COPY.scanServerPinButton}</Text>
+        </Pressable>
+      ) : null}
+
       {error !== null ? <Text style={styles.error}>{error}</Text> : null}
 
       {submitting ? (
@@ -295,6 +324,19 @@ const styles = StyleSheet.create({
     fontSize: typography.size.caption,
     color: colors.textSubtle,
     textAlign: 'center',
+  },
+  scanQrButton: {
+    borderRadius: radius.md,
+    paddingVertical: spacing.md,
+    alignItems: 'center',
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  scanQrButtonLabel: {
+    fontFamily: fonts.sans,
+    fontSize: typography.size.body,
+    fontWeight: '600',
+    color: colors.text,
   },
   error: {
     fontFamily: fonts.sans,

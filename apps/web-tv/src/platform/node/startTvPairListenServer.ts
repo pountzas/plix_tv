@@ -31,8 +31,10 @@ export async function startTvPairListenServer(
 ): Promise<TvPairListenServer> {
   const host = options.host ?? '0.0.0.0'
   const lanIp = options.lanIp ?? pickLanIPv4() ?? '127.0.0.1'
+  const session = options.session ?? { pushConsumed: false }
+  const handlerOptions: TvPairListenHandlerOptions = { ...options, session }
   const server: Server = createServer((req, res) => {
-    handleTvPairListenHttpRequest(req, res, options)
+    handleTvPairListenHttpRequest(req, res, handlerOptions)
   })
   await new Promise<void>((resolve, reject) => {
     server.listen(0, host, () => {

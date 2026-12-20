@@ -24,6 +24,7 @@ import { SettingsScreen } from './src/screens/SettingsScreen'
 import { MovieDetailScreen } from './src/screens/MovieDetailScreen'
 import { MemoryPhotoScreen } from './src/screens/MemoryPhotoScreen'
 import { ShowDetailScreen } from './src/screens/ShowDetailScreen'
+import { QrScanRoute } from './src/screens/QrScanRoute'
 import { colors } from './src/theme/tokens'
 import { usePlixFonts } from './src/theme/usePlixFonts'
 
@@ -126,6 +127,21 @@ export default function App() {
   const selectTab = useCallback((tab: MainTab) => {
     dispatch({ type: 'selectTab', tab })
   }, [])
+  const goSetupTvScan = useCallback(() => {
+    dispatch({ type: 'goQrScan', kind: 'tv-setup' })
+  }, [])
+  const goServerPinScan = useCallback(() => {
+    dispatch({ type: 'goQrScan', kind: 'server-pin' })
+  }, [])
+  const closeQrScan = useCallback(() => {
+    dispatch({ type: 'closeQrScan' })
+  }, [])
+  const onServerPinScanned = useCallback(
+    (patch: { baseUrl: string; pin: string }) => {
+      dispatch({ type: 'serverPinScanned', patch })
+    },
+    [],
+  )
 
   if (!fontsReady && fontError === null) {
     return (
@@ -145,7 +161,25 @@ export default function App() {
       )
       break
     case 'pair':
-      body = <PairScreen onPaired={goLibrary} browse={browseLan} />
+      body = (
+        <PairScreen
+          onPaired={goLibrary}
+          onScanServerPin={goServerPinScan}
+          scanPrefill={screen.scanPrefill}
+          browse={browseLan}
+        />
+      )
+      break
+    case 'qrScan':
+      body = (
+        <QrScanRoute
+          kind={screen.kind}
+          onCancel={closeQrScan}
+          onTvSetupComplete={closeQrScan}
+          onServerPinScanned={onServerPinScanned}
+          onNeedPair={goPair}
+        />
+      )
       break
     case 'main':
       body = (
@@ -168,7 +202,7 @@ export default function App() {
                 onOpenShow={openShow}
               />
             ) : screen.tab === 'devices' ? (
-              <DevicesScreen onNeedPair={goPair} />
+              <DevicesScreen onNeedPair={goPair} onSetupTv={goSetupTvScan} />
             ) : (
               <SettingsScreen onNeedPair={goPair} />
             )}

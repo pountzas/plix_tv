@@ -1,6 +1,6 @@
 import { createClient } from '@plix/api'
 import type { ClientCapabilities, PairingCompleteResponse } from '@plix/api'
-import { normalizeCertSha256 } from '../platform/certPin'
+import { assertCertPinMatch, normalizeCertSha256 } from '../platform/certPin'
 import { persistPairingCertPin } from '../platform/pairingCertPin'
 import type { PlixPlatform } from '../platform/types'
 import { PairingPinRejectedError } from './pairingErrors'
@@ -53,6 +53,8 @@ type PairWithServerInput = {
   storage: PlixPlatform['storage']
   capabilities: ClientCapabilities
   trustOnFirstUse?: boolean
+  /** SHA-256 pin from phone QR push; must match observed peer cert before TOFU. */
+  expectedPeerCertSha256?: string
 }
 
 export async function pairWithServer(input: PairWithServerInput): Promise<void> {
@@ -77,8 +79,16 @@ export async function pairWithServer(input: PairWithServerInput): Promise<void> 
   }
 
   const observed = observedPeerCertSha256(response, payload)
+  if (input.expectedPeerCertSha256 !== undefined) {
+    assertCertPinMatch(
+      normalizeCertSha256(input.expectedPeerCertSha256),
+      observed,
+    )
+  }
+  const responseCertForPin =
+    input.expectedPeerCertSha256 ?? payload.certSha256 ?? observed
   persistPairingCertPin(input.storage, {
-    responseCertSha256: payload.certSha256 ?? observed,
+    responseCertSha256: responseCertForPin,
     observedPeerCertSha256: observed,
     trustOnFirstUse: input.trustOnFirstUse ?? true,
   })

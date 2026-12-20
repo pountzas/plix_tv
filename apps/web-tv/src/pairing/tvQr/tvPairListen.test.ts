@@ -15,6 +15,12 @@ describe('tv pair listen server', () => {
         received = body
       },
     })
+    const mismatch = await fetch(session.listenUrl, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ secret: 'wrong', baseUrl: 'https://x', pin: '123456' }),
+    })
+    expect(mismatch.status).toBe(403)
     const response = await fetch(session.listenUrl, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
@@ -32,12 +38,17 @@ describe('tv pair listen server', () => {
       pin: '123456',
       certSha256: 'a'.repeat(64),
     })
-    const mismatch = await fetch(session.listenUrl, {
+    const replay = await fetch(session.listenUrl, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ secret: 'wrong', baseUrl: 'https://x', pin: '123456' }),
+      body: JSON.stringify({
+        secret,
+        baseUrl: 'https://192.168.1.5:32400',
+        pin: '123456',
+        certSha256: 'a'.repeat(64),
+      }),
     })
-    expect(mismatch.status).toBe(403)
+    expect(replay.status).toBe(410)
     await session.close()
   })
 })

@@ -9,12 +9,24 @@ async function postJson(
   fetchImpl: FetchLike,
   path: string,
   body: Record<string, string | number>,
-): Promise<Response> {
-  return fetchImpl(`${CONTROL_BASE}${path}`, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify(body),
-  })
+): Promise<Response | null> {
+  try {
+    return await fetchImpl(`${CONTROL_BASE}${path}`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(body),
+    })
+  } catch {
+    return null
+  }
+}
+
+async function getJson(fetchImpl: FetchLike, path: string): Promise<Response | null> {
+  try {
+    return await fetchImpl(`${CONTROL_BASE}${path}`)
+  } catch {
+    return null
+  }
 }
 
 export function createControlPlaneTvPairListenHost(fetchImpl: FetchLike = fetch): TvPairListenHost {
@@ -24,10 +36,15 @@ export function createControlPlaneTvPairListenHost(fetchImpl: FetchLike = fetch)
         secret: options.secret,
         expiresAtMs: options.expiresAtMs,
       })
-      if (!start.ok) {
+      if (start === null || !start.ok) {
         return null
       }
-      const started = (await start.json()) as { listenUrl?: string }
+      let started: { listenUrl?: string }
+      try {
+        started = (await start.json()) as { listenUrl?: string }
+      } catch {
+        return null
+      }
       const listenUrl = started.listenUrl?.trim()
       if (!listenUrl) {
         return null
@@ -47,11 +64,16 @@ export function createControlPlaneTvPairListenHost(fetchImpl: FetchLike = fetch)
           return
         }
         void (async () => {
-          const pendingResponse = await fetchImpl(`${CONTROL_BASE}/v1/tv-pair/pending`)
-          if (!pendingResponse.ok) {
+          const pendingResponse = await getJson(fetchImpl, '/v1/tv-pair/pending')
+          if (pendingResponse === null || !pendingResponse.ok) {
             return
           }
-          const pending = (await pendingResponse.json()) as { push: TvPairPushBody | null }
+          let pending: { push: TvPairPushBody | null }
+          try {
+            pending = (await pendingResponse.json()) as { push: TvPairPushBody | null }
+          } catch {
+            return
+          }
           if (pending.push !== null) {
             stopPolling()
             await options.onPush(pending.push)

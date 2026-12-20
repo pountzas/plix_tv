@@ -9,4 +9,5 @@ export const PAIR_SCREEN_COPY = {
   pairingButton: 'Pairing…',
   deviceKindCaption: 'Phone',
   pinExpiryHint: 'PIN expires on the PC after a few minutes.',
+  scanServerPinButton: 'Scan server PIN QR',
 } as const

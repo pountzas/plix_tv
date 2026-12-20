@@ -157,6 +157,40 @@ export function PairScreen({
   const focusNodes = useMemo(() => pairFocusNodes(), [])
 
   useEffect(() => {
+    if (screenMode === 'qr' && qrPayload !== null) {
+      setFocusedId('enter-pin-mode')
+    }
+  }, [qrPayload, screenMode])
+
+  useEffect(() => {
+    if (screenMode === 'qr' && qrPayload !== null) {
+      const onKeyDown = (event: KeyboardEvent) => {
+        // eslint-disable-next-line @typescript-eslint/no-deprecated -- TV remotes expose keyCode
+        const mapped = mapKeyCode(remotePlatform, event.keyCode)
+        if (!mapped) {
+          return
+        }
+        event.preventDefault()
+        if (mapped.action === 'back') {
+          onBack()
+          return
+        }
+        if (mapped.action === 'enter' && focusedId === 'enter-pin-mode') {
+          onEnterPinMode?.()
+        }
+      }
+      window.addEventListener('keydown', onKeyDown)
+      return () => {
+        window.removeEventListener('keydown', onKeyDown)
+      }
+    }
+    return undefined
+  }, [focusedId, onBack, onEnterPinMode, qrPayload, remotePlatform, screenMode])
+
+  useEffect(() => {
+    if (screenMode === 'qr') {
+      return undefined
+    }
     const onKeyDown = (event: KeyboardEvent) => {
       // eslint-disable-next-line @typescript-eslint/no-deprecated -- TV remotes expose keyCode
       const mapped = mapKeyCode(remotePlatform, event.keyCode)
@@ -235,6 +269,7 @@ export function PairScreen({
     onPair,
     onUseGeneratedName,
     remotePlatform,
+    screenMode,
   ])
 
   const pinSlots = Array.from({ length: PIN_LENGTH }, (_, index) => pinDigits[index] ?? '')
@@ -249,9 +284,9 @@ export function PairScreen({
           {busy ? PAIR_SCREEN_COPY.qrWaiting : PAIR_SCREEN_COPY.qrExpiry}
         </p>
         <FocusableTile
-          id="enter-pin"
+          id="enter-pin-mode"
           label={PAIR_SCREEN_COPY.enterPinButton}
-          focused={focusedId === 'pair-submit'}
+          focused={focusedId === 'enter-pin-mode'}
           onActivate={() => {
             onEnterPinMode?.()
           }}

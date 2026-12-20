@@ -7,6 +7,7 @@ export type PairFocusId =
   | PinPadKeyId
   | 'pair-submit'
   | 'generated-name'
+  | 'enter-pin-mode'
 
 const PAD_POSITIONS: Record<PinPadKeyId, { x: number; y: number }> = {
   'pin-1': { x: 0, y: 0 },

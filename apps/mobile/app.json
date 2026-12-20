@@ -40,6 +40,12 @@
     "plugins": [
       "expo-secure-store",
       "expo-video",
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Allow Plix to scan pairing QR codes on your TV and server."
+        }
+      ],
       "./modules/plix-pinned-http/app.plugin.js"
     ],
     "extra": {
