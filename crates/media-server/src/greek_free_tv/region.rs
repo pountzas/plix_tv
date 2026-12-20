@@ -1,3 +1,11 @@
+use serde::Deserialize;
+
+#[derive(Debug, Deserialize)]
+pub struct RegionQuery {
+    #[serde(default)]
+    pub region: Option<String>,
+}
+
 /// Returns whether Greek free TV libraries and catalog rows should be visible.
 #[must_use]
 pub fn greek_catalog_visible(region: Option<&str>) -> bool {

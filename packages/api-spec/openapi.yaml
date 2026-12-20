@@ -78,6 +78,14 @@ paths:
       summary: List configured libraries
       security:
         - bearerAuth: []
+      parameters:
+        - name: region
+          in: query
+          required: false
+          description: ISO 3166-1 alpha-2 watch region; omitted defaults to GR. Non-GR hides Greek free TV libraries.
+          schema:
+            type: string
+            default: GR
       responses:
         '200':
           description: Libraries

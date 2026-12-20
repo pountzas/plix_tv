@@ -1,17 +1,25 @@
-use axum::extract::{Extension, Path, State};
+use axum::extract::{Extension, Path, Query, State};
 use axum::http::StatusCode;
 use axum::Json;
 use media_core::LibraryKind;
 use media_db::{
-    get_library, insert_library, list_greek_free_tv_enabled_channels, list_libraries,
-    list_library_scans, normalize_channel_id, replace_greek_free_tv_enabled_channels,
-    set_library_hidden, LibraryRecord, LibraryScanRecord,
+    get_library, insert_library_with_enabled_channels, list_greek_free_tv_enabled_channels,
+    list_libraries, list_library_scans, normalize_channel_id, set_library_hidden, DbError,
+    LibraryRecord, LibraryScanRecord,
 };
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::auth::{require_trusted_local, TrustedLocal};
+use crate::greek_free_tv::{greek_catalog_visible, RegionQuery};
 use crate::AppState;
+
+fn library_db_status(err: DbError) -> StatusCode {
+    match err {
+        DbError::InvalidGreekFreeTvChannel(_) => StatusCode::BAD_REQUEST,
+        _ => StatusCode::INTERNAL_SERVER_ERROR,
+    }
+}
 
 #[derive(Debug, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
@@ -172,18 +180,9 @@ pub async fn create_library(
         path,
         hidden: false,
     };
-    insert_library(&state.pool, &rec)
+    insert_library_with_enabled_channels(&state.pool, &rec, enabled_channels.clone())
         .await
-        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
-    if let Some(channels) = &enabled_channels {
-        replace_greek_free_tv_enabled_channels(
-            &state.pool,
-            &rec.id,
-            channels.iter().map(String::as_str),
-        )
-        .await
-        .map_err(|_| StatusCode::BAD_REQUEST)?;
-    }
+        .map_err(library_db_status)?;
     Ok(Json(to_dto(rec, None, enabled_channels)))
 }
 
@@ -215,7 +214,9 @@ pub async fn patch_library_handler(
 
 pub async fn list_libraries_handler(
     State(state): State<AppState>,
+    Query(query): Query<RegionQuery>,
 ) -> Result<Json<Vec<LibraryDto>>, StatusCode> {
+    let region_visible = greek_catalog_visible(query.region.as_deref());
     let rows = list_libraries(&state.pool)
         .await
         .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
@@ -224,6 +225,9 @@ pub async fn list_libraries_handler(
         .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
     let mut out = Vec::with_capacity(rows.len());
     for rec in rows {
+        if rec.kind == LibraryKind::GreekFreeTv && !region_visible {
+            continue;
+        }
         let last = scans.get(&rec.id).map(scan_record_to_last);
         let enabled = enabled_channels_for(&state.pool, &rec).await?;
         out.push(to_dto(rec, last, enabled));

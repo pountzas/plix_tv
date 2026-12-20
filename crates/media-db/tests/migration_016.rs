@@ -45,3 +45,28 @@ async fn migration_016_stores_greek_free_tv_channels() {
         .expect("list");
     assert_eq!(channels, vec!["ertflix".to_string(), "mega".to_string()]);
 }
+
+#[tokio::test]
+async fn replace_channels_deduplicates_case_insensitive_ids() {
+    let (pool, _dir) = migrated_pool().await;
+    let library_id = "lib-gftv-dedupe".to_string();
+    insert_library(
+        &pool,
+        &LibraryRecord {
+            id: library_id.clone(),
+            name: "GR".to_string(),
+            kind: LibraryKind::GreekFreeTv,
+            path: String::new(),
+            hidden: false,
+        },
+    )
+    .await
+    .expect("insert");
+    media_db::replace_greek_free_tv_enabled_channels(&pool, &library_id, ["mega", "MEGA"])
+        .await
+        .expect("channels");
+    let channels = list_greek_free_tv_enabled_channels(&pool, &library_id)
+        .await
+        .expect("list");
+    assert_eq!(channels, vec!["mega".to_string()]);
+}

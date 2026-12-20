@@ -5,17 +5,20 @@
     clippy::too_many_lines,
     clippy::items_after_statements
 )]
+use std::convert::Infallible;
+
 use axum::body::Body;
-use axum::http::{Request, StatusCode};
+use axum::http::{header, Request, StatusCode};
+use axum::response::Response;
 use http_body_util::BodyExt;
-use media_core::LibraryKind;
+use media_core::{LibraryKind, PairingPin};
 use media_db::{insert_library, LibraryRecord};
 use media_server::{app, AppState};
 use sqlx::sqlite::{SqliteConnectOptions, SqlitePool};
-use tower::ServiceExt;
+use tower::{Service, ServiceExt};
 
 mod common;
-use common::local;
+use common::{lan_peer, local};
 
 const ALL_CHANNELS: &[&str] = &["mega", "open", "alpha", "star", "skai", "ant1", "ertflix"];
 
@@ -284,4 +287,199 @@ async fn player_selector_config_requires_bearer() {
         .await
         .unwrap();
     assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+}
+
+async fn test_state_lan() -> AppState {
+    let mut state = test_state().await;
+    state.lan_enabled = true;
+    state
+}
+
+struct PairedDevice {
+    token: String,
+}
+
+async fn pair_phone<S>(service: &mut S, state: &AppState) -> PairedDevice
+where
+    S: Service<Request<Body>, Response = Response, Error = Infallible> + Send,
+    S::Future: Send,
+{
+    *state.pairing_pin.lock().expect("pin lock") = Some(PairingPin {
+        pin: "123456".into(),
+        expires_at_unix: u64::MAX,
+    });
+    let response = ServiceExt::<Request<Body>>::ready(service)
+        .await
+        .expect("ready")
+        .call(
+            Request::builder()
+                .method("POST")
+                .uri("/api/pairing/complete")
+                .header("content-type", "application/json")
+                .body(Body::from(
+                    r#"{"pin":"123456","deviceName":"Phone","deviceKind":"phone"}"#,
+                ))
+                .unwrap(),
+        )
+        .await
+        .expect("pair");
+    assert_eq!(response.status(), StatusCode::OK);
+    let body: serde_json::Value =
+        serde_json::from_slice(&response.into_body().collect().await.unwrap().to_bytes()).unwrap();
+    PairedDevice {
+        token: body["token"].as_str().unwrap().to_string(),
+    }
+}
+
+#[tokio::test]
+async fn list_libraries_hides_greek_free_tv_outside_gr() {
+    let state = test_state().await;
+    insert_library(
+        &state.pool,
+        &LibraryRecord {
+            id: "lib-movies".to_string(),
+            name: "Films".to_string(),
+            kind: LibraryKind::Movies,
+            path: "/media/movies".to_string(),
+            hidden: false,
+        },
+    )
+    .await
+    .expect("insert");
+    insert_library(
+        &state.pool,
+        &LibraryRecord {
+            id: "lib-gftv-list".to_string(),
+            name: "GR TV".to_string(),
+            kind: LibraryKind::GreekFreeTv,
+            path: String::new(),
+            hidden: false,
+        },
+    )
+    .await
+    .expect("insert gftv");
+
+    let gr = app(state.clone())
+        .oneshot(local(
+            Request::builder()
+                .uri("/api/libraries?region=GR")
+                .body(Body::empty())
+                .unwrap(),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(gr.status(), StatusCode::OK);
+    assert_eq!(json_body(gr).await.as_array().unwrap().len(), 2);
+
+    let us = app(state)
+        .oneshot(local(
+            Request::builder()
+                .uri("/api/libraries?region=US")
+                .body(Body::empty())
+                .unwrap(),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(us.status(), StatusCode::OK);
+    let libs = json_body(us).await;
+    let kinds: Vec<_> = libs
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|row| row["kind"].as_str().unwrap())
+        .collect();
+    assert_eq!(kinds, vec!["movies"]);
+}
+
+#[tokio::test]
+async fn catalog_allows_two_titles_on_same_channel() {
+    let state = test_state().await;
+    let library_id = "lib-gftv-multi".to_string();
+    insert_library(
+        &state.pool,
+        &LibraryRecord {
+            id: library_id.clone(),
+            name: "GR".to_string(),
+            kind: LibraryKind::GreekFreeTv,
+            path: String::new(),
+            hidden: false,
+        },
+    )
+    .await
+    .expect("insert");
+    for (url, title) in [
+        ("https://www.megatv.com/watch/a", "A"),
+        ("https://www.megatv.com/watch/b", "B"),
+    ] {
+        media_db::upsert_greek_free_tv_title(
+            &state.pool,
+            &media_db::GreekFreeTvTitleRecord {
+                id: media_core::stable_greek_free_tv_title_id(&library_id, "mega", url),
+                library_id: library_id.clone(),
+                channel_id: "mega".to_string(),
+                title: title.to_string(),
+                official_page_url: url.to_string(),
+                poster_image_id: None,
+            },
+        )
+        .await
+        .expect("title");
+    }
+
+    let response = app(state)
+        .oneshot(local(
+            Request::builder()
+                .uri("/api/greek-free-tv/channels?region=GR")
+                .body(Body::empty())
+                .unwrap(),
+        ))
+        .await
+        .unwrap();
+    let rows = json_body(response).await.as_array().unwrap().clone();
+    assert_eq!(rows.len(), 2);
+    assert_eq!(rows[0]["channelId"], "mega");
+    assert_eq!(rows[1]["channelId"], "mega");
+}
+
+#[tokio::test]
+async fn player_selector_config_returns_payload_with_bearer() {
+    let state = test_state_lan().await;
+    let mut service = app(state.clone()).into_service();
+    let phone = pair_phone(&mut service, &state).await;
+    let library_id = "lib-gftv-player-auth".to_string();
+    insert_library(
+        &state.pool,
+        &LibraryRecord {
+            id: library_id.clone(),
+            name: "GR".to_string(),
+            kind: LibraryKind::GreekFreeTv,
+            path: String::new(),
+            hidden: false,
+        },
+    )
+    .await
+    .expect("insert");
+    media_db::replace_greek_free_tv_enabled_channels(
+        &state.pool,
+        &library_id,
+        &["mega", "ertflix"],
+    )
+    .await
+    .expect("channels");
+
+    let response = service
+        .call(lan_peer(
+            Request::builder()
+                .uri("/api/greek-free-tv/player-selector-config")
+                .header(header::AUTHORIZATION, format!("Bearer {}", phone.token))
+                .body(Body::empty())
+                .unwrap(),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    let config = json_body(response).await;
+    assert_eq!(config["version"], 1);
+    assert_eq!(config["channels"]["mega"]["playMode"], "webview");
+    assert_eq!(config["channels"]["ertflix"]["playMode"], "handoff");
 }

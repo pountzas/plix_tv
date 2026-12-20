@@ -11,5 +11,5 @@ CREATE TABLE greek_free_tv_titles (
     title TEXT NOT NULL,
     official_page_url TEXT NOT NULL,
     poster_image_id TEXT,
-    UNIQUE (library_id, channel_id)
+    UNIQUE (library_id, channel_id, official_page_url)
 );

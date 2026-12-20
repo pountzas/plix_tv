@@ -1,6 +1,7 @@
-use sqlx::SqlitePool;
+use std::collections::HashSet;
 
 use media_core::LibraryKind;
+use sqlx::{Sqlite, SqlitePool, Transaction};
 
 use crate::error::DbError;
 
@@ -34,33 +35,52 @@ pub fn normalize_channel_id(channel_id: &str) -> Option<String> {
     }
 }
 
-pub async fn replace_greek_free_tv_enabled_channels(
-    pool: &SqlitePool,
-    library_id: &str,
+pub(crate) fn normalize_channel_id_list(
     channel_ids: impl IntoIterator<Item = impl AsRef<str>>,
-) -> Result<(), DbError> {
+) -> Result<Vec<String>, DbError> {
+    let mut seen = HashSet::new();
     let mut normalized = Vec::new();
     for id in channel_ids {
         let Some(id) = normalize_channel_id(id.as_ref()) else {
             return Err(DbError::InvalidGreekFreeTvChannel(id.as_ref().to_string()));
         };
-        normalized.push(id);
+        if seen.insert(id.clone()) {
+            normalized.push(id);
+        }
     }
+    Ok(normalized)
+}
+
+pub async fn replace_greek_free_tv_enabled_channels(
+    pool: &SqlitePool,
+    library_id: &str,
+    channel_ids: impl IntoIterator<Item = impl AsRef<str>>,
+) -> Result<(), DbError> {
+    let normalized = normalize_channel_id_list(channel_ids)?;
     let mut tx = pool.begin().await?;
+    replace_greek_free_tv_enabled_channels_tx(&mut tx, library_id, &normalized).await?;
+    tx.commit().await?;
+    Ok(())
+}
+
+pub(crate) async fn replace_greek_free_tv_enabled_channels_tx(
+    tx: &mut Transaction<'_, Sqlite>,
+    library_id: &str,
+    normalized: &[String],
+) -> Result<(), DbError> {
     sqlx::query("DELETE FROM greek_free_tv_enabled_channels WHERE library_id = ?")
         .bind(library_id)
-        .execute(&mut *tx)
+        .execute(&mut **tx)
         .await?;
-    for channel_id in &normalized {
+    for channel_id in normalized {
         sqlx::query(
             "INSERT INTO greek_free_tv_enabled_channels (library_id, channel_id) VALUES (?, ?)",
         )
         .bind(library_id)
         .bind(channel_id)
-        .execute(&mut *tx)
+        .execute(&mut **tx)
         .await?;
     }
-    tx.commit().await?;
     Ok(())
 }
 
@@ -93,9 +113,8 @@ pub async fn upsert_greek_free_tv_title(
     sqlx::query(
         "INSERT INTO greek_free_tv_titles (id, library_id, channel_id, title, official_page_url, poster_image_id)
          VALUES (?, ?, ?, ?, ?, ?)
-         ON CONFLICT(library_id, channel_id) DO UPDATE SET
+         ON CONFLICT(library_id, channel_id, official_page_url) DO UPDATE SET
            title = excluded.title,
-           official_page_url = excluded.official_page_url,
            poster_image_id = excluded.poster_image_id",
     )
     .bind(&record.id)

@@ -4,14 +4,8 @@ use axum::Json;
 use media_db::list_greek_free_tv_enabled_channels;
 use serde::{Deserialize, Serialize};
 
-use crate::greek_free_tv::greek_catalog_visible;
+use crate::greek_free_tv::{greek_catalog_visible, RegionQuery};
 use crate::AppState;
-
-#[derive(Debug, Deserialize)]
-pub struct RegionQuery {
-    #[serde(default)]
-    pub region: Option<String>,
-}
 
 #[derive(Debug, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]

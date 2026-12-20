@@ -1,7 +1,8 @@
 use media_core::LibraryKind;
-use sqlx::SqlitePool;
+use sqlx::{Sqlite, SqlitePool, Transaction};
 
 use crate::error::DbError;
+use crate::greek_free_tv::{normalize_channel_id_list, replace_greek_free_tv_enabled_channels_tx};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LibraryRecord {
@@ -62,6 +63,37 @@ pub async fn insert_library(pool: &SqlitePool, rec: &LibraryRecord) -> Result<()
         .bind(hidden_to_db(rec.hidden))
         .execute(pool)
         .await?;
+    Ok(())
+}
+
+async fn insert_library_tx(
+    tx: &mut Transaction<'_, Sqlite>,
+    rec: &LibraryRecord,
+) -> Result<(), DbError> {
+    sqlx::query("INSERT INTO libraries (id, name, kind, path, hidden) VALUES ($1, $2, $3, $4, $5)")
+        .bind(&rec.id)
+        .bind(&rec.name)
+        .bind(kind_to_db(rec.kind))
+        .bind(&rec.path)
+        .bind(hidden_to_db(rec.hidden))
+        .execute(&mut **tx)
+        .await?;
+    Ok(())
+}
+
+/// Inserts a library and optional Greek free TV channel picks in one transaction.
+pub async fn insert_library_with_enabled_channels(
+    pool: &SqlitePool,
+    rec: &LibraryRecord,
+    enabled_channels: Option<Vec<String>>,
+) -> Result<(), DbError> {
+    let mut tx = pool.begin().await?;
+    insert_library_tx(&mut tx, rec).await?;
+    if let Some(channels) = enabled_channels {
+        let normalized = normalize_channel_id_list(channels.iter().map(String::as_str))?;
+        replace_greek_free_tv_enabled_channels_tx(&mut tx, &rec.id, &normalized).await?;
+    }
+    tx.commit().await?;
     Ok(())
 }
 
