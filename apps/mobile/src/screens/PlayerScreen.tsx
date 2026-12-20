@@ -343,6 +343,7 @@ export function PlayerScreen({
     }
     switch (playbackErrorView.kind) {
       case 'file_not_found':
+      case 'parental_blocked':
       case 'unknown':
         onBack()
         break

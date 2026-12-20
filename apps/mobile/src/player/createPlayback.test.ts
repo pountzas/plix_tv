@@ -1,5 +1,6 @@
 import { expect, test } from 'vitest'
 import type { PlaybackSessionRequest, PlaybackSessionResponse, PlixClient } from '../api/types'
+import { PlixHttpError } from '../api/types'
 import { FakePlayer } from './FakePlayer'
 import { PlaybackUnavailableError, startLocalPlayback } from './createPlayback'
 
@@ -48,6 +49,7 @@ function fakeClient(session: PlaybackSessionResponse): {
       return session
     },
     listDevices: async () => [],
+    patchDeviceParentalLimit: async () => undefined,
     getContinueWatching: async () => [],
     deleteDevice: async () => undefined,
     getServerInfo: async () => {
@@ -209,4 +211,28 @@ test('local episode playback posts mediaKind episode', async () => {
   expect(requests).toHaveLength(1)
   expect(requests[0]?.mediaId).toBe('ep-bear-s2e4')
   expect(requests[0]?.mediaKind).toBe('episode')
+})
+
+test('playback session HTTP 404 maps to parental block reason', async () => {
+  const client: PlixClient = {
+    ...fakeClient({
+      mode: 'direct_play',
+      url: '/stream/abc',
+      reason: null,
+    }).client,
+    createPlaybackSession: async () => {
+      throw new PlixHttpError(404)
+    },
+  }
+  const player = new FakePlayer()
+
+  let caught: unknown
+  try {
+    await startLocalPlayback(client, player, 'media1', 'movie', BASE_URL)
+  } catch (error) {
+    caught = error
+  }
+
+  expect(caught).toBeInstanceOf(PlaybackUnavailableError)
+  expect((caught as PlaybackUnavailableError).reason).toBe('device_parental_blocked')
 })

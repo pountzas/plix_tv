@@ -262,7 +262,7 @@ export function createClient(opts: {
         body: JSON.stringify(input),
       })
       if (!response.ok) {
-        throw new Error(`createPlaybackSession failed: ${response.status}`)
+        throw new PlixHttpError(response.status)
       }
       return (await response.json()) as PlaybackSessionResponse
     },
@@ -274,6 +274,28 @@ export function createClient(opts: {
         throw new Error(`listDevices failed: ${response.status}`)
       }
       return (await response.json()) as DeviceDto[]
+    },
+    patchDeviceParentalLimit: async (
+      deviceId: string,
+      maxPegi: number | null,
+    ): Promise<void> => {
+      const response = await fetchFn(
+        joinUrl(
+          opts.baseUrl,
+          `/api/devices/${encodeURIComponent(deviceId)}/parental-limit`,
+        ),
+        {
+          method: 'PATCH',
+          headers: {
+            'content-type': 'application/json',
+            ...authHeaders(),
+          },
+          body: JSON.stringify({ maxPegi }),
+        },
+      )
+      if (!response.ok) {
+        throw new PlixHttpError(response.status)
+      }
     },
     deleteDevice: async (deviceId: string): Promise<void> => {
       const response = await fetchFn(

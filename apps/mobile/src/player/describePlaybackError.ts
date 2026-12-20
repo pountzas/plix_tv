@@ -1,7 +1,9 @@
+// fallow-ignore-next-line unused-type -- consumed by PlayerScreen error handling
 export type PlaybackErrorKind =
   | 'file_not_found'
   | 'unsupported_codec'
   | 'network'
+  | 'parental_blocked'
   | 'unknown'
 
 export type DescribedPlaybackError = {
@@ -50,6 +52,15 @@ export function describePlaybackError(
       title: `Can't reach ${serverName}`,
       body: `Check the PC is on, Plix TV is running in the tray, and you're on the same Wi-Fi`,
       actionLabel: 'Retry',
+    }
+  }
+
+  if (reason === 'device_parental_blocked') {
+    return {
+      kind: 'parental_blocked',
+      title: 'Not available on this device',
+      body: 'This title is above the age limit set for this device.',
+      actionLabel: 'Back to library',
     }
   }
 
