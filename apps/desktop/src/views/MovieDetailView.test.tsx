@@ -31,12 +31,21 @@ const heatDetail: MovieDetailDto = {
   watched: false,
 }
 
+const singleHeatVersion = {
+  id: 'movie-heat',
+  label: '1080p',
+  height: 1080,
+  edition: null,
+  fileName: 'Heat (1995).mkv',
+}
+
 function baseClient(overrides: Partial<PlixClient> = {}): PlixClient {
   return {
     listLibraries: vi.fn(),
     createLibrary: vi.fn(),
     listMovies: vi.fn(),
     getMovie: vi.fn().mockResolvedValue(heatDetail),
+    listMovieVersions: vi.fn().mockResolvedValue([singleHeatVersion]),
     listShows: vi.fn(),
     getShow: vi.fn(),
     listShowEpisodes: vi.fn(),
@@ -111,6 +120,111 @@ describe('MovieDetailView', () => {
       screen.getByText(String.raw`C:\Media\Movies\Heat (1995).mkv`),
     ).toBeTruthy()
     expect(screen.getByText('H.264 · 1920×1080')).toBeTruthy()
+  })
+
+  it('does not show a versions picker when only one file exists', async () => {
+    renderMovieDetail(baseClient())
+
+    expect(await screen.findByRole('heading', { name: 'Heat' })).toBeTruthy()
+    expect(screen.queryByRole('heading', { name: /versions ·/i })).toBeNull()
+  })
+
+  it('plays the chosen version file id when multiple files exist', async () => {
+    const versions = [
+      {
+        id: 'file-2160',
+        label: '2160p',
+        height: 2160,
+        edition: null,
+        fileName: 'Heat (1995) 2160p.mkv',
+      },
+      {
+        id: 'file-1080',
+        label: '1080p',
+        height: 1080,
+        edition: null,
+        fileName: 'Heat (1995) 1080p.mkv',
+      },
+    ]
+    const createPlaybackSession = vi.fn().mockResolvedValue({
+      mode: 'direct_play',
+      url: '/stream/file-1080',
+      reason: null,
+    })
+    const onPlay = vi.fn()
+    renderMovieDetail(
+      baseClient({
+        listMovieVersions: vi.fn().mockResolvedValue(versions),
+        createPlaybackSession,
+      }),
+      onPlay,
+    )
+
+    fireEvent.click(
+      await screen.findByRole('radio', { name: /1080p/i }),
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Play from start' }))
+
+    await waitFor(() => {
+      expect(createPlaybackSession).toHaveBeenCalledWith({
+        mediaId: 'file-1080',
+        mediaKind: 'movie',
+      })
+      expect(onPlay).toHaveBeenCalledWith(
+        'http://127.0.0.1:32400/stream/file-1080',
+        undefined,
+      )
+    })
+  })
+
+  it('resume plays chosen non-default version at saved progressMs', async () => {
+    const versions = [
+      {
+        id: 'file-2160',
+        label: '2160p',
+        height: 2160,
+        edition: null,
+        fileName: 'Heat (1995) 2160p.mkv',
+      },
+      {
+        id: 'file-1080',
+        label: '1080p',
+        height: 1080,
+        edition: null,
+        fileName: 'Heat (1995) 1080p.mkv',
+      },
+    ]
+    const createPlaybackSession = vi.fn().mockResolvedValue({
+      mode: 'direct_play',
+      url: '/stream/file-1080',
+      reason: null,
+    })
+    const onPlay = vi.fn()
+    renderMovieDetail(
+      baseClient({
+        listMovieVersions: vi.fn().mockResolvedValue(versions),
+        createPlaybackSession,
+      }),
+      onPlay,
+    )
+
+    fireEvent.click(
+      await screen.findByRole('radio', { name: /1080p/i }),
+    )
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Resume from 1:45:12' }),
+    )
+
+    await waitFor(() => {
+      expect(createPlaybackSession).toHaveBeenCalledWith({
+        mediaId: 'file-1080',
+        mediaKind: 'movie',
+      })
+      expect(onPlay).toHaveBeenCalledWith(
+        'http://127.0.0.1:32400/stream/file-1080',
+        { positionMs: 6_312_000 },
+      )
+    })
   })
 
   it('resume plays at saved progressMs', async () => {
