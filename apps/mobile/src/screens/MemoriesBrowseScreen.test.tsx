@@ -49,6 +49,7 @@ let memoriesData: MemoryItemDto[] = [photoA, videoA, photoHome]
 function mockClient(): PlixClient {
   return {
     completePairing: vi.fn(),
+    startPairing: vi.fn(),
     listLibraries: vi.fn().mockResolvedValue(memoryLibraries),
     listMovies: vi.fn(),
     getMovie: vi.fn(),

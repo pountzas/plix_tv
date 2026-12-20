@@ -7,6 +7,7 @@ import type {
   MovieDetailDto,
   MovieDto,
   PairingCompleteResponse,
+  PairingStartResponse,
   ServerInfoDto,
   ShowDetailDto,
   WatchProvidersDto,
@@ -65,6 +66,16 @@ export function createClient(opts: {
   }
 
   return {
+    startPairing: async (): Promise<PairingStartResponse> => {
+      const response = await fetchFn(joinUrl(opts.baseUrl, '/api/pairing/start'), {
+        method: 'POST',
+        headers: authHeaders(),
+      })
+      if (!response.ok) {
+        throw new PlixHttpError(response.status)
+      }
+      return (await response.json()) as PairingStartResponse
+    },
     completePairing: async (input): Promise<PairingCompleteResponse> => {
       const url = joinUrl(opts.baseUrl, '/api/pairing/complete')
       const init: RequestInit = {

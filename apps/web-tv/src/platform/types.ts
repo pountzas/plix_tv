@@ -1,3 +1,5 @@
+import type { TvPairListenHost } from './tvPairListenHost'
+
 export type PlatformStorage = {
   getItem: (key: string) => string | null
   setItem: (key: string, value: string) => void
@@ -15,4 +17,5 @@ export type PlixPlatform = {
   registerPlatformKeys: () => void
   exitApp: () => void
   storage: PlatformStorage
+  tvPairListen?: TvPairListenHost
 }

@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
 import {
   ActivityIndicator,
+  Pressable,
   ScrollView,
   StyleSheet,
   Text,
@@ -21,10 +22,11 @@ import { pairedDeviceRows } from './devicesView'
 
 type DevicesScreenProps = {
   onNeedPair: () => void
+  onSetupTv?: () => void
   store?: KeyValueStore
 }
 
-export function DevicesScreen({ onNeedPair, store }: DevicesScreenProps) {
+export function DevicesScreen({ onNeedPair, onSetupTv, store }: DevicesScreenProps) {
   const insets = useSafeAreaInsets()
   const [pairing, setPairing] = useState<StoredPairing | undefined>(undefined)
 
@@ -154,6 +156,15 @@ export function DevicesScreen({ onNeedPair, store }: DevicesScreenProps) {
       <Text style={shared.sectionTitle}>Pair another device</Text>
       <View style={shared.card}>
         <Text style={styles.instructions}>{pairAnotherDeviceInstructions}</Text>
+        {onSetupTv ? (
+          <Pressable
+            accessibilityRole="button"
+            style={styles.setupTvButton}
+            onPress={onSetupTv}
+          >
+            <Text style={styles.setupTvButtonLabel}>Set up a TV</Text>
+          </Pressable>
+        ) : null}
       </View>
     </ScrollView>
   )
@@ -216,5 +227,18 @@ const styles = StyleSheet.create({
     fontFamily: fonts.sans,
     fontSize: typography.size.body,
     color: colors.danger,
+  },
+  setupTvButton: {
+    marginTop: spacing.lg,
+    backgroundColor: colors.accentStrong,
+    borderRadius: radius.md,
+    paddingVertical: spacing.md,
+    alignItems: 'center',
+  },
+  setupTvButtonLabel: {
+    fontFamily: fonts.sans,
+    fontSize: typography.size.body,
+    fontWeight: '600',
+    color: colors.text,
   },
 })

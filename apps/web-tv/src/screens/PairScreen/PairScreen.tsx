@@ -5,6 +5,7 @@ import { mapKeyCode, type RemotePlatform } from '../../keys/remoteKeys'
 import { FocusableTile } from '../../components/FocusableTile'
 import { focusedBoxShadow, plixColors, plixFocus, plixRadius, plixSpacing } from '../../theme/tokens'
 import { PinPad } from './PinPad'
+import { PairQrSvg } from './PairQrSvg'
 import { PAIR_SCREEN_COPY } from './pairScreenCopy'
 import { isPinPadFocusId, pairFocusNodes, type PairFocusId } from './pairScreenFocus'
 
@@ -108,6 +109,9 @@ function focusedInputStyle(focused: boolean): CSSProperties {
 }
 
 type PairScreenProps = {
+  screenMode?: 'qr' | 'manual'
+  qrPayload?: string | null
+  onEnterPinMode?: () => void
   serverAddressInput: string
   onServerAddressInputChange: (value: string) => void
   deviceNameInput: string
@@ -127,6 +131,9 @@ type PairScreenProps = {
 }
 
 export function PairScreen({
+  screenMode = 'manual',
+  qrPayload = null,
+  onEnterPinMode,
   serverAddressInput,
   onServerAddressInputChange,
   deviceNameInput,
@@ -150,6 +157,34 @@ export function PairScreen({
   const focusNodes = useMemo(() => pairFocusNodes(), [])
 
   useEffect(() => {
+    if (screenMode === 'qr' && qrPayload !== null) {
+      const onKeyDown = (event: KeyboardEvent) => {
+        // eslint-disable-next-line @typescript-eslint/no-deprecated -- TV remotes expose keyCode
+        const mapped = mapKeyCode(remotePlatform, event.keyCode)
+        if (!mapped) {
+          return
+        }
+        event.preventDefault()
+        if (mapped.action === 'back') {
+          onBack()
+          return
+        }
+        if (mapped.action === 'enter') {
+          onEnterPinMode?.()
+        }
+      }
+      window.addEventListener('keydown', onKeyDown)
+      return () => {
+        window.removeEventListener('keydown', onKeyDown)
+      }
+    }
+    return undefined
+  }, [onBack, onEnterPinMode, qrPayload, remotePlatform, screenMode])
+
+  useEffect(() => {
+    if (screenMode === 'qr') {
+      return undefined
+    }
     const onKeyDown = (event: KeyboardEvent) => {
       // eslint-disable-next-line @typescript-eslint/no-deprecated -- TV remotes expose keyCode
       const mapped = mapKeyCode(remotePlatform, event.keyCode)
@@ -228,12 +263,39 @@ export function PairScreen({
     onPair,
     onUseGeneratedName,
     remotePlatform,
+    screenMode,
   ])
 
   const pinSlots = Array.from({ length: PIN_LENGTH }, (_, index) => pinDigits[index] ?? '')
 
+  if (screenMode === 'qr' && qrPayload !== null) {
+    return (
+      <div style={columnStyle} data-testid="pair-screen" data-pair-mode="qr">
+        <h1 style={titleStyle}>{PAIR_SCREEN_COPY.qrTitle}</h1>
+        <p style={subtitleStyle}>{PAIR_SCREEN_COPY.qrInstructions}</p>
+        <PairQrSvg payload={qrPayload} />
+        <p style={footnoteStyle}>
+          {busy ? PAIR_SCREEN_COPY.qrWaiting : PAIR_SCREEN_COPY.qrExpiry}
+        </p>
+        <FocusableTile
+          id="enter-pin-mode"
+          label={PAIR_SCREEN_COPY.enterPinButton}
+          focused
+          onActivate={() => {
+            onEnterPinMode?.()
+          }}
+        />
+        {error !== null ? (
+          <p style={errorStyle} role="alert" data-testid="pair-error">
+            {error}
+          </p>
+        ) : null}
+      </div>
+    )
+  }
+
   return (
-    <div style={columnStyle} data-testid="pair-screen">
+    <div style={columnStyle} data-testid="pair-screen" data-pair-mode="manual">
       <h1 style={titleStyle}>{PAIR_SCREEN_COPY.title}</h1>
       <p style={subtitleStyle}>{PAIR_SCREEN_COPY.instructions}</p>
 
@@ -346,9 +408,6 @@ export function PairScreen({
         </p>
       ) : null}
 
-      <div hidden data-testid="pair-qr-hook" aria-hidden="true">
-        {PAIR_SCREEN_COPY.qrHookLabel}
-      </div>
     </div>
   )
 }

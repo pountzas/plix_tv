@@ -146,7 +146,7 @@ pub async fn require_bearer(
     authenticate_bearer_token(state, req, next, &token).await
 }
 
-fn bearer_token_from_request(req: &Request) -> Option<String> {
+pub fn bearer_token_from_request(req: &Request) -> Option<String> {
     let auth = req
         .headers()
         .get(header::AUTHORIZATION)

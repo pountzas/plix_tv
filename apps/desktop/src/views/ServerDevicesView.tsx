@@ -6,12 +6,11 @@ import {
   formatDeviceLastSeen,
   formatHealthLine,
   formatLocalAddress,
-  formatPinExpiry,
   serverSummaryLine,
-  splitPairingPin,
 } from './serverDevicesCopy'
+import { ServerPairingPinSection } from './ServerPairingPinSection'
 
-export type ServerDevicesViewProps = {
+type ServerDevicesViewProps = {
   client: PlixClient
   baseUrl: string
   lanEnabled: boolean
@@ -81,11 +80,6 @@ export function ServerDevicesView({
       : 'Loading server…'
   const localAddress = formatLocalAddress(baseUrl)
   const healthLine = formatHealthLine(healthy)
-  const pinDigits =
-    pairing != null ? splitPairingPin(pairing.pin) : []
-  const pinExpiry =
-    pairing != null ? formatPinExpiry(pairing.expiresAt, effectiveNowMs) : null
-
   return (
     <section className="app-view" aria-label="Server & devices">
       <h1>Server &amp; devices</h1>
@@ -136,35 +130,20 @@ export function ServerDevicesView({
 
       <section className="server-devices-section" aria-label="Pair a phone or TV">
         <h2>Pair a phone or TV</h2>
-        <div className="server-devices-pin">
-          {pinDigits.length > 0 ? (
-            <div className="server-devices-pin-digits" aria-label="Pairing PIN">
-              {pinDigits.map((digit, index) => (
-                <span key={`${digit}-${index}`} className="server-devices-pin-digit">
-                  {digit}
-                </span>
-              ))}
-            </div>
-          ) : (
-            <p className="placeholder-copy">Generate a PIN to pair a device.</p>
-          )}
-          {pinExpiry != null ? (
-            <p className="server-devices-pin-expiry">{pinExpiry}</p>
-          ) : null}
-          <button
-            type="button"
-            className="server-devices-pin-new"
-            disabled={!lanEnabled || startPairingMutation.isPending}
-            onClick={() => {
-              startPairingMutation.mutate()
-            }}
-          >
-            {pairing != null ? 'New PIN' : 'Show PIN'}
-          </button>
-          {startPairingMutation.isError ? (
-            <p role="alert">Failed to start pairing</p>
-          ) : null}
-        </div>
+        <ServerPairingPinSection
+          pin={pairing?.pin ?? ''}
+          expiresAt={pairing?.expiresAt ?? ''}
+          effectiveNowMs={effectiveNowMs}
+          lanEnabled={lanEnabled}
+          lanAddress={lanAddress}
+          showPinDisabled={!lanEnabled}
+          showPinPending={startPairingMutation.isPending}
+          showPinError={startPairingMutation.isError}
+          hasPin={pairing !== null}
+          onShowPin={() => {
+            startPairingMutation.mutate()
+          }}
+        />
       </section>
 
       <section className="server-devices-section" aria-label="Paired devices">

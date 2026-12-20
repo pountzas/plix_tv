@@ -1,10 +1,14 @@
 import type { MediaKindDto } from '../api/types'
+import type { ServerPinFormPatch } from '../pairing/applyServerPinQr'
 
 export type MainTab = 'library' | 'search' | 'devices' | 'settings'
 
+export type QrScanKind = 'tv-setup' | 'server-pin'
+
 export type AppScreen =
   | { name: 'boot' }
-  | { name: 'pair' }
+  | { name: 'pair'; scanPrefill?: ServerPinFormPatch }
+  | { name: 'qrScan'; kind: QrScanKind }
   | { name: 'main'; tab: MainTab }
   | { name: 'showDetail'; showId: string; returnTab: MainTab }
   | { name: 'movieDetail'; movieId: string; title: string; returnTab: MainTab }
@@ -29,6 +33,9 @@ type AppScreenAction =
   | { type: 'pairingLoaded'; paired: boolean }
   | { type: 'selectTab'; tab: MainTab }
   | { type: 'goPair' }
+  | { type: 'goQrScan'; kind: QrScanKind }
+  | { type: 'closeQrScan' }
+  | { type: 'serverPinScanned'; patch: ServerPinFormPatch }
   | { type: 'goLibrary' }
   | {
       type: 'playMedia'
@@ -122,6 +129,18 @@ export function reduceAppScreen(
       return screen
     case 'goPair':
       return { name: 'pair' }
+    case 'goQrScan':
+      return { name: 'qrScan', kind: action.kind }
+    case 'closeQrScan':
+      if (screen.name === 'qrScan') {
+        if (screen.kind === 'tv-setup') {
+          return { name: 'main', tab: 'devices' }
+        }
+        return { name: 'pair' }
+      }
+      return screen
+    case 'serverPinScanned':
+      return { name: 'pair', scanPrefill: action.patch }
     case 'goLibrary':
       return { name: 'main', tab: 'library' }
     case 'playMedia':

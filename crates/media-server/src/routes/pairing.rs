@@ -107,7 +107,16 @@ pub async fn start_pairing(
     req: Request,
 ) -> Result<Json<PairingStartResponse>, StatusCode> {
     if !crate::auth::request_is_trusted_local(&req) {
-        return Err(StatusCode::FORBIDDEN);
+        let Some(token) = crate::auth::bearer_token_from_request(&req) else {
+            return Err(StatusCode::FORBIDDEN);
+        };
+        let token_hash = hash_token(&token);
+        let device = media_db::find_device_by_token_hash(&state.pool, &token_hash)
+            .await
+            .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+        if device.is_none() {
+            return Err(StatusCode::UNAUTHORIZED);
+        }
     }
 
     let pin = new_pairing_pin(now_unix(), PAIRING_TTL_SECS);

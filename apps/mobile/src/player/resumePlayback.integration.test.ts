@@ -10,6 +10,9 @@ function fakeClient(session: PlaybackSessionResponse): PlixClient {
     completePairing: async () => {
       throw new Error('not implemented')
     },
+    startPairing: async () => {
+      throw new Error('not implemented')
+    },
     listLibraries: async () => [],
     listMovies: async () => [],
     getMovie: async () => {

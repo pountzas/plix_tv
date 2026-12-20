@@ -5,6 +5,10 @@
  */
 import { createServer, type IncomingMessage } from 'node:http'
 import { startLanPinnedProxyServer } from '../../web-tv/src/platform/node/lanPinnedProxyServer'
+import {
+  handleTvPairControlRoute,
+  type TvPairControlActive,
+} from './lan-proxy-tv-pair-control'
 
 const CONTROL_HOST = '127.0.0.1'
 const CONTROL_PORT = 37654
@@ -14,6 +18,8 @@ let active: {
   certSha256: string
   proxy: Awaited<ReturnType<typeof startLanPinnedProxyServer>>
 } | null = null
+
+let tvPairActive: TvPairControlActive | null = null
 
 function activeKey(): string | null {
   if (!active) {
@@ -61,6 +67,18 @@ const server = createServer((req, res) => {
         await closeActive()
         res.writeHead(200, { 'Content-Type': 'application/json' })
         res.end(JSON.stringify({ ok: true }))
+        return
+      }
+      if (
+        await handleTvPairControlRoute(req, res, {
+          path,
+          readJsonBody,
+          getActive: () => tvPairActive,
+          setActive: (next) => {
+            tvPairActive = next
+          },
+        })
+      ) {
         return
       }
       if (req.method === 'POST' && path === '/v1/start') {

@@ -4,6 +4,7 @@ import { createLanProxiedOpenMediaWithEnsure } from '../../web-tv/src/platform/l
 import { warmLanProxyIfPaired } from '../../web-tv/src/platform/warmLanProxyIfPaired'
 import type { PlixPlatform, PlatformStorage } from '../../web-tv/src/platform/types'
 import { mapKeyCode } from './keys/index'
+import { createControlPlaneTvPairListenHost } from '../../web-tv/src/platform/controlPlaneTvPairListenHost'
 import { createWebosLanProxyHost } from './lan-proxy-webos-bridge'
 
 type WebOsDeviceInfo =
@@ -127,6 +128,7 @@ function installWebosRemoteHandler(
 }
 
 const webosLanProxyHost = createWebosLanProxyHost()
+const webosTvPairListen = createControlPlaneTvPairListenHost()
 
 export function createWebosPlatform(): PlixPlatform {
   const storage = webStorage()
@@ -150,6 +152,7 @@ export function createWebosPlatform(): PlixPlatform {
       defaultCloseApp()
     },
     storage,
+    tvPairListen: webosTvPairListen,
   }
 }
 

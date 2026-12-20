@@ -70,6 +70,7 @@ function mockClient(overrides?: {
   const episodeList = overrides?.episodeList ?? episodes
   return {
     completePairing: vi.fn(),
+    startPairing: vi.fn(),
     listLibraries: vi.fn(),
     listMovies: vi.fn(),
     getMovie: vi.fn(),
