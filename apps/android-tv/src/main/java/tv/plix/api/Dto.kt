@@ -152,6 +152,8 @@ data class DeviceDto(
     val id: String,
     val name: String,
     val kind: String,
+    val isAdmin: Boolean = false,
+    val maxPegi: Int? = null,
 )
 
 @Serializable
