@@ -34,7 +34,7 @@ test('probeVersionPlaybackModes marks a failed session probe as unavailable', as
   } satisfies Pick<PlixClient, 'createPlaybackSession' | 'deletePlaybackSession'>
 
   const modes = await probeVersionPlaybackModes(
-    client as PlixClient,
+    client as unknown as PlixClient,
     versions,
     'movie',
   )

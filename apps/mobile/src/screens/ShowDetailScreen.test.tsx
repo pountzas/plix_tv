@@ -18,7 +18,10 @@ vi.mock('../player/probeVersionPlaybackModes', () => ({
 
 vi.mock('react-native', async (importOriginal) => {
   const React = await import('react')
-  const actual = await importOriginal('react-native')
+  const actual = await importOriginal()
+  if (typeof actual !== 'object' || actual === null) {
+    throw new Error('react-native mock expected a module object')
+  }
   return {
     ...actual,
     Modal: ({
