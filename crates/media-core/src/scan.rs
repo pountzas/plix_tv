@@ -3,7 +3,10 @@ use std::path::{Path, PathBuf};
 
 use thiserror::Error;
 
-use crate::filename::{parse_media_file_name, LibraryKind, ParsedMediaName};
+use sha2::{Digest, Sha256};
+
+use crate::edition::parse_edition_from_stem;
+use crate::filename::{file_stem, parse_media_file_name, LibraryKind, ParsedMediaName};
 use crate::probe::{Probe, ProbeError, ProbeResult};
 
 /// Library target for a filesystem scan (id + kind + root path).
@@ -54,6 +57,7 @@ pub struct CatalogMediaFile {
     pub path: String,
     pub movie_id: Option<String>,
     pub episode_id: Option<String>,
+    pub edition: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -200,12 +204,14 @@ pub async fn scan_library_with_progress<P: Probe, C: Catalog>(
                     .upsert_movie(&record)
                     .await
                     .map_err(|e| ScanError::Catalog(e.to_string()))?;
+                let edition = parse_edition_from_stem(file_stem(file_name));
                 let media_file = CatalogMediaFile {
-                    id: record.id.clone(),
+                    id: stable_media_file_id(&library.id, &path_str),
                     library_id: library.id.clone(),
                     path: path_str,
                     movie_id: Some(record.id.clone()),
                     episode_id: None,
+                    edition,
                 };
                 catalog
                     .upsert_media_file(&media_file)
@@ -244,12 +250,14 @@ pub async fn scan_library_with_progress<P: Probe, C: Catalog>(
                     .upsert_show_tree(&show, &season, &episode)
                     .await
                     .map_err(|e| ScanError::Catalog(e.to_string()))?;
+                let edition = parse_edition_from_stem(file_stem(file_name));
                 let media_file = CatalogMediaFile {
-                    id: episode.id.clone(),
+                    id: stable_media_file_id(&library.id, &path_str),
                     library_id: library.id.clone(),
                     path: path_str,
                     movie_id: None,
                     episode_id: Some(episode.id.clone()),
+                    edition,
                 };
                 catalog
                     .upsert_media_file(&media_file)
@@ -314,6 +322,22 @@ fn is_video_extension(path: &Path) -> bool {
     path.extension()
         .and_then(|e| e.to_str())
         .is_some_and(|ext| matches!(ext.to_ascii_lowercase().as_str(), "mkv" | "mp4" | "avi"))
+}
+
+/// Stable primary key for a row in `media_files` (library + absolute path).
+#[must_use]
+pub fn stable_media_file_id(library_id: &str, path: &str) -> String {
+    let mut hasher = Sha256::new();
+    hasher.update(library_id.as_bytes());
+    hasher.update([0]);
+    hasher.update(path.as_bytes());
+    let digest = hasher.finalize();
+    let mut hex = String::with_capacity(digest.len() * 2);
+    for byte in digest {
+        use std::fmt::Write;
+        let _ = write!(hex, "{byte:02x}");
+    }
+    format!("file:{hex}")
 }
 
 #[must_use]

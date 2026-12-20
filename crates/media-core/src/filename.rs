@@ -109,7 +109,8 @@ fn segment_is_sxxexx_shaped(part: &str) -> bool {
     idx == len && idx > episode_start
 }
 
-fn file_stem(file_name: &str) -> &str {
+#[must_use]
+pub fn file_stem(file_name: &str) -> &str {
     match file_name.rsplit_once('.') {
         Some((stem, _)) => stem,
         None => file_name,

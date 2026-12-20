@@ -6,7 +6,7 @@ use media_db::{
 use serde::Serialize;
 use sqlx::SqlitePool;
 
-use super::media_path::resolve_media_path;
+use super::media_path::{resolve_media_file_id_for_info, resolve_media_path};
 
 #[derive(Debug, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
@@ -108,6 +108,9 @@ pub async fn media_playback_detail(
     include_absolute_path: bool,
 ) -> Result<MediaPlaybackDetailDto, StatusCode> {
     let abs_path = resolve_media_path(pool, media_id).await?;
+    let file_id = resolve_media_file_id_for_info(pool, media_id, None)
+        .await?
+        .unwrap_or_else(|| media_id.to_string());
     let file_name = abs_path
         .as_deref()
         .map_or_else(String::new, file_name_from_path);
@@ -117,7 +120,7 @@ pub async fn media_playback_detail(
         None
     };
 
-    let info = get_media_info(pool, media_id)
+    let info = get_media_info(pool, &file_id)
         .await
         .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
     let probe_duration = info.as_ref().and_then(|i| u64_from_i64(i.duration_ms));

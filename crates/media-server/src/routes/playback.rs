@@ -10,7 +10,7 @@ use media_core::{
     decide, decide_direct_play, ClientCapabilities, DeviceEvent, DeviceKind, PlaybackMode,
     PlaybackPlan,
 };
-use media_db::{episode_has_visible_media_file, get_device};
+use media_db::{episode_has_visible_media_file, get_device, media_file_exists_visible};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use uuid::Uuid;
@@ -133,10 +133,13 @@ pub async fn create_playback_session(
     }
     match body.media_kind {
         MediaKindDto::Episode => {
-            if !episode_has_visible_media_file(&state.pool, &body.media_id)
+            let episode_ok = episode_has_visible_media_file(&state.pool, &body.media_id)
                 .await
-                .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
-            {
+                .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+            let file_ok = media_file_exists_visible(&state.pool, &body.media_id)
+                .await
+                .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+            if !episode_ok && !file_ok {
                 return Err(StatusCode::NOT_FOUND);
             }
         }
@@ -516,22 +519,26 @@ async fn resolve_playback_plan(
         )),
     };
 
-    let existing_path = match resolve_media_path(&state.pool, media_id).await? {
-        Some(path) => {
-            let exists = tokio::task::spawn_blocking({
-                let path = path.clone();
-                move || Path::new(&path).is_file()
-            })
-            .await
-            .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
-            if exists {
-                Some(path)
-            } else {
-                None
+    let caps_for_path = caps.as_ref();
+    let existing_path =
+        match super::media_path::resolve_media_path_with_caps(&state.pool, media_id, caps_for_path)
+            .await?
+        {
+            Some(path) => {
+                let exists = tokio::task::spawn_blocking({
+                    let path = path.clone();
+                    move || Path::new(&path).is_file()
+                })
+                .await
+                .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+                if exists {
+                    Some(path)
+                } else {
+                    None
+                }
             }
-        }
-        None => None,
-    };
+            None => None,
+        };
 
     let Some(mut caps) = caps else {
         return Ok(decide_direct_play(existing_path.is_some(), media_id));

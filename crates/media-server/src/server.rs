@@ -68,6 +68,9 @@ pub async fn connect_pool(db_path: &Path) -> anyhow::Result<SqlitePool> {
         .run(&pool)
         .await
         .context("run migrations")?;
+    media_db::ensure_media_file_migrations(&pool)
+        .await
+        .context("media file id migration")?;
     Ok(pool)
 }
 

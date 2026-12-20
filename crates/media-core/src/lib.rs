@@ -1,6 +1,7 @@
 //! Media domain library (filename parse, probe, scan, playback).
 
 pub mod capabilities;
+pub mod edition;
 pub mod events;
 pub mod filename;
 pub mod filename_music;
@@ -11,8 +12,10 @@ pub mod pegi;
 pub mod playback;
 pub mod probe;
 pub mod scan;
+pub mod versions;
 
 pub use capabilities::{ClientCapabilities, HwAccel};
+pub use edition::parse_edition_from_stem;
 pub use events::DeviceEvent;
 pub use filename::{
     parse_media_file_name, LibraryKind, ParsedEpisode, ParsedMediaName, ParsedMovie,
@@ -34,7 +37,9 @@ pub use probe::{
     SubtitleStream, VideoStream,
 };
 pub use scan::{
-    scan_library, scan_library_with_progress, stable_episode_id, stable_movie_id, stable_season_id,
-    stable_show_id, Catalog, CatalogEpisode, CatalogError, CatalogMediaFile, CatalogMovie,
-    CatalogSeason, CatalogShow, ScanError, ScanLibrary, ScanSummary,
+    scan_library, scan_library_with_progress, stable_episode_id, stable_media_file_id,
+    stable_movie_id, stable_season_id, stable_show_id, Catalog, CatalogEpisode, CatalogError,
+    CatalogMediaFile, CatalogMovie, CatalogSeason, CatalogShow, ScanError, ScanLibrary,
+    ScanSummary,
 };
+pub use versions::{pick_default_media_file_id, VersionCandidate};

@@ -1231,6 +1231,7 @@ dependencies = [
  "media-db",
  "serde",
  "serde_json",
+ "sha2",
  "sqlx",
  "subtle",
  "tempfile",

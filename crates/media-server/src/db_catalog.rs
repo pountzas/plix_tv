@@ -76,6 +76,7 @@ impl Catalog for DbCatalog<'_> {
                 path: file.path.clone(),
                 movie_id: file.movie_id.clone(),
                 episode_id: file.episode_id.clone(),
+                edition: file.edition.clone(),
             },
         )
         .await

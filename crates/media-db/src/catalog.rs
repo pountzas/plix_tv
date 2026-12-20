@@ -86,22 +86,24 @@ pub struct MediaFileRecord {
     pub path: String,
     pub movie_id: Option<String>,
     pub episode_id: Option<String>,
+    pub edition: Option<String>,
 }
 
 pub async fn upsert_media_file(pool: &SqlitePool, file: &MediaFileRecord) -> Result<(), DbError> {
     sqlx::query(
-        "INSERT INTO media_files (id, library_id, path, movie_id, episode_id) VALUES ($1, $2, $3, $4, $5)
-         ON CONFLICT(id) DO UPDATE SET
-           library_id = excluded.library_id,
-           path = excluded.path,
+        "INSERT INTO media_files (id, library_id, path, movie_id, episode_id, edition)
+         VALUES ($1, $2, $3, $4, $5, $6)
+         ON CONFLICT(library_id, path) DO UPDATE SET
            movie_id = excluded.movie_id,
-           episode_id = excluded.episode_id",
+           episode_id = excluded.episode_id,
+           edition = excluded.edition",
     )
     .bind(&file.id)
     .bind(&file.library_id)
     .bind(&file.path)
     .bind(&file.movie_id)
     .bind(&file.episode_id)
+    .bind(&file.edition)
     .execute(pool)
     .await?;
     Ok(())

@@ -363,6 +363,38 @@ paths:
         '500':
           $ref: '#/components/responses/InternalError'
 
+  /api/movies/{id}/versions:
+    get:
+      operationId: listMovieVersions
+      summary: Alternate media files for a movie
+      description: |
+        Each scanned file for this movie id (different paths/resolutions/editions). `id` is
+        `media_files.id`; pass it to `POST /api/playback/session` to play that file. Omit resolution
+        pickers in this slice — clients use the list after #192+.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Versions sorted by height descending
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/MediaVersionDto'
+        '401':
+          description: Missing or invalid bearer (LAN on)
+        '404':
+          description: Unknown movie id
+        '500':
+          $ref: '#/components/responses/InternalError'
+
   /api/movies/{id}/watch-providers:
     get:
       operationId: getMovieWatchProviders
@@ -749,6 +781,34 @@ paths:
         '500':
           $ref: '#/components/responses/InternalError'
 
+  /api/episodes/{id}/versions:
+    get:
+      operationId: listEpisodeVersions
+      summary: Alternate media files for an episode
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Versions sorted by height descending
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/MediaVersionDto'
+        '401':
+          description: Missing or invalid bearer (LAN on)
+        '404':
+          description: Unknown episode id
+        '500':
+          $ref: '#/components/responses/InternalError'
+
   /api/episodes/{id}/next:
     get:
       operationId: getNextEpisode
@@ -828,7 +888,7 @@ paths:
           required: true
           schema:
             type: string
-          description: media_files.id (Slice 1 uses the same id as catalog movie/episode for the primary file)
+          description: Playable id — `media_files.id`, or a movie/episode id (resolves the default version)
         - name: Range
           in: header
           required: false
@@ -1534,6 +1594,27 @@ components:
           type: integer
           nullable: true
 
+    MediaVersionDto:
+      type: object
+      required: [id, label, fileName]
+      properties:
+        id:
+          type: string
+          description: Stable `media_files.id` for this path
+        label:
+          type: string
+          description: Edition name or resolution label (for example `2160p`)
+        height:
+          type: integer
+          nullable: true
+          description: Max video height from probe, when known
+        edition:
+          type: string
+          nullable: true
+        fileName:
+          type: string
+          description: Basename of the file on disk
+
     SubtitleTrackDto:
       type: object
       required: [index]
@@ -1885,6 +1966,9 @@ components:
       properties:
         mediaId:
           type: string
+          description: |
+            Movie or episode catalog id (plays the default version), or a specific `media_files.id`
+            from `GET /api/movies/{id}/versions` or `GET /api/episodes/{id}/versions`.
         mediaKind:
           $ref: '#/components/schemas/MediaKind'
         targetDeviceId:
