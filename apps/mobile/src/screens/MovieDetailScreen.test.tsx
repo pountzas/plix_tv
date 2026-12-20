@@ -275,22 +275,31 @@ test('MovieDetailScreen picker play passes chosen file id and catalog progress i
   )
   for (let attempt = 0; attempt < 40; attempt += 1) {
     await act(async () => {
-      await Promise.resolve()
+      await new Promise((resolve) => {
+        setTimeout(resolve, 0)
+      })
     })
+    if (JSON.stringify(tree.toJSON()).includes('2160p · 4K HDR10')) {
+      break
+    }
   }
-  const select4k = tree.root.findAllByType(Pressable).find((node) =>
-    node.findAllByType(Text).some((text) => text.props.children === '2160p · 4K HDR10'),
+  const select4k = tree.root.findAllByType(Pressable).find(
+    (node) =>
+      node.props.accessibilityState?.selected !== undefined &&
+      node
+        .findAllByType(Text)
+        .some((text) => text.props.children === '2160p · 4K HDR10'),
   )
   expect(select4k).toBeDefined()
   await act(async () => {
     select4k?.props.onPress()
   })
-  const play4k = tree.root.findAllByType(Pressable).find((node) =>
-    node
-      .findAllByType(Text)
-      .some((text) => text.props.children === 'Play 2160p · 4K HDR10'),
-  )
-  expect(play4k).toBeDefined()
+  const play4kText = tree.root
+    .findAllByType(Text)
+    .find((text) => text.props.children === 'Play 2160p · 4K HDR10')
+  expect(play4kText).toBeDefined()
+  const play4k = play4kText?.parent
+  expect(typeof play4k?.props.onPress).toBe('function')
   await act(async () => {
     play4k?.props.onPress()
   })
