@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   ActivityIndicator,
   Pressable,
@@ -13,6 +13,7 @@ import { createClient } from '../api/client'
 import type {
   EpisodeDto,
   MediaKindDto,
+  MediaVersionDto,
   PlixClient,
   SeasonSummaryDto,
 } from '../api/types'
@@ -35,18 +36,17 @@ import {
   isEpisodePlayable,
   resumeButtonLabel,
 } from './showDetail'
+import { shouldShowVersionPicker } from '../player/mediaVersions'
+import { resolveTitlePlaybackMediaId } from '../player/resolveTitlePlayback'
+import { TitleVersionPickerSheet } from './TitleVersionPickerSheet'
 import { WatchOnRow } from './WatchOnRow'
+import type { TitlePlayHandler } from './useTitleVersions'
 
 type ShowDetailScreenProps = {
   showId: string
   onBack: () => void
   onNeedPair: () => void
-  onPlay: (
-    mediaId: string,
-    mediaKind: MediaKindDto,
-    title: string,
-    startPositionMs?: number,
-  ) => void
+  onPlay: TitlePlayHandler
   onPlayOnTv: (mediaId: string, mediaKind: MediaKindDto) => void
   store?: KeyValueStore
   client?: PlixClient
@@ -64,7 +64,13 @@ export function ShowDetailScreen({
 }: ShowDetailScreenProps) {
   const [pairing, setPairing] = useState<StoredPairing | undefined>(undefined)
   const [selectedSeason, setSelectedSeason] = useState<number | null>(null)
+  const [episodeVersionPick, setEpisodeVersionPick] = useState<{
+    episode: EpisodeDto
+    startPositionMs?: number
+    versions: MediaVersionDto[]
+  } | null>(null)
   const pairingLoadAliveRef = useRef(true)
+  const playRequestAliveRef = useRef(true)
 
   useEffect(() => {
     if (clientOverride !== undefined) {
@@ -88,6 +94,13 @@ export function ShowDetailScreen({
     }
   }, [clientOverride, onNeedPair, store])
 
+  useEffect(() => {
+    playRequestAliveRef.current = true
+    return () => {
+      playRequestAliveRef.current = false
+    }
+  }, [])
+
   const client = useMemo(() => {
     if (clientOverride !== undefined) {
       return clientOverride
@@ -101,6 +114,36 @@ export function ShowDetailScreen({
       certSha256: pairing.certSha256,
     })
   }, [clientOverride, pairing])
+
+  const requestEpisodePlay = useCallback(
+    async (episode: EpisodeDto, startPositionMs?: number) => {
+      if (client === null) {
+        return
+      }
+      let versions: MediaVersionDto[] = []
+      try {
+        versions = await client.listEpisodeVersions(episode.id)
+      } catch {
+        versions = []
+      }
+      if (!playRequestAliveRef.current) {
+        return
+      }
+      if (shouldShowVersionPicker(versions)) {
+        setEpisodeVersionPick({ episode, startPositionMs, versions })
+        return
+      }
+      const playbackMediaId = resolveTitlePlaybackMediaId(episode.id, versions)
+      onPlay(
+        playbackMediaId,
+        'episode',
+        episodeRowTitle(episode),
+        startPositionMs,
+        episode.id,
+      )
+    },
+    [client, onPlay],
+  )
 
   const showQuery = useQuery({
     queryKey: ['show', pairing?.baseUrl, pairing?.token, showId],
@@ -216,12 +259,7 @@ export function ShowDetailScreen({
               style={styles.primaryButton}
               accessibilityRole="button"
               onPress={() => {
-                onPlay(
-                  resumeEpisode.id,
-                  'episode',
-                  episodeRowTitle(resumeEpisode),
-                  resumeEpisode.progressMs,
-                )
+                void requestEpisodePlay(resumeEpisode, resumeEpisode.progressMs)
               }}
             >
               <Text style={styles.primaryButtonText}>
@@ -273,22 +311,37 @@ export function ShowDetailScreen({
           <EpisodeRow
             key={episode.id}
             episode={episode}
-            onPlay={onPlay}
+            onRequestPlay={requestEpisodePlay}
             onPlayOnTv={onPlayOnTv}
           />
         ))}
       </View>
+      {episodeVersionPick !== null && (
+        <TitleVersionPickerSheet
+          visible
+          client={client}
+          mediaKind="episode"
+          titleId={episodeVersionPick.episode.id}
+          titleLabel={episodeRowTitle(episodeVersionPick.episode)}
+          startPositionMs={episodeVersionPick.startPositionMs}
+          initialVersions={episodeVersionPick.versions}
+          onPlay={onPlay}
+          onDismiss={() => {
+            setEpisodeVersionPick(null)
+          }}
+        />
+      )}
     </ScrollView>
   )
 }
 
 function EpisodeRow({
   episode,
-  onPlay,
+  onRequestPlay,
   onPlayOnTv,
 }: {
   episode: EpisodeDto
-  onPlay: ShowDetailScreenProps['onPlay']
+  onRequestPlay: (episode: EpisodeDto, startPositionMs?: number) => void
   onPlayOnTv: ShowDetailScreenProps['onPlayOnTv']
 }) {
   const tag = episodeRowTag(episode)
@@ -342,7 +395,7 @@ function EpisodeRow({
       style={styles.episodeRow}
       accessibilityRole="button"
       onPress={() => {
-        onPlay(episode.id, 'episode', episodeRowTitle(episode))
+        onRequestPlay(episode)
       }}
       onLongPress={() => {
         onPlayOnTv(episode.id, 'episode')

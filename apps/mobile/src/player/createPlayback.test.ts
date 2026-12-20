@@ -25,6 +25,12 @@ function fakeClient(session: PlaybackSessionResponse): {
     getMovie: async () => {
       throw new Error('not implemented')
     },
+    listMovieVersions: async () => {
+      throw new Error('not implemented')
+    },
+    listEpisodeVersions: async () => {
+      throw new Error('not implemented')
+    },
     getMovieWatchProviders: async () => {
       throw new Error('not implemented')
     },

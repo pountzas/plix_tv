@@ -59,6 +59,7 @@ type TvHandoff = {
 
 type PlayerScreenProps = {
   mediaId: string
+  progressMediaId?: string
   mediaKind: MediaKindDto
   title: string
   startPositionMs?: number
@@ -74,6 +75,7 @@ type PlayerScreenProps = {
 
 export function PlayerScreen({
   mediaId,
+  progressMediaId: progressMediaIdProp,
   mediaKind,
   title,
   startPositionMs,
@@ -82,6 +84,7 @@ export function PlayerScreen({
   onPlayOnTvHandoff,
   store,
 }: PlayerScreenProps) {
+  const progressMediaId = progressMediaIdProp ?? mediaId
   const [pairing, setPairing] = useState<StoredPairing | undefined>(undefined)
   const [error, setError] = useState<string | null>(null)
   const [playbackErrorView, setPlaybackErrorView] = useState<DescribedPlaybackError | null>(
@@ -205,7 +208,7 @@ export function PlayerScreen({
     const onPause = wireProgressOnPause({
       client,
       player: mediaPlayer,
-      mediaId,
+      mediaId: progressMediaId,
     })
 
     const playingSubscription = videoPlayer.addListener(
@@ -241,7 +244,7 @@ export function PlayerScreen({
       setPlaybackErrorView(null)
       try {
         const resumePositionMs = await resolveResumePositionMs(
-          mediaId,
+          progressMediaId,
           startPositionMs,
           (id) => client.getProgress(id),
         )
@@ -308,6 +311,7 @@ export function PlayerScreen({
     }
   }, [
     mediaId,
+    progressMediaId,
     mediaKind,
     mediaPlayer,
     pairing,
@@ -433,6 +437,7 @@ export function PlayerScreen({
         const handoff = await castFromPlayerPosition({
           client,
           mediaId,
+          progressMediaId,
           mediaKind,
           positionMs: mediaPlayer.getPositionMs(),
           localSessionId: localSessionRef.current,
@@ -449,7 +454,7 @@ export function PlayerScreen({
         setCastBusy(false)
       }
     })()
-  }, [mediaId, mediaKind, mediaPlayer, onPlayOnTvHandoff, pairing, store])
+  }, [mediaId, progressMediaId, mediaKind, mediaPlayer, onPlayOnTvHandoff, pairing, store])
 
   if (pairing === undefined) {
     return (
