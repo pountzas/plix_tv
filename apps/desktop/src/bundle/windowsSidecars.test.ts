@@ -9,11 +9,10 @@ import { crc32 } from 'node:zlib'
 import { promisify } from 'node:util'
 /* eslint-disable @typescript-eslint/no-dynamic-delete, @typescript-eslint/no-unnecessary-condition -- process.env cleanup in integration tests */
 import { expect, test } from 'vitest'
-import {
-  WINDOWS_FFMPEG_ARCHIVE_ROOT,
-  WINDOWS_SIDECAR_NAMES,
-  windowsSidecarFileNames,
-} from './windowsSidecars'
+import { WINDOWS_SIDECAR_NAMES, windowsSidecarFileNames } from './windowsSidecars'
+
+/** Mirrors `FFMPEG_ROOT` in `scripts/download-windows-sidecars.mjs` (test-only). */
+const FFMPEG_ROOT = 'ffmpeg-N-129944-ge061d2c014-win64-lgpl'
 
 function storedZip(name: string, data: Buffer): Buffer {
   const n = Buffer.from(name)
@@ -185,7 +184,7 @@ const run = promisify(execFile)
 
 test('download script verifies archive and exe sha256 and writes the tauri sidecar names', async () => {
   const script = join(here, '../../scripts/download-windows-sidecars.mjs')
-  const ffmpegRoot = WINDOWS_FFMPEG_ARCHIVE_ROOT
+  const ffmpegRoot = FFMPEG_ROOT
   // Build a minimal zip with both ffmpeg and ffprobe entries.
   const ffmpegBytes = Buffer.from('ffmpeg-bytes')
   const ffprobeBytes = Buffer.from('ffprobe-bytes')
@@ -286,7 +285,7 @@ test('download script fails on ffmpeg archive 404 without staging sidecars', asy
 
 test('download script rejects a wrong exe sha256 without staging sidecars', async () => {
   const script = join(here, '../../scripts/download-windows-sidecars.mjs')
-  const ffmpegRoot = WINDOWS_FFMPEG_ARCHIVE_ROOT
+  const ffmpegRoot = FFMPEG_ROOT
   const ffmpegBytes = Buffer.from('ffmpeg-bytes')
   const ffprobeBytes = Buffer.from('ffprobe-bytes')
   const combinedFfmpegZip = makeTwoEntryZip([

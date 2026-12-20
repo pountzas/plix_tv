@@ -7,6 +7,7 @@ import {
   serverSummaryLine,
 } from './serverDevicesCopy'
 import { ServerPairingPinSection } from './ServerPairingPinSection'
+import { invokeErrorMessage } from '../lib/invokeErrorMessage'
 import { ServerPairedDeviceRow } from './ServerPairedDeviceRow'
 
 type ServerDevicesViewProps = {
@@ -105,6 +106,13 @@ export function ServerDevicesView({
       : 'Loading server…'
   const localAddress = formatLocalAddress(baseUrl)
   const healthLine = formatHealthLine(healthy)
+  const devicePatchError =
+    patchAdminMutation.isError || patchPegiMutation.isError
+      ? invokeErrorMessage(
+          patchAdminMutation.error ?? patchPegiMutation.error,
+          'Could not update device settings',
+        )
+      : null
   return (
     <section className="app-view" aria-label="Server & devices">
       <h1>Server &amp; devices</h1>
@@ -176,6 +184,11 @@ export function ServerDevicesView({
         {devicesQuery.isError ? (
           <p role="alert">Could not load devices</p>
         ) : null}
+        {devicePatchError != null ? (
+          <p className="server-devices-lan-error" role="alert">
+            {devicePatchError}
+          </p>
+        ) : null}
         <ul className="server-devices-list">
           {(devicesQuery.data ?? []).map((device) => (
             <ServerPairedDeviceRow
@@ -196,9 +209,11 @@ export function ServerDevicesView({
                 setRemoveTargetId(null)
               }}
               onPatchAdmin={(deviceId, isAdmin) => {
+                patchPegiMutation.reset()
                 patchAdminMutation.mutate({ deviceId, isAdmin })
               }}
               onPatchPegi={(deviceId, maxPegi) => {
+                patchAdminMutation.reset()
                 patchPegiMutation.mutate({ deviceId, maxPegi })
               }}
             />

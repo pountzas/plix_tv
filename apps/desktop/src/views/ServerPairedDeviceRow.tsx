@@ -82,6 +82,10 @@ export function ServerPairedDeviceRow({
             disabled={adminPatchPending}
             aria-label={`Admin for ${device.name}`}
             onChange={() => {
+              if (confirmingAdmin) {
+                setPendingAdmin(null)
+                return
+              }
               setPendingPegi(null)
               setPendingAdmin({
                 deviceId: device.id,
