@@ -31,6 +31,7 @@ import androidx.tv.material3.Text
 import android.graphics.BitmapFactory
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import tv.plix.api.MediaVersionDto
 import tv.plix.api.MovieDetailDto
 import tv.plix.api.WatchProviderDto
 import tv.plix.watch.WatchHandoffStatus
@@ -59,6 +60,10 @@ fun MovieDetailScreen(
     isGreekOperatorProvider: (String) -> Boolean = { false },
     onWatchProviderSelect: (WatchProviderDto) -> Unit = {},
     onWatchProviderFocus: (WatchProviderDto) -> Unit = {},
+    versions: List<MediaVersionDto> = emptyList(),
+    selectedVersionId: String? = null,
+    defaultVersionId: String? = null,
+    onVersionSelect: (MediaVersionDto) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val primaryAudio = movie.audioTracks.firstOrNull()
@@ -171,6 +176,13 @@ fun MovieDetailScreen(
                     Text(text = "Subtitles · $line", style = MaterialTheme.typography.bodyMedium)
                 }
             }
+            MovieVersionSection(
+                versions = versions,
+                selectedVersionId = selectedVersionId,
+                defaultVersionId = defaultVersionId,
+                onVersionSelect = onVersionSelect,
+                modifier = Modifier.padding(top = PlixDesignTokens.SpaceSm.dp),
+            )
             if (watchProvidersLoading || watchVisibleProviders.isNotEmpty()) {
                 WatchOnRow(
                     visibleProviders = watchVisibleProviders,

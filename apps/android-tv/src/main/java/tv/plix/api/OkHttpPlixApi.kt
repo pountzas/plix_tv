@@ -73,6 +73,17 @@ class OkHttpPlixApi(
             execute(request) { text -> json.decodeFromString(text) }
         }
 
+    override suspend fun listMovieVersions(movieId: String): List<MediaVersionDto> =
+        withContext(Dispatchers.IO) {
+            val request =
+                Request.Builder()
+                    .url(apiUrl("api", "movies", movieId, "versions"))
+                    .get()
+                    .applyAuth()
+                    .build()
+            execute(request) { text -> json.decodeFromString(text) }
+        }
+
     override suspend fun getMovieWatchProviders(
         movieId: String,
         region: String,
