@@ -36,7 +36,7 @@ export function createControlPlaneTvPairListenHost(fetchImpl: FetchLike = fetch)
         secret: options.secret,
         expiresAtMs: options.expiresAtMs,
       })
-      if (start === null || !start.ok) {
+      if (!start?.ok) {
         return null
       }
       let started: { listenUrl?: string }
@@ -65,7 +65,7 @@ export function createControlPlaneTvPairListenHost(fetchImpl: FetchLike = fetch)
         }
         void (async () => {
           const pendingResponse = await getJson(fetchImpl, '/v1/tv-pair/pending')
-          if (pendingResponse === null || !pendingResponse.ok) {
+          if (!pendingResponse?.ok) {
             return
           }
           let pending: { push: TvPairPushBody | null }

@@ -33,7 +33,9 @@ export function useTvQrPairing(options: UseTvQrPairingOptions): TvQrPairingState
   const [error, setError] = useState<string | null>(null)
   const sessionRef = useRef<{ close: () => Promise<void> } | null>(null)
   const onPairedRef = useRef(options.onPaired)
-  onPairedRef.current = options.onPaired
+  useEffect(() => {
+    onPairedRef.current = options.onPaired
+  }, [options.onPaired])
 
   const { platform, tvPairListen: listenHost, deviceName, capabilities } = options
   const qrActive = mode === 'qr' && listenHost !== undefined

@@ -158,12 +158,6 @@ export function PairScreen({
 
   useEffect(() => {
     if (screenMode === 'qr' && qrPayload !== null) {
-      setFocusedId('enter-pin-mode')
-    }
-  }, [qrPayload, screenMode])
-
-  useEffect(() => {
-    if (screenMode === 'qr' && qrPayload !== null) {
       const onKeyDown = (event: KeyboardEvent) => {
         // eslint-disable-next-line @typescript-eslint/no-deprecated -- TV remotes expose keyCode
         const mapped = mapKeyCode(remotePlatform, event.keyCode)
@@ -175,7 +169,7 @@ export function PairScreen({
           onBack()
           return
         }
-        if (mapped.action === 'enter' && focusedId === 'enter-pin-mode') {
+        if (mapped.action === 'enter') {
           onEnterPinMode?.()
         }
       }
@@ -185,7 +179,7 @@ export function PairScreen({
       }
     }
     return undefined
-  }, [focusedId, onBack, onEnterPinMode, qrPayload, remotePlatform, screenMode])
+  }, [onBack, onEnterPinMode, qrPayload, remotePlatform, screenMode])
 
   useEffect(() => {
     if (screenMode === 'qr') {
@@ -286,7 +280,7 @@ export function PairScreen({
         <FocusableTile
           id="enter-pin-mode"
           label={PAIR_SCREEN_COPY.enterPinButton}
-          focused={focusedId === 'enter-pin-mode'}
+          focused
           onActivate={() => {
             onEnterPinMode?.()
           }}
