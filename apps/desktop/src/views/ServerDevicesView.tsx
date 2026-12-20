@@ -2,13 +2,12 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import type { PlixClient } from '../api/types'
 import {
-  deviceKindLabel,
-  formatDeviceLastSeen,
   formatHealthLine,
   formatLocalAddress,
   serverSummaryLine,
 } from './serverDevicesCopy'
 import { ServerPairingPinSection } from './ServerPairingPinSection'
+import { ServerPairedDeviceRow } from './ServerPairedDeviceRow'
 
 type ServerDevicesViewProps = {
   client: PlixClient
@@ -69,6 +68,32 @@ export function ServerDevicesView({
     mutationFn: (deviceId: string) => client.deleteDevice(deviceId),
     onSuccess: async () => {
       setRemoveTargetId(null)
+      await queryClient.invalidateQueries({ queryKey: ['devices', baseUrl] })
+    },
+  })
+
+  const patchAdminMutation = useMutation({
+    mutationFn: ({
+      deviceId,
+      isAdmin,
+    }: {
+      deviceId: string
+      isAdmin: boolean
+    }) => client.patchDeviceAdmin(deviceId, isAdmin),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ['devices', baseUrl] })
+    },
+  })
+
+  const patchPegiMutation = useMutation({
+    mutationFn: ({
+      deviceId,
+      maxPegi,
+    }: {
+      deviceId: string
+      maxPegi: number | null
+    }) => client.patchDeviceParentalLimit(deviceId, maxPegi),
+    onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: ['devices', baseUrl] })
     },
   })
@@ -152,54 +177,32 @@ export function ServerDevicesView({
           <p role="alert">Could not load devices</p>
         ) : null}
         <ul className="server-devices-list">
-          {(devicesQuery.data ?? []).map((device) => {
-            const lastSeen = formatDeviceLastSeen(
-              device.lastSeenAt,
-              effectiveNowMs,
-            )
-            const isConfirming = removeTargetId === device.id
-            return (
-              <li key={device.id} className="server-devices-row">
-                <div className="server-devices-row__main">
-                  <span className="server-devices-row__name">{device.name}</span>
-                  <span className="server-devices-row__meta">
-                    {deviceKindLabel(device.kind)} · Paired · {lastSeen}
-                  </span>
-                </div>
-                {isConfirming ? (
-                  <span className="server-devices-row__confirm">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        deleteDeviceMutation.mutate(device.id)
-                      }}
-                      disabled={deleteDeviceMutation.isPending}
-                    >
-                      Confirm remove
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setRemoveTargetId(null)
-                      }}
-                    >
-                      Cancel
-                    </button>
-                  </span>
-                ) : (
-                  <button
-                    type="button"
-                    className="server-devices-row__remove"
-                    onClick={() => {
-                      setRemoveTargetId(device.id)
-                    }}
-                  >
-                    Remove
-                  </button>
-                )}
-              </li>
-            )
-          })}
+          {(devicesQuery.data ?? []).map((device) => (
+            <ServerPairedDeviceRow
+              key={device.id}
+              device={device}
+              effectiveNowMs={effectiveNowMs}
+              removeConfirming={removeTargetId === device.id}
+              removePending={deleteDeviceMutation.isPending}
+              adminPatchPending={patchAdminMutation.isPending}
+              pegiPatchPending={patchPegiMutation.isPending}
+              onRequestRemove={() => {
+                setRemoveTargetId(device.id)
+              }}
+              onConfirmRemove={() => {
+                deleteDeviceMutation.mutate(device.id)
+              }}
+              onCancelRemove={() => {
+                setRemoveTargetId(null)
+              }}
+              onPatchAdmin={(deviceId, isAdmin) => {
+                patchAdminMutation.mutate({ deviceId, isAdmin })
+              }}
+              onPatchPegi={(deviceId, maxPegi) => {
+                patchPegiMutation.mutate({ deviceId, maxPegi })
+              }}
+            />
+          ))}
         </ul>
         {devicesQuery.data?.length === 0 ? (
           <p className="placeholder-copy">No paired devices yet.</p>
