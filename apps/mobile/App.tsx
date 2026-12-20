@@ -70,6 +70,7 @@ export default function App() {
       mediaKind: MediaKindDto,
       title: string,
       startPositionMs?: number,
+      progressMediaId?: string,
     ) => {
       dispatch({
         type: 'playMedia',
@@ -77,6 +78,7 @@ export default function App() {
         mediaKind,
         title,
         startPositionMs,
+        progressMediaId,
       })
     },
     [],
@@ -252,6 +254,7 @@ export default function App() {
       body = (
         <PlayerScreen
           mediaId={screen.mediaId}
+          progressMediaId={screen.progressMediaId}
           mediaKind={screen.mediaKind}
           title={screen.title}
           startPositionMs={screen.startPositionMs}

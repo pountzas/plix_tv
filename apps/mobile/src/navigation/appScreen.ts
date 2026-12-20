@@ -16,6 +16,7 @@ export type AppScreen =
   | {
       name: 'player'
       mediaId: string
+      progressMediaId?: string
       mediaKind: MediaKindDto
       title: string
       startPositionMs?: number
@@ -40,6 +41,7 @@ type AppScreenAction =
   | {
       type: 'playMedia'
       mediaId: string
+      progressMediaId?: string
       mediaKind: MediaKindDto
       title: string
       startPositionMs?: number
@@ -149,6 +151,9 @@ export function reduceAppScreen(
         mediaId: action.mediaId,
         mediaKind: action.mediaKind,
         title: action.title,
+        ...(action.progressMediaId !== undefined
+          ? { progressMediaId: action.progressMediaId }
+          : {}),
         ...(action.startPositionMs !== undefined
           ? { startPositionMs: action.startPositionMs }
           : {}),

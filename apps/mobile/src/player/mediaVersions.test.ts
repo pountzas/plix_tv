@@ -27,7 +27,7 @@ const versions: MediaVersionDto[] = [
 describe('mediaVersions', () => {
   test('shouldShowVersionPicker is true only for multiple files', () => {
     expect(shouldShowVersionPicker([])).toBe(false)
-    expect(shouldShowVersionPicker([versions[1] ?? versions[0]])).toBe(false)
+    expect(shouldShowVersionPicker(versions.slice(0, 1))).toBe(false)
     expect(shouldShowVersionPicker(versions)).toBe(true)
   })
 
