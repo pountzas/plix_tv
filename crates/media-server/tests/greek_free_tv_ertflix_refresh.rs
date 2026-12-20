@@ -6,6 +6,9 @@
 )]
 
 use std::path::PathBuf;
+use std::sync::Mutex;
+
+static ERTFLIX_FIXTURE_ENV_LOCK: Mutex<()> = Mutex::new(());
 
 use axum::body::Body;
 use axum::http::{header, Request, StatusCode};
@@ -54,14 +57,7 @@ async fn json_body(response: axum::response::Response) -> serde_json::Value {
 
 #[tokio::test]
 async fn refresh_upserts_ertflix_catalog_from_fixture() {
-    // SAFETY: single-threaded test; cleared in guard drop.
-    unsafe {
-        std::env::set_var(
-            "PLIX_ERTFLIX_CATALOG_FIXTURE",
-            ertflix_fixture_path().display().to_string(),
-        );
-    }
-    let _guard = fixture_env_guard();
+    let _env = ertflix_fixture_env();
 
     let pool = migrated_pool().await;
     let library_id = "lib-ertflix-refresh".to_string();
@@ -103,13 +99,7 @@ async fn refresh_upserts_ertflix_catalog_from_fixture() {
 
 #[tokio::test]
 async fn refresh_ertflix_twice_keeps_stable_title_count() {
-    unsafe {
-        std::env::set_var(
-            "PLIX_ERTFLIX_CATALOG_FIXTURE",
-            ertflix_fixture_path().display().to_string(),
-        );
-    }
-    let _guard = fixture_env_guard();
+    let _env = ertflix_fixture_env();
 
     let pool = migrated_pool().await;
     let library_id = "lib-ertflix-dedup".to_string();
@@ -153,13 +143,7 @@ async fn refresh_ertflix_twice_keeps_stable_title_count() {
 
 #[tokio::test]
 async fn scan_ertflix_library_succeeds_with_fixture_catalog() {
-    unsafe {
-        std::env::set_var(
-            "PLIX_ERTFLIX_CATALOG_FIXTURE",
-            ertflix_fixture_path().display().to_string(),
-        );
-    }
-    let _guard = fixture_env_guard();
+    let _env = ertflix_fixture_env();
 
     let state = test_state().await;
     let library_id = "lib-ertflix-scan".to_string();
@@ -235,9 +219,11 @@ async fn player_selector_config_exposes_ertflix_handoff_package() {
     );
 }
 
-struct FixtureEnvGuard;
+struct ErtflixFixtureEnvGuard {
+    _lock: std::sync::MutexGuard<'static, ()>,
+}
 
-impl Drop for FixtureEnvGuard {
+impl Drop for ErtflixFixtureEnvGuard {
     fn drop(&mut self) {
         unsafe {
             std::env::remove_var("PLIX_ERTFLIX_CATALOG_FIXTURE");
@@ -245,8 +231,17 @@ impl Drop for FixtureEnvGuard {
     }
 }
 
-fn fixture_env_guard() -> FixtureEnvGuard {
-    FixtureEnvGuard
+fn ertflix_fixture_env() -> ErtflixFixtureEnvGuard {
+    let lock = ERTFLIX_FIXTURE_ENV_LOCK
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    unsafe {
+        std::env::set_var(
+            "PLIX_ERTFLIX_CATALOG_FIXTURE",
+            ertflix_fixture_path().display().to_string(),
+        );
+    }
+    ErtflixFixtureEnvGuard { _lock: lock }
 }
 
 async fn test_state_lan() -> AppState {

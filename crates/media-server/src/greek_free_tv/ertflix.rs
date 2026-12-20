@@ -74,16 +74,11 @@ mod tests {
     }"#;
 
     #[test]
-    fn fetch_ertflix_catalog_reads_fixture_env() {
+    fn checked_in_fixture_parses_two_entries() {
         let path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
             .join("tests/fixtures/greek_free_tv/ertflix_catalog.json");
-        unsafe {
-            std::env::set_var("PLIX_ERTFLIX_CATALOG_FIXTURE", path.display().to_string());
-        }
-        let rows = fetch_ertflix_catalog().expect("load fixture");
-        unsafe {
-            std::env::remove_var("PLIX_ERTFLIX_CATALOG_FIXTURE");
-        }
+        let bytes = std::fs::read(path).expect("fixture on disk");
+        let rows = parse_fixture_bytes(&bytes).expect("parse");
         assert_eq!(rows.len(), 2);
     }
 
