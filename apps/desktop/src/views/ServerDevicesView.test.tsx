@@ -272,4 +272,152 @@ describe('ServerDevicesView', () => {
     expect(patchDeviceParentalLimit).toHaveBeenCalledWith('kid-16', 16)
     expect(patchDeviceParentalLimit).toHaveBeenCalledWith('kid-12', 12)
   })
+
+  it('revoke_admin_after_confirmation', async () => {
+    const patchDeviceAdmin = vi.fn().mockResolvedValue(undefined)
+    const client = createClient({
+      listDevices: vi.fn().mockResolvedValue([
+        {
+          id: 'adult-a',
+          name: 'Adult A',
+          kind: 'phone',
+          lastSeenAt: Date.parse('2026-10-05T12:00:00Z'),
+          isAdmin: true,
+          maxPegi: null,
+        },
+      ]),
+      patchDeviceAdmin,
+    })
+
+    renderView(client)
+
+    fireEvent.click(await screen.findByLabelText('Admin for Adult A'))
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm admin' }))
+
+    await waitFor(() => {
+      expect(patchDeviceAdmin).toHaveBeenCalledWith('adult-a', false)
+    })
+  })
+
+  it('cancel_admin_confirmation_without_patch', async () => {
+    const patchDeviceAdmin = vi.fn().mockResolvedValue(undefined)
+    const client = createClient({
+      listDevices: vi.fn().mockResolvedValue([
+        {
+          id: 'kid-16',
+          name: 'Kid 16',
+          kind: 'phone',
+          lastSeenAt: Date.parse('2026-10-05T12:00:00Z'),
+          isAdmin: false,
+          maxPegi: 16,
+        },
+      ]),
+      patchDeviceAdmin,
+    })
+
+    renderView(client)
+
+    const adminToggle = await screen.findByLabelText('Admin for Kid 16')
+    fireEvent.click(adminToggle)
+    expect(screen.getByRole('button', { name: 'Confirm admin' })).toBeTruthy()
+
+    fireEvent.click(adminToggle)
+    expect(screen.queryByRole('button', { name: 'Confirm admin' })).toBeNull()
+    expect(patchDeviceAdmin).not.toHaveBeenCalled()
+
+    fireEvent.click(adminToggle)
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    expect(patchDeviceAdmin).not.toHaveBeenCalled()
+  })
+
+  it('cancel_pegi_confirmation_without_patch', async () => {
+    const patchDeviceParentalLimit = vi.fn().mockResolvedValue(undefined)
+    const client = createClient({
+      listDevices: vi.fn().mockResolvedValue([
+        {
+          id: 'kid-12',
+          name: 'Kid 12',
+          kind: 'phone',
+          lastSeenAt: Date.parse('2026-10-05T12:00:00Z'),
+          isAdmin: false,
+          maxPegi: 12,
+        },
+      ]),
+      patchDeviceParentalLimit,
+    })
+
+    renderView(client)
+
+    fireEvent.change(await screen.findByLabelText('PEGI limit for Kid 12'), {
+      target: { value: '16' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    expect(patchDeviceParentalLimit).not.toHaveBeenCalled()
+  })
+
+  it('shows_admin_no_limit_after_grant_admin_refetch', async () => {
+    const patchDeviceAdmin = vi.fn().mockResolvedValue(undefined)
+    const listDevices = vi
+      .fn()
+      .mockResolvedValueOnce([
+        {
+          id: 'kid-16',
+          name: 'Kid 16',
+          kind: 'phone',
+          lastSeenAt: Date.parse('2026-10-05T12:00:00Z'),
+          isAdmin: false,
+          maxPegi: 16,
+        },
+      ])
+      .mockResolvedValueOnce([
+        {
+          id: 'kid-16',
+          name: 'Kid 16',
+          kind: 'phone',
+          lastSeenAt: Date.parse('2026-10-05T12:00:00Z'),
+          isAdmin: true,
+          maxPegi: null,
+        },
+      ])
+    const client = createClient({ listDevices, patchDeviceAdmin })
+
+    renderView(client)
+
+    fireEvent.click(await screen.findByLabelText('Admin for Kid 16'))
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm admin' }))
+
+    await waitFor(() => {
+      expect(patchDeviceAdmin).toHaveBeenCalledWith('kid-16', true)
+    })
+    expect(await screen.findByText('Admin, no limit')).toBeTruthy()
+    expect(screen.queryByLabelText('PEGI limit for Kid 16')).toBeNull()
+  })
+
+  it('shows_alert_when_device_patch_fails', async () => {
+    const patchDeviceAdmin = vi
+      .fn()
+      .mockRejectedValue(new Error('patchDeviceAdmin failed: 500'))
+    const client = createClient({
+      listDevices: vi.fn().mockResolvedValue([
+        {
+          id: 'kid-16',
+          name: 'Kid 16',
+          kind: 'phone',
+          lastSeenAt: Date.parse('2026-10-05T12:00:00Z'),
+          isAdmin: false,
+          maxPegi: 16,
+        },
+      ]),
+      patchDeviceAdmin,
+    })
+
+    renderView(client)
+
+    fireEvent.click(await screen.findByLabelText('Admin for Kid 16'))
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm admin' }))
+
+    expect(
+      await screen.findByText('patchDeviceAdmin failed: 500'),
+    ).toBeTruthy()
+  })
 })
