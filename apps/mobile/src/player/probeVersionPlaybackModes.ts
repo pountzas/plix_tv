@@ -13,13 +13,23 @@ export async function probeVersionPlaybackModes(
 ): Promise<Map<string, PlaybackModeDto>> {
   const modes = new Map<string, PlaybackModeDto>()
   for (const version of versions) {
-    const session = await client.createPlaybackSession(
-      buildPhonePlaybackSessionRequest(version.id, mediaKind, 'android'),
-    )
+    let session
+    try {
+      session = await client.createPlaybackSession(
+        buildPhonePlaybackSessionRequest(version.id, mediaKind, 'android'),
+      )
+    } catch {
+      modes.set(version.id, 'unavailable')
+      continue
+    }
     modes.set(version.id, session.mode)
     const sessionId = session.sessionId
     if (sessionId !== null && sessionId !== undefined && sessionId !== '') {
-      await client.deletePlaybackSession(sessionId).catch(() => undefined)
+      try {
+        await client.deletePlaybackSession(sessionId)
+      } catch {
+        // Best-effort cleanup after probe.
+      }
     }
   }
   return modes

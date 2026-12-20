@@ -437,6 +437,7 @@ export function PlayerScreen({
         const handoff = await castFromPlayerPosition({
           client,
           mediaId,
+          progressMediaId,
           mediaKind,
           positionMs: mediaPlayer.getPositionMs(),
           localSessionId: localSessionRef.current,
@@ -453,7 +454,7 @@ export function PlayerScreen({
         setCastBusy(false)
       }
     })()
-  }, [mediaId, mediaKind, mediaPlayer, onPlayOnTvHandoff, pairing, store])
+  }, [mediaId, progressMediaId, mediaKind, mediaPlayer, onPlayOnTvHandoff, pairing, store])
 
   if (pairing === undefined) {
     return (

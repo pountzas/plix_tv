@@ -13,6 +13,7 @@ import { createClient } from '../api/client'
 import type {
   EpisodeDto,
   MediaKindDto,
+  MediaVersionDto,
   PlixClient,
   SeasonSummaryDto,
 } from '../api/types'
@@ -66,8 +67,10 @@ export function ShowDetailScreen({
   const [episodeVersionPick, setEpisodeVersionPick] = useState<{
     episode: EpisodeDto
     startPositionMs?: number
+    versions: MediaVersionDto[]
   } | null>(null)
   const pairingLoadAliveRef = useRef(true)
+  const playRequestAliveRef = useRef(true)
 
   useEffect(() => {
     if (clientOverride !== undefined) {
@@ -91,6 +94,13 @@ export function ShowDetailScreen({
     }
   }, [clientOverride, onNeedPair, store])
 
+  useEffect(() => {
+    playRequestAliveRef.current = true
+    return () => {
+      playRequestAliveRef.current = false
+    }
+  }, [])
+
   const client = useMemo(() => {
     if (clientOverride !== undefined) {
       return clientOverride
@@ -110,9 +120,17 @@ export function ShowDetailScreen({
       if (client === null) {
         return
       }
-      const versions = await client.listEpisodeVersions(episode.id)
+      let versions: MediaVersionDto[] = []
+      try {
+        versions = await client.listEpisodeVersions(episode.id)
+      } catch {
+        versions = []
+      }
+      if (!playRequestAliveRef.current) {
+        return
+      }
       if (shouldShowVersionPicker(versions)) {
-        setEpisodeVersionPick({ episode, startPositionMs })
+        setEpisodeVersionPick({ episode, startPositionMs, versions })
         return
       }
       const playbackMediaId = resolveTitlePlaybackMediaId(episode.id, versions)
@@ -306,6 +324,7 @@ export function ShowDetailScreen({
           titleId={episodeVersionPick.episode.id}
           titleLabel={episodeRowTitle(episodeVersionPick.episode)}
           startPositionMs={episodeVersionPick.startPositionMs}
+          initialVersions={episodeVersionPick.versions}
           onPlay={onPlay}
           onDismiss={() => {
             setEpisodeVersionPick(null)

@@ -1,5 +1,5 @@
 import { Modal, Pressable, ScrollView, StyleSheet, Text } from 'react-native'
-import type { MediaKindDto, PlixClient } from '../api/types'
+import type { MediaKindDto, MediaVersionDto, PlixClient } from '../api/types'
 import { colors, fonts, radius, spacing, typography } from '../theme/tokens'
 import { TitleVersionPickerSection } from './TitleVersionPickerSection'
 import type { TitlePlayHandler } from './useTitleVersions'
@@ -12,6 +12,7 @@ type TitleVersionPickerSheetProps = {
   titleId: string
   titleLabel: string
   startPositionMs?: number
+  initialVersions?: MediaVersionDto[]
   onPlay: TitlePlayHandler
   onDismiss: () => void
 }
@@ -23,10 +24,11 @@ export function TitleVersionPickerSheet({
   titleId,
   titleLabel,
   startPositionMs,
+  initialVersions,
   onPlay,
   onDismiss,
 }: TitleVersionPickerSheetProps) {
-  const picker = useTitleVersions(client, mediaKind, titleId)
+  const picker = useTitleVersions(client, mediaKind, titleId, initialVersions)
 
   return (
     <Modal visible={visible} animationType="slide" transparent onRequestClose={onDismiss}>

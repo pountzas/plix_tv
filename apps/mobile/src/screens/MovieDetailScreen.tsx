@@ -252,7 +252,11 @@ export function MovieDetailScreen({
           defaultVersionId={titleVersions.defaultVersionId}
           onSelectVersionId={titleVersions.setSelectedVersionId}
           onPlaySelected={() => {
-            titleVersions.playTitle(onPlay, headerTitle, 0)
+            titleVersions.playTitle(
+              onPlay,
+              headerTitle,
+              showResume ? (movie.progressMs ?? undefined) : 0,
+            )
           }}
         />
       ) : null}

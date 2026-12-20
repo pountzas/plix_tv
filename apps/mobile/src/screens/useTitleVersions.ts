@@ -1,6 +1,11 @@
 import { useQuery } from '@tanstack/react-query'
 import { useMemo, useState } from 'react'
-import type { MediaKindDto, PlaybackModeDto, PlixClient } from '../api/types'
+import type {
+  MediaKindDto,
+  MediaVersionDto,
+  PlaybackModeDto,
+  PlixClient,
+} from '../api/types'
 import { pickDefaultVersionId, shouldShowVersionPicker } from '../player/mediaVersions'
 import { probeVersionPlaybackModes } from '../player/probeVersionPlaybackModes'
 import { resolveTitlePlaybackMediaId } from '../player/resolveTitlePlayback'
@@ -19,10 +24,12 @@ export function useTitleVersions(
   client: PlixClient | null,
   mediaKind: Extract<MediaKindDto, 'movie' | 'episode'>,
   titleId: string,
+  initialVersions?: MediaVersionDto[],
 ) {
   const versionsQuery = useQuery({
     queryKey: ['titleVersions', mediaKind, titleId],
-    enabled: client !== null,
+    enabled: client !== null && initialVersions === undefined,
+    initialData: initialVersions,
     queryFn: async () => {
       if (client === null) {
         throw new Error('client not ready')
@@ -33,7 +40,7 @@ export function useTitleVersions(
     },
   })
 
-  const versionList = versionsQuery.data
+  const versionList = initialVersions ?? versionsQuery.data
   const showVersionPicker = shouldShowVersionPicker(versionList ?? [])
   const versionIdsKey = (versionList ?? []).map((version) => version.id).join(',')
 

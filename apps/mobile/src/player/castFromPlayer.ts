@@ -13,6 +13,7 @@ type CastClient = Pick<
 export async function castFromPlayerPosition(input: {
   client: CastClient
   mediaId: string
+  progressMediaId?: string
   mediaKind: MediaKindDto
   positionMs: number
   localSessionId: string | null
@@ -20,7 +21,8 @@ export async function castFromPlayerPosition(input: {
   pausePlayer?: () => void
 }): Promise<{ tvName: string; sessionId: string }> {
   input.pausePlayer?.()
-  await input.client.putProgress(input.mediaId, input.positionMs)
+  const progressMediaId = input.progressMediaId ?? input.mediaId
+  await input.client.putProgress(progressMediaId, input.positionMs)
   const started = await startCast(
     input.client,
     input.mediaId,
