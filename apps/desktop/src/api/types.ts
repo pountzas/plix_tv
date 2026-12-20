@@ -57,6 +57,14 @@ export type MovieDetailDto = MovieDto & {
   watched: boolean
 }
 
+export type MediaVersionDto = {
+  id: string
+  label: string
+  height: number | null
+  edition: string | null
+  fileName: string
+}
+
 export type ShowDto = {
   id: string
   title: string
@@ -208,6 +216,7 @@ export type PlixClient = {
   ) => Promise<LibraryDto>
   listMovies: () => Promise<MovieDto[]>
   getMovie: (movieId: string) => Promise<MovieDetailDto>
+  listMovieVersions: (movieId: string) => Promise<MediaVersionDto[]>
   listShows: () => Promise<ShowDto[]>
   getShow: (showId: string) => Promise<ShowDetailDto>
   listShowEpisodes: (showId: string) => Promise<EpisodeDto[]>
