@@ -121,6 +121,6 @@ mod tests {
     #[test]
     fn deferred_source_returns_empty_catalog() {
         let rows = DeferredErtflixCatalogSource.fetch_catalog().expect("ok");
-        assert!(rows.is_empty());
+        assert_eq!(rows.len(), 0);
     }
 }
