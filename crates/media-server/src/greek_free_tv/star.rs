@@ -76,6 +76,6 @@ mod tests {
             html.to_string(),
         )]));
         let entries = fetch_star_catalog(&fetcher).expect("catalog");
-        assert!(entries.is_empty());
+        assert_eq!(entries, [] as [ChannelCatalogEntry; 0]);
     }
 }
