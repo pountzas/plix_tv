@@ -86,22 +86,24 @@ pub struct MediaFileRecord {
     pub path: String,
     pub movie_id: Option<String>,
     pub episode_id: Option<String>,
+    pub edition: Option<String>,
 }
 
 pub async fn upsert_media_file(pool: &SqlitePool, file: &MediaFileRecord) -> Result<(), DbError> {
     sqlx::query(
-        "INSERT INTO media_files (id, library_id, path, movie_id, episode_id) VALUES ($1, $2, $3, $4, $5)
-         ON CONFLICT(id) DO UPDATE SET
-           library_id = excluded.library_id,
-           path = excluded.path,
+        "INSERT INTO media_files (id, library_id, path, movie_id, episode_id, edition)
+         VALUES ($1, $2, $3, $4, $5, $6)
+         ON CONFLICT(library_id, path) DO UPDATE SET
            movie_id = excluded.movie_id,
-           episode_id = excluded.episode_id",
+           episode_id = excluded.episode_id,
+           edition = excluded.edition",
     )
     .bind(&file.id)
     .bind(&file.library_id)
     .bind(&file.path)
     .bind(&file.movie_id)
     .bind(&file.episode_id)
+    .bind(&file.edition)
     .execute(pool)
     .await?;
     Ok(())
@@ -432,10 +434,11 @@ pub async fn list_episodes_for_show(
 ) -> Result<Vec<ShowEpisodeRecord>, DbError> {
     let rows: Vec<(String, i32, i32, Option<String>, i64)> = sqlx::query_as(
         "SELECT e.id, s.season_number, e.episode_number, e.title,
-                CASE WHEN mf.id IS NULL THEN 1 ELSE 0 END AS missing
+                CASE WHEN EXISTS (
+                  SELECT 1 FROM media_files mf WHERE mf.episode_id = e.id
+                ) THEN 0 ELSE 1 END AS missing
          FROM episodes e
          INNER JOIN seasons s ON s.id = e.season_id
-         LEFT JOIN media_files mf ON mf.episode_id = e.id
          WHERE s.show_id = $1
          ORDER BY s.season_number, e.episode_number",
     )
@@ -482,8 +485,8 @@ pub async fn list_all_show_aggregate_counts(
     let rows: Vec<(String, i64, i64, i64)> = sqlx::query_as(
         "SELECT sh.id,
                 COUNT(DISTINCT se.id) AS season_count,
-                COUNT(mf.episode_id) AS episode_count,
-                COUNT(ep.id) AS expected_episode_count
+                COUNT(DISTINCT mf.episode_id) AS episode_count,
+                COUNT(DISTINCT ep.id) AS expected_episode_count
          FROM shows sh
          INNER JOIN libraries l ON l.id = sh.library_id AND l.hidden = 0
          LEFT JOIN seasons se ON se.show_id = sh.id
@@ -513,8 +516,8 @@ pub async fn list_season_episode_counts_for_show(
 ) -> Result<Vec<SeasonEpisodeCount>, DbError> {
     let rows: Vec<(i32, i64, i64)> = sqlx::query_as(
         "SELECT se.season_number,
-                COUNT(mf.episode_id) AS episode_count,
-                COUNT(ep.id) AS expected_episode_count
+                COUNT(DISTINCT mf.episode_id) AS episode_count,
+                COUNT(DISTINCT ep.id) AS expected_episode_count
          FROM seasons se
          LEFT JOIN episodes ep ON ep.season_id = se.id
          LEFT JOIN media_files mf ON mf.episode_id = ep.id

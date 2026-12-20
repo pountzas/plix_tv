@@ -1,9 +1,10 @@
 #![allow(clippy::expect_used, clippy::unwrap_used, clippy::panic)] // Integration tests use expect/unwrap for fixtures and assertions.
+use media_core::stable_media_file_id;
 use media_core::{parse_music_file_name, DeviceKind, LibraryKind};
 use media_core::{AudioStream, ProbeResult, SubtitleStream, VideoStream};
 use media_db::{
-    delete_device, find_device_by_token_hash, get_album, get_artist_by_name, get_episode,
-    get_media_info, get_movie, get_progress, get_season, get_show, get_track_by_title,
+    delete_device, effective_duration_ms, find_device_by_token_hash, get_album, get_artist_by_name,
+    get_episode, get_media_info, get_movie, get_progress, get_season, get_show, get_track_by_title,
     insert_device, insert_library, list_albums, list_artists, list_continue_watching, list_devices,
     list_libraries, list_tracks, put_progress, replace_streams_for_file, scan_music_library,
     set_movie_tmdb_id_if_null, set_show_tmdb_id_if_null, upsert_media_file, upsert_movie,
@@ -66,6 +67,7 @@ async fn replace_streams_for_file_persists_duration_and_track_rows() {
             path: "/media/movies/Heat (1995).mkv".to_string(),
             movie_id: Some(movie_id.clone()),
             episode_id: None,
+            edition: None,
         },
     )
     .await
@@ -146,6 +148,7 @@ async fn replace_streams_for_file_replaces_rows_on_rescan() {
             path: "/media/movies/Heat (1995).mkv".to_string(),
             movie_id: Some(movie_id.clone()),
             episode_id: None,
+            edition: None,
         },
     )
     .await
@@ -482,6 +485,7 @@ async fn continue_watching_lists_older_in_progress_behind_many_watched() {
             path: "/media/resume.mkv".to_string(),
             movie_id: Some(in_progress_id.clone()),
             episode_id: None,
+            edition: None,
         },
     )
     .await
@@ -513,6 +517,7 @@ async fn continue_watching_lists_older_in_progress_behind_many_watched() {
                 path: format!("/media/{index}.mkv"),
                 movie_id: Some(movie_id.clone()),
                 episode_id: None,
+                edition: None,
             },
         )
         .await
@@ -528,6 +533,79 @@ async fn continue_watching_lists_older_in_progress_behind_many_watched() {
         .expect("list continue watching");
     assert_eq!(items.len(), 1);
     assert_eq!(items[0].media_id, in_progress_id);
+}
+
+#[tokio::test]
+async fn effective_duration_resolves_stable_file_id() {
+    let pool = temp_pool().await;
+    let library = LibraryRecord {
+        id: "lib-dur".to_string(),
+        name: "Movies".to_string(),
+        kind: LibraryKind::Movies,
+        path: "/media/movies".to_string(),
+        hidden: false,
+    };
+    insert_library(&pool, &library)
+        .await
+        .expect("insert library");
+    let movie_id = "movie-duration".to_string();
+    upsert_movie(
+        &pool,
+        &MovieRecord {
+            id: movie_id.clone(),
+            library_id: library.id.clone(),
+            title: "Duration".to_string(),
+            year: None,
+            tmdb_id: None,
+            pegi_age: None,
+        },
+    )
+    .await
+    .expect("movie");
+    let path = "/media/movies/Duration.mkv".to_string();
+    let file_id = stable_media_file_id(&library.id, &path);
+    upsert_media_file(
+        &pool,
+        &MediaFileRecord {
+            id: file_id.clone(),
+            library_id: library.id.clone(),
+            path,
+            movie_id: Some(movie_id.clone()),
+            episode_id: None,
+            edition: None,
+        },
+    )
+    .await
+    .expect("file");
+    sqlx::query("UPDATE media_files SET duration_ms = ? WHERE id = ?")
+        .bind(7_200_000_i64)
+        .bind(&file_id)
+        .execute(&pool)
+        .await
+        .expect("duration");
+
+    let from_file = effective_duration_ms(&pool, &file_id, None)
+        .await
+        .expect("duration for file id");
+    assert_eq!(from_file, Some(7_200_000));
+
+    let from_title = effective_duration_ms(&pool, &movie_id, None)
+        .await
+        .expect("duration for title id");
+    assert_eq!(from_title, Some(7_200_000));
+
+    put_progress(&pool, &file_id, 1_000, None)
+        .await
+        .expect("progress");
+    let items = list_continue_watching(&pool, 10, None)
+        .await
+        .expect("continue watching");
+    assert!(
+        items
+            .iter()
+            .any(|row| row.media_id == file_id && row.duration_ms == Some(7_200_000)),
+        "continue watching should pick up file duration for stable file id"
+    );
 }
 
 #[tokio::test]

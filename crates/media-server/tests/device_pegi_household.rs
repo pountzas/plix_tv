@@ -184,6 +184,7 @@ async fn seed_rated_movies(state: &AppState) -> (String, String, String, String)
                 path: path.into(),
                 movie_id: Some(id.into()),
                 episode_id: None,
+                edition: None,
             },
         )
         .await
@@ -348,4 +349,43 @@ async fn four_phone_household_pegi_enforcement() {
     let cleared = movie_ids_for_token(&mut service, &kid16.token).await;
     assert!(cleared.contains(&id18));
     assert!(cleared.contains(&id_unrated));
+}
+
+#[tokio::test]
+async fn movie_versions_respects_pegi_limit() {
+    let state = test_state_lan().await;
+    let (id18, _id16, id12, _) = seed_rated_movies(&state).await;
+    let mut service = app(state.clone()).into_service();
+    let kid12 = pair_phone(&mut service, &state, "Kid versions").await;
+    let set12 = service
+        .call(local_patch(
+            &format!("/api/devices/{}/parental-limit", kid12.id),
+            r#"{"maxPegi":12}"#,
+        ))
+        .await
+        .unwrap();
+    assert_eq!(set12.status(), StatusCode::NO_CONTENT);
+    let _ = set12.into_body().collect().await;
+
+    let allowed = service
+        .call(bearer(
+            "GET",
+            &format!("/api/movies/{id12}/versions"),
+            &kid12.token,
+            None,
+        ))
+        .await
+        .unwrap();
+    assert_eq!(allowed.status(), StatusCode::OK);
+
+    let blocked = service
+        .call(bearer(
+            "GET",
+            &format!("/api/movies/{id18}/versions"),
+            &kid12.token,
+            None,
+        ))
+        .await
+        .unwrap();
+    assert_eq!(blocked.status(), StatusCode::NOT_FOUND);
 }

@@ -18,8 +18,8 @@ use http_body_util::BodyExt;
 use std::sync::Arc;
 
 use media_core::{
-    encode_path_segment, stable_movie_id, AudioStream, FakeProbe, LibraryKind, ProbeResult,
-    SubtitleStream, VideoStream,
+    encode_path_segment, stable_media_file_id, stable_movie_id, AudioStream, FakeProbe,
+    LibraryKind, ProbeResult, SubtitleStream, VideoStream,
 };
 use media_db::{get_media_info, insert_library, LibraryRecord};
 use media_server::{app, AppState};
@@ -116,6 +116,13 @@ async fn post_scan_upserts_movies_and_media_files_for_playback() {
     assert_eq!(movies[0]["id"], movie_id);
     assert!(movies[0]["posterUrl"].is_null());
 
+    let file_id: String =
+        sqlx::query_scalar("SELECT id FROM media_files WHERE movie_id = ? LIMIT 1")
+            .bind(&movie_id)
+            .fetch_one(&state.pool)
+            .await
+            .expect("scanned media file");
+
     let session_response = app(state)
         .oneshot(local(
             Request::builder()
@@ -142,7 +149,8 @@ async fn post_scan_upserts_movies_and_media_files_for_playback() {
     assert_eq!(session["mode"], "direct_play");
     assert_eq!(
         session["url"],
-        format!("/stream/{}", encode_path_segment(&movie_id))
+        format!("/stream/{}", encode_path_segment(&file_id)),
+        "playback should stream the resolved media_files.id, not the title id"
     );
 }
 
@@ -196,8 +204,9 @@ async fn post_scan_persists_duration_and_stream_rows() {
         .unwrap();
     assert_eq!(scan_response.status(), StatusCode::OK);
 
-    let movie_id = stable_movie_id(&library_id, "Heat", Some(1995));
-    let info = get_media_info(&state.pool, &movie_id)
+    let heat_path = movies_fixture_path().join("Heat (1995).mkv");
+    let file_id = stable_media_file_id(&library_id, &heat_path.to_string_lossy());
+    let info = get_media_info(&state.pool, &file_id)
         .await
         .expect("get media info")
         .expect("media info");

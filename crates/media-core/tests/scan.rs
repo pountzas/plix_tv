@@ -2,14 +2,15 @@
 use std::path::PathBuf;
 
 use media_core::{
-    scan_library, stable_episode_id, stable_movie_id, stable_season_id, stable_show_id,
-    AudioStream, Catalog, CatalogEpisode, CatalogError, CatalogMediaFile, CatalogMovie,
-    CatalogSeason, CatalogShow, FakeProbe, LibraryKind, Probe, ProbeError, ProbeResult,
-    ScanLibrary, SubtitleStream, VideoStream,
+    scan_library, stable_episode_id, stable_media_file_id, stable_movie_id, stable_season_id,
+    stable_show_id, AudioStream, Catalog, CatalogEpisode, CatalogError, CatalogMediaFile,
+    CatalogMovie, CatalogSeason, CatalogShow, FakeProbe, LibraryKind, Probe, ProbeError,
+    ProbeResult, ScanLibrary, SubtitleStream, VideoStream,
 };
 use media_db::{
-    get_episode, get_media_info, get_movie, get_season, get_show, insert_library, EpisodeRecord,
-    LibraryRecord, MovieRecord, SeasonRecord, ShowRecord,
+    get_episode, get_media_info, get_movie, get_season, get_show, insert_library,
+    list_movie_media_file_versions, EpisodeRecord, LibraryRecord, MovieRecord, SeasonRecord,
+    ShowRecord,
 };
 use sqlx::sqlite::{SqliteConnectOptions, SqlitePool};
 use std::path::Path;
@@ -97,6 +98,7 @@ impl Catalog for DbCatalog<'_> {
                 path: file.path.clone(),
                 movie_id: file.movie_id.clone(),
                 episode_id: file.episode_id.clone(),
+                edition: file.edition.clone(),
             },
         )
         .await
@@ -174,6 +176,7 @@ async fn scan_movies_library_upserts_heat() {
     assert_eq!(summary.movies_upserted, 1);
     let movie_id = stable_movie_id(&library.id, "Heat", Some(1995));
     let got = get_movie(&pool, &movie_id).await.expect("get movie");
+    let library_id = library.id.clone();
     assert_eq!(
         got,
         Some(MovieRecord {
@@ -186,8 +189,10 @@ async fn scan_movies_library_upserts_heat() {
         })
     );
 
+    let heat_path = movies_path.join("Heat (1995).mkv");
+    let file_id = stable_media_file_id(&library_id, &heat_path.to_string_lossy());
     let file_path: String = sqlx::query_scalar("SELECT path FROM media_files WHERE id = ?")
-        .bind(&movie_id)
+        .bind(&file_id)
         .fetch_one(&pool)
         .await
         .expect("media_files row");
@@ -196,7 +201,7 @@ async fn scan_movies_library_upserts_heat() {
         "unexpected path: {file_path}"
     );
 
-    let info = get_media_info(&pool, &movie_id)
+    let info = get_media_info(&pool, &file_id)
         .await
         .expect("get media info")
         .expect("media info");
@@ -278,8 +283,9 @@ async fn scan_still_lists_movie_when_probe_fails() {
         .await
         .expect("scan must not fail when probe fails");
 
-    let movie_id = stable_movie_id(&library.id, "Heat", Some(1995));
-    let info = get_media_info(&pool, &movie_id)
+    let heat_path = movies_path.join("Heat (1995).mkv");
+    let file_id = stable_media_file_id(&library.id, &heat_path.to_string_lossy());
+    let info = get_media_info(&pool, &file_id)
         .await
         .expect("get media info")
         .expect("media info");
@@ -344,4 +350,45 @@ async fn scan_tv_library_upserts_the_bear_s02e04() {
             title: None,
         })
     );
+}
+
+#[tokio::test]
+async fn scan_two_movie_files_same_title_keeps_both_rows() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let movies_path = dir.path().to_path_buf();
+    let path_1080 = movies_path.join("Heat (1995) 1080p.mkv");
+    let path_2160 = movies_path.join("Heat (1995) 2160p.mkv");
+    std::fs::write(&path_1080, b"v1").expect("write");
+    std::fs::write(&path_2160, b"v2").expect("write");
+
+    let pool = temp_pool().await;
+    let library = LibraryRecord {
+        id: "lib-dual".to_string(),
+        name: "Movies".to_string(),
+        kind: LibraryKind::Movies,
+        path: movies_path.to_string_lossy().into_owned(),
+        hidden: false,
+    };
+    insert_library(&pool, &library)
+        .await
+        .expect("insert library");
+
+    let catalog = DbCatalog { pool: &pool };
+    let scan_lib = ScanLibrary {
+        id: library.id.clone(),
+        kind: library.kind,
+        path: library.path.clone(),
+    };
+    let summary = scan_library(&catalog, &scan_lib, &heat_probe())
+        .await
+        .expect("scan");
+    assert_eq!(summary.movies_upserted, 2);
+
+    let movie_id = stable_movie_id(&library.id, "Heat", Some(1995));
+    let versions = list_movie_media_file_versions(&pool, &movie_id)
+        .await
+        .expect("versions");
+    assert_eq!(versions.len(), 2);
+    assert_ne!(versions[0].id, movie_id);
+    assert_ne!(versions[1].id, movie_id);
 }

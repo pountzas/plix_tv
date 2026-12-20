@@ -7,7 +7,7 @@ use tower_http::cors::{AllowOrigin, Any, CorsLayer, ExposeHeaders};
 use crate::auth;
 use crate::routes::{
     catalog, episodes, events, health, images, libraries, media_access, memories, music, pairing,
-    playback, progress, scan, server, shows, stream, thumbnails, transcode, updates,
+    playback, progress, scan, server, shows, stream, thumbnails, transcode, updates, versions,
     watch_providers,
 };
 use crate::AppState;
@@ -110,6 +110,10 @@ pub fn app(state: AppState) -> Router {
         .route("/api/movies", get(catalog::list_movies_handler))
         .route("/api/movies/{id}", get(catalog::get_movie_detail_handler))
         .route(
+            "/api/movies/{id}/versions",
+            get(versions::list_movie_versions_handler),
+        )
+        .route(
             "/api/movies/{id}/watch-providers",
             get(watch_providers::get_movie_watch_providers_handler),
         )
@@ -156,6 +160,10 @@ pub fn app(state: AppState) -> Router {
             get(progress::list_continue_watching_handler),
         )
         .route("/api/episodes/{id}", get(shows::get_episode_detail_handler))
+        .route(
+            "/api/episodes/{id}/versions",
+            get(versions::list_episode_versions_handler),
+        )
         .route(
             "/api/episodes/{id}/next",
             get(episodes::get_next_episode_handler),

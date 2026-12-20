@@ -194,6 +194,7 @@ async fn seed_visible_and_hidden_movies(state: &AppState) -> (String, String, St
             path: "/media/visible/film.mkv".to_string(),
             movie_id: Some(visible_movie_id.clone()),
             episode_id: None,
+            edition: None,
         },
     )
     .await
@@ -206,6 +207,7 @@ async fn seed_visible_and_hidden_movies(state: &AppState) -> (String, String, St
             path: "/media/hidden/film.mkv".to_string(),
             movie_id: Some(hidden_movie_id.clone()),
             episode_id: None,
+            edition: None,
         },
     )
     .await
@@ -494,6 +496,7 @@ async fn hidden_tv_music_and_memories_absent_from_catalog() {
             path: "/media/tv/ep.mkv".to_string(),
             movie_id: None,
             episode_id: Some(episode.id.clone()),
+            edition: None,
         },
     )
     .await

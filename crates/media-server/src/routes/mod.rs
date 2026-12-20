@@ -23,4 +23,5 @@ pub mod stream;
 pub mod thumbnails;
 pub mod transcode;
 pub mod updates;
+pub mod versions;
 pub mod watch_providers;
