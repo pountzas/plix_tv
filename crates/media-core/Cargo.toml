@@ -18,7 +18,7 @@ subtle = "2.6.1"
 sha2 = "0.11.0"
 thiserror = "2.0.20"
 log = "0.4"
-imagesize = "0.14.0"
+imagesize = "0.15.0"
 kamadak-exif = "0.6.1"
 time = { version = "0.3.37", features = ["formatting", "parsing"] }
 
