@@ -78,6 +78,14 @@ paths:
       summary: List configured libraries
       security:
         - bearerAuth: []
+      parameters:
+        - name: region
+          in: query
+          required: false
+          description: ISO 3166-1 alpha-2 watch region; omitted defaults to GR. Non-GR hides Greek free TV libraries.
+          schema:
+            type: string
+            default: GR
       responses:
         '200':
           description: Libraries
@@ -309,6 +317,52 @@ paths:
                 type: array
                 items:
                   $ref: '#/components/schemas/MemoryItemDto'
+        '401':
+          description: Missing or invalid bearer (LAN on)
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /api/greek-free-tv/channels:
+    get:
+      operationId: listGreekFreeTvChannels
+      summary: Greek free TV channel catalog (official page URLs, not local files)
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: region
+          in: query
+          required: false
+          description: ISO 3166-1 alpha-2 watch region; omitted defaults to GR.
+          schema:
+            type: string
+            default: GR
+      responses:
+        '200':
+          description: Channel titles for visible regions (empty outside GR)
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/GreekFreeTvChannelDto'
+        '401':
+          description: Missing or invalid bearer (LAN on)
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /api/greek-free-tv/player-selector-config:
+    get:
+      operationId: getGreekFreeTvPlayerSelectorConfig
+      summary: Per-channel player selector skeleton (versioned JSON)
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Player selector entries for enabled channels
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GreekFreeTvPlayerSelectorConfigDto'
         '401':
           description: Missing or invalid bearer (LAN on)
         '500':
@@ -1392,7 +1446,7 @@ components:
 
     LibraryKind:
       type: string
-      enum: [movies, tv, music, memories]
+      enum: [movies, tv, music, memories, greekFreeTv]
 
     PatchLibraryRequest:
       type: object
@@ -1416,6 +1470,11 @@ components:
           type: string
         hidden:
           type: boolean
+        enabledChannels:
+          type: array
+          items:
+            type: string
+          description: Present for Greek free TV libraries; selected broadcaster ids.
         lastScan:
           $ref: '#/components/schemas/LastScanDto'
 
@@ -1463,7 +1522,7 @@ components:
 
     CreateLibraryRequest:
       type: object
-      required: [name, kind, path]
+      required: [name, kind]
       properties:
         name:
           type: string
@@ -1471,6 +1530,48 @@ components:
           $ref: '#/components/schemas/LibraryKind'
         path:
           type: string
+          description: Required for folder libraries (movies, tv, music, memories).
+        enabledChannels:
+          type: array
+          items:
+            type: string
+          description: Required for `greekFreeTv`; broadcaster ids (mega, open, alpha, star, skai, ant1, ertflix).
+
+    GreekFreeTvChannelDto:
+      type: object
+      required: [id, libraryId, channelId, title, officialPageUrl]
+      properties:
+        id:
+          type: string
+        libraryId:
+          type: string
+        channelId:
+          type: string
+        title:
+          type: string
+        officialPageUrl:
+          type: string
+          format: uri
+        posterImageId:
+          type: string
+
+    GreekFreeTvPlayerSelectorConfigDto:
+      type: object
+      required: [version, channels]
+      properties:
+        version:
+          type: integer
+        channels:
+          type: object
+          additionalProperties:
+            $ref: '#/components/schemas/GreekFreeTvPlayerSelectorChannelDto'
+
+    GreekFreeTvPlayerSelectorChannelDto:
+      type: object
+      properties:
+        playMode:
+          type: string
+          enum: [webview, handoff]
 
     ScanSummaryDto:
       type: object

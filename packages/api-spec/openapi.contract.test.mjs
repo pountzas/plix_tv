@@ -25,6 +25,8 @@ const REQUIRED_PATHS = new Set([
   '/api/music/albums',
   '/api/music/tracks',
   '/api/memories',
+  '/api/greek-free-tv/channels',
+  '/api/greek-free-tv/player-selector-config',
   '/api/playback/session',
   '/api/playback/session/{sessionId}',
   '/api/playback/{sessionId}/command',
@@ -59,6 +61,9 @@ const REQUIRED_SCHEMAS = new Set([
   'MemoryItemDto',
   'MemoryMediaKind',
   'CreateLibraryRequest',
+  'GreekFreeTvChannelDto',
+  'GreekFreeTvPlayerSelectorConfigDto',
+  'GreekFreeTvPlayerSelectorChannelDto',
   'PatchLibraryRequest',
   'ScanSummaryDto',
   'LastScanDto',
@@ -178,6 +183,7 @@ test('openapi documents Slice 1–3 routes with shared DTO schemas', () => {
   ])
 
   assert.deepEqual(schemas.LibraryKind?.enum?.sort(), [
+    'greekFreeTv',
     'memories',
     'movies',
     'music',

@@ -19,6 +19,20 @@ pub struct ServerConfig {
     pub updates_dir: Option<PathBuf>,
     /// Sqlite path used to locate TLS material when `lan_tls_dir` is unset.
     pub db_path: Option<PathBuf>,
+    /// Periodic refresh interval for Greek free TV libraries (`0` disables the job).
+    pub greek_free_tv_refresh_secs: u64,
+}
+
+pub const DEFAULT_GREEK_FREE_TV_REFRESH_SECS: u64 = 21_600;
+
+/// Parses `PLIX_GREEK_FREE_TV_REFRESH_SECS`. `0` disables periodic refresh; invalid values default.
+#[must_use]
+pub fn parse_greek_free_tv_refresh_secs(value: Option<&str>) -> u64 {
+    let Some(raw) = value.map(str::trim).filter(|v| !v.is_empty()) else {
+        return DEFAULT_GREEK_FREE_TV_REFRESH_SECS;
+    };
+    raw.parse::<u64>()
+        .unwrap_or(DEFAULT_GREEK_FREE_TV_REFRESH_SECS)
 }
 
 /// Posters live beside the sqlite file: `.../media.db` → `.../posters`.
@@ -111,6 +125,7 @@ impl ServerConfig {
             lan_tls_dir: None,
             updates_dir: None,
             db_path: None,
+            greek_free_tv_refresh_secs: 0,
         }
     }
 
@@ -127,6 +142,7 @@ impl ServerConfig {
             lan_tls_dir: None,
             updates_dir: None,
             db_path: None,
+            greek_free_tv_refresh_secs: 0,
         }
     }
 }
@@ -135,7 +151,9 @@ impl ServerConfig {
 mod tests {
     use std::path::{Path, PathBuf};
 
-    use super::poster_dir_for;
+    use super::{
+        parse_greek_free_tv_refresh_secs, poster_dir_for, DEFAULT_GREEK_FREE_TV_REFRESH_SECS,
+    };
 
     #[test]
     fn poster_dir_sits_beside_the_database() {
@@ -145,6 +163,16 @@ mod tests {
             poster_dir_for(Path::new("media.db")),
             PathBuf::from("posters")
         );
+    }
+
+    #[test]
+    fn greek_free_tv_refresh_secs_defaults_to_six_hours() {
+        assert_eq!(
+            parse_greek_free_tv_refresh_secs(None),
+            DEFAULT_GREEK_FREE_TV_REFRESH_SECS
+        );
+        assert_eq!(parse_greek_free_tv_refresh_secs(Some("0")), 0);
+        assert_eq!(parse_greek_free_tv_refresh_secs(Some("120")), 120);
     }
 
     #[test]

@@ -6,6 +6,7 @@ use hyper_util::service::TowerToHyperService;
 use sqlx::sqlite::{SqliteConnectOptions, SqlitePool};
 use std::net::{IpAddr, SocketAddr};
 use std::path::Path;
+use std::time::Duration;
 use tokio::net::TcpListener;
 use tokio::task::JoinHandle;
 use tower::Service;
@@ -127,6 +128,12 @@ pub async fn serve_with(
         }
 
         let state = AppState::from_config_with_tls(pool, &cfg, Some(tls.cert_sha256_hex.clone()));
+        if cfg.greek_free_tv_refresh_secs > 0 {
+            crate::greek_free_tv::spawn_periodic_refresh(
+                state.clone(),
+                Duration::from_secs(cfg.greek_free_tv_refresh_secs),
+            );
+        }
         let router = app(state);
 
         let http_handle = spawn_axum_http(loopback_listener, router.clone());
@@ -156,6 +163,12 @@ pub async fn serve_with(
         }
 
         let state = AppState::from_config(pool, &cfg);
+        if cfg.greek_free_tv_refresh_secs > 0 {
+            crate::greek_free_tv::spawn_periodic_refresh(
+                state.clone(),
+                Duration::from_secs(cfg.greek_free_tv_refresh_secs),
+            );
+        }
         axum::serve(
             listener,
             app(state).into_make_service_with_connect_info::<SocketAddr>(),

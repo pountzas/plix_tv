@@ -5,6 +5,7 @@ pub mod edition;
 pub mod events;
 pub mod filename;
 pub mod filename_music;
+pub mod greek_free_tv;
 pub mod memories;
 pub mod metadata;
 pub mod pairing;
@@ -21,6 +22,7 @@ pub use filename::{
     parse_media_file_name, LibraryKind, ParsedEpisode, ParsedMediaName, ParsedMovie,
 };
 pub use filename_music::{parse_music_file_name, ParsedTrack};
+pub use greek_free_tv::stable_greek_free_tv_title_id;
 pub use memories::{
     scan_memories_library, stable_memory_item_id, MemoriesScanError, MemoriesScanSummary,
     MemoryCatalog, MemoryItemUpsert, MemoryMediaKind,

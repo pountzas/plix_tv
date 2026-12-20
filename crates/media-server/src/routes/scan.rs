@@ -241,6 +241,7 @@ pub async fn scan_library_handler(
     }
 }
 
+#[allow(clippy::too_many_lines)] // One scan function branches per library kind (music, greek TV, memories, folder).
 async fn run_library_scan(
     state: AppState,
     library: LibraryRecord,
@@ -263,6 +264,24 @@ async fn run_library_scan(
             movies_upserted: 0,
             episodes_upserted: 0,
             tracks_upserted: tracks,
+        })
+    } else if library.kind == LibraryKind::GreekFreeTv {
+        let pool = state.pool.clone();
+        let provider = crate::greek_free_tv::StubGreekFreeTvProvider;
+        registry.set_progress(&library_id, 0, 1);
+        let upserted =
+            crate::greek_free_tv::refresh_greek_free_tv_library(&pool, &library.id, &provider)
+                .await
+                .map_err(|err| {
+                    guard.registry().record_error(&library_id, err.to_string());
+                    StatusCode::INTERNAL_SERVER_ERROR
+                })?;
+        registry.set_progress(&library_id, 1, 1);
+        Ok(ScanSummaryDto {
+            files_seen: upserted,
+            movies_upserted: 0,
+            episodes_upserted: 0,
+            tracks_upserted: 0,
         })
     } else if library.kind == LibraryKind::Memories {
         let pool = state.pool.clone();

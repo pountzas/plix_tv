@@ -4,6 +4,7 @@ pub enum LibraryKind {
     Tv,
     Music,
     Memories,
+    GreekFreeTv,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
