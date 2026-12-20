@@ -227,6 +227,7 @@ test('test job detects docs-only PRs with git diff and skips heavy work', () => 
   }
   assert.match(linux, /name: workflow contract\s*\n\s*run:/m)
   assert.doesNotMatch(linux, /name: workflow contract\s*\n\s*if:/)
+  assert.match(linux, /scripts\/hooks\/rust-pre-commit-plan\.test\.mjs/)
 })
 
 test('desktop src-tauri runs fmt and clippy when its paths change', () => {
