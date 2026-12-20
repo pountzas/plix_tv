@@ -163,6 +163,8 @@ export type DeviceDto = {
   name: string
   kind: DeviceKindDto
   capabilities?: ClientCapabilities | null
+  isAdmin?: boolean
+  maxPegi?: number | null
 }
 
 export type PlaybackCommand =
@@ -233,6 +235,10 @@ export type PlixClient = {
     input: PlaybackSessionRequest,
   ) => Promise<PlaybackSessionResponse>
   listDevices: () => Promise<DeviceDto[]>
+  patchDeviceParentalLimit: (
+    deviceId: string,
+    maxPegi: number | null,
+  ) => Promise<void>
   deleteDevice: (deviceId: string) => Promise<void>
   getServerInfo: () => Promise<ServerInfoDto>
   probeServerHealth: () => Promise<HealthProbeResult>

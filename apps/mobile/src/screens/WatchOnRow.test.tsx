@@ -47,6 +47,7 @@ function mockClient(dto: WatchProvidersDto = providersDto): PlixClient {
     getContinueWatching: vi.fn(),
     createPlaybackSession: vi.fn(),
     listDevices: vi.fn(),
+    patchDeviceParentalLimit: vi.fn(),
     deleteDevice: vi.fn(),
     getServerInfo: vi.fn(),
     probeServerHealth: vi.fn(),

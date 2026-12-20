@@ -783,3 +783,27 @@ test('deletePlaybackSession sends DELETE', async () => {
   expect(method).toBe('DELETE')
   expect(url).toBe('http://192.168.1.5:32400/api/playback/session/sess-1')
 })
+
+test('patchDeviceParentalLimit PATCHes maxPegi with bearer', async () => {
+  let method: string | undefined
+  let url = ''
+  let body: unknown = null
+  let authHeader: string | null = null
+  const fetchImpl: typeof fetch = async (input, init) => {
+    method = init?.method
+    url = fetchRequestUrl(input)
+    body = fetchRequestBodyJson(init?.body)
+    authHeader = new Headers(init?.headers).get('Authorization')
+    return new Response(null, { status: 204 })
+  }
+  const client = createClient({
+    baseUrl: 'http://192.168.1.5:32400',
+    fetchImpl,
+    token: 'tok_abc',
+  })
+  await client.patchDeviceParentalLimit('kid-phone', 16)
+  expect(method).toBe('PATCH')
+  expect(url).toBe('http://192.168.1.5:32400/api/devices/kid-phone/parental-limit')
+  expect(body).toEqual({ maxPegi: 16 })
+  expect(authHeader).toBe('Bearer tok_abc')
+})

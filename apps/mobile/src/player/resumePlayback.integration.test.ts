@@ -32,6 +32,7 @@ function fakeClient(session: PlaybackSessionResponse): PlixClient {
       return session
     },
     listDevices: async () => [],
+    patchDeviceParentalLimit: async () => undefined,
     getContinueWatching: async () => [],
     deleteDevice: async () => undefined,
     getServerInfo: async () => {
