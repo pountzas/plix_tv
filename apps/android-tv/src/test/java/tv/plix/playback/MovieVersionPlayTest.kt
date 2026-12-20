@@ -104,4 +104,32 @@ class MovieVersionPlayTest {
         assertEquals("2160p · Default", formatMovieVersionRowLabel(uhd, isDefault = true))
         assertEquals("1080p", formatMovieVersionRowLabel(hd, isDefault = false))
     }
+
+    @Test
+    fun formatMovieVersionRowLabel_includesHeightWhenEditionSetsLabel() {
+        val extended =
+            MediaVersionDto(
+                id = "file-ext",
+                label = "Extended",
+                height = 2160,
+                edition = "Extended",
+                fileName = "Movie.2160p.mkv",
+            )
+
+        assertEquals("2160p · Extended", formatMovieVersionRowLabel(extended, isDefault = false))
+        assertEquals("2160p · Extended · Default", formatMovieVersionRowLabel(extended, isDefault = true))
+    }
+
+    @Test
+    fun moviePlaybackMediaId_staleSelectedId_fallsBackToDefault() {
+        assertEquals(
+            "file-2160",
+            moviePlaybackMediaId(
+                catalogId = "movie-1",
+                versions = listOf(hd, uhd),
+                selectedVersionId = "file-removed",
+                caps = hevcCaps,
+            ),
+        )
+    }
 }
