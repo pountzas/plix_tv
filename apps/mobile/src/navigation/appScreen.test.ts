@@ -85,6 +85,26 @@ test('playMedia opens player and hides tab bar', () => {
   expect(shouldShowTabBar(next)).toBe(false)
 })
 
+test('playMedia keeps progress on the catalog id when playback uses a file id', () => {
+  const main: AppScreen = { name: 'main', tab: 'library' }
+  const next = reduceAppScreen(main, {
+    type: 'playMedia',
+    mediaId: 'file-1080',
+    progressMediaId: 'm-heat',
+    mediaKind: movieKind,
+    title: 'Heat',
+    startPositionMs: 1200,
+  })
+  expect(next).toEqual({
+    name: 'player',
+    mediaId: 'file-1080',
+    progressMediaId: 'm-heat',
+    mediaKind: movieKind,
+    title: 'Heat',
+    startPositionMs: 1200,
+  })
+})
+
 test('playOnTvHandoff opens remote with an existing cast session', () => {
   const player: AppScreen = {
     name: 'player',

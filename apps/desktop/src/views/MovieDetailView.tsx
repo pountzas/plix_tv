@@ -1,5 +1,5 @@
 import { useMutation, useQuery } from '@tanstack/react-query'
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import type { MovieDetailDto, PlixClient, PlaybackSessionResponse } from '../api/types'
 import type { PlayOptions } from '../lib/playback'
 import { resolvePlayableUrl } from '../lib/playback'
@@ -16,6 +16,12 @@ import {
   movieMediaChips,
   resumeMovieButtonLabel,
 } from './movieDetail'
+import { MovieVersionsSection } from './MovieVersionsSection'
+import {
+  pickDefaultMovieVersionId,
+  resolvePickedVersionId,
+  shouldShowMovieVersionsPicker,
+} from './movieVersions'
 
 export type MovieDetailViewProps = {
   movieId: string
@@ -73,16 +79,51 @@ export function MovieDetailView({
   onPlay,
 }: MovieDetailViewProps) {
   const [playbackError, setPlaybackError] = useState<string | null>(null)
+  const [versionPick, setVersionPick] = useState<{
+    movieId: string
+    versionId: string
+  } | null>(null)
 
   const movieQuery = useQuery({
     queryKey: ['movie', movieId],
     queryFn: () => client.getMovie(movieId),
   })
 
+  const versionsQuery = useQuery({
+    queryKey: ['movie', movieId, 'versions'],
+    queryFn: () => client.listMovieVersions(movieId),
+  })
+
+  const versions = useMemo(
+    () => versionsQuery.data ?? [],
+    [versionsQuery.data],
+  )
+  const defaultVersionId = useMemo(
+    () => pickDefaultMovieVersionId(versions),
+    [versions],
+  )
+
+  const selectedVersionId = resolvePickedVersionId(versionPick, movieId, versions)
+
+  const playbackMediaId = useMemo(() => {
+    if (!shouldShowMovieVersionsPicker(versions)) {
+      return movieId
+    }
+    return selectedVersionId ?? defaultVersionId ?? movieId
+  }, [versions, selectedVersionId, defaultVersionId, movieId])
+
+  const activeVersionId = playbackMediaId
+
   const playMutation = useMutation({
-    mutationFn: async (fromStart: boolean) => {
+    mutationFn: async ({
+      fromStart,
+      mediaId,
+    }: {
+      fromStart: boolean
+      mediaId: string
+    }) => {
       const session = await client.createPlaybackSession({
-        mediaId: movieId,
+        mediaId,
         mediaKind: 'movie',
       })
       return { session, fromStart }
@@ -176,7 +217,9 @@ export function MovieDetailView({
                 type="button"
                 className="show-detail__primary"
                 disabled={playPending}
-                onClick={() => { playMutation.mutate(false); }}
+                onClick={() => {
+                  playMutation.mutate({ fromStart: false, mediaId: playbackMediaId })
+                }}
               >
                 {resumeMovieButtonLabel(movie.progressMs ?? 0)}
               </button>
@@ -185,7 +228,9 @@ export function MovieDetailView({
               type="button"
               className="show-detail__secondary"
               disabled={playPending}
-              onClick={() => { playMutation.mutate(true); }}
+              onClick={() => {
+                playMutation.mutate({ fromStart: true, mediaId: playbackMediaId })
+              }}
             >
               Play from start
             </button>
@@ -200,46 +245,59 @@ export function MovieDetailView({
         baseUrl={baseUrl}
       />
 
-      <section className="movie-detail__card" aria-labelledby="movie-overview-heading">
-        <h2 id="movie-overview-heading">Overview</h2>
-        <p className="movie-detail__empty-copy">
-          No overview yet … until metadata lookup arrives.
-        </p>
-      </section>
+      <div className="movie-detail__columns">
+        <section className="movie-detail__card" aria-labelledby="movie-overview-heading">
+          <h2 id="movie-overview-heading">Overview</h2>
+          <p className="movie-detail__empty-copy">
+            No overview yet … until metadata lookup arrives.
+          </p>
+        </section>
 
-      <section className="movie-detail__card" aria-labelledby="movie-file-heading">
-        <h2 id="movie-file-heading">File</h2>
-        <dl className="movie-detail__file-list">
-          <div>
-            <dt>Path</dt>
-            <dd>{movieFilePath(movie)}</dd>
-          </div>
-          {videoLine != null ? (
-            <div>
-              <dt>Video</dt>
-              <dd>{videoLine}</dd>
-            </div>
-          ) : null}
-          {audioLines.length > 0 ? (
-            <div>
-              <dt>Audio</dt>
-              <dd>
-                {audioLines.map((line) => (
-                  <div key={line}>{line}</div>
-                ))}
-              </dd>
-            </div>
-          ) : null}
-          <div>
-            <dt>Subtitles</dt>
-            <dd>
-              {subtitleLines.length === 0
-                ? 'None'
-                : subtitleLines.map((line) => <div key={line}>{line}</div>)}
-            </dd>
-          </div>
-        </dl>
-      </section>
+        <div className="movie-detail__aside">
+          <section className="movie-detail__card" aria-labelledby="movie-file-heading">
+            <h2 id="movie-file-heading">File</h2>
+            <dl className="movie-detail__file-list">
+              <div>
+                <dt>Path</dt>
+                <dd>{movieFilePath(movie)}</dd>
+              </div>
+              {videoLine != null ? (
+                <div>
+                  <dt>Video</dt>
+                  <dd>{videoLine}</dd>
+                </div>
+              ) : null}
+              {audioLines.length > 0 ? (
+                <div>
+                  <dt>Audio</dt>
+                  <dd>
+                    {audioLines.map((line) => (
+                      <div key={line}>{line}</div>
+                    ))}
+                  </dd>
+                </div>
+              ) : null}
+              <div>
+                <dt>Subtitles</dt>
+                <dd>
+                  {subtitleLines.length === 0
+                    ? 'None'
+                    : subtitleLines.map((line) => <div key={line}>{line}</div>)}
+                </dd>
+              </div>
+            </dl>
+          </section>
+
+          <MovieVersionsSection
+            versions={versions}
+            selectedId={activeVersionId}
+            defaultId={defaultVersionId}
+            onSelect={(versionId) => {
+              setVersionPick({ movieId, versionId })
+            }}
+          />
+        </div>
+      </div>
     </section>
   )
 }

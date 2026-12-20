@@ -147,6 +147,14 @@ export type PlaybackSessionRequest = {
   clientCapabilities?: ClientCapabilities | null
 }
 
+export type MediaVersionDto = {
+  id: string
+  label: string
+  height: number | null
+  edition?: string | null
+  fileName: string
+}
+
 export type PlaybackModeDto = 'direct_play' | 'unavailable' | 'transcode' | 'remux'
 
 export type PlaybackSessionResponse = {
@@ -217,6 +225,8 @@ export type PlixClient = {
   listLibraries: () => Promise<LibraryDto[]>
   listMovies: () => Promise<MovieDto[]>
   getMovie: (movieId: string) => Promise<MovieDetailDto>
+  listMovieVersions: (movieId: string) => Promise<MediaVersionDto[]>
+  listEpisodeVersions: (episodeId: string) => Promise<MediaVersionDto[]>
   getMovieWatchProviders: (
     movieId: string,
     region: string,

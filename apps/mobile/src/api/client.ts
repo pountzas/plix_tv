@@ -4,6 +4,7 @@ import type {
   EpisodeDto,
   LibraryDto,
   MemoryItemDto,
+  MediaVersionDto,
   MovieDetailDto,
   MovieDto,
   PairingCompleteResponse,
@@ -143,6 +144,32 @@ export function createClient(opts: {
         throw new Error(`getMovie failed: ${response.status}`)
       }
       return (await response.json()) as MovieDetailDto
+    },
+    listMovieVersions: async (movieId): Promise<MediaVersionDto[]> => {
+      const response = await fetchFn(
+        joinUrl(
+          opts.baseUrl,
+          `/api/movies/${encodeURIComponent(movieId)}/versions`,
+        ),
+        { headers: authHeaders() },
+      )
+      if (!response.ok) {
+        throw new Error(`listMovieVersions failed: ${response.status}`)
+      }
+      return (await response.json()) as MediaVersionDto[]
+    },
+    listEpisodeVersions: async (episodeId): Promise<MediaVersionDto[]> => {
+      const response = await fetchFn(
+        joinUrl(
+          opts.baseUrl,
+          `/api/episodes/${encodeURIComponent(episodeId)}/versions`,
+        ),
+        { headers: authHeaders() },
+      )
+      if (!response.ok) {
+        throw new Error(`listEpisodeVersions failed: ${response.status}`)
+      }
+      return (await response.json()) as MediaVersionDto[]
     },
     getMovieWatchProviders: async (
       movieId,

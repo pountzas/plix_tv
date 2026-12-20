@@ -327,6 +327,59 @@ test('getMovie GETs movie detail with playback metadata', async () => {
   expect(movie.progressMs).toBe(6_312_000)
 })
 
+test('listMovieVersions GETs alternate files for a movie', async () => {
+  let url = ''
+  let authHeader: string | null = null
+  const fetchImpl: typeof fetch = async (input, init) => {
+    url = fetchRequestUrl(input)
+    authHeader = new Headers(init?.headers).get('Authorization')
+    return new Response(
+      JSON.stringify([
+        {
+          id: 'file-4k',
+          label: '2160p',
+          height: 2160,
+          edition: null,
+          fileName: 'Heat.2160p.mkv',
+        },
+        {
+          id: 'file-1080',
+          label: '1080p',
+          height: 1080,
+          edition: null,
+          fileName: 'Heat (1995).mkv',
+        },
+      ]),
+      { status: 200 },
+    )
+  }
+  const client = createClient({
+    baseUrl: 'http://192.168.1.5:32400',
+    fetchImpl,
+    token: 'tok_abc',
+  })
+  const versions = await client.listMovieVersions('m-heat')
+  expect(url).toBe('http://192.168.1.5:32400/api/movies/m-heat/versions')
+  expect(authHeader).toBe('Bearer tok_abc')
+  expect(versions).toHaveLength(2)
+  expect(versions[0]?.id).toBe('file-4k')
+})
+
+test('listEpisodeVersions GETs alternate files for an episode', async () => {
+  let url = ''
+  const fetchImpl: typeof fetch = async (input) => {
+    url = fetchRequestUrl(input)
+    return new Response(JSON.stringify([]), { status: 200 })
+  }
+  const client = createClient({
+    baseUrl: 'http://192.168.1.5:32400',
+    fetchImpl,
+    token: 'tok_abc',
+  })
+  await client.listEpisodeVersions('ep-1')
+  expect(url).toBe('http://192.168.1.5:32400/api/episodes/ep-1/versions')
+})
+
 test('listLibraries sends Authorization bearer', async () => {
   let authHeader: string | null = null
   const fetchImpl: typeof fetch = async (_input, init) => {

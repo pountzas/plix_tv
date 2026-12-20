@@ -34,6 +34,7 @@ import kotlinx.coroutines.launch
 import tv.plix.api.ContinueWatchingItemDto
 import tv.plix.api.EpisodeDto
 import tv.plix.api.MemoryItemDto
+import tv.plix.api.MediaVersionDto
 import tv.plix.api.MovieDetailDto
 import tv.plix.api.MovieDto
 import tv.plix.api.PlixApi
@@ -67,6 +68,8 @@ import tv.plix.playback.StateScreenAction
 import tv.plix.playback.describeLoadFailure
 import tv.plix.playback.describePlaybackFailure
 import tv.plix.playback.mapSession
+import tv.plix.playback.moviePlaybackMediaId
+import tv.plix.playback.pickDefaultMovieVersionId
 import tv.plix.player.Media3Player
 import tv.plix.player.MediaPlayer
 import tv.plix.player.RemotePlayerController
@@ -210,6 +213,8 @@ fun PlixTvApp(
     var episodeList by remember { mutableStateOf<List<EpisodeDto>>(emptyList()) }
     var showDetail by remember { mutableStateOf<ShowDetailDto?>(null) }
     var movieDetail by remember { mutableStateOf<MovieDetailDto?>(null) }
+    var movieVersions by remember { mutableStateOf<List<MediaVersionDto>>(emptyList()) }
+    var movieSelectedVersionId by remember { mutableStateOf<String?>(null) }
     var episodesLoading by remember { mutableStateOf(false) }
     var movieDetailLoading by remember { mutableStateOf(false) }
     var homeLoadKey by remember { mutableIntStateOf(0) }
@@ -842,6 +847,8 @@ fun PlixTvApp(
                 watchHandoffStatus = null
                 watchFocusHint = null
                 movieDetailLoading = true
+                movieVersions = emptyList()
+                movieSelectedVersionId = null
                 try {
                     movieDetail = api.getMovie(listing.id)
                     if (failureScreen?.returnTo == movieReturn) {
@@ -851,6 +858,8 @@ fun PlixTvApp(
                     throw cancelled
                 } catch (e: Exception) {
                     movieDetail = null
+                    movieVersions = emptyList()
+                    movieSelectedVersionId = null
                     failureScreen =
                         FailureScreenState(
                             description = describeLoadFailure(e, serverDisplayName),
@@ -863,6 +872,17 @@ fun PlixTvApp(
                 } finally {
                     movieDetailLoading = false
                 }
+                val versions =
+                    try {
+                        api.listMovieVersions(listing.id)
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (_: Exception) {
+                        emptyList()
+                    }
+                movieVersions = versions
+                val defaultVersionId = pickDefaultMovieVersionId(versions, TvCapabilities.detect())
+                movieSelectedVersionId = defaultVersionId
             }
             LaunchedEffect(listing.id, movieDetailLoadKey, watchPrefs.region) {
                 movieWatchProvidersLoading = true
@@ -882,6 +902,10 @@ fun PlixTvApp(
                         movieWatchProviders?.providers.orEmpty(),
                         watchPrefs,
                     )
+                }
+            val movieDefaultVersionId =
+                remember(movieVersions) {
+                    pickDefaultMovieVersionId(movieVersions, TvCapabilities.detect())
                 }
             Box(modifier = Modifier.fillMaxSize()) {
                 if (detail != null) {
@@ -911,15 +935,22 @@ fun PlixTvApp(
                                 )
                             watchHandoffStatus = executeWatchHandoffAction(context, action)
                         },
+                        versions = movieVersions,
+                        selectedVersionId = movieSelectedVersionId,
+                        defaultVersionId = movieDefaultVersionId,
+                        onVersionSelect = { version -> movieSelectedVersionId = version.id },
                         onResume = {
-                            playMedia(
+                            startMoviePlayback(
                                 scope = scope,
                                 api = api,
                                 baseUrl = clients.baseUrl,
-                                mediaId = detail.id,
-                                mediaKind = "movie",
-                                title = detail.title,
-                                startPositionMs = movieStartPositionMs(detail, fromStart = false),
+                                detail = detail,
+                                versions = movieVersions,
+                                selectedVersionId = movieSelectedVersionId,
+                                fromStart = false,
+                                movieReturn = movieReturn,
+                                serverDisplayName = serverDisplayName,
+                                onFailure = { failure -> failureScreen = failure },
                                 onPlayer = { url, sessionId, playbackMode, title, startPositionMs ->
                                     failureScreen = null
                                     route =
@@ -933,20 +964,20 @@ fun PlixTvApp(
                                             episodeId = null,
                                         )
                                 },
-                                onFailure = { failure -> failureScreen = failure },
-                                returnTo = movieReturn,
-                                serverDisplayName = serverDisplayName,
                             )
                         },
                         onPlayFromStart = {
-                            playMedia(
+                            startMoviePlayback(
                                 scope = scope,
                                 api = api,
                                 baseUrl = clients.baseUrl,
-                                mediaId = detail.id,
-                                mediaKind = "movie",
-                                title = detail.title,
-                                startPositionMs = 0L,
+                                detail = detail,
+                                versions = movieVersions,
+                                selectedVersionId = movieSelectedVersionId,
+                                fromStart = true,
+                                movieReturn = movieReturn,
+                                serverDisplayName = serverDisplayName,
+                                onFailure = { failure -> failureScreen = failure },
                                 onPlayer = { url, sessionId, playbackMode, title, startPositionMs ->
                                     failureScreen = null
                                     route =
@@ -960,9 +991,6 @@ fun PlixTvApp(
                                             episodeId = null,
                                         )
                                 },
-                                onFailure = { failure -> failureScreen = failure },
-                                returnTo = movieReturn,
-                                serverDisplayName = serverDisplayName,
                             )
                         },
                         modifier = Modifier.fillMaxSize(),
@@ -1349,6 +1377,47 @@ private fun playShowEpisode(
         },
         onFailure = onFailure,
         returnTo = episodesReturn,
+        serverDisplayName = serverDisplayName,
+    )
+}
+
+private fun startMoviePlayback(
+    scope: CoroutineScope,
+    api: PlixApi,
+    baseUrl: String,
+    detail: MovieDetailDto,
+    versions: List<MediaVersionDto>,
+    selectedVersionId: String?,
+    fromStart: Boolean,
+    movieReturn: AppRoute,
+    serverDisplayName: String,
+    onPlayer: (
+        url: String,
+        sessionId: String?,
+        playbackMode: String,
+        title: String,
+        startPositionMs: Long,
+    ) -> Unit,
+    onFailure: (FailureScreenState) -> Unit,
+) {
+    val mediaId =
+        moviePlaybackMediaId(
+            catalogId = detail.id,
+            versions = versions,
+            selectedVersionId = selectedVersionId,
+            caps = TvCapabilities.detect(),
+        )
+    playMedia(
+        scope = scope,
+        api = api,
+        baseUrl = baseUrl,
+        mediaId = mediaId,
+        mediaKind = "movie",
+        title = detail.title,
+        startPositionMs = movieStartPositionMs(detail, fromStart),
+        onPlayer = onPlayer,
+        onFailure = onFailure,
+        returnTo = movieReturn,
         serverDisplayName = serverDisplayName,
     )
 }

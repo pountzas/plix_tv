@@ -1,6 +1,8 @@
 package tv.plix.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -31,6 +33,7 @@ import androidx.tv.material3.Text
 import android.graphics.BitmapFactory
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import tv.plix.api.MediaVersionDto
 import tv.plix.api.MovieDetailDto
 import tv.plix.api.WatchProviderDto
 import tv.plix.watch.WatchHandoffStatus
@@ -59,6 +62,10 @@ fun MovieDetailScreen(
     isGreekOperatorProvider: (String) -> Boolean = { false },
     onWatchProviderSelect: (WatchProviderDto) -> Unit = {},
     onWatchProviderFocus: (WatchProviderDto) -> Unit = {},
+    versions: List<MediaVersionDto> = emptyList(),
+    selectedVersionId: String? = null,
+    defaultVersionId: String? = null,
+    onVersionSelect: (MediaVersionDto) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val primaryAudio = movie.audioTracks.firstOrNull()
@@ -80,7 +87,10 @@ fun MovieDetailScreen(
 
     TvScreen(modifier = modifier) {
         Column(
-            modifier = Modifier.fillMaxSize(),
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(PlixDesignTokens.SpaceMd.dp),
         ) {
             Row(
@@ -171,6 +181,13 @@ fun MovieDetailScreen(
                     Text(text = "Subtitles · $line", style = MaterialTheme.typography.bodyMedium)
                 }
             }
+            MovieVersionSection(
+                versions = versions,
+                selectedVersionId = selectedVersionId,
+                defaultVersionId = defaultVersionId,
+                onVersionSelect = onVersionSelect,
+                modifier = Modifier.padding(top = PlixDesignTokens.SpaceSm.dp),
+            )
             if (watchProvidersLoading || watchVisibleProviders.isNotEmpty()) {
                 WatchOnRow(
                     visibleProviders = watchVisibleProviders,
