@@ -5,7 +5,7 @@ import {
   type TvSetupQrPayload,
 } from '@plix/api'
 
-export type ClassifiedQrScan =
+type ClassifiedQrScan =
   | { kind: 'tv-setup'; payload: TvSetupQrPayload }
   | { kind: 'server-pin'; payload: ServerPinQrPayload }
 

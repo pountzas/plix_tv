@@ -15,12 +15,11 @@ import { pushTvSetupFromPhone } from '../pairing/pushTvSetupFromPhone'
 import type { ServerPinFormPatch } from '../pairing/applyServerPinQr'
 import { applyServerPinQrScan } from '../pairing/applyServerPinQr'
 import { colors, fonts, radius, spacing, typography } from '../theme/tokens'
+import type { QrScanKind } from '../navigation/appScreen'
 import { QR_SCAN_COPY } from './qrScanCopy'
 
-export type QrScanMode = 'tv-setup' | 'server-pin'
-
 type QrScanScreenProps = {
-  mode: QrScanMode
+  mode: QrScanKind
   pairing: StoredPairing
   onCancel: () => void
   onTvSetupComplete: () => void

@@ -8,7 +8,7 @@ import { randomTvPairSecret } from './tvQrSecrets'
 
 const TV_PAIR_TTL_MS = 5 * 60 * 1000
 
-export type TvQrPairingState = {
+type TvQrPairingState = {
   mode: 'qr' | 'manual'
   qrAvailable: boolean
   qrPayload: string | null

@@ -4,9 +4,11 @@
  * Run: npx tsx scripts/lan-proxy-control-dev-server.ts
  */
 import { createServer, type IncomingMessage } from 'node:http'
-import type { TvPairPushBody } from '../../../packages/plix-api/src/qrPairing'
-import { startTvPairListenServer } from '../../web-tv/src/platform/node/startTvPairListenServer'
 import { startLanPinnedProxyServer } from '../../web-tv/src/platform/node/lanPinnedProxyServer'
+import {
+  handleTvPairControlRoute,
+  type TvPairControlActive,
+} from './lan-proxy-tv-pair-control'
 
 const CONTROL_HOST = '127.0.0.1'
 const CONTROL_PORT = 37654
@@ -17,11 +19,7 @@ let active: {
   proxy: Awaited<ReturnType<typeof startLanPinnedProxyServer>>
 } | null = null
 
-let tvPairActive: {
-  secret: string
-  server: Awaited<ReturnType<typeof startTvPairListenServer>>
-  pending: TvPairPushBody | null
-} | null = null
+let tvPairActive: TvPairControlActive | null = null
 
 function activeKey(): string | null {
   if (!active) {
@@ -71,50 +69,16 @@ const server = createServer((req, res) => {
         res.end(JSON.stringify({ ok: true }))
         return
       }
-      if (req.method === 'GET' && path === '/v1/tv-pair/pending') {
-        const pending = tvPairActive?.pending ?? null
-        if (pending) {
-          tvPairActive = tvPairActive ? { ...tvPairActive, pending: null } : null
-        }
-        res.writeHead(200, { 'Content-Type': 'application/json' })
-        res.end(JSON.stringify({ push: pending }))
-        return
-      }
-      if (req.method === 'POST' && path === '/v1/tv-pair/stop') {
-        if (tvPairActive) {
-          await tvPairActive.server.close()
-          tvPairActive = null
-        }
-        res.writeHead(200, { 'Content-Type': 'application/json' })
-        res.end(JSON.stringify({ ok: true }))
-        return
-      }
-      if (req.method === 'POST' && path === '/v1/tv-pair/start') {
-        const body = await readJsonBody(req)
-        const secret = body.secret
-        const expiresAtMs = Number(body.expiresAtMs)
-        if (!secret || !Number.isFinite(expiresAtMs)) {
-          res.writeHead(400, { 'Content-Type': 'text/plain' })
-          res.end('secret and expiresAtMs required')
-          return
-        }
-        if (tvPairActive) {
-          await tvPairActive.server.close()
-        }
-        const server = await startTvPairListenServer({
-          secret,
-          expiresAtMs,
-          host: '0.0.0.0',
-          onPush: (push) => {
-            if (tvPairActive) {
-              tvPairActive = { ...tvPairActive, pending: push }
-            }
-            return Promise.resolve()
+      if (
+        await handleTvPairControlRoute(req, res, {
+          path,
+          readJsonBody,
+          getActive: () => tvPairActive,
+          setActive: (next) => {
+            tvPairActive = next
           },
         })
-        tvPairActive = { secret, server, pending: null }
-        res.writeHead(200, { 'Content-Type': 'application/json' })
-        res.end(JSON.stringify({ listenUrl: server.listenUrl }))
+      ) {
         return
       }
       if (req.method === 'POST' && path === '/v1/start') {

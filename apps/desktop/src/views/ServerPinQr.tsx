@@ -2,7 +2,7 @@ import { buildServerPinQrPayload, encodeQrPairingPayload } from '@plix/api'
 import { useEffect, useMemo, useState } from 'react'
 import QRCode from 'qrcode'
 
-export type ServerPinQrProps = {
+type ServerPinQrProps = {
   lanBaseUrl: string
   pin: string
 }

@@ -101,7 +101,7 @@ export type TrackDto = {
 
 export type MediaKindDto = 'movie' | 'episode'
 
-export type WatchProviderMonetizationDto = 'flatrate' | 'ads' | 'free'
+type WatchProviderMonetizationDto = 'flatrate' | 'ads' | 'free'
 
 export type WatchProviderDto = {
   providerId: number

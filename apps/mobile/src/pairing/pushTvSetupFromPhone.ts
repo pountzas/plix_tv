@@ -1,10 +1,10 @@
 import type { TvSetupQrPayload } from '@plix/api'
 
-export type StartPairingClient = {
+type StartPairingClient = {
   startPairing: () => Promise<{ pin: string }>
 }
 
-export type PushTvSetupInput = {
+type PushTvSetupInput = {
   payload: TvSetupQrPayload
   baseUrl: string
   client: StartPairingClient

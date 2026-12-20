@@ -5,7 +5,7 @@ import {
   type TvPairListenHandlerOptions,
 } from '../../pairing/tvQr/tvPairListenHttp'
 
-export type TvPairListenServer = {
+type TvPairListenServer = {
   listenUrl: string
   close: () => Promise<void>
 }

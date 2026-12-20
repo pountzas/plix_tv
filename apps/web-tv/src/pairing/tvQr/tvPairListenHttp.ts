@@ -1,6 +1,6 @@
 import { parseTvPairPushBody, type TvPairPushBody } from '@plix/api'
 
-export type TvPairListenHttpSession = {
+type TvPairListenHttpSession = {
   pushConsumed: boolean
 }
 
