@@ -225,6 +225,7 @@ async fn greek_free_tv_catalog_respects_region() {
         gr_rows[0]["officialPageUrl"],
         "https://www.megatv.com/watch/example"
     );
+    assert_eq!(gr_rows[0]["watched"], false);
 
     let default_region = app(state.clone())
         .oneshot(local(

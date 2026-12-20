@@ -1539,7 +1539,7 @@ components:
 
     GreekFreeTvChannelDto:
       type: object
-      required: [id, libraryId, channelId, title, officialPageUrl]
+      required: [id, libraryId, channelId, title, officialPageUrl, watched]
       properties:
         id:
           type: string
@@ -1554,6 +1554,10 @@ components:
           format: uri
         posterImageId:
           type: string
+        watched:
+          type: boolean
+          description: >
+            True when playback progress for this official title was marked watched explicitly.
 
     GreekFreeTvPlayerSelectorConfigDto:
       type: object

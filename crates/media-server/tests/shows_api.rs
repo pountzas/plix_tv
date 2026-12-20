@@ -801,6 +801,105 @@ async fn greek_free_tv_show_resume_episode_is_last_opened_unwatched() {
         .map(|row| (row["id"].as_str().unwrap().to_string(), row))
         .collect();
     assert_eq!(after_by_id[&ep2.id]["watched"], true);
+
+    let resume_ep1 = app(state.clone())
+        .oneshot(local(
+            Request::builder()
+                .uri(format!("/api/shows/{}", encode_path_segment(&show.id)))
+                .body(Body::empty())
+                .unwrap(),
+        ))
+        .await
+        .unwrap();
+    let resume_ep1_json: serde_json::Value =
+        serde_json::from_slice(&resume_ep1.into_body().collect().await.unwrap().to_bytes())
+            .expect("show after ep2 watched");
+    assert_eq!(resume_ep1_json["resumeEpisodeId"], ep1.id);
+
+    put_progress(&state, &ep1.id, r#"{"watched":true}"#).await;
+    let resume_clear = app(state)
+        .oneshot(local(
+            Request::builder()
+                .uri(format!("/api/shows/{}", encode_path_segment(&show.id)))
+                .body(Body::empty())
+                .unwrap(),
+        ))
+        .await
+        .unwrap();
+    let resume_clear_json: serde_json::Value =
+        serde_json::from_slice(&resume_clear.into_body().collect().await.unwrap().to_bytes())
+            .expect("show after all watched");
+    assert!(resume_clear_json["resumeEpisodeId"].is_null());
+}
+
+#[tokio::test]
+async fn greek_free_tv_episode_position_uses_progress_mode_position() {
+    use media_core::{stable_episode_id, stable_season_id, stable_show_id};
+    use media_db::{upsert_show_tree, EpisodeRecord, SeasonRecord, ShowRecord};
+
+    let state = test_state().await;
+    let library_id = "lib-gftv-ep-pos".to_string();
+    insert_library(
+        &state.pool,
+        &LibraryRecord {
+            id: library_id.clone(),
+            name: "GR TV".to_string(),
+            kind: LibraryKind::GreekFreeTv,
+            path: String::new(),
+            hidden: false,
+        },
+    )
+    .await
+    .expect("insert library");
+
+    let show = ShowRecord {
+        id: stable_show_id(&library_id, "GR Position"),
+        library_id: library_id.clone(),
+        tmdb_id: None,
+        pegi_age: None,
+        title: "GR Position".to_string(),
+    };
+    let season = SeasonRecord {
+        id: stable_season_id(&show.id, 1),
+        show_id: show.id.clone(),
+        season_number: 1,
+    };
+    let ep = EpisodeRecord {
+        id: stable_episode_id(&season.id, 1),
+        season_id: season.id.clone(),
+        episode_number: 1,
+        title: Some("Halfway".to_string()),
+    };
+    upsert_show_tree(&state.pool, &show, &season, &ep)
+        .await
+        .expect("upsert");
+
+    put_progress(&state, &ep.id, r#"{"positionMs":45000,"durationMs":90000}"#).await;
+
+    let episodes_response = app(state)
+        .oneshot(local(
+            Request::builder()
+                .uri(format!(
+                    "/api/shows/{}/episodes",
+                    encode_path_segment(&show.id)
+                ))
+                .body(Body::empty())
+                .unwrap(),
+        ))
+        .await
+        .unwrap();
+    let listed: serde_json::Value = serde_json::from_slice(
+        &episodes_response
+            .into_body()
+            .collect()
+            .await
+            .unwrap()
+            .to_bytes(),
+    )
+    .expect("episodes json");
+    let row = &listed.as_array().expect("array")[0];
+    assert_eq!(row["progressMode"], "position");
+    assert_eq!(row["progressMs"], 45_000);
 }
 
 #[tokio::test]

@@ -71,7 +71,7 @@ pub async fn is_official_page_media(pool: &SqlitePool, media_id: &str) -> Result
         "SELECT 1 FROM episodes e
          INNER JOIN seasons s ON s.id = e.season_id
          INNER JOIN shows sh ON sh.id = s.show_id
-         INNER JOIN libraries l ON l.id = sh.library_id AND l.kind = 'greek_free_tv'
+         INNER JOIN libraries l ON l.id = sh.library_id AND l.kind = 'greek_free_tv' AND l.hidden = 0
          WHERE e.id = $1",
     )
     .bind(media_id)
@@ -114,6 +114,7 @@ pub async fn put_progress(
            position_ms = excluded.position_ms,
            updated_at = excluded.updated_at,
            duration_ms = COALESCE(excluded.duration_ms, playback_progress.duration_ms),
+           watched = 0,
            position_unknown = 0",
     )
     .bind(media_id)
@@ -168,14 +169,10 @@ pub async fn set_progress_watched(
         .await?;
     } else {
         sqlx::query(
-            "INSERT INTO playback_progress (media_id, position_ms, updated_at, duration_ms, watched, position_unknown)
-             VALUES ($1, 0, $2, NULL, 0, 1)
-             ON CONFLICT(media_id) DO UPDATE SET
-               watched = 0,
-               updated_at = excluded.updated_at",
+            "UPDATE playback_progress SET watched = 0, updated_at = $1 WHERE media_id = $2",
         )
-        .bind(media_id)
         .bind(updated_at)
+        .bind(media_id)
         .execute(pool)
         .await?;
     }
@@ -306,58 +303,54 @@ async fn fetch_continue_watching_rows(
                     pp.position_unknown
              FROM playback_progress pp
              WHERE pp.watched = 0
-               AND (
-                 (pp.position_unknown = 1)
-                 OR (pp.position_ms > 0
-               AND (
-                 pp.media_id IN (
-                   SELECT m.id FROM movies m
-                   INNER JOIN libraries lm ON lm.id = m.library_id AND lm.hidden = 0
-                   WHERE m.pegi_age IS NOT NULL AND m.pegi_age <= $2
-                 )
-                 OR pp.media_id IN (
-                   SELECT e.id FROM episodes e
-                   INNER JOIN seasons s ON s.id = e.season_id
-                   INNER JOIN shows sh ON sh.id = s.show_id
-                   INNER JOIN libraries ls ON ls.id = sh.library_id AND ls.hidden = 0
-                   WHERE sh.pegi_age IS NOT NULL AND sh.pegi_age <= $2
-                 )
-                 OR pp.media_id IN (
-                   SELECT mf.id FROM media_files mf
-                   INNER JOIN movies m ON m.id = mf.movie_id
-                   INNER JOIN libraries lm ON lm.id = m.library_id AND lm.hidden = 0
-                   WHERE m.pegi_age IS NOT NULL AND m.pegi_age <= $2
-                 )
-                 OR pp.media_id IN (
-                   SELECT mf.id FROM media_files mf
-                   INNER JOIN episodes e ON e.id = mf.episode_id
-                   INNER JOIN seasons s ON s.id = e.season_id
-                   INNER JOIN shows sh ON sh.id = s.show_id
-                   INNER JOIN libraries ls ON ls.id = sh.library_id AND ls.hidden = 0
-                   WHERE sh.pegi_age IS NOT NULL AND sh.pegi_age <= $2
-                 )
+               AND pp.media_id IN (
+                 SELECT m.id FROM movies m
+                 INNER JOIN libraries lm ON lm.id = m.library_id AND lm.hidden = 0
+                 WHERE m.pegi_age IS NOT NULL AND m.pegi_age <= $2
+                 UNION
+                 SELECT e.id FROM episodes e
+                 INNER JOIN seasons s ON s.id = e.season_id
+                 INNER JOIN shows sh ON sh.id = s.show_id
+                 INNER JOIN libraries ls ON ls.id = sh.library_id AND ls.hidden = 0
+                 WHERE sh.pegi_age IS NOT NULL AND sh.pegi_age <= $2
+                 UNION
+                 SELECT mf.id FROM media_files mf
+                 INNER JOIN movies m ON m.id = mf.movie_id
+                 INNER JOIN libraries lm ON lm.id = m.library_id AND lm.hidden = 0
+                 WHERE m.pegi_age IS NOT NULL AND m.pegi_age <= $2
+                 UNION
+                 SELECT mf.id FROM media_files mf
+                 INNER JOIN episodes e ON e.id = mf.episode_id
+                 INNER JOIN seasons s ON s.id = e.season_id
+                 INNER JOIN shows sh ON sh.id = s.show_id
+                 INNER JOIN libraries ls ON ls.id = sh.library_id AND ls.hidden = 0
+                 WHERE sh.pegi_age IS NOT NULL AND sh.pegi_age <= $2
                )
-               AND (COALESCE(
-                      pp.duration_ms,
-                      (SELECT MAX(mf.duration_ms) FROM media_files mf
-                       WHERE mf.id = pp.media_id
-                          OR mf.movie_id = pp.media_id
-                          OR mf.episode_id = pp.media_id)
-                    ) IS NULL
-                    OR COALESCE(
-                      pp.duration_ms,
-                      (SELECT MAX(mf.duration_ms) FROM media_files mf
-                       WHERE mf.id = pp.media_id
-                          OR mf.movie_id = pp.media_id
-                          OR mf.episode_id = pp.media_id)
-                    ) <= 0
-                    OR pp.position_ms * 100 < COALESCE(
-                      pp.duration_ms,
-                      (SELECT MAX(mf.duration_ms) FROM media_files mf
-                       WHERE mf.id = pp.media_id
-                          OR mf.movie_id = pp.media_id
-                          OR mf.episode_id = pp.media_id)
-                    ) * 95)))
+               AND (
+                 pp.position_unknown = 1
+                 OR (pp.position_ms > 0
+                     AND (COALESCE(
+                            pp.duration_ms,
+                            (SELECT MAX(mf.duration_ms) FROM media_files mf
+                             WHERE mf.id = pp.media_id
+                                OR mf.movie_id = pp.media_id
+                                OR mf.episode_id = pp.media_id)
+                          ) IS NULL
+                          OR COALESCE(
+                            pp.duration_ms,
+                            (SELECT MAX(mf.duration_ms) FROM media_files mf
+                             WHERE mf.id = pp.media_id
+                                OR mf.movie_id = pp.media_id
+                                OR mf.episode_id = pp.media_id)
+                          ) <= 0
+                          OR pp.position_ms * 100 < COALESCE(
+                            pp.duration_ms,
+                            (SELECT MAX(mf.duration_ms) FROM media_files mf
+                             WHERE mf.id = pp.media_id
+                                OR mf.movie_id = pp.media_id
+                                OR mf.episode_id = pp.media_id)
+                          ) * 95))
+               )
              ORDER BY pp.updated_at DESC
              LIMIT $1",
         )
@@ -380,47 +373,48 @@ async fn fetch_continue_watching_rows(
                     pp.position_unknown
              FROM playback_progress pp
              WHERE pp.watched = 0
-               AND (
-                 (pp.position_unknown = 1)
-                 OR (pp.position_ms > 0
-               AND (
-                 pp.media_id IN (
-                   SELECT m.id FROM movies m
-                   INNER JOIN libraries lm ON lm.id = m.library_id AND lm.hidden = 0
-                 )
-                 OR pp.media_id IN (
-                   SELECT e.id FROM episodes e
-                   INNER JOIN seasons s ON s.id = e.season_id
-                   INNER JOIN shows sh ON sh.id = s.show_id
-                   INNER JOIN libraries ls ON ls.id = sh.library_id AND ls.hidden = 0
-                 )
-                 OR pp.media_id IN (
-                   SELECT mf.id FROM media_files mf
-                   INNER JOIN libraries l ON l.id = mf.library_id AND l.hidden = 0
-                   WHERE mf.movie_id IS NOT NULL OR mf.episode_id IS NOT NULL
-                 )
+               AND pp.media_id IN (
+                 SELECT m.id FROM movies m
+                 INNER JOIN libraries lm ON lm.id = m.library_id AND lm.hidden = 0
+                 UNION
+                 SELECT e.id FROM episodes e
+                 INNER JOIN seasons s ON s.id = e.season_id
+                 INNER JOIN shows sh ON sh.id = s.show_id
+                 INNER JOIN libraries ls ON ls.id = sh.library_id AND ls.hidden = 0
+                 UNION
+                 SELECT mf.id FROM media_files mf
+                 INNER JOIN libraries l ON l.id = mf.library_id AND l.hidden = 0
+                 WHERE mf.movie_id IS NOT NULL OR mf.episode_id IS NOT NULL
+                 UNION
+                 SELECT t.id FROM greek_free_tv_titles t
+                 INNER JOIN libraries lg ON lg.id = t.library_id
+                   AND lg.kind = 'greek_free_tv' AND lg.hidden = 0
                )
-               AND (COALESCE(
-                      pp.duration_ms,
-                      (SELECT MAX(mf.duration_ms) FROM media_files mf
-                       WHERE mf.id = pp.media_id
-                          OR mf.movie_id = pp.media_id
-                          OR mf.episode_id = pp.media_id)
-                    ) IS NULL
-                    OR COALESCE(
-                      pp.duration_ms,
-                      (SELECT MAX(mf.duration_ms) FROM media_files mf
-                       WHERE mf.id = pp.media_id
-                          OR mf.movie_id = pp.media_id
-                          OR mf.episode_id = pp.media_id)
-                    ) <= 0
-                    OR pp.position_ms * 100 < COALESCE(
-                      pp.duration_ms,
-                      (SELECT MAX(mf.duration_ms) FROM media_files mf
-                       WHERE mf.id = pp.media_id
-                          OR mf.movie_id = pp.media_id
-                          OR mf.episode_id = pp.media_id)
-                    ) * 95)))
+               AND (
+                 pp.position_unknown = 1
+                 OR (pp.position_ms > 0
+                     AND (COALESCE(
+                            pp.duration_ms,
+                            (SELECT MAX(mf.duration_ms) FROM media_files mf
+                             WHERE mf.id = pp.media_id
+                                OR mf.movie_id = pp.media_id
+                                OR mf.episode_id = pp.media_id)
+                          ) IS NULL
+                          OR COALESCE(
+                            pp.duration_ms,
+                            (SELECT MAX(mf.duration_ms) FROM media_files mf
+                             WHERE mf.id = pp.media_id
+                                OR mf.movie_id = pp.media_id
+                                OR mf.episode_id = pp.media_id)
+                          ) <= 0
+                          OR pp.position_ms * 100 < COALESCE(
+                            pp.duration_ms,
+                            (SELECT MAX(mf.duration_ms) FROM media_files mf
+                             WHERE mf.id = pp.media_id
+                                OR mf.movie_id = pp.media_id
+                                OR mf.episode_id = pp.media_id)
+                          ) * 95))
+               )
              ORDER BY pp.updated_at DESC
              LIMIT $1",
         )
