@@ -6,7 +6,7 @@ mod artwork;
 pub mod auth;
 mod config;
 mod db_catalog;
-mod greek_free_tv;
+pub mod greek_free_tv;
 mod hub;
 mod mdns;
 mod media_ticket;
