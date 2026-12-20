@@ -33,6 +33,8 @@ Staging Rust in one root does **not** run Clippy in the other.
 
 Desktop Tauri includes Windows-only code (`player_embed.rs`, `player_mpv.rs`). On **Windows**, the hook runs desktop fmt and Clippy. On **Linux and macOS**, it still runs **rustfmt** for staged desktop `*.rs`, prints a skip message for desktop Clippy, and exits 0. Run desktop Clippy on a Windows checkout (or manually: `cd apps/desktop/src-tauri && cargo clippy --locked --all-targets -- -D warnings`) before pushing desktop Rust changes.
 
-## Later ESLint hooks (#222)
+## ESLint pre-commit (#222)
 
-App-level `simple-git-hooks` / `husky` can call `scripts/hooks/run-pre-commit.sh` so one tracked entry runs Rust and ESLint checks without a root npm workspace.
+When you stage `*.{ts,tsx}` under `apps/desktop` or `apps/mobile`, the shared runner runs that app's local ESLint with `--max-warnings 0` on **those staged files only** (`node node_modules/eslint/bin/eslint.js`, so the hook does not depend on `npx` on `PATH`). Full-tree `npm run lint` uses the same flag in each app's `package.json`.
+
+Enable the tracked hook with `install-git-hooks.ps1` (or `git config core.hooksPath .githooks`). There is no root npm workspace; do not rely on per-app `simple-git-hooks` installs when `core.hooksPath` is set.
