@@ -267,16 +267,22 @@ async fn run_library_scan(
         })
     } else if library.kind == LibraryKind::GreekFreeTv {
         let pool = state.pool.clone();
-        let provider =
-            std::sync::Arc::new(crate::greek_free_tv::CompositeGreekFreeTvProvider::live());
+        let provider = crate::greek_free_tv::default_greek_free_tv_provider();
+        let poster_source: std::sync::Arc<dyn crate::greek_free_tv::GreekFreeTvSource> =
+            std::sync::Arc::new(crate::greek_free_tv::ReqwestGreekFreeTvSource::new());
         registry.set_progress(&library_id, 0, 1);
-        let upserted =
-            crate::greek_free_tv::refresh_greek_free_tv_library(&pool, &library.id, provider)
-                .await
-                .map_err(|err| {
-                    guard.registry().record_error(&library_id, err.to_string());
-                    StatusCode::INTERNAL_SERVER_ERROR
-                })?;
+        let upserted = crate::greek_free_tv::refresh_greek_free_tv_library(
+            &pool,
+            &library.id,
+            &provider,
+            Some(&state.posters),
+            Some(&poster_source),
+        )
+        .await
+        .map_err(|err| {
+            guard.registry().record_error(&library_id, err.to_string());
+            StatusCode::INTERNAL_SERVER_ERROR
+        })?;
         registry.set_progress(&library_id, 1, 1);
         Ok(ScanSummaryDto {
             files_seen: upserted,

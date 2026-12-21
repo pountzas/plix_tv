@@ -45,6 +45,7 @@ pub fn parse_fixture_catalog_html(
             channel_id: channel_id.to_string(),
             title: item.title,
             official_page_url: item.url,
+            poster_source_url: item.poster.clone(),
             poster_image_id: item.poster.as_deref().and_then(poster_image_id_from_url),
         })
         .collect())
@@ -86,6 +87,7 @@ pub fn parse_official_link_catalog(
             channel_id: channel_id.to_string(),
             title,
             official_page_url: official,
+            poster_source_url: None,
             poster_image_id: None,
         });
     }

@@ -1,14 +1,22 @@
+mod alpha;
 pub mod ant1;
 mod catalog_parse;
+mod composite;
 pub mod html_fetch;
-pub mod provider;
+mod mega;
+mod open;
+mod provider;
 mod refresh;
 mod region;
 pub mod skai;
+mod source;
 pub mod star;
 
+pub use composite::{default_greek_free_tv_provider, CompositeGreekFreeTvProvider};
 pub use html_fetch::MapGreekFreeTvHtmlFetcher;
-pub use provider::{CompositeGreekFreeTvProvider, GreekFreeTvProvider, GreekFreeTvProviderError};
+pub use provider::StubGreekFreeTvProvider;
+pub use provider::{ChannelCatalogEntry, GreekFreeTvProvider, GreekFreeTvProviderError};
 pub use refresh::{refresh_greek_free_tv_library, spawn_periodic_refresh};
 pub use region::{greek_catalog_visible, RegionQuery};
+pub use source::{FixtureGreekFreeTvSource, GreekFreeTvSource, ReqwestGreekFreeTvSource};
 pub use star::star_login_wall_detected;

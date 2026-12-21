@@ -14,8 +14,11 @@ use axum::response::Response;
 use http_body_util::BodyExt;
 use media_core::LibraryKind;
 use media_db::{insert_library, LibraryRecord};
+use std::sync::Arc;
+
 use media_server::greek_free_tv::{
-    ant1, skai, star, CompositeGreekFreeTvProvider, GreekFreeTvProvider, MapGreekFreeTvHtmlFetcher,
+    ant1, skai, star, CompositeGreekFreeTvProvider, FixtureGreekFreeTvSource, GreekFreeTvProvider,
+    MapGreekFreeTvHtmlFetcher,
 };
 use media_server::{app, AppState};
 use sqlx::sqlite::{SqliteConnectOptions, SqlitePool};
@@ -77,22 +80,28 @@ async fn json_body(response: axum::response::Response) -> serde_json::Value {
     serde_json::from_slice(&response.into_body().collect().await.unwrap().to_bytes()).unwrap()
 }
 
-#[test]
-fn composite_provider_parses_star_skai_ant1_fixtures() {
-    let provider = CompositeGreekFreeTvProvider::new(std::sync::Arc::new(fixture_fetcher()));
+#[tokio::test]
+async fn composite_provider_parses_star_skai_ant1_fixtures() {
+    let provider = CompositeGreekFreeTvProvider::new(
+        Arc::new(FixtureGreekFreeTvSource::new()),
+        Arc::new(fixture_fetcher()),
+    );
     let star_rows = provider
         .fetch_channel_catalog("star")
+        .await
         .expect("star catalog");
     assert_eq!(star_rows.len(), 1);
     assert!(star_rows[0].poster_image_id.is_some());
 
     let skai_rows = provider
         .fetch_channel_catalog("skai")
+        .await
         .expect("skai catalog");
     assert_eq!(skai_rows.len(), 1);
 
     let ant1_rows = provider
         .fetch_channel_catalog("ant1")
+        .await
         .expect("ant1 catalog");
     assert_eq!(ant1_rows.len(), 1);
     assert!(!ant1_rows[0]
@@ -125,13 +134,16 @@ async fn scan_upserts_star_skai_ant1_fixture_catalog() {
     .await
     .expect("channels");
 
-    let provider = std::sync::Arc::new(CompositeGreekFreeTvProvider::new(std::sync::Arc::new(
-        fixture_fetcher(),
-    )));
+    let provider = CompositeGreekFreeTvProvider::new(
+        Arc::new(FixtureGreekFreeTvSource::new()),
+        Arc::new(fixture_fetcher()),
+    );
     let upserted = media_server::greek_free_tv::refresh_greek_free_tv_library(
         &state.pool,
         &library_id,
-        provider,
+        &provider,
+        None,
+        None,
     )
     .await
     .expect("refresh");
