@@ -29,13 +29,16 @@ export type ShowDetailDto = ShowDto & {
   resumeEpisodeId: string | null
 }
 
+export type ProgressModeDto = 'opened' | 'position'
+
 export type EpisodeDto = {
   id: string
   seasonNumber: number
   episodeNumber: number
   title: string | null
   missing: boolean
-  progressMs: number
+  progressMs?: number
+  progressMode?: ProgressModeDto
   watched: boolean
   durationMs: number | null
 }
@@ -47,9 +50,20 @@ export type ContinueWatchingItemDto = {
   showTitle?: string
   seasonNumber?: number
   episodeNumber?: number
-  positionMs: number
+  positionMs?: number
+  progressMode: ProgressModeDto
   durationMs?: number | null
   posterUrl: string | null
+}
+
+export type GreekFreeTvChannelDto = {
+  id: string
+  libraryId: string
+  channelId: string
+  title: string
+  officialPageUrl: string
+  posterImageId?: string
+  watched: boolean
 }
 
 export type ClientCapabilities = {

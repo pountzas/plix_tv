@@ -10,7 +10,6 @@ use media_db::{
 };
 use sqlx::SqlitePool;
 
-use crate::greek_free_tv::composite::default_greek_free_tv_provider;
 use crate::greek_free_tv::provider::{ChannelCatalogEntry, GreekFreeTvProvider};
 use crate::greek_free_tv::source::GreekFreeTvSource;
 use crate::poster_cache::PosterCache;
@@ -137,12 +136,13 @@ pub async fn refresh_all_greek_free_tv_libraries(
     }
 }
 
-pub fn spawn_periodic_refresh(state: AppState, interval: Duration) {
+pub fn spawn_periodic_refresh(state: &AppState, interval: Duration) {
     if interval.is_zero() {
         return;
     }
-    let provider: Arc<dyn GreekFreeTvProvider + Send + Sync> =
-        Arc::new(default_greek_free_tv_provider());
+    let provider = state.greek_free_tv_provider.clone();
+    let pool = state.pool.clone();
+    let posters = state.posters.clone();
     let poster_source: Arc<dyn GreekFreeTvSource> =
         Arc::new(crate::greek_free_tv::ReqwestGreekFreeTvSource::new());
     tokio::spawn(async move {
@@ -151,9 +151,9 @@ pub fn spawn_periodic_refresh(state: AppState, interval: Duration) {
         loop {
             ticker.tick().await;
             refresh_all_greek_free_tv_libraries(
-                &state.pool,
+                &pool,
                 provider.as_ref(),
-                Some(&state.posters),
+                Some(&posters),
                 Some(&poster_source),
             )
             .await;
@@ -446,6 +446,6 @@ mod tests {
     async fn spawn_periodic_refresh_zero_interval_does_not_panic() {
         let pool = migrated_pool().await;
         let state = AppState::new(pool);
-        spawn_periodic_refresh(state, Duration::ZERO);
+        spawn_periodic_refresh(&state, Duration::ZERO);
     }
 }

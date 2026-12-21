@@ -41,24 +41,21 @@ fn shared_fetch_runtime() -> &'static tokio::runtime::Runtime {
 
 async fn fetch_text_async(url: &str) -> Result<String, GreekFreeTvProviderError> {
     let response = shared_async_client().get(url).send().await.map_err(|err| {
-        GreekFreeTvProviderError::FetchFailed {
-            url: url.to_string(),
-            detail: err.to_string(),
-        }
+        GreekFreeTvProviderError::FetchFailed(format!(
+            "failed to fetch Greek free TV catalog from {url}: {err}"
+        ))
     })?;
     if !response.status().is_success() {
-        return Err(GreekFreeTvProviderError::FetchFailed {
-            url: url.to_string(),
-            detail: format!("HTTP {}", response.status()),
-        });
+        return Err(GreekFreeTvProviderError::FetchFailed(format!(
+            "failed to fetch Greek free TV catalog from {url}: HTTP {}",
+            response.status()
+        )));
     }
-    response
-        .text()
-        .await
-        .map_err(|err| GreekFreeTvProviderError::FetchFailed {
-            url: url.to_string(),
-            detail: err.to_string(),
-        })
+    response.text().await.map_err(|err| {
+        GreekFreeTvProviderError::FetchFailed(format!(
+            "failed to fetch Greek free TV catalog from {url}: {err}"
+        ))
+    })
 }
 
 #[derive(Clone, Default)]
@@ -95,12 +92,10 @@ impl MapGreekFreeTvHtmlFetcher {
 
 impl GreekFreeTvHtmlFetcher for MapGreekFreeTvHtmlFetcher {
     fn fetch_text(&self, url: &str) -> Result<String, GreekFreeTvProviderError> {
-        self.entries
-            .get(url)
-            .cloned()
-            .ok_or_else(|| GreekFreeTvProviderError::FetchFailed {
-                url: url.to_string(),
-                detail: "no fixture mapped for url".to_string(),
-            })
+        self.entries.get(url).cloned().ok_or_else(|| {
+            GreekFreeTvProviderError::FetchFailed(format!(
+                "failed to fetch Greek free TV catalog from {url}: no fixture mapped for url"
+            ))
+        })
     }
 }

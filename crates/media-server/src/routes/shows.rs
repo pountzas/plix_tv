@@ -5,10 +5,10 @@ use axum::http::StatusCode;
 use axum::Json;
 use media_core::encode_path_segment;
 use media_db::{
-    effective_duration_ms, episode_has_media_file, get_episode, get_progress_for_media, get_season,
-    get_show, is_watched, list_all_show_aggregate_counts, list_episodes_for_show,
-    list_season_episode_counts_for_show, list_shows, resume_episode_id_for_show,
-    SeasonEpisodeCount, ShowEpisodeRecord, ShowRecord,
+    effective_duration_ms, episode_has_media_file, get_episode, get_playback_progress, get_season,
+    get_show, is_official_page_media, is_watched, list_all_show_aggregate_counts,
+    list_episodes_for_show, list_season_episode_counts_for_show, list_shows,
+    resume_episode_id_for_show, ProgressMode, SeasonEpisodeCount, ShowEpisodeRecord, ShowRecord,
 };
 use serde::Serialize;
 
@@ -59,7 +59,10 @@ pub struct EpisodeDto {
     pub episode_number: i32,
     pub title: Option<String>,
     pub missing: bool,
-    pub progress_ms: u64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub progress_ms: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub progress_mode: Option<String>,
     pub watched: bool,
     pub duration_ms: Option<u64>,
 }
@@ -175,37 +178,84 @@ async fn to_episode_dto(
     state: &AppState,
     rec: ShowEpisodeRecord,
 ) -> Result<EpisodeDto, StatusCode> {
-    let (progress_ms, watched, duration_ms) = episode_progress_fields(&state.pool, &rec.id).await?;
+    let fields = episode_progress_fields(&state.pool, &rec.id).await?;
     Ok(EpisodeDto {
         id: rec.id,
         season_number: rec.season_number,
         episode_number: rec.episode_number,
         title: rec.title,
         missing: rec.missing,
-        progress_ms,
-        watched,
-        duration_ms,
+        progress_ms: fields.progress_ms,
+        progress_mode: fields.progress_mode,
+        watched: fields.watched,
+        duration_ms: fields.duration_ms,
     })
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct EpisodeProgressFields {
+    pub progress_ms: Option<u64>,
+    pub progress_mode: Option<String>,
+    pub watched: bool,
+    pub duration_ms: Option<u64>,
 }
 
 pub(crate) async fn episode_progress_fields(
     pool: &sqlx::SqlitePool,
     episode_id: &str,
-) -> Result<(u64, bool, Option<u64>), StatusCode> {
-    let Some((position_ms, progress_duration)) = get_progress_for_media(pool, episode_id)
+) -> Result<EpisodeProgressFields, StatusCode> {
+    let is_official = is_official_page_media(pool, episode_id)
+        .await
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    let Some(progress) = get_playback_progress(pool, episode_id)
         .await
         .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
     else {
         let duration_ms = effective_duration_ms(pool, episode_id, None)
             .await
             .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
-        return Ok((0, false, duration_ms));
+        return Ok(EpisodeProgressFields {
+            progress_ms: if is_official { None } else { Some(0) },
+            progress_mode: None,
+            watched: false,
+            duration_ms,
+        });
     };
-    let duration_ms = effective_duration_ms(pool, episode_id, progress_duration)
+    let duration_ms = effective_duration_ms(pool, episode_id, progress.duration_ms)
         .await
         .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
-    let watched = is_watched(position_ms, duration_ms);
-    Ok((position_ms, watched, duration_ms))
+    if is_official {
+        if progress.watched {
+            return Ok(EpisodeProgressFields {
+                progress_ms: None,
+                progress_mode: None,
+                watched: true,
+                duration_ms,
+            });
+        }
+        if progress.position_unknown {
+            return Ok(EpisodeProgressFields {
+                progress_ms: None,
+                progress_mode: Some(ProgressMode::Opened.as_str().to_string()),
+                watched: false,
+                duration_ms,
+            });
+        }
+        let watched = is_watched(progress.position_ms, duration_ms);
+        return Ok(EpisodeProgressFields {
+            progress_ms: Some(progress.position_ms),
+            progress_mode: Some(ProgressMode::Position.as_str().to_string()),
+            watched,
+            duration_ms,
+        });
+    }
+    let watched = is_watched(progress.position_ms, duration_ms);
+    Ok(EpisodeProgressFields {
+        progress_ms: Some(progress.position_ms),
+        progress_mode: None,
+        watched,
+        duration_ms,
+    })
 }
 
 #[derive(Debug, Serialize, PartialEq, Eq)]

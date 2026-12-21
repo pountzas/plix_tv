@@ -17,8 +17,8 @@ use media_db::{insert_library, LibraryRecord};
 use std::sync::Arc;
 
 use media_server::greek_free_tv::{
-    ant1, skai, star, CompositeGreekFreeTvProvider, FixtureGreekFreeTvSource, GreekFreeTvProvider,
-    MapGreekFreeTvHtmlFetcher,
+    ant1, skai, star, CompositeGreekFreeTvProvider, DeferredErtflixCatalogSource,
+    FixtureGreekFreeTvSource, GreekFreeTvProvider, MapGreekFreeTvHtmlFetcher,
 };
 use media_server::{app, AppState};
 use sqlx::sqlite::{SqliteConnectOptions, SqlitePool};
@@ -85,6 +85,7 @@ async fn composite_provider_parses_star_skai_ant1_fixtures() {
     let provider = CompositeGreekFreeTvProvider::new(
         Arc::new(FixtureGreekFreeTvSource::new()),
         Arc::new(fixture_fetcher()),
+        Arc::new(DeferredErtflixCatalogSource),
     );
     let star_rows = provider
         .fetch_channel_catalog("star")
@@ -137,6 +138,7 @@ async fn scan_upserts_star_skai_ant1_fixture_catalog() {
     let provider = CompositeGreekFreeTvProvider::new(
         Arc::new(FixtureGreekFreeTvSource::new()),
         Arc::new(fixture_fetcher()),
+        Arc::new(DeferredErtflixCatalogSource),
     );
     let upserted = media_server::greek_free_tv::refresh_greek_free_tv_library(
         &state.pool,

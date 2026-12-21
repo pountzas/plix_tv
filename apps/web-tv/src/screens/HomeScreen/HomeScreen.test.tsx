@@ -77,6 +77,7 @@ describe('HomeScreen', () => {
           mediaId: 'm1',
           mediaKind: 'movie',
           title: 'Heat',
+          progressMode: 'position',
           positionMs: 1000,
           durationMs: 10_000,
           posterUrl: '/images/m1',

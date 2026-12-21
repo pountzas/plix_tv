@@ -1539,7 +1539,7 @@ components:
 
     GreekFreeTvChannelDto:
       type: object
-      required: [id, libraryId, channelId, title, officialPageUrl]
+      required: [id, libraryId, channelId, title, officialPageUrl, watched]
       properties:
         id:
           type: string
@@ -1554,6 +1554,10 @@ components:
           format: uri
         posterImageId:
           type: string
+        watched:
+          type: boolean
+          description: >
+            True when playback progress for this official title was marked watched explicitly.
 
     GreekFreeTvPlayerSelectorConfigDto:
       type: object
@@ -1572,6 +1576,9 @@ components:
         playMode:
           type: string
           enum: [webview, handoff]
+        androidTvAppPackage:
+          type: string
+          description: Official Android TV app package when playMode is handoff (ERTFLIX only in v1).
 
     ScanSummaryDto:
       type: object
@@ -1934,7 +1941,7 @@ components:
     EpisodeDto:
       type: object
       required:
-        [id, seasonNumber, episodeNumber, title, missing, progressMs, watched, durationMs]
+        [id, seasonNumber, episodeNumber, title, missing, watched, durationMs]
       properties:
         id:
           type: string
@@ -1959,9 +1966,16 @@ components:
           type: integer
           minimum: 0
           description: Saved playback position for this episode.
+        progressMode:
+          type: string
+          enum: [opened, position]
+          description: >
+            Present for official-page Greek free TV episodes. opened omits a meaningful positionMs.
         watched:
           type: boolean
-          description: True when position is at least 95% of known duration.
+          description: >
+            True when position is at least 95% of known duration for local files, or when the
+            official-page row was marked watched explicitly.
         durationMs:
           type: integer
           nullable: true
@@ -1975,7 +1989,7 @@ components:
           mediaId,
           mediaKind,
           title,
-          positionMs,
+          progressMode,
           posterUrl,
         ]
       properties:
@@ -1997,6 +2011,14 @@ components:
         positionMs:
           type: integer
           minimum: 0
+          description: >
+            Present when progressMode is position. Omitted for official-page rows opened without a
+            known playback position.
+        progressMode:
+          type: string
+          enum: [opened, position]
+          description: >
+            opened means last-opened with no known position; position means a saved playback offset.
         durationMs:
           type: integer
           nullable: true
@@ -2016,15 +2038,26 @@ components:
 
     ProgressWriteDto:
       type: object
-      required: [positionMs]
       properties:
         positionMs:
           type: integer
           minimum: 0
+          description: >
+            Local-library clients send this as before. Official-page clients omit it when only
+            recording last-opened or an explicit watched mark.
         durationMs:
           type: integer
           minimum: 0
           description: Optional duration from the client; used for watched detection.
+        opened:
+          type: boolean
+          description: >
+            Official-page only. Records last-opened without inventing a playback position.
+        watched:
+          type: boolean
+          description: >
+            Official-page only. Marks the title watched or clears an explicit watched mark when
+            false.
 
     UpdateManifestDto:
       type: object

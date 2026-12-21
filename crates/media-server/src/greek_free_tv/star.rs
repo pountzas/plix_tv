@@ -37,7 +37,7 @@ fn accept_star_url(url: &str) -> bool {
 
 fn fetch_failed_as_login_wall(err: &GreekFreeTvProviderError) -> bool {
     match err {
-        GreekFreeTvProviderError::FetchFailed { detail, .. } => {
+        GreekFreeTvProviderError::FetchFailed(detail) => {
             detail.contains("HTTP 401") || detail.contains("HTTP 403")
         }
         _ => false,

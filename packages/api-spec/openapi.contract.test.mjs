@@ -162,6 +162,7 @@ test('openapi documents Slice 1–3 routes with shared DTO schemas', () => {
     'episodeNumber',
     'id',
     'missing',
+    'progressMode',
     'progressMs',
     'seasonNumber',
     'title',
@@ -172,14 +173,15 @@ test('openapi documents Slice 1–3 routes with shared DTO schemas', () => {
     'episodeNumber',
     'id',
     'missing',
-    'progressMs',
     'seasonNumber',
     'title',
     'watched',
   ])
   assert.deepEqual(Object.keys(schemas.ProgressWriteDto?.properties ?? {}).sort(), [
     'durationMs',
+    'opened',
     'positionMs',
+    'watched',
   ])
 
   assert.deepEqual(schemas.LibraryKind?.enum?.sort(), [
