@@ -77,6 +77,7 @@ pub fn parse_fixture_bytes(
             channel_id: CHANNEL_ID.to_string(),
             title: entry.title,
             official_page_url: entry.official_page_url,
+            poster_source_url: None,
             poster_image_id: entry.poster_image_id,
         })
         .collect())

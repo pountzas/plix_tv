@@ -128,6 +128,28 @@ pub async fn upsert_greek_free_tv_title(
     Ok(())
 }
 
+pub async fn upsert_greek_free_tv_title_tx(
+    tx: &mut Transaction<'_, Sqlite>,
+    record: &GreekFreeTvTitleRecord,
+) -> Result<(), DbError> {
+    sqlx::query(
+        "INSERT INTO greek_free_tv_titles (id, library_id, channel_id, title, official_page_url, poster_image_id)
+         VALUES (?, ?, ?, ?, ?, ?)
+         ON CONFLICT(library_id, channel_id, official_page_url) DO UPDATE SET
+           title = excluded.title,
+           poster_image_id = excluded.poster_image_id",
+    )
+    .bind(&record.id)
+    .bind(&record.library_id)
+    .bind(&record.channel_id)
+    .bind(&record.title)
+    .bind(&record.official_page_url)
+    .bind(&record.poster_image_id)
+    .execute(&mut **tx)
+    .await?;
+    Ok(())
+}
+
 pub async fn delete_greek_free_tv_titles_for_library(
     pool: &SqlitePool,
     library_id: &str,
@@ -152,6 +174,43 @@ pub async fn delete_greek_free_tv_titles_for_library_channel(
     Ok(())
 }
 
+pub async fn delete_greek_free_tv_titles_for_library_channel_tx(
+    tx: &mut Transaction<'_, Sqlite>,
+    library_id: &str,
+    channel_id: &str,
+) -> Result<(), DbError> {
+    sqlx::query("DELETE FROM greek_free_tv_titles WHERE library_id = ? AND channel_id = ?")
+        .bind(library_id)
+        .bind(channel_id)
+        .execute(&mut **tx)
+        .await?;
+    Ok(())
+}
+
+/// Drops catalog rows for `library_id` whose `channel_id` is not listed in `keep_channel_ids`.
+pub async fn delete_greek_free_tv_titles_for_library_channels_not_in(
+    pool: &SqlitePool,
+    library_id: &str,
+    keep_channel_ids: &[String],
+) -> Result<(), DbError> {
+    if keep_channel_ids.is_empty() {
+        return delete_greek_free_tv_titles_for_library(pool, library_id).await;
+    }
+    let keep: HashSet<&str> = keep_channel_ids.iter().map(String::as_str).collect();
+    let stale: Vec<String> = sqlx::query_scalar::<_, String>(
+        "SELECT DISTINCT channel_id FROM greek_free_tv_titles WHERE library_id = ?",
+    )
+    .bind(library_id)
+    .fetch_all(pool)
+    .await?
+    .into_iter()
+    .filter(|id| !keep.contains(id.as_str()))
+    .collect();
+    for channel_id in stale {
+        delete_greek_free_tv_titles_for_library_channel(pool, library_id, &channel_id).await?;
+    }
+    Ok(())
+}
 pub async fn list_greek_free_tv_titles(
     pool: &SqlitePool,
 ) -> Result<Vec<GreekFreeTvTitleRecord>, DbError> {

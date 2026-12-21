@@ -268,11 +268,15 @@ async fn run_library_scan(
     } else if library.kind == LibraryKind::GreekFreeTv {
         let pool = state.pool.clone();
         let provider = state.greek_free_tv_provider.clone();
+        let poster_source: std::sync::Arc<dyn crate::greek_free_tv::GreekFreeTvSource> =
+            std::sync::Arc::new(crate::greek_free_tv::ReqwestGreekFreeTvSource::new());
         registry.set_progress(&library_id, 0, 1);
         let upserted = crate::greek_free_tv::refresh_greek_free_tv_library(
             &pool,
             &library.id,
             provider.as_ref(),
+            Some(&state.posters),
+            Some(&poster_source),
         )
         .await
         .map_err(|err| {

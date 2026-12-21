@@ -18,8 +18,9 @@ use media_db::{
 };
 use media_server::greek_free_tv::{
     default_greek_free_tv_provider, greek_free_tv_provider_with_ertflix_fixture,
-    refresh_all_greek_free_tv_libraries, refresh_greek_free_tv_library, DefaultGreekFreeTvProvider,
-    FixtureFileErtflixCatalogSource, GreekFreeTvProvider,
+    production_greek_free_tv_source, refresh_all_greek_free_tv_libraries,
+    refresh_greek_free_tv_library, CompositeGreekFreeTvProvider, FixtureFileErtflixCatalogSource,
+    GreekFreeTvProvider,
 };
 use media_server::{app, AppState};
 use sqlx::sqlite::{SqliteConnectOptions, SqlitePool};
@@ -42,9 +43,10 @@ fn ertflix_malformed_provider() -> Arc<dyn GreekFreeTvProvider + Send + Sync> {
     let path = dir.path().join("ertflix-bad.json");
     std::fs::write(&path, b"{not-json").expect("write bad fixture");
     std::mem::forget(dir);
-    Arc::new(DefaultGreekFreeTvProvider::new(Arc::new(
-        FixtureFileErtflixCatalogSource::new(path),
-    )))
+    Arc::new(CompositeGreekFreeTvProvider::new(
+        production_greek_free_tv_source(),
+        Arc::new(FixtureFileErtflixCatalogSource::new(path)),
+    ))
 }
 
 async fn migrated_pool() -> SqlitePool {
@@ -93,7 +95,7 @@ async fn refresh_upserts_ertflix_catalog_from_fixture() {
         .expect("channels");
 
     let provider = ertflix_fixture_provider();
-    let upserted = refresh_greek_free_tv_library(&pool, &library_id, provider.as_ref())
+    let upserted = refresh_greek_free_tv_library(&pool, &library_id, provider.as_ref(), None, None)
         .await
         .expect("refresh");
     assert_eq!(upserted, 2);
@@ -130,7 +132,7 @@ async fn refresh_ertflix_twice_keeps_stable_title_count() {
 
     let provider = ertflix_fixture_provider();
     for _ in 0..2 {
-        refresh_greek_free_tv_library(&pool, &library_id, provider.as_ref())
+        refresh_greek_free_tv_library(&pool, &library_id, provider.as_ref(), None, None)
             .await
             .expect("refresh");
     }
@@ -261,6 +263,8 @@ async fn disabled_ertflix_skipped_in_refresh_and_player_selector_config() {
         &state.pool,
         &library_id,
         state.greek_free_tv_provider.as_ref(),
+        None,
+        None,
     )
     .await
     .expect("refresh");
@@ -326,6 +330,8 @@ async fn malformed_ertflix_fixture_keeps_cache_and_scan_succeeds() {
         &state.pool,
         &library_id,
         state.greek_free_tv_provider.as_ref(),
+        None,
+        None,
     )
     .await
     .expect("refresh");
@@ -334,7 +340,13 @@ async fn malformed_ertflix_fixture_keeps_cache_and_scan_succeeds() {
     assert_eq!(titles.len(), 1);
     assert_eq!(titles[0].id, cached_id);
 
-    refresh_all_greek_free_tv_libraries(&state.pool, state.greek_free_tv_provider.as_ref()).await;
+    refresh_all_greek_free_tv_libraries(
+        &state.pool,
+        state.greek_free_tv_provider.as_ref(),
+        None,
+        None,
+    )
+    .await;
     let titles = list_greek_free_tv_titles(&state.pool)
         .await
         .expect("list after refresh_all");
@@ -356,7 +368,10 @@ async fn malformed_ertflix_fixture_keeps_cache_and_scan_succeeds() {
 #[tokio::test]
 async fn fixture_file_source_reads_checked_in_catalog() {
     let provider = greek_free_tv_provider_with_ertflix_fixture(ertflix_fixture_path());
-    let rows = provider.fetch_channel_catalog("ertflix").expect("fixture");
+    let rows = provider
+        .fetch_channel_catalog("ertflix")
+        .await
+        .expect("fixture");
     assert_eq!(rows.len(), 2);
     let _ = default_greek_free_tv_provider();
 }
