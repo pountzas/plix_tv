@@ -31,10 +31,13 @@ pub use devices::{
 };
 pub use error::DbError;
 pub use greek_free_tv::{
-    delete_greek_free_tv_titles_for_library, enabled_channel_count, ensure_greek_free_tv_library,
-    is_known_channel_id, list_greek_free_tv_enabled_channels, list_greek_free_tv_libraries,
-    list_greek_free_tv_titles, normalize_channel_id, replace_greek_free_tv_enabled_channels,
-    upsert_greek_free_tv_title, GreekFreeTvTitleRecord, KNOWN_CHANNEL_IDS,
+    delete_greek_free_tv_titles_for_library, delete_greek_free_tv_titles_for_library_channel,
+    delete_greek_free_tv_titles_for_library_channel_tx,
+    delete_greek_free_tv_titles_for_library_channels_not_in, enabled_channel_count,
+    ensure_greek_free_tv_library, is_known_channel_id, list_greek_free_tv_enabled_channels,
+    list_greek_free_tv_libraries, list_greek_free_tv_titles, normalize_channel_id,
+    replace_greek_free_tv_enabled_channels, upsert_greek_free_tv_title,
+    upsert_greek_free_tv_title_tx, GreekFreeTvTitleRecord, KNOWN_CHANNEL_IDS,
 };
 pub use libraries::{
     get_library, insert_library, insert_library_with_enabled_channels, list_libraries,
