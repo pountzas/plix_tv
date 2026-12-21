@@ -17,6 +17,7 @@ pub struct GreekFreeTvChannelDto {
     pub official_page_url: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub poster_image_id: Option<String>,
+    pub watched: bool,
 }
 
 pub async fn list_greek_free_tv_channels_handler(
@@ -29,18 +30,23 @@ pub async fn list_greek_free_tv_channels_handler(
     let rows = media_db::list_greek_free_tv_titles(&state.pool)
         .await
         .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
-    Ok(Json(
-        rows.into_iter()
-            .map(|row| GreekFreeTvChannelDto {
-                id: row.id,
-                library_id: row.library_id,
-                channel_id: row.channel_id,
-                title: row.title,
-                official_page_url: row.official_page_url,
-                poster_image_id: row.poster_image_id,
-            })
-            .collect(),
-    ))
+    let mut out = Vec::with_capacity(rows.len());
+    for row in rows {
+        let watched = media_db::get_playback_progress(&state.pool, &row.id)
+            .await
+            .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
+            .is_some_and(|p| p.watched);
+        out.push(GreekFreeTvChannelDto {
+            id: row.id,
+            library_id: row.library_id,
+            channel_id: row.channel_id,
+            title: row.title,
+            official_page_url: row.official_page_url,
+            poster_image_id: row.poster_image_id,
+            watched,
+        });
+    }
+    Ok(Json(out))
 }
 
 #[derive(Debug, Serialize, Deserialize, PartialEq, Eq)]

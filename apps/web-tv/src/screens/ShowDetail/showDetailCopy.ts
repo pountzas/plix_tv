@@ -89,13 +89,14 @@ export function episodeProgressTag(episode: EpisodeDto): string | null {
   if (episode.watched) {
     return 'Watched'
   }
-  if (episode.progressMs <= 0) {
+  const positionMs = episode.progressMs
+  if (positionMs == null || positionMs <= 0) {
+    if (episode.progressMode === 'opened') {
+      return 'Continue'
+    }
     return null
   }
-  const left = continueWatchingTimeLeftMs(
-    episode.progressMs,
-    episode.durationMs,
-  )
+  const left = continueWatchingTimeLeftMs(positionMs, episode.durationMs)
   if (left == null) {
     return null
   }
@@ -171,5 +172,5 @@ export function episodeStartPositionMs(
   if (episode.missing || fromStart || episode.watched) {
     return 0
   }
-  return Math.max(0, episode.progressMs)
+  return Math.max(0, episode.progressMs ?? 0)
 }

@@ -24,16 +24,27 @@ export function continueWatchingCardSubtitle(
   if (item.mediaKind === 'episode') {
     const titlePart =
       item.title.trim().length > 0 ? `'${item.title}'` : null
-    const left = continueWatchingTimeLeftMs(item.positionMs, item.durationMs ?? null)
-    const timePart = left != null ? `${formatPlaybackClock(left)} left` : null
+    const left =
+      item.positionMs != null
+        ? continueWatchingTimeLeftMs(item.positionMs, item.durationMs ?? null)
+        : null
+    const timePart =
+      left != null
+        ? `${formatPlaybackClock(left)} left`
+        : item.progressMode === 'opened'
+          ? 'Continue'
+          : null
     return joinSubtitleParts([titlePart, timePart])
   }
   const year = movieYearById[item.mediaId]
   const yearPart = year != null ? String(year) : null
-  return joinSubtitleParts([
-    yearPart,
-    `resume ${formatPlaybackClock(item.positionMs)}`,
-  ])
+  const resumePart =
+    item.positionMs != null
+      ? `resume ${formatPlaybackClock(item.positionMs)}`
+      : item.progressMode === 'opened'
+        ? 'Continue'
+        : null
+  return joinSubtitleParts([yearPart, resumePart])
 }
 
 function continueWatchingTimeLeftMs(
@@ -47,10 +58,10 @@ function continueWatchingTimeLeftMs(
 }
 
 export function progressFraction(
-  positionMs: number,
+  positionMs: number | undefined,
   durationMs: number | null | undefined,
 ): number | null {
-  if (durationMs == null || durationMs <= 0) {
+  if (positionMs == null || durationMs == null || durationMs <= 0) {
     return null
   }
   const raw = positionMs / durationMs

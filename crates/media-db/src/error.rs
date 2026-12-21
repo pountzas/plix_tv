@@ -25,4 +25,7 @@ pub enum DbError {
 
     #[error("invalid greek free TV channel: {0}")]
     InvalidGreekFreeTvChannel(String),
+
+    #[error("not an official-page media id: {0}")]
+    NotOfficialPageMedia(String),
 }

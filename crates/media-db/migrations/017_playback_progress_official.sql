@@ -1,0 +1,2 @@
+ALTER TABLE playback_progress ADD COLUMN watched INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE playback_progress ADD COLUMN position_unknown INTEGER NOT NULL DEFAULT 0;
