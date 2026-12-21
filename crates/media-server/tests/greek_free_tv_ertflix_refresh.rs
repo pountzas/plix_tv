@@ -5,6 +5,7 @@
     clippy::items_after_statements
 )]
 
+use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -20,7 +21,7 @@ use media_server::greek_free_tv::{
     default_greek_free_tv_provider, greek_free_tv_provider_with_ertflix_fixture,
     production_greek_free_tv_source, refresh_all_greek_free_tv_libraries,
     refresh_greek_free_tv_library, CompositeGreekFreeTvProvider, FixtureFileErtflixCatalogSource,
-    GreekFreeTvProvider,
+    GreekFreeTvProvider, MapGreekFreeTvHtmlFetcher,
 };
 use media_server::{app, AppState};
 use sqlx::sqlite::{SqliteConnectOptions, SqlitePool};
@@ -45,6 +46,7 @@ fn ertflix_malformed_provider() -> Arc<dyn GreekFreeTvProvider + Send + Sync> {
     std::mem::forget(dir);
     Arc::new(CompositeGreekFreeTvProvider::new(
         production_greek_free_tv_source(),
+        Arc::new(MapGreekFreeTvHtmlFetcher::new(HashMap::new())),
         Arc::new(FixtureFileErtflixCatalogSource::new(path)),
     ))
 }

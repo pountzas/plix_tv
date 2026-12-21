@@ -18,6 +18,8 @@ pub enum GreekFreeTvProviderError {
     Http(String),
     #[error("greek free TV parse: {0}")]
     Parse(String),
+    #[error("failed to parse {channel_id} catalog: {detail}")]
+    ParseFailed { channel_id: String, detail: String },
 }
 
 use async_trait::async_trait;
@@ -30,6 +32,7 @@ pub trait GreekFreeTvProvider: Send + Sync {
     ) -> Result<Vec<ChannelCatalogEntry>, GreekFreeTvProviderError>;
 }
 
+#[allow(dead_code)] // Retained for tests and channels not handled by composite routing.
 pub struct StubGreekFreeTvProvider;
 
 #[async_trait]
