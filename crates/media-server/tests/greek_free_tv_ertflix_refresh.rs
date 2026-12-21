@@ -270,7 +270,7 @@ async fn disabled_ertflix_skipped_in_refresh_and_player_selector_config() {
     .expect("refresh");
     assert_eq!(upserted, 0);
     let titles = list_greek_free_tv_titles(&state.pool).await.expect("list");
-    assert!(titles.is_empty());
+    assert_eq!(titles.len(), 0);
 
     let mut service = app(state.clone()).into_service();
     let phone = pair_phone(&mut service, &state).await;
