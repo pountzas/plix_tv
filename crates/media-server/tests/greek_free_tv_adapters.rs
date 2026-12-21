@@ -12,8 +12,13 @@ use media_core::{stable_greek_free_tv_title_id, LibraryKind};
 use media_db::{insert_library, LibraryRecord};
 use media_server::greek_free_tv::refresh_greek_free_tv_library;
 use media_server::greek_free_tv::{
-    CompositeGreekFreeTvProvider, FixtureGreekFreeTvSource, GreekFreeTvSource,
+    CompositeGreekFreeTvProvider, DeferredErtflixCatalogSource, ErtflixCatalogSource,
+    FixtureGreekFreeTvSource, GreekFreeTvSource,
 };
+
+fn deferred_ertflix_catalog_source() -> Arc<dyn ErtflixCatalogSource> {
+    Arc::new(DeferredErtflixCatalogSource)
+}
 use media_server::PosterCache;
 use sqlx::sqlite::{SqliteConnectOptions, SqlitePool};
 use uuid::Uuid;
@@ -94,7 +99,8 @@ async fn fixture_refresh_upserts_mega_open_and_alpha() {
         .expect("channels");
 
     let poster_source = fixture_source();
-    let provider = CompositeGreekFreeTvProvider::new(poster_source.clone());
+    let provider =
+        CompositeGreekFreeTvProvider::new(poster_source.clone(), deferred_ertflix_catalog_source());
     let posters = PosterCache::new();
     let upserted = refresh_greek_free_tv_library(
         &pool,
@@ -142,7 +148,8 @@ async fn fixture_refresh_drops_titles_when_channel_is_disabled() {
         .expect("channels");
 
     let poster_source = fixture_source();
-    let provider = CompositeGreekFreeTvProvider::new(poster_source.clone());
+    let provider =
+        CompositeGreekFreeTvProvider::new(poster_source.clone(), deferred_ertflix_catalog_source());
     refresh_greek_free_tv_library(&pool, &library_id, &provider, None, None)
         .await
         .expect("first refresh");
@@ -185,7 +192,8 @@ async fn fixture_refresh_skips_disabled_channels() {
         .expect("channels");
 
     let poster_source = fixture_source();
-    let provider = CompositeGreekFreeTvProvider::new(poster_source.clone());
+    let provider =
+        CompositeGreekFreeTvProvider::new(poster_source.clone(), deferred_ertflix_catalog_source());
     refresh_greek_free_tv_library(&pool, &library_id, &provider, None, None)
         .await
         .expect("refresh");
@@ -220,7 +228,8 @@ async fn fixture_second_refresh_replaces_removed_titles() {
             "https://www.tvopen.gr/webtv/",
             fixture_dir().join("open_webtv.html"),
         ));
-    let provider = CompositeGreekFreeTvProvider::new(custom_source.clone());
+    let provider =
+        CompositeGreekFreeTvProvider::new(custom_source.clone(), deferred_ertflix_catalog_source());
     refresh_greek_free_tv_library(&pool, &library_id, &provider, None, None)
         .await
         .expect("first refresh");
@@ -271,7 +280,8 @@ async fn fixture_refresh_caches_mega_poster_bytes() {
         .expect("channels");
 
     let poster_source = fixture_source();
-    let provider = CompositeGreekFreeTvProvider::new(poster_source.clone());
+    let provider =
+        CompositeGreekFreeTvProvider::new(poster_source.clone(), deferred_ertflix_catalog_source());
     let posters = PosterCache::new();
     refresh_greek_free_tv_library(
         &pool,

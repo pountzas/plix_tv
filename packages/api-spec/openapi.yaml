@@ -1576,6 +1576,9 @@ components:
         playMode:
           type: string
           enum: [webview, handoff]
+        androidTvAppPackage:
+          type: string
+          description: Official Android TV app package when playMode is handoff (ERTFLIX only in v1).
 
     ScanSummaryDto:
       type: object

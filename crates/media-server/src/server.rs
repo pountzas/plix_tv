@@ -130,7 +130,7 @@ pub async fn serve_with(
         let state = AppState::from_config_with_tls(pool, &cfg, Some(tls.cert_sha256_hex.clone()));
         if cfg.greek_free_tv_refresh_secs > 0 {
             crate::greek_free_tv::spawn_periodic_refresh(
-                state.clone(),
+                &state,
                 Duration::from_secs(cfg.greek_free_tv_refresh_secs),
             );
         }
@@ -165,7 +165,7 @@ pub async fn serve_with(
         let state = AppState::from_config(pool, &cfg);
         if cfg.greek_free_tv_refresh_secs > 0 {
             crate::greek_free_tv::spawn_periodic_refresh(
-                state.clone(),
+                &state,
                 Duration::from_secs(cfg.greek_free_tv_refresh_secs),
             );
         }

@@ -211,7 +211,6 @@ pub async fn delete_greek_free_tv_titles_for_library_channels_not_in(
     }
     Ok(())
 }
-
 pub async fn list_greek_free_tv_titles(
     pool: &SqlitePool,
 ) -> Result<Vec<GreekFreeTvTitleRecord>, DbError> {

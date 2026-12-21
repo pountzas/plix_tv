@@ -12,6 +12,8 @@ pub struct ChannelCatalogEntry {
 pub enum GreekFreeTvProviderError {
     #[error("channel adapter not implemented: {0}")]
     NotImplemented(String),
+    #[error("catalog fetch failed: {0}")]
+    FetchFailed(String),
     #[error("greek free TV HTTP: {0}")]
     Http(String),
     #[error("greek free TV parse: {0}")]
