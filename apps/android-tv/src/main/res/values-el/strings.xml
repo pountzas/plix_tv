@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Plix TV</string>
+    <string name="greek_free_tv_tab">Δωρεάν ελληνική TV</string>
+    <string name="greek_free_tv_continue_watching">Συνέχεια προβολής</string>
+    <string name="greek_free_tv_mark_watched">Σήμανση ως προβληθέν</string>
+    <string name="greek_free_tv_play">Αναπαραγωγή</string>
+    <string name="greek_free_tv_go_to_show">Μετάβαση στην εκπομπή</string>
+    <string name="greek_free_tv_mark_watched_prompt">Σήμανση ως προβληθέν;</string>
+    <string name="greek_free_tv_not_yet">Όχι ακόμα</string>
+    <string name="greek_free_tv_open_ertflix">Άνοιγμα ERTFLIX</string>
+    <string name="greek_free_tv_install_ertflix">Εγκαταστήστε ή ανοίξτε το ERTFLIX σε αυτή τη συσκευή για να συνεχίσετε εκεί.</string>
+    <string name="greek_free_tv_browser_fallback_title">Άνοιγμα στο πρόγραμμα περιήγησης</string>
+    <string name="greek_free_tv_browser_fallback_body">Η αναπαραγωγή δεν ξεκίνησε στο Plix. Ανοίξτε την επίσημη σελίδα στο πρόγραμμα περιήγησης.</string>
+    <string name="greek_free_tv_try_again">Προσπάθεια ξανά</string>
+    <string name="greek_free_tv_empty">Δεν υπάρχουν ακόμα τίτλοι Δωρεάν ελληνικής TV στη βιβλιοθήκη σας.</string>
+    <string name="update_available_banner">Διαθέσιμη ενημέρωση — Plix TV %1$s</string>
+</resources>

@@ -28,7 +28,7 @@ fun continueWatchingCardSubtitle(
 ): String {
     if (item.mediaKind == "episode") {
         val titlePart = item.title.takeIf { it.isNotBlank() }?.let { " · '$it'" }.orEmpty()
-        val left = continueWatchingTimeLeftMs(item.positionMs, item.durationMs)
+        val left = continueWatchingTimeLeftMs(item.positionMs ?: 0L, item.durationMs)
         val timePart =
             if (left != null) {
                 " · ${formatPlaybackClock(left)} left"
@@ -39,7 +39,19 @@ fun continueWatchingCardSubtitle(
     }
     val year = movieYearById[item.mediaId]
     val yearPart = if (year != null) " · $year" else ""
-    return "$yearPart · resume ${formatPlaybackClock(item.positionMs)}"
+    val pos = item.positionMs
+    if (pos == null || item.progressMode == "opened") {
+        return yearPart.trimStart(' ', '·')
+    }
+    return "$yearPart · resume ${formatPlaybackClock(pos)}"
+}
+
+fun continueWatchingProgressFraction(item: ContinueWatchingItemDto): Float? {
+    if (item.progressMode == "opened") {
+        return null
+    }
+    val position = item.positionMs ?: return null
+    return progressFraction(position, item.durationMs)
 }
 
 fun continueWatchingTimeLeftMs(positionMs: Long, durationMs: Long?): Long? {

@@ -142,6 +142,7 @@ fun HomeScreen(
                     }
                 }
             }
+        HomeTab.GreekFreeTv,
         HomeTab.Memories,
         HomeTab.Settings,
         -> Unit
@@ -170,7 +171,7 @@ private fun ContinueWatchingRow(
             items(items, key = { it.mediaId }) { item ->
                 val isFirst = item.mediaId == items.first().mediaId
                 val subtitle = continueWatchingCardSubtitle(item, movieYearById)
-                val fraction = progressFraction(item.positionMs, item.durationMs)
+                val fraction = continueWatchingProgressFraction(item)
                 StandardCardContainer(
                     imageCard = { interactionSource ->
                         Card(

@@ -92,9 +92,41 @@ data class ContinueWatchingItemDto(
     val showTitle: String? = null,
     val seasonNumber: Int? = null,
     val episodeNumber: Int? = null,
-    val positionMs: Long,
+    val positionMs: Long? = null,
+    val progressMode: String? = null,
     val durationMs: Long? = null,
     val posterUrl: String? = null,
+)
+
+@Serializable
+data class GreekFreeTvChannelDto(
+    val id: String,
+    val libraryId: String,
+    val channelId: String,
+    val title: String,
+    val officialPageUrl: String,
+    val posterImageId: String? = null,
+    val watched: Boolean = false,
+)
+
+@Serializable
+data class GreekFreeTvPlayerSelectorChannelDto(
+    val playMode: String? = null,
+    val androidTvAppPackage: String? = null,
+)
+
+@Serializable
+data class GreekFreeTvPlayerSelectorConfigDto(
+    val version: Int,
+    val channels: Map<String, GreekFreeTvPlayerSelectorChannelDto> = emptyMap(),
+)
+
+@Serializable
+data class ProgressWriteDto(
+    val positionMs: Long? = null,
+    val durationMs: Long? = null,
+    val opened: Boolean? = null,
+    val watched: Boolean? = null,
 )
 
 @Serializable

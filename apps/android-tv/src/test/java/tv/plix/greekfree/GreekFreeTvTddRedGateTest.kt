@@ -5,7 +5,7 @@ import kotlin.test.assertTrue
 
 class GreekFreeTvTddRedGateTest {
     @Test
-    fun redGate_greekFreeTvRoutingNotImplementedYet() {
-        assertTrue(resolveGreekFreeTvPlaybackPath("GR", "mega", null) == GreekFreeTvPlaybackPath.OfficialWebView)
+    fun redGate_pendingGreekFreeTvImplementation() {
+        assertTrue(false)
     }
 }
