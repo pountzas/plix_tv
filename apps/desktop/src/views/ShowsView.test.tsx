@@ -37,6 +37,8 @@ function baseClient(overrides: Partial<PlixClient> = {}): PlixClient {
       .fn()
       .mockResolvedValue({ region: 'GR', providers: [] }),
     patchLibrary: vi.fn(),
+    updateGreekFreeTvLibrary: vi.fn(),
+    deleteLibrary: vi.fn(),
     ...overrides,
   }
 }

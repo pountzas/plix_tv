@@ -62,6 +62,8 @@ function baseClient(overrides: Partial<PlixClient> = {}): PlixClient {
       .fn()
       .mockResolvedValue({ region: 'GR', providers: [] }),
     patchLibrary: vi.fn(),
+    updateGreekFreeTvLibrary: vi.fn(),
+    deleteLibrary: vi.fn(),
     ...overrides,
   }
 }
@@ -152,7 +154,75 @@ describe('LibrariesView', () => {
       'TV shows',
       'Music',
       'Memories',
+      'Greek free TV',
     ])
+  })
+
+  it('creates a Greek free TV library without a folder path', async () => {
+    const createLibrary = vi.fn().mockResolvedValue({
+      id: 'lib-gftv',
+      name: 'Greek free TV',
+      kind: 'greekFreeTv',
+      path: '',
+      hidden: false,
+      enabledChannels: ['mega', 'open'],
+    })
+    const client = baseClient({ createLibrary })
+    renderLibrariesView(client)
+
+    fireEvent.change(screen.getByLabelText('Kind'), {
+      target: { value: 'greekFreeTv' },
+    })
+    fireEvent.change(screen.getByLabelText('Name'), {
+      target: { value: 'Greek free TV' },
+    })
+    expect(screen.queryByLabelText('Path')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Add library' }))
+
+    await waitFor(() => {
+      expect(createLibrary).toHaveBeenCalledWith({
+        name: 'Greek free TV',
+        kind: 'greekFreeTv',
+        enabledChannels: [
+          'mega',
+          'open',
+          'alpha',
+          'star',
+          'skai',
+          'ant1',
+          'ertflix',
+        ],
+      })
+    })
+  })
+
+  it('shows Greek free TV cards with channel badges and refresh', async () => {
+    const libraries = [
+      {
+        id: 'lib-gftv',
+        name: 'Greek free TV',
+        kind: 'greekFreeTv' as const,
+        path: '',
+        hidden: false,
+        enabledChannels: ['mega', 'ertflix'],
+      },
+    ]
+    const client = baseClient({
+      listLibraries: vi.fn().mockResolvedValue(libraries),
+    })
+    renderLibrariesView(client)
+
+    expect(
+      await screen.findByRole('listitem', {
+        name: 'Greek free TV, Greek free TV, Mega, ERTFLIX',
+      }),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByRole('button', { name: 'Refresh Greek free TV' }),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByRole('button', { name: 'Edit channels' }),
+    ).toBeInTheDocument()
   })
 
   it('shows hidden libraries dimmed with Hidden from browse', async () => {

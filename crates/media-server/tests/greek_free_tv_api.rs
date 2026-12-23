@@ -44,6 +44,68 @@ async fn json_body(response: axum::response::Response) -> serde_json::Value {
 }
 
 #[tokio::test]
+async fn trusted_local_updates_greek_free_tv_enabled_channels() {
+    let state = test_state().await;
+    let body = serde_json::json!({
+        "name": "Δωρεάν ελληνική TV",
+        "kind": "greekFreeTv",
+        "enabledChannels": ALL_CHANNELS,
+    });
+    let created = app(state.clone())
+        .oneshot(local(
+            Request::builder()
+                .method("POST")
+                .uri("/api/libraries")
+                .header("content-type", "application/json")
+                .body(Body::from(body.to_string()))
+                .unwrap(),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(created.status(), StatusCode::OK);
+    let created = json_body(created).await;
+    let library_id = created["id"].as_str().unwrap();
+
+    let update = serde_json::json!({
+        "name": "GR free TV",
+        "enabledChannels": ["mega", "ertflix"],
+    });
+    let response = app(state.clone())
+        .oneshot(local(
+            Request::builder()
+                .method("PUT")
+                .uri(format!("/api/libraries/{library_id}"))
+                .header("content-type", "application/json")
+                .body(Body::from(update.to_string()))
+                .unwrap(),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    let updated = json_body(response).await;
+    assert_eq!(updated["name"], "GR free TV");
+    let enabled: Vec<String> = updated["enabledChannels"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|v| v.as_str().unwrap().to_string())
+        .collect();
+    assert_eq!(enabled, vec!["ertflix".to_string(), "mega".to_string()]);
+
+    let delete = app(state)
+        .oneshot(local(
+            Request::builder()
+                .method("DELETE")
+                .uri(format!("/api/libraries/{library_id}"))
+                .body(Body::empty())
+                .unwrap(),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(delete.status(), StatusCode::NO_CONTENT);
+}
+
+#[tokio::test]
 async fn trusted_local_creates_greek_free_tv_library_without_path() {
     let state = test_state().await;
     let channels: Vec<&str> = ALL_CHANNELS.to_vec();

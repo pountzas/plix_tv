@@ -65,6 +65,7 @@ const REQUIRED_SCHEMAS = new Set([
   'GreekFreeTvPlayerSelectorConfigDto',
   'GreekFreeTvPlayerSelectorChannelDto',
   'PatchLibraryRequest',
+  'PutLibraryRequest',
   'ScanSummaryDto',
   'LastScanDto',
   'LibraryScanStatusDto',
