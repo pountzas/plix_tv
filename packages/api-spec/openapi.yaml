@@ -1579,6 +1579,9 @@ components:
         androidTvAppPackage:
           type: string
           description: Official Android TV app package when playMode is handoff (ERTFLIX only in v1).
+        officialPagePlaySelector:
+          type: string
+          description: CSS selector for the official-page play control when playMode is webview.
 
     ScanSummaryDto:
       type: object

@@ -113,6 +113,7 @@ data class GreekFreeTvChannelDto(
 data class GreekFreeTvPlayerSelectorChannelDto(
     val playMode: String? = null,
     val androidTvAppPackage: String? = null,
+    val officialPagePlaySelector: String? = null,
 )
 
 @Serializable
@@ -125,7 +126,7 @@ data class GreekFreeTvPlayerSelectorConfigDto(
 data class ProgressWriteDto(
     val positionMs: Long? = null,
     val durationMs: Long? = null,
-    val opened: Boolean? = null,
+    val opened: Boolean = false,
     val watched: Boolean? = null,
 )
 

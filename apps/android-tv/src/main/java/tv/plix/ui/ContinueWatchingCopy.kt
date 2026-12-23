@@ -28,6 +28,9 @@ fun continueWatchingCardSubtitle(
 ): String {
     if (item.mediaKind == "episode") {
         val titlePart = item.title.takeIf { it.isNotBlank() }?.let { " · '$it'" }.orEmpty()
+        if (item.progressMode == "opened") {
+            return titlePart
+        }
         val left = continueWatchingTimeLeftMs(item.positionMs ?: 0L, item.durationMs)
         val timePart =
             if (left != null) {

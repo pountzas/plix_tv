@@ -15,10 +15,12 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -35,9 +37,16 @@ import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.StandardCardContainer
 import androidx.tv.material3.Text
 import android.annotation.SuppressLint
+import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
+import android.os.Handler
+import android.os.Looper
+import android.view.View
 import android.view.ViewGroup
+import android.webkit.JavascriptInterface
+import android.webkit.RenderProcessGoneDetail
+import android.webkit.SslErrorHandler
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
@@ -47,9 +56,12 @@ import tv.plix.R
 import tv.plix.api.ContinueWatchingItemDto
 import tv.plix.api.GreekFreeTvChannelDto
 import tv.plix.greekfree.GreekFreeTvShowGroup
+import tv.plix.greekfree.buildOfficialPageAutoplayScript
 import tv.plix.greekfree.greekChannelDisplayName
 import tv.plix.greekfree.greekFreeTvPosterUrl
 import tv.plix.greekfree.groupGreekFreeTvShows
+import tv.plix.greekfree.isHttpOrHttpsUrl
+import tv.plix.greekfree.shouldUseBrowserFallback
 import tv.plix.ui.theme.PlixDesignTokens
 import tv.plix.ui.theme.PlixSafeInsets
 import tv.plix.ui.theme.plixButtonBorder
@@ -78,7 +90,7 @@ fun GreekFreeTvHomeScreen(
     val catalogById = remember(catalog) { catalog.associateBy { it.id } }
     LaunchedEffect(catalog, continueWatching) {
         if (continueWatching.isNotEmpty() || groups.isNotEmpty()) {
-            firstFocus.requestFocus()
+            runCatching { firstFocus.requestFocus() }
         }
     }
     LazyColumn(
@@ -192,6 +204,10 @@ private fun GreekFreeTvContinueRow(
     onOpenShow: (ContinueWatchingItemDto) -> Unit,
     firstFocus: FocusRequester,
 ) {
+    val renderable =
+        remember(items, catalogById) {
+            items.mapNotNull { item -> catalogById[item.mediaId]?.let { ep -> item to ep } }
+        }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(
             text = stringResource(R.string.greek_free_tv_continue_watching),
@@ -202,12 +218,8 @@ private fun GreekFreeTvContinueRow(
             contentPadding =
                 PaddingValues(horizontal = PlixSafeInsets.lazyRowHorizontalContentPaddingDp.dp),
         ) {
-            items(items, key = { it.mediaId }) { item ->
-                val episode = catalogById[item.mediaId]
-                val isFirst = item.mediaId == items.first().mediaId
-                if (episode == null) {
-                    return@items
-                }
+            items(renderable, key = { it.first.mediaId }) { (item, episode) ->
+                val isFirst = item.mediaId == renderable.first().first.mediaId
                 StandardCardContainer(
                     imageCard = { interactionSource ->
                         Card(
@@ -240,7 +252,20 @@ private fun GreekFreeTvContinueRow(
                             )
                         }
                     },
-                    title = { Text(episode.title) },
+                    title = {
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(episode.title)
+                            Button(
+                                onClick = { onMarkWatched(episode) },
+                                scale = plixButtonScale(),
+                                shape = plixButtonShape(),
+                                border = plixButtonBorder(),
+                                glow = plixButtonGlow(),
+                            ) {
+                                Text(stringResource(R.string.greek_free_tv_mark_watched))
+                            }
+                        }
+                    },
                 )
             }
         }
@@ -251,6 +276,7 @@ private fun GreekFreeTvContinueRow(
 fun GreekFreeTvShowScreen(
     group: GreekFreeTvShowGroup,
     continueWatchingIds: Set<String>,
+    resumeEpisodeId: String?,
     baseUrl: String,
     token: String,
     certSha256: String?,
@@ -260,7 +286,10 @@ fun GreekFreeTvShowScreen(
     modifier: Modifier = Modifier,
 ) {
     val primaryFocus = remember { FocusRequester() }
-    LaunchedEffect(group) { primaryFocus.requestFocus() }
+    val focusEpisodeId = resumeEpisodeId ?: group.episodes.firstOrNull()?.id
+    LaunchedEffect(group, focusEpisodeId) {
+        runCatching { primaryFocus.requestFocus() }
+    }
     BackHandler(onBack = onBack)
     LazyColumn(
         modifier = modifier.fillMaxSize(),
@@ -273,14 +302,14 @@ fun GreekFreeTvShowScreen(
             )
         }
         items(group.episodes, key = { it.id }) { episode ->
-            val isFirst = episode.id == group.episodes.first().id
+            val isPrimaryFocus = episode.id == focusEpisodeId
             RowActionEpisode(
                 episode = episode,
                 baseUrl = baseUrl,
                 token = token,
                 certSha256 = certSha256,
                 highlighted = episode.id in continueWatchingIds,
-                modifier = if (isFirst) Modifier.focusRequester(primaryFocus) else Modifier,
+                modifier = if (isPrimaryFocus) Modifier.focusRequester(primaryFocus) else Modifier,
                 onPlay = { onPlay(episode) },
                 onMarkWatched = { onMarkWatched(episode) },
             )
@@ -395,69 +424,170 @@ fun MarkWatchedPromptDialog(
 @Composable
 fun OfficialPageWebViewScreen(
     officialPageUrl: String,
+    playSelector: String,
     onRequestClose: () -> Unit,
     onLoadFailed: () -> Unit,
     onAutoplayTimedOut: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    var timedOut by remember(officialPageUrl) { mutableStateOf(false) }
-    LaunchedEffect(officialPageUrl) {
-        kotlinx.coroutines.delay(45_000L)
-        if (!timedOut) {
-            timedOut = true
-            onAutoplayTimedOut()
+    if (!isHttpOrHttpsUrl(officialPageUrl)) {
+        LaunchedEffect(officialPageUrl) { onLoadFailed() }
+        return
+    }
+    var playbackStarted by remember(officialPageUrl) { mutableStateOf(false) }
+    var pageLoaded by remember(officialPageUrl) { mutableStateOf(false) }
+    var customView by remember { mutableStateOf<View?>(null) }
+    var customViewCallback by remember { mutableStateOf<WebChromeClient.CustomViewCallback?>(null) }
+    val latestLoadFailed by rememberUpdatedState(onLoadFailed)
+    val latestAutoplayTimedOut by rememberUpdatedState(onAutoplayTimedOut)
+    val autoplayScript = remember(playSelector) { buildOfficialPageAutoplayScript(playSelector) }
+    val mainHandler = remember { Handler(Looper.getMainLooper()) }
+
+    fun failToBrowserFallback(
+        loaded: Boolean,
+        timedOut: Boolean,
+    ) {
+        if (shouldUseBrowserFallback(pageLoaded = loaded, autoplayTimedOut = timedOut)) {
+            if (timedOut) {
+                latestAutoplayTimedOut()
+            } else {
+                latestLoadFailed()
+            }
         }
     }
-    BackHandler(onBack = onRequestClose)
-    AndroidView(
-        modifier = modifier.fillMaxSize(),
-        factory = { context ->
-            WebView(context).apply {
-                layoutParams =
-                    ViewGroup.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT,
-                        ViewGroup.LayoutParams.MATCH_PARENT,
-                    )
-                settings.javaScriptEnabled = true
-                settings.domStorageEnabled = true
-                settings.mediaPlaybackRequiresUserGesture = false
-                webChromeClient = WebChromeClient()
-                webViewClient =
-                    object : WebViewClient() {
-                        override fun onPageFinished(
-                            view: WebView?,
-                            url: String?,
-                        ) {
-                            view?.evaluateJavascript(
-                                """
-                                (function() {
-                                  var play = document.querySelector('button[aria-label*="play" i], .play-btn, .vjs-big-play-button, [data-testid*="play"]');
-                                  if (play) { play.click(); }
-                                  var video = document.querySelector('video');
-                                  if (video) {
-                                    try { video.play(); } catch (e) {}
-                                    if (video.requestFullscreen) { video.requestFullscreen(); }
-                                  }
-                                })();
-                                """.trimIndent(),
-                                null,
-                            )
-                        }
 
-                        override fun onReceivedError(
-                            view: WebView?,
-                            request: WebResourceRequest?,
-                            error: WebResourceError?,
-                        ) {
-                            if (request?.isForMainFrame == true) {
-                                onLoadFailed()
+    LaunchedEffect(officialPageUrl, playbackStarted) {
+        if (playbackStarted) {
+            return@LaunchedEffect
+        }
+        kotlinx.coroutines.delay(45_000L)
+        if (!playbackStarted) {
+            failToBrowserFallback(loaded = pageLoaded, timedOut = true)
+        }
+    }
+
+    val onBackFromPlayer = {
+        if (customView != null) {
+            customViewCallback?.onCustomViewHidden()
+            customView = null
+            customViewCallback = null
+        } else {
+            onRequestClose()
+        }
+    }
+    BackHandler(onBack = onBackFromPlayer)
+
+    Box(modifier = modifier.fillMaxSize()) {
+        AndroidView(
+            modifier = Modifier.fillMaxSize(),
+            factory = { context ->
+                WebView(context).apply {
+                    layoutParams =
+                        ViewGroup.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT,
+                            ViewGroup.LayoutParams.MATCH_PARENT,
+                        )
+                    settings.javaScriptEnabled = true
+                    settings.domStorageEnabled = true
+                    settings.mediaPlaybackRequiresUserGesture = false
+                    settings.allowFileAccess = false
+                    settings.allowContentAccess = false
+                    addJavascriptInterface(
+                        object {
+                            @JavascriptInterface
+                            fun notifyPlaybackStarted() {
+                                mainHandler.post { playbackStarted = true }
+                            }
+                        },
+                        "PlixOfficialPage",
+                    )
+                    webChromeClient =
+                        object : WebChromeClient() {
+                            override fun onShowCustomView(
+                                view: View?,
+                                callback: CustomViewCallback?,
+                            ) {
+                                customView = view
+                                customViewCallback = callback
+                            }
+
+                            override fun onHideCustomView() {
+                                customView = null
+                                customViewCallback = null
                             }
                         }
-                    }
-                loadUrl(officialPageUrl)
-            }
-        },
-    )
+                    webViewClient =
+                        object : WebViewClient() {
+                            override fun shouldOverrideUrlLoading(
+                                view: WebView?,
+                                request: WebResourceRequest?,
+                            ): Boolean {
+                                val target = request?.url?.toString().orEmpty()
+                                return !isHttpOrHttpsUrl(target)
+                            }
+
+                            override fun onPageFinished(
+                                view: WebView?,
+                                url: String?,
+                            ) {
+                                pageLoaded = true
+                                view?.evaluateJavascript(autoplayScript, null)
+                            }
+
+                            override fun onReceivedError(
+                                view: WebView?,
+                                request: WebResourceRequest?,
+                                error: WebResourceError?,
+                            ) {
+                                if (request?.isForMainFrame == true) {
+                                    failToBrowserFallback(loaded = false, timedOut = false)
+                                }
+                            }
+
+                            override fun onReceivedHttpError(
+                                view: WebView?,
+                                request: WebResourceRequest?,
+                                errorResponse: android.webkit.WebResourceResponse?,
+                            ) {
+                                if (request?.isForMainFrame == true) {
+                                    failToBrowserFallback(loaded = false, timedOut = false)
+                                }
+                            }
+
+                            override fun onReceivedSslError(
+                                view: WebView?,
+                                handler: SslErrorHandler?,
+                                error: android.net.http.SslError?,
+                            ) {
+                                handler?.cancel()
+                                failToBrowserFallback(loaded = false, timedOut = false)
+                            }
+
+                            override fun onRenderProcessGone(
+                                view: WebView?,
+                                detail: RenderProcessGoneDetail?,
+                            ): Boolean {
+                                failToBrowserFallback(loaded = false, timedOut = false)
+                                return true
+                            }
+                        }
+                    loadUrl(officialPageUrl)
+                }
+            },
+            onRelease = { webView ->
+                webView.stopLoading()
+                webView.removeJavascriptInterface("PlixOfficialPage")
+                webView.removeAllViews()
+                webView.destroy()
+            },
+        )
+        customView?.let { fullscreenView ->
+            AndroidView(
+                modifier = Modifier.fillMaxSize(),
+                factory = { fullscreenView },
+            )
+        }
+    }
 }
 
 @Composable
@@ -536,9 +666,9 @@ fun GreekFreeTvHandoffScreen(
         Text(
             text =
                 if (installed) {
-                    stringResource(R.string.greek_free_tv_open_ertflix)
+                    stringResource(R.string.greek_free_tv_open_handoff_app, providerName)
                 } else {
-                    stringResource(R.string.greek_free_tv_install_ertflix)
+                    stringResource(R.string.greek_free_tv_install_handoff_app, providerName)
                 },
             style = MaterialTheme.typography.bodyLarge,
         )
@@ -551,7 +681,7 @@ fun GreekFreeTvHandoffScreen(
                 border = plixButtonBorder(),
                 glow = plixButtonGlow(),
             ) {
-                Text(stringResource(R.string.greek_free_tv_open_ertflix))
+                Text(stringResource(R.string.greek_free_tv_open_handoff_app, providerName))
             }
         } else {
             Button(
@@ -572,7 +702,13 @@ fun openOfficialPageInBrowser(
     context: android.content.Context,
     url: String,
 ) {
-    context.startActivity(
-        Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-    )
+    if (!isHttpOrHttpsUrl(url)) {
+        return
+    }
+    try {
+        context.startActivity(
+            Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+        )
+    } catch (_: ActivityNotFoundException) {
+    }
 }

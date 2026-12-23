@@ -10,12 +10,16 @@ data class SplitContinueWatching(
 fun splitContinueWatching(
     items: List<ContinueWatchingItemDto>,
     greekTitleIds: Set<String>,
+    greekLibraryVisible: Boolean,
 ): SplitContinueWatching {
     val local = mutableListOf<ContinueWatchingItemDto>()
     val greek = mutableListOf<ContinueWatchingItemDto>()
     for (item in items) {
-        if (item.mediaId in greekTitleIds) {
-            greek += item
+        val isOfficial = item.progressMode == "opened" || item.mediaId in greekTitleIds
+        if (isOfficial) {
+            if (greekLibraryVisible) {
+                greek += item
+            }
         } else {
             local += item
         }

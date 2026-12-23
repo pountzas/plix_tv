@@ -10,6 +10,9 @@
     <string name="greek_free_tv_not_yet">Όχι ακόμα</string>
     <string name="greek_free_tv_open_ertflix">Άνοιγμα ERTFLIX</string>
     <string name="greek_free_tv_install_ertflix">Εγκαταστήστε ή ανοίξτε το ERTFLIX σε αυτή τη συσκευή για να συνεχίσετε εκεί.</string>
+    <string name="greek_free_tv_open_handoff_app">Άνοιγμα %1$s</string>
+    <string name="greek_free_tv_install_handoff_app">Εγκαταστήστε ή ανοίξτε το %1$s σε αυτή τη συσκευή για να συνεχίσετε εκεί.</string>
+    <string name="greek_free_tv_mark_watched_failed">Δεν ήταν δυνατή η ενημέρωση της προόδου. Δοκιμάστε ξανά.</string>
     <string name="greek_free_tv_browser_fallback_title">Άνοιγμα στο πρόγραμμα περιήγησης</string>
     <string name="greek_free_tv_browser_fallback_body">Η αναπαραγωγή δεν ξεκίνησε στο Plix. Ανοίξτε την επίσημη σελίδα στο πρόγραμμα περιήγησης.</string>
     <string name="greek_free_tv_try_again">Προσπάθεια ξανά</string>

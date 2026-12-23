@@ -35,7 +35,7 @@ class GreekFreeTvCatalogGroupingTest {
                 showTitle = "Show",
                 episodes = episodes,
             )
-        assertEquals("b", resumeGreekFreeTvEpisodeId(group, continueWatchingIds = setOf("b")))
+        assertEquals("b", resumeGreekFreeTvEpisodeId(group, continueWatchingIdsInOrder = listOf("b")))
     }
 
     @Test
@@ -51,7 +51,26 @@ class GreekFreeTvCatalogGroupingTest {
                 showTitle = "Show",
                 episodes = episodes,
             )
-        assertEquals("b", resumeGreekFreeTvEpisodeId(group, continueWatchingIds = emptySet()))
+        assertEquals("b", resumeGreekFreeTvEpisodeId(group, continueWatchingIdsInOrder = emptyList()))
+    }
+
+    @Test
+    fun resumeEpisode_prefersMostRecentlyOpenedContinueWatchingOrder() {
+        val episodes =
+            listOf(
+                channel("a", "mega", "Show - Ep 1", watched = false),
+                channel("b", "mega", "Show - Ep 2", watched = false),
+            )
+        val group =
+            GreekFreeTvShowGroup(
+                channelId = "mega",
+                showTitle = "Show",
+                episodes = episodes,
+            )
+        assertEquals(
+            "b",
+            resumeGreekFreeTvEpisodeId(group, continueWatchingIdsInOrder = listOf("b", "a")),
+        )
     }
 
     private fun channel(

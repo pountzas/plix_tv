@@ -11,6 +11,9 @@
     <string name="greek_free_tv_not_yet">Not yet</string>
     <string name="greek_free_tv_open_ertflix">Open ERTFLIX</string>
     <string name="greek_free_tv_install_ertflix">Install or open ERTFLIX on this device to watch there.</string>
+    <string name="greek_free_tv_open_handoff_app">Open %1$s</string>
+    <string name="greek_free_tv_install_handoff_app">Install or open %1$s on this device to watch there.</string>
+    <string name="greek_free_tv_mark_watched_failed">Could not update watch progress. Try again.</string>
     <string name="greek_free_tv_browser_fallback_title">Open in browser</string>
     <string name="greek_free_tv_browser_fallback_body">Playback did not start in Plix. Open the official page in your browser instead.</string>
     <string name="greek_free_tv_try_again">Try again</string>

@@ -33,14 +33,15 @@ fun groupGreekFreeTvShows(titles: List<GreekFreeTvChannelDto>): List<GreekFreeTv
 
 fun resumeGreekFreeTvEpisodeId(
     group: GreekFreeTvShowGroup,
-    continueWatchingIds: Set<String>,
+    continueWatchingIdsInOrder: List<String>,
 ): String? {
     val candidates = group.episodes.filterNot { it.watched }
     if (candidates.isEmpty()) {
         return null
     }
-    val fromCw = candidates.lastOrNull { it.id in continueWatchingIds }
-    return fromCw?.id ?: candidates.first().id
+    val byId = candidates.associateBy { it.id }
+    return continueWatchingIdsInOrder.firstNotNullOfOrNull { id -> byId[id]?.id }
+        ?: candidates.first().id
 }
 
 fun greekChannelDisplayName(channelId: String): String =
