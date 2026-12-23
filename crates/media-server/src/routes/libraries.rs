@@ -3,9 +3,9 @@ use axum::http::StatusCode;
 use axum::Json;
 use media_core::LibraryKind;
 use media_db::{
-    get_library, insert_library_with_enabled_channels, list_greek_free_tv_enabled_channels,
-    list_libraries, list_library_scans, normalize_channel_id, set_library_hidden, DbError,
-    LibraryRecord, LibraryScanRecord,
+    delete_library, get_library, insert_library_with_enabled_channels,
+    list_greek_free_tv_enabled_channels, list_libraries, list_library_scans, normalize_channel_id,
+    set_library_hidden, update_greek_free_tv_library, DbError, LibraryRecord, LibraryScanRecord,
 };
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
@@ -93,6 +93,13 @@ pub struct CreateLibraryRequest {
 #[derive(Debug, Deserialize)]
 pub struct PatchLibraryRequest {
     pub hidden: bool,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PutLibraryRequest {
+    pub name: Option<String>,
+    pub enabled_channels: Option<Vec<String>>,
 }
 
 fn scan_record_to_last(record: &LibraryScanRecord) -> LastScanDto {
@@ -184,6 +191,63 @@ pub async fn create_library(
         .await
         .map_err(library_db_status)?;
     Ok(Json(to_dto(rec, None, enabled_channels)))
+}
+
+pub async fn put_library_handler(
+    State(state): State<AppState>,
+    trusted: Option<Extension<TrustedLocal>>,
+    Path(library_id): Path<String>,
+    Json(body): Json<PutLibraryRequest>,
+) -> Result<Json<LibraryDto>, StatusCode> {
+    require_trusted_local(trusted)?;
+    let rec = get_library(&state.pool, &library_id)
+        .await
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
+        .ok_or(StatusCode::NOT_FOUND)?;
+    if rec.kind != LibraryKind::GreekFreeTv {
+        return Err(StatusCode::BAD_REQUEST);
+    }
+    let channels = body
+        .enabled_channels
+        .as_deref()
+        .ok_or(StatusCode::BAD_REQUEST)?;
+    update_greek_free_tv_library(&state.pool, &library_id, body.name.as_deref(), channels)
+        .await
+        .map_err(library_db_status)?;
+    let rec = get_library(&state.pool, &library_id)
+        .await
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
+        .ok_or(StatusCode::NOT_FOUND)?;
+    let last = list_library_scans(&state.pool)
+        .await
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
+        .get(&rec.id)
+        .map(scan_record_to_last);
+    let enabled = enabled_channels_for(&state.pool, &rec).await?;
+    Ok(Json(to_dto(rec, last, enabled)))
+}
+
+pub async fn delete_library_handler(
+    State(state): State<AppState>,
+    trusted: Option<Extension<TrustedLocal>>,
+    Path(library_id): Path<String>,
+) -> Result<StatusCode, StatusCode> {
+    require_trusted_local(trusted)?;
+    let rec = get_library(&state.pool, &library_id)
+        .await
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
+        .ok_or(StatusCode::NOT_FOUND)?;
+    if rec.kind != LibraryKind::GreekFreeTv {
+        return Err(StatusCode::BAD_REQUEST);
+    }
+    let deleted = delete_library(&state.pool, &library_id)
+        .await
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    if deleted {
+        Ok(StatusCode::NO_CONTENT)
+    } else {
+        Err(StatusCode::NOT_FOUND)
+    }
 }
 
 pub async fn patch_library_handler(

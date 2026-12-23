@@ -125,6 +125,64 @@ paths:
           $ref: '#/components/responses/InternalError'
 
   /api/libraries/{id}:
+    put:
+      operationId: putLibrary
+      summary: Update a Greek free TV library (name and channel ticks)
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PutLibraryRequest'
+      responses:
+        '200':
+          description: Updated library
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LibraryDto'
+        '400':
+          description: Not a Greek free TV library or invalid channels
+        '401':
+          description: Missing or invalid bearer (LAN on)
+        '403':
+          description: Device bearer; updating libraries requires trusted-local (desktop)
+        '404':
+          description: Unknown library id
+        '500':
+          $ref: '#/components/responses/InternalError'
+    delete:
+      operationId: deleteLibrary
+      summary: Remove a Greek free TV library
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '204':
+          description: Removed
+        '400':
+          description: Not a Greek free TV library
+        '401':
+          description: Missing or invalid bearer (LAN on)
+        '403':
+          description: Device bearer; removing libraries requires trusted-local (desktop)
+        '404':
+          description: Unknown library id
+        '500':
+          $ref: '#/components/responses/InternalError'
     patch:
       operationId: patchLibrary
       summary: Update library settings (hidden visibility)
@@ -1455,6 +1513,18 @@ components:
         hidden:
           type: boolean
           description: When true, titles from this library are omitted from browse and playback APIs.
+
+    PutLibraryRequest:
+      type: object
+      required: [enabledChannels]
+      properties:
+        name:
+          type: string
+        enabledChannels:
+          type: array
+          items:
+            type: string
+          description: Broadcaster ids (mega, open, alpha, star, skai, ant1, ertflix).
 
     LibraryDto:
       type: object

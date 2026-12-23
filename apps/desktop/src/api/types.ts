@@ -1,4 +1,26 @@
-export type LibraryKindDto = 'movies' | 'tv' | 'music' | 'memories'
+export type LibraryKindDto =
+  | 'movies'
+  | 'tv'
+  | 'music'
+  | 'memories'
+  | 'greekFreeTv'
+
+export type GreekFreeTvChannelId =
+  | 'mega'
+  | 'open'
+  | 'alpha'
+  | 'star'
+  | 'skai'
+  | 'ant1'
+  | 'ertflix'
+
+export type LastScanDto = {
+  filesSeen: number
+  moviesUpserted: number
+  episodesUpserted: number
+  tracksUpserted: number
+  finishedAt: string
+}
 
 export type MemoryItemDto = {
   id: string
@@ -17,6 +39,25 @@ export type LibraryDto = {
   kind: LibraryKindDto
   path: string
   hidden: boolean
+  enabledChannels?: string[]
+  lastScan?: LastScanDto
+}
+
+export type CreateLibraryInput =
+  | {
+      name: string
+      kind: 'movies' | 'tv' | 'music' | 'memories'
+      path: string
+    }
+  | {
+      name: string
+      kind: 'greekFreeTv'
+      enabledChannels: string[]
+    }
+
+export type UpdateGreekFreeTvLibraryInput = {
+  name?: string
+  enabledChannels: string[]
 }
 
 export type MovieDto = {
@@ -204,12 +245,13 @@ export type WatchProvidersDto = {
 }
 
 export type PlixClient = {
-  listLibraries: () => Promise<LibraryDto[]>
-  createLibrary: (input: {
-    name: string
-    kind: LibraryKindDto
-    path: string
-  }) => Promise<LibraryDto>
+  listLibraries: (region?: string) => Promise<LibraryDto[]>
+  createLibrary: (input: CreateLibraryInput) => Promise<LibraryDto>
+  updateGreekFreeTvLibrary: (
+    libraryId: string,
+    input: UpdateGreekFreeTvLibraryInput,
+  ) => Promise<LibraryDto>
+  deleteLibrary: (libraryId: string) => Promise<void>
   patchLibrary: (
     libraryId: string,
     input: { hidden: boolean },

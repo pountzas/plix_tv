@@ -105,7 +105,9 @@ pub fn app(state: AppState) -> Router {
         )
         .route(
             "/api/libraries/{id}",
-            patch(libraries::patch_library_handler),
+            patch(libraries::patch_library_handler)
+                .put(libraries::put_library_handler)
+                .delete(libraries::delete_library_handler),
         )
         .route("/api/movies", get(catalog::list_movies_handler))
         .route("/api/movies/{id}", get(catalog::get_movie_detail_handler))

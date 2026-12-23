@@ -40,8 +40,9 @@ pub use greek_free_tv::{
     upsert_greek_free_tv_title_tx, GreekFreeTvTitleRecord, KNOWN_CHANNEL_IDS,
 };
 pub use libraries::{
-    get_library, insert_library, insert_library_with_enabled_channels, list_libraries,
-    set_library_hidden, LibraryRecord,
+    delete_library, get_library, insert_library, insert_library_with_enabled_channels,
+    list_libraries, set_library_hidden, set_library_name, update_greek_free_tv_library,
+    LibraryRecord,
 };
 pub use library_scans::{
     get_library_scan, list_library_scans, upsert_library_scan, LibraryScanRecord,

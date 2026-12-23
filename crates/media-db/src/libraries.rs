@@ -132,3 +132,44 @@ pub async fn set_library_hidden(
         .await?;
     Ok(result.rows_affected() > 0)
 }
+
+pub async fn set_library_name(pool: &SqlitePool, id: &str, name: &str) -> Result<bool, DbError> {
+    let result = sqlx::query("UPDATE libraries SET name = $1 WHERE id = $2")
+        .bind(name)
+        .bind(id)
+        .execute(pool)
+        .await?;
+    Ok(result.rows_affected() > 0)
+}
+
+/// Updates a Greek free TV library display name and enabled channel ticks.
+pub async fn update_greek_free_tv_library(
+    pool: &SqlitePool,
+    id: &str,
+    name: Option<&str>,
+    enabled_channels: &[String],
+) -> Result<(), DbError> {
+    let normalized = normalize_channel_id_list(enabled_channels.iter().map(String::as_str))?;
+    if normalized.is_empty() {
+        return Err(DbError::InvalidGreekFreeTvChannel("empty".to_string()));
+    }
+    let mut tx = pool.begin().await?;
+    if let Some(name) = name {
+        sqlx::query("UPDATE libraries SET name = $1 WHERE id = $2")
+            .bind(name)
+            .bind(id)
+            .execute(&mut *tx)
+            .await?;
+    }
+    replace_greek_free_tv_enabled_channels_tx(&mut tx, id, &normalized).await?;
+    tx.commit().await?;
+    Ok(())
+}
+
+pub async fn delete_library(pool: &SqlitePool, id: &str) -> Result<bool, DbError> {
+    let result = sqlx::query("DELETE FROM libraries WHERE id = $1")
+        .bind(id)
+        .execute(pool)
+        .await?;
+    Ok(result.rows_affected() > 0)
+}

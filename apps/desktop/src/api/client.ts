@@ -2,9 +2,9 @@ import type {
   AlbumDto,
   ArtistDto,
   ContinueWatchingItemDto,
+  CreateLibraryInput,
   EpisodeDto,
   LibraryDto,
-  LibraryKindDto,
   MemoryItemDto,
   MediaVersionDto,
   MovieDto,
@@ -17,6 +17,7 @@ import type {
   ServerInfoDto,
   PlaybackSessionResponse,
   PlixClient,
+  UpdateGreekFreeTvLibraryInput,
   WatchProvidersDto,
   LibraryScanStatusDto,
   ScanSummaryDto,
@@ -57,27 +58,68 @@ function watchProvidersPath(
 
 export function createClient(baseUrl: string): PlixClient {
   return {
-    listLibraries: async (): Promise<LibraryDto[]> => {
-      const response = await fetch(joinUrl(baseUrl, '/api/libraries'))
+    listLibraries: async (region?: string): Promise<LibraryDto[]> => {
+      const trimmedRegion = region?.trim()
+      const librariesPath =
+        trimmedRegion != null && trimmedRegion !== ''
+          ? `/api/libraries?region=${encodeURIComponent(trimmedRegion.toUpperCase())}`
+          : '/api/libraries'
+      const response = await fetch(joinUrl(baseUrl, librariesPath))
       if (!response.ok) {
         throw new Error(`listLibraries failed: ${response.status}`)
       }
       return (await response.json()) as LibraryDto[]
     },
-    createLibrary: async (input: {
-      name: string
-      kind: LibraryKindDto
-      path: string
-    }): Promise<LibraryDto> => {
+    createLibrary: async (input: CreateLibraryInput): Promise<LibraryDto> => {
+      const body =
+        input.kind === 'greekFreeTv'
+          ? {
+              name: input.name,
+              kind: input.kind,
+              enabledChannels: input.enabledChannels,
+            }
+          : input
       const response = await fetch(joinUrl(baseUrl, '/api/libraries'), {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify(input),
+        body: JSON.stringify(body),
       })
       if (!response.ok) {
         throw new Error(`createLibrary failed: ${response.status}`)
       }
       return (await response.json()) as LibraryDto
+    },
+    updateGreekFreeTvLibrary: async (
+      libraryId: string,
+      input: UpdateGreekFreeTvLibraryInput,
+    ): Promise<LibraryDto> => {
+      const response = await fetch(
+        joinUrl(
+          baseUrl,
+          `/api/libraries/${encodeURIComponent(libraryId)}`,
+        ),
+        {
+          method: 'PUT',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify(input),
+        },
+      )
+      if (!response.ok) {
+        throw new Error(`updateGreekFreeTvLibrary failed: ${response.status}`)
+      }
+      return (await response.json()) as LibraryDto
+    },
+    deleteLibrary: async (libraryId: string): Promise<void> => {
+      const response = await fetch(
+        joinUrl(
+          baseUrl,
+          `/api/libraries/${encodeURIComponent(libraryId)}`,
+        ),
+        { method: 'DELETE' },
+      )
+      if (!response.ok) {
+        throw new Error(`deleteLibrary failed: ${response.status}`)
+      }
     },
     patchLibrary: async (
       libraryId: string,
