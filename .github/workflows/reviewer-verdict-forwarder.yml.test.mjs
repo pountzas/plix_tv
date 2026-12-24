@@ -1,0 +1,247 @@
+// Contract tests for reviewer-verdict-forwarder forwarding rules and webhook guardrails.
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync, chmodSync } from 'node:fs'
+import { platform, tmpdir } from 'node:os'
+import { delimiter, dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { spawnSync } from 'node:child_process'
+import {
+  shouldForwardReview,
+  firstNonemptyLine,
+  buildWebhookPayload,
+} from './reviewer-verdict-forwarder.logic.mjs'
+
+const here = dirname(fileURLToPath(import.meta.url))
+const yaml = readFileSync(join(here, 'reviewer-verdict-forwarder.yml'), 'utf8')
+const STUB_SECRET = 'stub-coder-secret-not-real'
+
+function pathForBash(p) {
+  return `/${p[0].toLowerCase()}${p.slice(2).replaceAll('\\', '/')}`
+}
+
+function testPath(extraBin) {
+  if (platform() !== 'win32') {
+    return extraBin + delimiter + process.env.PATH
+  }
+  const gitRoot = join(process.env.ProgramFiles, 'Git')
+  return [extraBin, join(gitRoot, 'usr', 'bin'), join(gitRoot, 'bin')].join(delimiter)
+}
+
+function buildWindowsCurlExe(curlExe) {
+  const buildPs1 = join(dirname(curlExe), 'build-curl.ps1')
+  writeFileSync(
+    buildPs1,
+    [
+      '$code = @"',
+      'using System;',
+      'using System.IO;',
+      'public class CurlStub {',
+      '  static void Emit(string body, string code, string outFile, string fmt) {',
+      '    if (!string.IsNullOrEmpty(outFile)) File.WriteAllText(outFile, body);',
+      '    else if (string.IsNullOrEmpty(fmt)) Console.Write(body);',
+      '    if (!string.IsNullOrEmpty(fmt)) Console.Write(code);',
+      '  }',
+      '  public static int Main(string[] args) {',
+      '    string outFile = null;',
+      '    string fmt = null;',
+      '    string prev = null;',
+      '    foreach (var arg in args) {',
+      '      if (prev == "-o") outFile = arg;',
+      '      if (prev == "-w") fmt = arg;',
+      '      prev = arg;',
+      '    }',
+      '    var scenario = Environment.GetEnvironmentVariable("SCENARIO") ?? "";',
+      '    switch (scenario) {',
+      '      case "ok": Emit("{\\"ok\\":true}", "200", outFile, fmt); return 0;',
+      '      case "401": Emit("{\\"code\\":\\"error\\"}", "401", outFile, fmt); return 0;',
+      '      default: return 1;',
+      '    }',
+      '  }',
+      '}',
+      '"@',
+      `Add-Type -TypeDefinition $code -OutputAssembly '${curlExe.replaceAll("'", "''")}'`,
+      '',
+    ].join('\n'),
+  )
+  const built = spawnSync(
+    'powershell.exe',
+    ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', buildPs1],
+    { encoding: 'utf8' },
+  )
+  assert.equal(built.status, 0, `curl.exe stub build failed: ${built.stderr || built.stdout}`)
+}
+
+const CURL_STUB = [
+  '#!/usr/bin/env bash',
+  'out=""; fmt=""; prev=""; fail=0',
+  'for a in "$@"; do',
+  '  [ "$prev" = "-o" ] && out="$a"',
+  '  [ "$prev" = "-w" ] && fmt="$a"',
+  '  case "$a" in --fail|--fail-with-body|-f) fail=1 ;; esac',
+  '  prev="$a"',
+  'done',
+  'emit() { if [ -n "$out" ]; then printf \'%s\' "$1" > "$out"; else printf \'%s\' "$1"; fi; [ -n "$fmt" ] && printf \'%s\' "$2"; }',
+  'case "$SCENARIO" in',
+  '  ok) emit \'{"ok":true}\' 200; exit 0 ;;',
+  '  401) emit \'{"code":"error"}\' 401; [ "$fail" = 1 ] && exit 22; exit 0 ;;',
+  'esac',
+  '',
+].join('\n')
+
+function runScript() {
+  const lines = yaml.split('\n')
+  const start = lines.findIndex((l) => /^\s*run: \|\s*$/.test(l))
+  assert.notEqual(start, -1, 'reviewer-verdict-forwarder.yml must have a run: | block')
+  const indent = lines[start].match(/^\s*/)[0].length + 2
+  const body = []
+  for (const line of lines.slice(start + 1)) {
+    if (line.trim() !== '' && line.match(/^\s*/)[0].length < indent) break
+    body.push(line.slice(indent))
+  }
+  return body.join('\n')
+}
+
+function writeEvent(dir, review) {
+  const event = {
+    review,
+    pull_request: { number: 42 },
+    repository: { full_name: 'pountzas/plix_tv' },
+  }
+  const eventPath = join(dir, 'event.json')
+  writeFileSync(eventPath, JSON.stringify(event))
+  return eventPath
+}
+
+function runForwarder({ scenario = 'ok', review, secret = STUB_SECRET, webhookUrl = 'https://example.invalid/hook' }) {
+  const dir = mkdtempSync(join(tmpdir(), 'verdict-forwarder-test-'))
+  try {
+    mkdirSync(join(dir, 'bin'))
+    writeFileSync(join(dir, 'bin', 'curl'), CURL_STUB)
+    chmodSync(join(dir, 'bin', 'curl'), 0o755)
+    if (platform() === 'win32') {
+      buildWindowsCurlExe(join(dir, 'bin', 'curl.exe'))
+    }
+
+    const repoRoot = join(here, '..', '..')
+    const eventPath = writeEvent(dir, review)
+    const binDir = join(dir, 'bin')
+    const nodeDir = dirname(process.execPath)
+    const stepBody = runScript()
+    const stepPreamble =
+      platform() === 'win32'
+        ? [
+            'shopt -s expand_aliases',
+            `export PATH="${pathForBash(nodeDir)}:${pathForBash(binDir)}:$PATH"`,
+            `alias curl='${pathForBash(join(binDir, 'curl.exe'))}'`,
+            `cd '${pathForBash(repoRoot)}'`,
+            '',
+          ].join('\n')
+        : `export PATH="${nodeDir}:$PATH"\ncd '${repoRoot}'\n`
+    writeFileSync(join(dir, 'step.sh'), stepPreamble + stepBody)
+    const bash =
+      platform() === 'win32' && process.env.ProgramFiles
+        ? join(process.env.ProgramFiles, 'Git', 'bin', 'bash.exe')
+        : 'bash'
+    const res = spawnSync(bash, ['--noprofile', '--norc', '-e', '-o', 'pipefail', join(dir, 'step.sh')], {
+      encoding: 'utf8',
+      env: {
+        ...process.env,
+        PATH: testPath(binDir),
+        MSYS2_PATH_TYPE: 'inherit',
+        SCENARIO: scenario,
+        GITHUB_EVENT_PATH: eventPath,
+        REPO: 'pountzas/plix_tv',
+        PR_NUMBER: '42',
+        REVIEW_ID: String(review.id ?? 9001),
+        REVIEW_STATE: review.state ?? 'commented',
+        HEAD_SHA: review.commit_id ?? 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb',
+        CODER_REVIEW_WEBHOOK_SECRET: secret,
+        WEBHOOK_URL: webhookUrl,
+      },
+    })
+    const output = String(res.stdout) + String(res.stderr)
+    assert.ok(!output.includes(STUB_SECRET), 'the webhook secret must never be printed')
+    return { code: res.status, output }
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+}
+
+test('firstNonemptyLine skips leading blank lines', () => {
+  assert.equal(firstNonemptyLine('\n\n  hello  \nworld'), 'hello')
+  assert.equal(firstNonemptyLine(''), '')
+})
+
+test('shouldForwardReview: empty COMMENTED does not forward', () => {
+  assert.equal(shouldForwardReview('', 'commented'), false)
+  assert.equal(shouldForwardReview('   \n\t\n', 'commented'), false)
+})
+
+test('shouldForwardReview: first line starting with Reviewer forwards (case-sensitive)', () => {
+  assert.equal(shouldForwardReview('Reviewer note\nnot a verdict', 'commented'), true)
+  assert.equal(shouldForwardReview('reviewer lowercase', 'commented'), false)
+})
+
+test('shouldForwardReview: verdict line after markdown decoration forwards', () => {
+  assert.equal(shouldForwardReview('**Verdict:** PASS', 'commented'), true)
+  assert.equal(shouldForwardReview('`verdict:` wait', 'commented'), true)
+})
+
+test('shouldForwardReview: approved and changes_requested forward even with empty body', () => {
+  assert.equal(shouldForwardReview('', 'approved'), true)
+  assert.equal(shouldForwardReview('', 'changes_requested'), true)
+})
+
+test('shouldForwardReview: unrelated COMMENTED thread reply does not forward', () => {
+  assert.equal(shouldForwardReview('Fixed in latest push.', 'commented'), false)
+})
+
+test('buildWebhookPayload shape', () => {
+  assert.deepEqual(buildWebhookPayload({
+    repo: 'pountzas/plix_tv',
+    pr: 42,
+    reviewId: 9001,
+    state: 'approved',
+    headSha: 'abc',
+  }), {
+    repo: 'pountzas/plix_tv',
+    pr: 42,
+    review_id: 9001,
+    state: 'approved',
+    head_sha: 'abc',
+  })
+})
+
+test('forwarder skips POST when review is not forwardable', () => {
+  const { code, output } = runForwarder({
+    review: { id: 1, state: 'commented', body: '', commit_id: 'a'.repeat(40) },
+  })
+  assert.equal(code, 0, output)
+  assert.match(output, /not forwardable|skipping/i)
+})
+
+test('forwarder POSTs when review is approved', () => {
+  const { code, output } = runForwarder({
+    review: { id: 2, state: 'approved', body: '', commit_id: 'c'.repeat(40) },
+  })
+  assert.equal(code, 0, output)
+  assert.match(output, /Forwarding review|accepted the review/i)
+})
+
+test('forwarder exits 0 when webhook URL or secret is unset', () => {
+  const { code: noSecret } = runForwarder({
+    secret: '',
+    review: { id: 3, state: 'approved', body: '', commit_id: 'd'.repeat(40) },
+  })
+  assert.equal(noSecret, 0, noSecret)
+  const { code: noUrl, output: noUrlOut } = runForwarder({
+    webhookUrl: '',
+    review: { id: 4, state: 'approved', body: '', commit_id: 'e'.repeat(40) },
+  })
+  assert.equal(noUrl, 0, noUrlOut)
+})
+
+test('reviewer-verdict-forwarder.yml triggers on pull_request_review submitted only', () => {
+  assert.match(yaml, /pull_request_review:\s*\n\s*types:\s*\[submitted\]/)
+})
