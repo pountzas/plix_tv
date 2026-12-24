@@ -32,7 +32,6 @@ import tv.plix.ui.theme.plixButtonBorder
 import tv.plix.ui.theme.plixButtonGlow
 import tv.plix.ui.theme.plixButtonScale
 import tv.plix.ui.theme.plixButtonShape
-
 /** Paper Android TV frame `M1-0` gear outline. */
 internal const val SETTINGS_GEAR_OUTLINE_PATH =
     "M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"
@@ -79,11 +78,15 @@ internal fun settingsGearImageVector(): ImageVector =
         )
     }.build()
 
-internal fun homeTopTabLabel(tab: HomeTab): String =
+internal fun homeTopTabLabel(
+    tab: HomeTab,
+    greekFreeTvTabLabel: String,
+): String =
     when (tab) {
         HomeTab.Home -> "Home"
         HomeTab.Movies -> "Movies"
         HomeTab.TvShows -> "TV Shows"
+        HomeTab.GreekFreeTv -> greekFreeTvTabLabel
         HomeTab.Memories -> "Memories"
         HomeTab.Settings -> "Settings"
     }
@@ -104,15 +107,23 @@ private fun SettingsGearIcon(modifier: Modifier = Modifier) {
 fun HomeTopTabs(
     selectedTab: HomeTab,
     onSelect: (HomeTab) -> Unit,
+    showGreekFreeTvTab: Boolean,
+    greekFreeTvTabLabel: String,
     modifier: Modifier = Modifier,
 ) {
+  val tabs =
+      remember(showGreekFreeTvTab) {
+        HomeTab.entries.filter { tab ->
+          tab != HomeTab.GreekFreeTv || showGreekFreeTvTab
+        }
+      }
   Row(
     modifier = modifier.fillMaxWidth().padding(bottom = PlixDesignTokens.SpaceMd.dp),
     horizontalArrangement = Arrangement.spacedBy(PlixDesignTokens.SpaceMd.dp),
   ) {
-    HomeTab.entries.forEach { tab ->
+    tabs.forEach { tab ->
       val active = tab == selectedTab
-      val label = homeTopTabLabel(tab)
+      val label = homeTopTabLabel(tab, greekFreeTvTabLabel)
       Button(
         onClick = { onSelect(tab) },
         modifier =

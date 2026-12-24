@@ -8,7 +8,7 @@ import kotlin.test.assertTrue
 class HomeTopTabsTest {
     @Test
     fun settingsTabLabel_isSettings() {
-        assertEquals("Settings", homeTopTabLabel(HomeTab.Settings))
+        assertEquals("Settings", homeTopTabLabel(HomeTab.Settings, greekFreeTvTabLabel = "Greek free TV"))
     }
 
     @Test

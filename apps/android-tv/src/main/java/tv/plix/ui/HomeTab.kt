@@ -4,6 +4,7 @@ enum class HomeTab {
     Home,
     Movies,
     TvShows,
+    GreekFreeTv,
     Memories,
     Settings,
 }
