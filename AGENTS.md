@@ -1,3 +1,7 @@
+## Repo hygiene
+
+Keep skill scratch output (`.superpowers/`, `pr-body*.md`, review diffs, and puppet helper scripts like `tests/tdd-proof-runner.ps1`) out of commits.
+
 ## Testing
 
 When you rewrite a test to satisfy `testing-library/no-node-access` or a similar lint rule, keep every original assertion. Scope queries with `within(parent)` instead of switching to a global `screen` query or dropping a parent, class, or attachment check.

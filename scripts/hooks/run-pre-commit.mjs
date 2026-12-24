@@ -8,6 +8,7 @@ import path from 'node:path';
 
 import { planEslintPreCommit } from './eslint-pre-commit-plan.mjs';
 import { planRustPreCommit } from './rust-pre-commit-plan.mjs';
+import { assertNoScratchArtifacts } from './scratch-artifact-check.mjs';
 
 const hooksDir = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(hooksDir, '../..');
@@ -53,6 +54,7 @@ function runCommand(command, cwdRel) {
 }
 
 const staged = readStagedPaths();
+assertNoScratchArtifacts(staged, { label: 'pre-commit' });
 const isWindows = process.platform === 'win32';
 const rustPlan = planRustPreCommit(staged, { isWindows });
 const eslintPlan = planEslintPreCommit(staged);
