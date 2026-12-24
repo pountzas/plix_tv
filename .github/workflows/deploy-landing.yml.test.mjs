@@ -82,16 +82,18 @@ test('deploy-landing.yml uses Node 22 and prebuilt Vercel production deploy from
   assert.doesNotMatch(yaml, /vercel@latest/)
   assert.match(
     deploy,
-    new RegExp(`npx ${vercelPin.replace('.', '\\.')} pull --yes --environment=production --token="\\$VERCEL_TOKEN"`),
+    new RegExp(
+      `npx ${vercelPin.replaceAll('.', '\\.')} pull --yes --environment=production --token="\\$VERCEL_TOKEN"`,
+    ),
   )
   assert.match(
     deploy,
-    new RegExp(`npx ${vercelPin.replace('.', '\\.')} build --prod --token="\\$VERCEL_TOKEN"`),
+    new RegExp(`npx ${vercelPin.replaceAll('.', '\\.')} build --prod --token="\\$VERCEL_TOKEN"`),
   )
   assert.match(
     deploy,
     new RegExp(
-      `npx ${vercelPin.replace('.', '\\.')} deploy --prebuilt --prod --yes --token="\\$VERCEL_TOKEN"`,
+      `npx ${vercelPin.replaceAll('.', '\\.')} deploy --prebuilt --prod --yes --token="\\$VERCEL_TOKEN"`,
     ),
   )
   assert.doesNotMatch(deploy, /working-directory:\s*apps\/landing/)
