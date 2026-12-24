@@ -99,4 +99,71 @@ describe('GreekFreeTvView', () => {
     })
     openSpy.mockRestore()
   })
+
+  it('calls putOfficialPageProgress with watched when Mark as watched is used', async () => {
+    const putOfficialPageProgress = vi.fn().mockResolvedValue(undefined)
+    const catalog = [
+      {
+        id: 'gftv:demo',
+        libraryId: 'lib-gftv',
+        channelId: 'ertflix' as const,
+        title: 'Heritage',
+        officialPageUrl: 'https://www.ertflix.gr/en/vod/heritage-1',
+        watched: false,
+      },
+    ]
+    const client = {
+      listGreekFreeTvChannels: vi.fn().mockResolvedValue(catalog),
+      getContinueWatching: vi.fn().mockResolvedValue([]),
+      putOfficialPageProgress,
+    } as unknown as PlixClient
+
+    renderView(client)
+    await screen.findByText('Heritage')
+    fireEvent.click(screen.getByRole('button', { name: /Open Heritage/i }))
+    await screen.findByRole('button', { name: /Mark as watched/i })
+    fireEvent.click(screen.getByRole('button', { name: /Mark as watched/i }))
+    await waitFor(() => {
+      expect(putOfficialPageProgress).toHaveBeenCalledWith('gftv:demo', {
+        watched: true,
+      })
+    })
+  })
+
+  it('shows Try again and Copy link on the title detail when open fails', async () => {
+    const openSpy = vi.spyOn(openOfficialModule, 'openOfficialGreekTitle')
+    openSpy.mockResolvedValue({
+      ok: false,
+      url: 'https://www.ertflix.gr/en/vod/heritage-1',
+      message: 'Could not open this page in your browser',
+    })
+    const catalog = [
+      {
+        id: 'gftv:demo',
+        libraryId: 'lib-gftv',
+        channelId: 'ertflix' as const,
+        title: 'Heritage',
+        officialPageUrl: 'https://www.ertflix.gr/en/vod/heritage-1',
+        watched: false,
+      },
+    ]
+    const client = {
+      listGreekFreeTvChannels: vi.fn().mockResolvedValue(catalog),
+      getContinueWatching: vi.fn().mockResolvedValue([]),
+      putOfficialPageProgress: vi.fn(),
+    } as unknown as PlixClient
+
+    renderView(client)
+    await screen.findByText('Heritage')
+    fireEvent.click(screen.getByRole('button', { name: /Open Heritage/i }))
+    fireEvent.click(screen.getByRole('button', { name: /Open on ertflix.gr/i }))
+    await waitFor(() => {
+      expect(
+        screen.getByText('Could not open this page in your browser'),
+      ).toBeTruthy()
+      expect(screen.getByRole('button', { name: /Try again/i })).toBeTruthy()
+      expect(screen.getByRole('button', { name: /Copy link/i })).toBeTruthy()
+    })
+    openSpy.mockRestore()
+  })
 })
