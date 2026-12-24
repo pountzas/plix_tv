@@ -81,7 +81,7 @@ describe('GreekFreeTvTitleScreen', () => {
     vi.mocked(createClient).mockReturnValue({
       listGreekFreeTvChannels: vi.fn().mockRejectedValue(new Error('offline')),
       putOfficialPageProgress: vi.fn(),
-    } as ReturnType<typeof createClient>)
+    } as unknown as ReturnType<typeof createClient>)
     const onBack = vi.fn()
     const queryClient = new QueryClient({
       defaultOptions: { queries: { retry: false } },
