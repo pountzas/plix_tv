@@ -1,0 +1,4 @@
+# Use a target dir inside each checkout so git worktrees (e.g. puppet tdd-proof-wt)
+# do not share stale path-crate artifacts across branches.
+[build]
+target-dir = "target"

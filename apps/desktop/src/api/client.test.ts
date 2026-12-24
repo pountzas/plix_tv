@@ -59,6 +59,113 @@ describe('PlixClient', () => {
     )
   })
 
+  it('createGreekFreeTvLibrary', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({
+        ok: true,
+        json: async () => ({
+          id: 'lib-gftv',
+          name: 'Greek free TV',
+          kind: 'greekFreeTv',
+          path: '',
+          hidden: false,
+          enabledChannels: ['mega', 'open'],
+        }),
+      }),
+    )
+
+    const client = createClient('http://127.0.0.1:32400')
+    const library = await client.createLibrary({
+      name: 'Greek free TV',
+      kind: 'greekFreeTv',
+      enabledChannels: ['mega', 'open'],
+    })
+
+    expect(library.kind).toBe('greekFreeTv')
+    expect(fetch).toHaveBeenCalledWith(
+      'http://127.0.0.1:32400/api/libraries',
+      {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          name: 'Greek free TV',
+          kind: 'greekFreeTv',
+          enabledChannels: ['mega', 'open'],
+        }),
+      },
+    )
+  })
+
+  it('updateGreekFreeTvLibrary', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({
+        ok: true,
+        json: async () => ({
+          id: 'lib-gftv',
+          name: 'GR TV',
+          kind: 'greekFreeTv',
+          path: '',
+          hidden: false,
+          enabledChannels: ['mega'],
+        }),
+      }),
+    )
+
+    const client = createClient('http://127.0.0.1:32400')
+    await client.updateGreekFreeTvLibrary('lib-gftv', {
+      name: 'GR TV',
+      enabledChannels: ['mega'],
+    })
+
+    expect(fetch).toHaveBeenCalledWith(
+      'http://127.0.0.1:32400/api/libraries/lib-gftv',
+      {
+        method: 'PUT',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          name: 'GR TV',
+          enabledChannels: ['mega'],
+        }),
+      },
+    )
+  })
+
+  it('deleteLibrary', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({
+        ok: true,
+      }),
+    )
+
+    const client = createClient('http://127.0.0.1:32400')
+    await client.deleteLibrary('lib-gftv')
+
+    expect(fetch).toHaveBeenCalledWith(
+      'http://127.0.0.1:32400/api/libraries/lib-gftv',
+      { method: 'DELETE' },
+    )
+  })
+
+  it('listLibraries passes watch region', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({
+        ok: true,
+        json: async () => [],
+      }),
+    )
+
+    const client = createClient('http://127.0.0.1:32400')
+    await client.listLibraries('gr')
+
+    expect(fetch).toHaveBeenCalledWith(
+      'http://127.0.0.1:32400/api/libraries?region=GR',
+    )
+  })
+
   it('createLibrary', async () => {
     vi.stubGlobal(
       'fetch',

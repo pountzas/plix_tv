@@ -56,6 +56,8 @@ function createClient(
     getMovieWatchProviders: vi.fn(),
     getShowWatchProviders: vi.fn(),
     patchLibrary: vi.fn(),
+    updateGreekFreeTvLibrary: vi.fn(),
+    deleteLibrary: vi.fn(),
     ...overrides,
   }
 }
