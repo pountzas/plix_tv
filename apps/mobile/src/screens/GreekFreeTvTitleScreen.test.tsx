@@ -51,7 +51,7 @@ describe('GreekFreeTvTitleScreen', () => {
     vi.mocked(createClient).mockReturnValue({
       listGreekFreeTvChannels: vi.fn().mockResolvedValue([]),
       putOfficialPageProgress: vi.fn(),
-    } as ReturnType<typeof createClient>)
+    } as unknown as ReturnType<typeof createClient>)
   })
 
   it('shows not found when the title is missing from the catalog', async () => {
