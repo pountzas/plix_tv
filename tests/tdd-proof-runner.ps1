@@ -5,7 +5,8 @@ $root = (git rev-parse --show-toplevel).Trim()
 Set-Location $root
 $max = 0
 
-cargo build -p media-db
+cargo clean -p media-db -p media-server
+cargo build -p media-db -p media-server
 if ($LASTEXITCODE -gt $max) { $max = $LASTEXITCODE }
 
 Push-Location (Join-Path $root 'apps/desktop')
