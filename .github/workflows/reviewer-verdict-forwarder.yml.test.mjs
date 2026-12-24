@@ -10,10 +10,13 @@ import {
   shouldForwardReview,
   firstNonemptyLine,
   buildWebhookPayload,
+  isFinitePositiveInt,
 } from './reviewer-verdict-forwarder.logic.mjs'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const yaml = readFileSync(join(here, 'reviewer-verdict-forwarder.yml'), 'utf8')
+const yamlLf = yaml.replace(/\r/g, '')
+const logicPath = join(here, 'reviewer-verdict-forwarder.logic.mjs')
 const STUB_SECRET = 'stub-coder-secret-not-real'
 
 function pathForBash(p) {
@@ -55,6 +58,9 @@ function buildWindowsCurlExe(curlExe) {
       '    switch (scenario) {',
       '      case "ok": Emit("{\\"ok\\":true}", "200", outFile, fmt); return 0;',
       '      case "401": Emit("{\\"code\\":\\"error\\"}", "401", outFile, fmt); return 0;',
+      '      case "403": Emit("{\\"code\\":\\"error\\"}", "403", outFile, fmt); return 0;',
+      '      case "500": Emit("internal error", "500", outFile, fmt); return 0;',
+      '      case "netfail": Emit("", "000", outFile, fmt); return 7;',
       '      default: return 1;',
       '    }',
       '  }',
@@ -85,6 +91,9 @@ const CURL_STUB = [
   'case "$SCENARIO" in',
   '  ok) emit \'{"ok":true}\' 200; exit 0 ;;',
   '  401) emit \'{"code":"error"}\' 401; [ "$fail" = 1 ] && exit 22; exit 0 ;;',
+  '  403) emit \'{"code":"error"}\' 403; exit 0 ;;',
+  '  500) emit "internal error" 500; exit 0 ;;',
+  '  netfail) emit "" 000; exit 7 ;;',
   'esac',
   '',
 ].join('\n')
@@ -183,6 +192,10 @@ test('shouldForwardReview: first line starting with Reviewer forwards (case-sens
   assert.equal(shouldForwardReview('reviewer lowercase', 'commented'), false)
 })
 
+test('shouldForwardReview: Reviewer verdict with markdown decoration forwards', () => {
+  assert.equal(shouldForwardReview('**Reviewer — Verdict:** PASS', 'commented'), true)
+})
+
 test('shouldForwardReview: verdict line after markdown decoration forwards', () => {
   assert.equal(shouldForwardReview('**Verdict:** PASS', 'commented'), true)
   assert.equal(shouldForwardReview('`verdict:` wait', 'commented'), true)
@@ -229,17 +242,114 @@ test('forwarder POSTs when review is approved', () => {
   assert.match(output, /Forwarding review|accepted the review/i)
 })
 
-test('forwarder exits 0 when webhook URL or secret is unset', () => {
-  const { code: noSecret } = runForwarder({
+test('forwarder fails loudly when webhook URL or secret is unset on forwardable review', () => {
+  const { code: noSecret, output: noSecretOut } = runForwarder({
     secret: '',
     review: { id: 3, state: 'approved', body: '', commit_id: 'd'.repeat(40) },
   })
-  assert.equal(noSecret, 0, noSecret)
+  assert.notEqual(noSecret, 0, noSecret)
+  assert.match(noSecretOut, /::error::.*CODER_REVIEW_WEBHOOK_SECRET/i)
   const { code: noUrl, output: noUrlOut } = runForwarder({
     webhookUrl: '',
     review: { id: 4, state: 'approved', body: '', commit_id: 'e'.repeat(40) },
   })
-  assert.equal(noUrl, 0, noUrlOut)
+  assert.notEqual(noUrl, 0, noUrlOut)
+  assert.match(noUrlOut, /::error::.*CODER_REVIEW_WEBHOOK_URL/i)
+})
+
+test('forwarder fails loudly when the webhook returns 401', () => {
+  const { code, output } = runForwarder({
+    scenario: '401',
+    review: { id: 5, state: 'approved', body: '', commit_id: 'f'.repeat(40) },
+  })
+  assert.notEqual(code, 0)
+  assert.match(output, /::error::.*HTTP 401/)
+})
+
+test('forwarder fails loudly when the webhook returns 403', () => {
+  const { code, output } = runForwarder({
+    scenario: '403',
+    review: { id: 6, state: 'approved', body: '', commit_id: 'g'.repeat(40) },
+  })
+  assert.notEqual(code, 0)
+  assert.match(output, /::error::.*HTTP 403/)
+})
+
+test('forwarder fails loudly when the webhook returns 500', () => {
+  const { code, output } = runForwarder({
+    scenario: '500',
+    review: { id: 7, state: 'approved', body: '', commit_id: 'h'.repeat(40) },
+  })
+  assert.notEqual(code, 0)
+  assert.match(output, /::error::.*HTTP 500/)
+})
+
+test('forwarder fails loudly when curl cannot POST', () => {
+  const { code, output } = runForwarder({
+    scenario: 'netfail',
+    review: { id: 8, state: 'approved', body: '', commit_id: 'i'.repeat(40) },
+  })
+  assert.notEqual(code, 0)
+  assert.match(output, /::error::.*curl exit/)
+})
+
+test('reviewer-verdict-forwarder.yml checkout pins default branch ref and disables persist-credentials', () => {
+  assert.match(
+    yamlLf,
+    /uses: actions\/checkout@[^\n]+\n\s+with:\s*\n\s+ref: \$\{\{ github\.event\.repository\.default_branch \}\}/,
+  )
+  assert.match(yamlLf, /persist-credentials:\s*false/)
+})
+
+test('reviewer-verdict-forwarder.yml uses setup-node 22 like CI', () => {
+  const ciYaml = readFileSync(join(here, 'ci.yml'), 'utf8').replace(/\r/g, '')
+  const ciSetupNode = ciYaml.match(/uses: actions\/setup-node@[0-9a-f]{40}/)?.[0]
+  const forwarderSetupNode = yamlLf.match(/uses: actions\/setup-node@[0-9a-f]{40}/)?.[0]
+  assert.ok(ciSetupNode, 'ci.yml must pin actions/setup-node to a commit SHA')
+  assert.match(yamlLf, /uses: actions\/setup-node@[0-9a-f]{40}/)
+  assert.equal(forwarderSetupNode, ciSetupNode, 'forwarder setup-node pin must match ci.yml')
+  assert.match(yamlLf, /node-version:\s*22/)
+})
+
+test('reviewer-verdict-forwarder.yml does not request pull-requests: read', () => {
+  assert.doesNotMatch(yamlLf, /pull-requests:\s*read/)
+})
+
+test('isFinitePositiveInt accepts only finite positive integers', () => {
+  assert.equal(isFinitePositiveInt(1), true)
+  assert.equal(isFinitePositiveInt('42'), true)
+  assert.equal(isFinitePositiveInt(Number.MAX_SAFE_INTEGER), true)
+  assert.equal(isFinitePositiveInt(true), false)
+  assert.equal(isFinitePositiveInt(' 42 '), false)
+  assert.equal(isFinitePositiveInt(0), false)
+  assert.equal(isFinitePositiveInt(-1), false)
+  assert.equal(isFinitePositiveInt(1.5), false)
+  assert.equal(isFinitePositiveInt(''), false)
+  assert.equal(isFinitePositiveInt(Number.NaN), false)
+})
+
+test('payload CLI fails on invalid pr or review id', () => {
+  const baseEnv = {
+    ...process.env,
+    GITHUB_EVENT_PATH: '',
+    REPO: 'pountzas/plix_tv',
+    PR_NUMBER: '42',
+    REVIEW_ID: '9001',
+    REVIEW_STATE: 'approved',
+    HEAD_SHA: 'a'.repeat(40),
+  }
+  const ok = spawnSync(process.execPath, [logicPath, 'payload'], { encoding: 'utf8', env: baseEnv })
+  assert.equal(ok.status, 0, ok.stderr || ok.stdout)
+  for (const env of [
+    { ...baseEnv, PR_NUMBER: '0' },
+    { ...baseEnv, PR_NUMBER: '-1' },
+    { ...baseEnv, REVIEW_ID: '0' },
+    { ...baseEnv, REVIEW_ID: 'abc' },
+  ]) {
+    const res = spawnSync(process.execPath, [logicPath, 'payload'], { encoding: 'utf8', env })
+    assert.notEqual(res.status, 0, `expected failure for env ${JSON.stringify(env)}`)
+    assert.match(String(res.stderr), /::error::/)
+  }
 })
 
 test('reviewer-verdict-forwarder.yml triggers on pull_request_review submitted only', () => {

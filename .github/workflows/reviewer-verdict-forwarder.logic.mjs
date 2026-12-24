@@ -10,11 +10,28 @@ export function firstNonemptyLine(body) {
   return ''
 }
 
+export function stripMarkdownDecorations(line) {
+  return String(line ?? '').replaceAll('*', '').replaceAll('_', '').replaceAll('`', '')
+}
+
+export function isFinitePositiveInt(value) {
+  if (typeof value === 'boolean') return false
+  if (typeof value === 'string') {
+    if (!/^\d+$/.test(value)) return false
+    const n = Number(value)
+    return Number.isSafeInteger(n) && n > 0
+  }
+  if (typeof value === 'number') {
+    return Number.isSafeInteger(value) && value > 0
+  }
+  return false
+}
+
 export function shouldForwardReview(body, state) {
   const first = firstNonemptyLine(body)
-  if (first.startsWith('Reviewer')) return true
+  if (stripMarkdownDecorations(first).startsWith('Reviewer')) return true
 
-  const normalized = first.toLowerCase().replaceAll('*', '').replaceAll('_', '').replaceAll('`', '')
+  const normalized = stripMarkdownDecorations(first).toLowerCase()
   if (normalized.startsWith('verdict:')) return true
 
   const reviewState = String(state ?? '').toLowerCase()
@@ -24,6 +41,9 @@ export function shouldForwardReview(body, state) {
 }
 
 export function buildWebhookPayload({ repo, pr, reviewId, state, headSha }) {
+  if (!isFinitePositiveInt(pr) || !isFinitePositiveInt(reviewId)) {
+    throw new Error('invalid pr or review id')
+  }
   return {
     repo,
     pr: Number(pr),
@@ -65,14 +85,19 @@ function main() {
   }
   if (mode === 'payload') {
     const { repo, pr, reviewId, state, commitId } = reviewFromEnvOrEvent()
-    const payload = buildWebhookPayload({
-      repo,
-      pr,
-      reviewId,
-      state,
-      headSha: commitId,
-    })
-    process.stdout.write(JSON.stringify(payload))
+    try {
+      const payload = buildWebhookPayload({
+        repo,
+        pr,
+        reviewId,
+        state,
+        headSha: commitId,
+      })
+      process.stdout.write(JSON.stringify(payload))
+    } catch {
+      console.error('::error::Invalid pull request number or review id for Coder webhook payload.')
+      process.exit(1)
+    }
     return
   }
   console.error(`usage: node ${process.argv[1]} <decision|payload>`)
