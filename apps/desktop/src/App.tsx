@@ -13,6 +13,9 @@ import type { AppPathsDto } from './views/SettingsView'
 import { SettingsView } from './views/SettingsView'
 import { MemoriesView } from './views/MemoriesView'
 import { ShowsView } from './views/ShowsView'
+import { shouldHideGreekFreeTvSection } from './api/officialPagePlayback'
+import { useWatchOnPreferencesStore } from './stores/watchOnPreferencesStore'
+import { GreekFreeTvView } from './views/GreekFreeTvView'
 import './App.css'
 
 export type SidecarStartupPhase =
@@ -63,6 +66,9 @@ export function App({
 }: AppProps) {
   const plixClient = client ?? createClient(baseUrl)
   const view = useAppViewStore((state) => state.view)
+  const watchRegion = useWatchOnPreferencesStore((state) => state.prefs.region)
+  const showGreekFreeTvView =
+    view === 'greek-free-tv' && !shouldHideGreekFreeTvSection(watchRegion)
   const [lanEnabled, setLanEnabled] = useState(initialLanEnabled)
   const [lanChangePending, setLanChangePending] = useState(false)
   const [lanAddress, setLanAddress] = useState<string | null>(null)
@@ -162,6 +168,9 @@ export function App({
             baseUrl={baseUrl}
             onPlay={onPlay}
           />
+        ) : null}
+        {showGreekFreeTvView ? (
+          <GreekFreeTvView client={plixClient} baseUrl={baseUrl} />
         ) : null}
         {view === 'memories' ? (
           <MemoriesView

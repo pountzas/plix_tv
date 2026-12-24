@@ -18,6 +18,8 @@ import type {
   PlaybackSessionResponse,
   PlixClient,
   UpdateGreekFreeTvLibraryInput,
+  GreekFreeTvChannelDto,
+  OfficialPageProgressWrite,
   WatchProvidersDto,
   LibraryScanStatusDto,
   ScanSummaryDto,
@@ -384,6 +386,39 @@ export function createClient(baseUrl: string): PlixClient {
         throw new Error(`getShowWatchProviders failed: ${response.status}`)
       }
       return (await response.json()) as WatchProvidersDto
+    },
+    listGreekFreeTvChannels: async (
+      region?: string,
+    ): Promise<GreekFreeTvChannelDto[]> => {
+      const trimmedRegion = region?.trim()
+      const path =
+        trimmedRegion != null && trimmedRegion !== ''
+          ? `/api/greek-free-tv/channels?region=${encodeURIComponent(trimmedRegion.toUpperCase())}`
+          : '/api/greek-free-tv/channels'
+      const response = await fetch(joinUrl(baseUrl, path))
+      if (!response.ok) {
+        throw new Error(`listGreekFreeTvChannels failed: ${response.status}`)
+      }
+      return (await response.json()) as GreekFreeTvChannelDto[]
+    },
+    putOfficialPageProgress: async (
+      mediaId: string,
+      body: OfficialPageProgressWrite,
+    ): Promise<void> => {
+      const response = await fetch(
+        joinUrl(
+          baseUrl,
+          `/api/progress/${encodeURIComponent(mediaId)}`,
+        ),
+        {
+          method: 'PUT',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify(body),
+        },
+      )
+      if (!response.ok) {
+        throw new Error(`putOfficialPageProgress failed: ${response.status}`)
+      }
     },
   }
 }

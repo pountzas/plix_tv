@@ -1,4 +1,5 @@
 import { useMutation, type QueryClient } from '@tanstack/react-query'
+import { isOfficialPageMediaId } from '../api/officialPagePlayback'
 import type { ContinueWatchingItemDto, PlixClient } from '../api/types'
 import { resolvePlayableUrl } from '../lib/playback'
 import { continueWatchingResumeTitle } from './libraryResumeCopy'
@@ -38,6 +39,9 @@ export function useLibraryResumeMutation(
 ) {
   return useMutation({
     mutationFn: async (item: ContinueWatchingItemDto) => {
+      if (isOfficialPageMediaId(item.mediaId)) {
+        throw new Error('Official-page titles open in the browser, not local playback')
+      }
       const session = await client.createPlaybackSession({
         mediaId: item.mediaId,
         mediaKind: item.mediaKind,
@@ -59,7 +63,10 @@ export function useLibraryResumeMutation(
         return
       }
       onResumeAlert(null)
-      const startMs = item.positionMs > 0 ? item.positionMs : null
+      const startMs =
+        item.positionMs != null && item.positionMs > 0
+          ? item.positionMs
+          : null
       setStreamUrl(absoluteUrl, {
         playbackStartMs: startMs,
         context: {

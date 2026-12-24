@@ -166,6 +166,43 @@ describe('PlixClient', () => {
     )
   })
 
+  it('listGreekFreeTvChannels passes watch region', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({
+        ok: true,
+        json: async () => [],
+      }),
+    )
+
+    const client = createClient('http://127.0.0.1:32400')
+    await client.listGreekFreeTvChannels('gr')
+
+    expect(fetch).toHaveBeenCalledWith(
+      'http://127.0.0.1:32400/api/greek-free-tv/channels?region=GR',
+    )
+  })
+
+  it('putOfficialPageProgress sends opened body', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({
+        ok: true,
+      }),
+    )
+
+    const client = createClient('http://127.0.0.1:32400')
+    await client.putOfficialPageProgress('gftv:abc', { opened: true })
+
+    expect(fetch).toHaveBeenCalledWith(
+      'http://127.0.0.1:32400/api/progress/gftv%3Aabc',
+      expect.objectContaining({
+        method: 'PUT',
+        body: JSON.stringify({ opened: true }),
+      }),
+    )
+  })
+
   it('createLibrary', async () => {
     vi.stubGlobal(
       'fetch',

@@ -5,6 +5,7 @@ import { Pressable, Text } from 'react-native'
 import TestRenderer, { act } from 'react-test-renderer'
 import { expect, test, vi } from 'vitest'
 import type { EpisodeDto, PlixClient, ShowDetailDto } from '../api/types'
+import { plixClientGreekFreeTvMocks } from '../api/plixClientTestExtras'
 import { ShowDetailScreen } from './ShowDetailScreen'
 
 vi.mock('../player/probeVersionPlaybackModes', () => ({
@@ -123,6 +124,7 @@ function mockClient(overrides?: {
     putProgress: vi.fn(),
     getProgress: vi.fn(),
     getSessionPosition: vi.fn(),
+    ...plixClientGreekFreeTvMocks(),
   }
 }
 

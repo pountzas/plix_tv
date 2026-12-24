@@ -1,6 +1,7 @@
 import { expect, test } from 'vitest'
 import type { PlixClient } from '../api/types'
 import { FakePlayer } from './FakePlayer'
+import { plixClientGreekFreeTvNotImplemented } from '../api/plixClientTestExtras'
 import { wireProgressOnPause } from './progressOnPause'
 
 function fakeClient(): PlixClient & {
@@ -75,6 +76,7 @@ function fakeClient(): PlixClient & {
     getSessionPosition: async () => {
       throw new Error('not implemented')
     },
+    ...plixClientGreekFreeTvNotImplemented,
   }
 }
 

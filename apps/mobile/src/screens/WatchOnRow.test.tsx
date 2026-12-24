@@ -7,6 +7,7 @@ import { describe, expect, it, vi } from 'vitest'
 import type { PlixClient, WatchProvidersDto } from '../api/types'
 import type { KeyValueStore } from '../pairing/pairingStore'
 import { getItemAsync, openURL } from '../../test/vitest.setup'
+import { plixClientGreekFreeTvMocks } from '../api/plixClientTestExtras'
 import { WatchOnRow } from './WatchOnRow'
 
 const defaultStore: KeyValueStore = {
@@ -58,6 +59,7 @@ function mockClient(dto: WatchProvidersDto = providersDto): PlixClient {
     putProgress: vi.fn(),
     getProgress: vi.fn(),
     getSessionPosition: vi.fn(),
+    ...plixClientGreekFreeTvMocks(),
   }
 }
 

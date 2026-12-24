@@ -59,7 +59,10 @@ function ContinueWatchingCard({
   onPlayOnTv: () => void
 }) {
   const label = continueWatchingCardTitle(item)
-  const fraction = progressFraction(item.positionMs, item.durationMs)
+  const fraction =
+    item.positionMs === undefined || item.progressMode === 'opened'
+      ? null
+      : progressFraction(item.positionMs, item.durationMs)
 
   return (
     <Pressable

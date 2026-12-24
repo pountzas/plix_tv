@@ -4,6 +4,7 @@ import { act } from 'react'
 import TestRenderer from 'react-test-renderer'
 import { Image, Pressable, Text } from 'react-native'
 import { beforeEach, expect, test, vi } from 'vitest'
+import { plixClientGreekFreeTvMocks } from '../api/plixClientTestExtras'
 import type { LibraryDto, MemoryItemDto, PlixClient } from '../api/types'
 import { MemoriesBrowseScreen, MemoryTile } from './MemoriesBrowseScreen'
 
@@ -78,6 +79,7 @@ function mockClient(): PlixClient {
     putProgress: vi.fn(),
     getProgress: vi.fn(),
     getSessionPosition: vi.fn(),
+    ...plixClientGreekFreeTvMocks(),
   }
 }
 

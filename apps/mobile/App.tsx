@@ -24,6 +24,7 @@ import { SettingsScreen } from './src/screens/SettingsScreen'
 import { MovieDetailScreen } from './src/screens/MovieDetailScreen'
 import { MemoryPhotoScreen } from './src/screens/MemoryPhotoScreen'
 import { ShowDetailScreen } from './src/screens/ShowDetailScreen'
+import { GreekFreeTvTitleScreen } from './src/screens/GreekFreeTvTitleScreen'
 import { QrScanRoute } from './src/screens/QrScanRoute'
 import { colors } from './src/theme/tokens'
 import { usePlixFonts } from './src/theme/usePlixFonts'
@@ -100,6 +101,12 @@ export default function App() {
   }, [])
   const closeMemoryPhoto = useCallback(() => {
     dispatch({ type: 'closeMemoryPhoto' })
+  }, [])
+  const openGreekFreeTvTitle = useCallback((titleId: string) => {
+    dispatch({ type: 'openGreekFreeTvTitle', titleId })
+  }, [])
+  const closeGreekFreeTvTitle = useCallback(() => {
+    dispatch({ type: 'closeGreekFreeTvTitle' })
   }, [])
   const playMemoryVideo = useCallback(
     (memoryId: string, title: string) => {
@@ -201,6 +208,7 @@ export default function App() {
                 onOpenShow={openShow}
                 onOpenMemoryPhoto={openMemoryPhoto}
                 onPlayMemoryVideo={playMemoryVideo}
+                onOpenGreekFreeTvTitle={openGreekFreeTvTitle}
               />
             ) : screen.tab === 'search' ? (
               <SearchScreen
@@ -247,6 +255,14 @@ export default function App() {
           memoryId={screen.memoryId}
           onBack={closeMemoryPhoto}
           onNeedPair={goPair}
+        />
+      )
+      break
+    case 'greekFreeTvTitle':
+      body = (
+        <GreekFreeTvTitleScreen
+          titleId={screen.titleId}
+          onBack={closeGreekFreeTvTitle}
         />
       )
       break

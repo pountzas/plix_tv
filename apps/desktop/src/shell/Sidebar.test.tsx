@@ -3,6 +3,7 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { PlixClient } from '../api/types'
 import { useAppViewStore } from '../stores/appViewStore'
+import { useWatchOnPreferencesStore } from '../stores/watchOnPreferencesStore'
 import { Sidebar } from './Sidebar'
 
 function renderSidebar(
@@ -56,6 +57,8 @@ function createFakeClient(overrides: Partial<PlixClient> = {}): PlixClient {
     patchLibrary: vi.fn(),
     updateGreekFreeTvLibrary: vi.fn(),
     deleteLibrary: vi.fn(),
+    listGreekFreeTvChannels: vi.fn().mockResolvedValue([]),
+    putOfficialPageProgress: vi.fn(),
     ...overrides,
   }
 }
@@ -63,6 +66,13 @@ function createFakeClient(overrides: Partial<PlixClient> = {}): PlixClient {
 describe('Sidebar', () => {
   afterEach(() => {
     useAppViewStore.setState({ view: 'movies' })
+    useWatchOnPreferencesStore.setState({
+      prefs: {
+        region: 'GR',
+        subscribedProviderIds: new Set<number>(),
+        showAllServices: false,
+      },
+    })
     vi.restoreAllMocks()
   })
 
@@ -214,6 +224,13 @@ describe('Sidebar', () => {
     expect(
       await screen.findByText('Server unavailable · 127.0.0.1:32400'),
     ).toBeTruthy()
+  })
+
+  it('hides Greek free TV when watch region is not GR', async () => {
+    useWatchOnPreferencesStore.getState().setRegion('DE')
+    renderSidebar(createFakeClient())
+    await screen.findByRole('button', { name: /Movies/i })
+    expect(screen.queryByRole('button', { name: /Greek free TV/i })).toBeNull()
   })
 
   it('shows server running in the footer when health checks pass', async () => {
