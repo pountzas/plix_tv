@@ -12,7 +12,6 @@ on:
 
 permissions:
   contents: read
-  pull-requests: read
 
 jobs:
   forward:
@@ -21,6 +20,13 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
 
       - name: Forward review to Coder
         env:
@@ -42,9 +48,13 @@ jobs:
             exit 0
           fi
 
-          if [ -z "${CODER_REVIEW_WEBHOOK_SECRET:-}" ] || [ -z "${WEBHOOK_URL:-}" ]; then
-            echo "Notice: CODER_REVIEW_WEBHOOK_SECRET and/or CODER_REVIEW_WEBHOOK_URL is not set; skipping forward."
-            exit 0
+          if [ -z "${CODER_REVIEW_WEBHOOK_SECRET:-}" ]; then
+            echo "::error::CODER_REVIEW_WEBHOOK_SECRET is not set; cannot forward Reviewer verdict."
+            exit 1
+          fi
+          if [ -z "${WEBHOOK_URL:-}" ]; then
+            echo "::error::CODER_REVIEW_WEBHOOK_URL is not set; cannot forward Reviewer verdict."
+            exit 1
           fi
 
           body_file="$(mktemp)"
