@@ -347,3 +347,16 @@ test('windows job lints desktop src-tauri for cfg(windows) modules', () => {
   assert.match(windows, /cargo fmt --check/)
   assert.match(windows, /cargo clippy --locked --all-targets -- -D warnings/)
 })
+
+test('promotion build-apps workflow is removed', () => {
+  const buildAppsYml = join(here, 'build-apps.yml')
+  const buildAppsTest = join(here, 'build-apps.yml.test.mjs')
+  assert.equal(existsSync(buildAppsYml), false, 'build-apps.yml must be removed')
+  assert.equal(existsSync(buildAppsTest), false, 'build-apps.yml.test.mjs must be removed')
+  const ciYaml = readFileSync(workflowPath, 'utf8')
+  const contract = stepBlock(jobBlock(ciYaml, 'test'), 'workflow contract')
+  assert.doesNotMatch(contract, /build-apps/)
+  const releaseDoc = readFileSync(join(repoRoot, 'docs/release.md'), 'utf8')
+  assert.doesNotMatch(releaseDoc, /## Promotion builds/)
+  assert.doesNotMatch(releaseDoc, /promo-/)
+})
