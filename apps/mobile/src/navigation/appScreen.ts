@@ -13,6 +13,7 @@ export type AppScreen =
   | { name: 'showDetail'; showId: string; returnTab: MainTab }
   | { name: 'movieDetail'; movieId: string; title: string; returnTab: MainTab }
   | { name: 'memoryPhoto'; memoryId: string; returnTab: MainTab }
+  | { name: 'greekFreeTvTitle'; titleId: string; returnTab: MainTab }
   | {
       name: 'player'
       mediaId: string
@@ -57,6 +58,8 @@ type AppScreenAction =
   | { type: 'openShow'; showId: string }
   | { type: 'openMovie'; movieId: string; title: string }
   | { type: 'openMemoryPhoto'; memoryId: string }
+  | { type: 'openGreekFreeTvTitle'; titleId: string }
+  | { type: 'closeGreekFreeTvTitle' }
   | { type: 'closeShowDetail' }
   | { type: 'closeMovieDetail' }
   | { type: 'closeMemoryPhoto' }
@@ -126,6 +129,24 @@ export function reduceAppScreen(
       }
     case 'closeMemoryPhoto':
       if (screen.name === 'memoryPhoto') {
+        return { name: 'main', tab: screen.returnTab }
+      }
+      return screen
+    case 'openGreekFreeTvTitle':
+      if (screen.name === 'main') {
+        return {
+          name: 'greekFreeTvTitle',
+          titleId: action.titleId,
+          returnTab: screen.tab,
+        }
+      }
+      return {
+        name: 'greekFreeTvTitle',
+        titleId: action.titleId,
+        returnTab: 'library',
+      }
+    case 'closeGreekFreeTvTitle':
+      if (screen.name === 'greekFreeTvTitle') {
         return { name: 'main', tab: screen.returnTab }
       }
       return screen

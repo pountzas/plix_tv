@@ -2,6 +2,7 @@ import { expect, test } from 'vitest'
 import type { PlaybackSessionRequest, PlaybackSessionResponse, PlixClient } from '../api/types'
 import { PlixHttpError } from '../api/types'
 import { FakePlayer } from './FakePlayer'
+import { plixClientGreekFreeTvNotImplemented } from '../api/plixClientTestExtras'
 import { PlaybackUnavailableError, startLocalPlayback } from './createPlayback'
 
 function fakeClient(session: PlaybackSessionResponse): {
@@ -77,6 +78,7 @@ function fakeClient(session: PlaybackSessionResponse): {
     getSessionPosition: async () => {
       throw new Error('not implemented')
     },
+    ...plixClientGreekFreeTvNotImplemented,
   }
   return { client, requests }
 }

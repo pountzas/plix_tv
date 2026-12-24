@@ -1,6 +1,7 @@
 import { expect, test } from 'vitest'
 import type { PlaybackSessionRequest, PlaybackSessionResponse, PlixClient } from '../api/types'
 import { FakePlayer } from './FakePlayer'
+import { plixClientGreekFreeTvNotImplemented } from '../api/plixClientTestExtras'
 import { startLocalPlayback } from './createPlayback'
 import { resolveResumePositionMs } from './resumePlayback'
 
@@ -46,6 +47,7 @@ function fakeClient(session: PlaybackSessionResponse): PlixClient {
     putProgress: async () => {},
     getProgress: async () => 33_000,
     getSessionPosition: async () => null,
+    ...plixClientGreekFreeTvNotImplemented,
   }
 }
 

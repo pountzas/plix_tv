@@ -13,6 +13,8 @@ import type {
   ShowDetailDto,
   WatchProvidersDto,
   ShowDto,
+  GreekFreeTvChannelDto,
+  OfficialPageProgressWrite,
   TrackDto,
   PlaybackCommand,
   PlaybackSessionRequest,
@@ -386,6 +388,36 @@ export function createClient(opts: {
       if (!response.ok) {
         throw new Error(`putProgress failed: ${response.status}`)
       }
+    },
+    putOfficialPageProgress: async (mediaId, body: OfficialPageProgressWrite) => {
+      const response = await fetchFn(
+        joinUrl(opts.baseUrl, `/api/progress/${encodeURIComponent(mediaId)}`),
+        {
+          method: 'PUT',
+          headers: {
+            'content-type': 'application/json',
+            ...authHeaders(),
+          },
+          body: JSON.stringify(body),
+        },
+      )
+      if (!response.ok) {
+        throw new Error(`putOfficialPageProgress failed: ${response.status}`)
+      }
+    },
+    listGreekFreeTvChannels: async (region?: string) => {
+      const trimmedRegion = region?.trim()
+      const path =
+        trimmedRegion != null && trimmedRegion !== ''
+          ? `/api/greek-free-tv/channels?region=${encodeURIComponent(trimmedRegion.toUpperCase())}`
+          : '/api/greek-free-tv/channels'
+      const response = await fetchFn(joinUrl(opts.baseUrl, path), {
+        headers: authHeaders(),
+      })
+      if (!response.ok) {
+        throw new Error(`listGreekFreeTvChannels failed: ${response.status}`)
+      }
+      return (await response.json()) as GreekFreeTvChannelDto[]
     },
     getProgress: async (mediaId) => {
       const response = await fetchFn(

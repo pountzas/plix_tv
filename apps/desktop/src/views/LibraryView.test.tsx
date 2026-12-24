@@ -7,6 +7,7 @@ import type {
   MovieDto,
   PlixClient,
 } from '../api/types'
+import { plixClientGreekFreeTvMocks } from '../api/plixClientTestExtras'
 import { usePlayerChromeStore } from '../stores/playerChromeStore'
 import { LibraryView } from './LibraryView'
 
@@ -72,6 +73,7 @@ function baseClient(overrides: Partial<PlixClient> = {}): PlixClient {
     patchLibrary: vi.fn(),
     updateGreekFreeTvLibrary: vi.fn(),
     deleteLibrary: vi.fn(),
+    ...plixClientGreekFreeTvMocks(),
     ...overrides,
   }
 }

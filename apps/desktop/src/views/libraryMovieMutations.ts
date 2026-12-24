@@ -59,7 +59,10 @@ export function useLibraryResumeMutation(
         return
       }
       onResumeAlert(null)
-      const startMs = item.positionMs > 0 ? item.positionMs : null
+      const startMs =
+        item.positionMs != null && item.positionMs > 0
+          ? item.positionMs
+          : null
       setStreamUrl(absoluteUrl, {
         playbackStartMs: startMs,
         context: {

@@ -65,6 +65,8 @@ function createFakeClient(overrides: Partial<PlixClient> = {}): PlixClient {
     patchLibrary: vi.fn(),
     updateGreekFreeTvLibrary: vi.fn(),
     deleteLibrary: vi.fn(),
+    listGreekFreeTvChannels: vi.fn().mockResolvedValue([]),
+    putOfficialPageProgress: vi.fn(),
     ...overrides,
   }
 }

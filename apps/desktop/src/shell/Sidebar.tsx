@@ -3,6 +3,11 @@ import type { AppViewId } from '../stores/appViewStore'
 import { useAppViewStore } from '../stores/appViewStore'
 import type { PlixClient } from '../api/types'
 import { formatServerAddress } from '../lib/urls'
+import {
+  greekFreeTvSectionLabel,
+  shouldHideGreekFreeTvSection,
+} from '../api/officialPagePlayback'
+import { readWatchOnPreferences } from '../views/watchOnPreferences'
 import './Sidebar.css'
 
 export type SidebarProps = {
@@ -108,6 +113,19 @@ export function Sidebar({ client, baseUrl }: SidebarProps) {
       (library) => library.kind === 'tv' && !library.hidden,
     )
 
+  const watchRegion = readWatchOnPreferences().region
+  const showGreekFreeTvBrowse = !shouldHideGreekFreeTvSection(watchRegion)
+
+  const greekCountQuery = useQuery({
+    queryKey: ['greek-free-tv-channels', watchRegion],
+    queryFn: () => client.listGreekFreeTvChannels(watchRegion),
+    enabled: showGreekFreeTvBrowse,
+  })
+
+  const greekSectionLabel = greekFreeTvSectionLabel(
+    typeof navigator !== 'undefined' ? navigator.language : undefined,
+  )
+
   const items: NavItem[] = [
     {
       id: 'movies',
@@ -122,6 +140,16 @@ export function Sidebar({ client, baseUrl }: SidebarProps) {
             label: 'TV Shows',
             section: 'browse' as const,
             count: showsQuery.data?.length ?? 0,
+          },
+        ]
+      : []),
+    ...(showGreekFreeTvBrowse
+      ? [
+          {
+            id: 'greek-free-tv' as const,
+            label: greekSectionLabel,
+            section: 'browse' as const,
+            count: greekCountQuery.data?.length ?? 0,
           },
         ]
       : []),

@@ -119,6 +119,31 @@ export type WatchProvidersDto = {
   fetchedAt?: string | null
 }
 
+export type ProgressModeDto = 'opened' | 'position'
+
+export type GreekFreeTvChannelId =
+  | 'mega'
+  | 'open'
+  | 'alpha'
+  | 'star'
+  | 'skai'
+  | 'ant1'
+  | 'ertflix'
+
+export type GreekFreeTvChannelDto = {
+  id: string
+  libraryId: string
+  channelId: GreekFreeTvChannelId
+  title: string
+  officialPageUrl: string
+  posterImageId?: string
+  watched: boolean
+}
+
+export type OfficialPageProgressWrite =
+  | { opened: true }
+  | { watched: boolean }
+
 export type ContinueWatchingItemDto = {
   mediaId: string
   mediaKind: MediaKindDto
@@ -126,7 +151,8 @@ export type ContinueWatchingItemDto = {
   showTitle?: string
   seasonNumber?: number
   episodeNumber?: number
-  positionMs: number
+  positionMs?: number
+  progressMode?: ProgressModeDto
   durationMs?: number | null
   posterUrl: string | null
 }
@@ -258,6 +284,13 @@ export type PlixClient = {
   ) => Promise<void>
   deletePlaybackSession: (sessionId: string) => Promise<void>
   putProgress: (mediaId: string, positionMs: number) => Promise<void>
+  putOfficialPageProgress: (
+    mediaId: string,
+    body: OfficialPageProgressWrite,
+  ) => Promise<void>
+  listGreekFreeTvChannels: (
+    region?: string,
+  ) => Promise<GreekFreeTvChannelDto[]>
   getProgress: (mediaId: string) => Promise<number | null>
   getSessionPosition: (sessionId: string) => Promise<number | null>
 }

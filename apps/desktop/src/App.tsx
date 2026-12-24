@@ -13,6 +13,7 @@ import type { AppPathsDto } from './views/SettingsView'
 import { SettingsView } from './views/SettingsView'
 import { MemoriesView } from './views/MemoriesView'
 import { ShowsView } from './views/ShowsView'
+import { GreekFreeTvView } from './views/GreekFreeTvView'
 import './App.css'
 
 export type SidecarStartupPhase =
@@ -162,6 +163,9 @@ export function App({
             baseUrl={baseUrl}
             onPlay={onPlay}
           />
+        ) : null}
+        {view === 'greek-free-tv' ? (
+          <GreekFreeTvView client={plixClient} baseUrl={baseUrl} />
         ) : null}
         {view === 'memories' ? (
           <MemoriesView

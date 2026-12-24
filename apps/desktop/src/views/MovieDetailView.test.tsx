@@ -1,6 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { plixClientGreekFreeTvMocks } from '../api/plixClientTestExtras'
 import type { MovieDetailDto, PlixClient } from '../api/types'
 import { MovieDetailView } from './MovieDetailView'
 
@@ -77,6 +78,7 @@ function baseClient(overrides: Partial<PlixClient> = {}): PlixClient {
     patchLibrary: vi.fn(),
     updateGreekFreeTvLibrary: vi.fn(),
     deleteLibrary: vi.fn(),
+    ...plixClientGreekFreeTvMocks(),
     ...overrides,
   }
 }

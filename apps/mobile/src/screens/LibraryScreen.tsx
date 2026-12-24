@@ -25,6 +25,13 @@ import {
   sortShowsAz,
 } from './libraryRows'
 import {
+  excludeOfficialPageFromLibraryContinueWatching,
+  greekFreeTvSectionLabel,
+  shouldHideGreekFreeTvSection,
+} from '../api/officialPagePlayback'
+import { GreekFreeTvLibrarySection } from './GreekFreeTvLibrarySection'
+import { loadWatchOnPreferences } from './watchOnPreferences'
+import {
   isLikelyNetworkError,
   libraryEmptyCopy,
   libraryLoadingCopy,
@@ -46,6 +53,7 @@ type LibraryScreenProps = {
   onOpenShow: (showId: string) => void
   onOpenMemoryPhoto: (memoryId: string) => void
   onPlayMemoryVideo: (memoryId: string, title: string) => void
+  onOpenGreekFreeTvTitle: (titleId: string) => void
   store?: KeyValueStore
 }
 
@@ -57,10 +65,12 @@ export function LibraryScreen({
   onOpenShow,
   onOpenMemoryPhoto,
   onPlayMemoryVideo,
+  onOpenGreekFreeTvTitle,
   store,
 }: LibraryScreenProps) {
   const [pairing, setPairing] = useState<StoredPairing | undefined>(undefined)
   const [tab, setTab] = useState<LibraryTab>('movies')
+  const [watchRegion, setWatchRegion] = useState('GR')
 
   const pairingLoadAliveRef = useRef(true)
   useEffect(() => {
@@ -75,12 +85,17 @@ export function LibraryScreen({
         onNeedPair()
         return
       }
+      const prefs = await loadWatchOnPreferences(kv)
       setPairing(loaded)
+      setWatchRegion(prefs.region)
     })()
     return () => {
       pairingLoadAliveRef.current = false
     }
   }, [onNeedPair, store])
+
+  const showGreekFreeTvTab = !shouldHideGreekFreeTvSection(watchRegion)
+
 
   const clientOpts = useMemo(() => {
     if (pairing === undefined) {
@@ -157,7 +172,9 @@ export function LibraryScreen({
     [showsQuery.data],
   )
   const music = musicSection(tracksQuery.data ?? [])
-  const continueItems = continueQuery.data ?? []
+  const continueItems = excludeOfficialPageFromLibraryContinueWatching(
+    continueQuery.data ?? [],
+  )
 
   const catalogLoading =
     tab === 'memories'
@@ -223,6 +240,13 @@ export function LibraryScreen({
           active={tab === 'shows'}
           onPress={() => { setTab('shows'); }}
         />
+        {showGreekFreeTvTab ? (
+          <LibraryTabButton
+            label={greekFreeTvSectionLabel()}
+            active={tab === 'greekFreeTv'}
+            onPress={() => { setTab('greekFreeTv'); }}
+          />
+        ) : null}
         <LibraryTabButton
           label="Memories"
           active={tab === 'memories'}
@@ -231,6 +255,19 @@ export function LibraryScreen({
       </View>
     </>
   )
+
+  if (tab === 'greekFreeTv' && showGreekFreeTvTab) {
+    return (
+      <ScrollView style={styles.container} contentContainerStyle={styles.content}>
+        {libraryHeader}
+        <GreekFreeTvLibrarySection
+          pairing={pairing}
+          watchRegion={watchRegion}
+          onOpenTitle={onOpenGreekFreeTvTitle}
+        />
+      </ScrollView>
+    )
+  }
 
   if (tab === 'memories') {
     return (

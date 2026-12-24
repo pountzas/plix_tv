@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { ComponentProps } from 'react'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { plixClientGreekFreeTvMocks } from '../api/plixClientTestExtras'
 import type { PlixClient } from '../api/types'
 import { ServerDevicesView } from './ServerDevicesView'
 
@@ -67,6 +68,7 @@ function createClient(overrides: Partial<PlixClient> = {}): PlixClient {
     patchLibrary: vi.fn(),
     updateGreekFreeTvLibrary: vi.fn(),
     deleteLibrary: vi.fn(),
+    ...plixClientGreekFreeTvMocks(),
     ...overrides,
   }
 }

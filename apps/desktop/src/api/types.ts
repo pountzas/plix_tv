@@ -194,6 +194,22 @@ export type LibraryScanStatusDto = {
   lastErrorAt?: string
 }
 
+export type ProgressModeDto = 'opened' | 'position'
+
+export type GreekFreeTvChannelDto = {
+  id: string
+  libraryId: string
+  channelId: GreekFreeTvChannelId
+  title: string
+  officialPageUrl: string
+  posterImageId?: string
+  watched: boolean
+}
+
+export type OfficialPageProgressWrite =
+  | { opened: true }
+  | { watched: boolean }
+
 export type ContinueWatchingItemDto = {
   mediaId: string
   mediaKind: MediaKindDto
@@ -201,7 +217,8 @@ export type ContinueWatchingItemDto = {
   showTitle?: string
   seasonNumber?: number
   episodeNumber?: number
-  positionMs: number
+  positionMs?: number
+  progressMode?: ProgressModeDto
   durationMs?: number | null
   posterUrl: string | null
 }
@@ -290,4 +307,11 @@ export type PlixClient = {
     showId: string,
     region?: string,
   ) => Promise<WatchProvidersDto>
+  listGreekFreeTvChannels: (
+    region?: string,
+  ) => Promise<GreekFreeTvChannelDto[]>
+  putOfficialPageProgress: (
+    mediaId: string,
+    body: OfficialPageProgressWrite,
+  ) => Promise<void>
 }

@@ -87,5 +87,9 @@ export function continueWatchingLabel(
   }
   const year = movieYearById.get(item.mediaId)
   const yearPart = year != null ? ` · ${year}` : ''
-  return `${item.title}${yearPart} · resume ${formatResumeClock(item.positionMs)}`
+  const clock =
+    item.positionMs === undefined
+      ? ''
+      : ` · resume ${formatResumeClock(item.positionMs)}`
+  return `${item.title}${yearPart}${clock}`
 }
