@@ -1,3 +1,7 @@
+## Rust async
+
+Do not enable `reqwest/blocking` or call blocking HTTP clients inside async Tokio crates; make network source traits async or wrap sync calls in `tokio::task::spawn_blocking`.
+
 ## Repo hygiene
 
 Keep skill scratch output (`.superpowers/`, `pr-body*.md`, review diffs, and puppet helper scripts like `tests/tdd-proof-runner.ps1`) out of commits.
