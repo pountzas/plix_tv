@@ -2,7 +2,10 @@ use media_core::LibraryKind;
 use sqlx::{Sqlite, SqlitePool, Transaction};
 
 use crate::error::DbError;
-use crate::greek_free_tv::{normalize_channel_id_list, replace_greek_free_tv_enabled_channels_tx};
+use crate::greek_free_tv::{
+    delete_greek_free_tv_titles_for_library_channels_not_in_tx, normalize_channel_id_list,
+    replace_greek_free_tv_enabled_channels_tx,
+};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LibraryRecord {
@@ -127,6 +130,54 @@ pub async fn set_library_hidden(
 ) -> Result<bool, DbError> {
     let result = sqlx::query("UPDATE libraries SET hidden = $1 WHERE id = $2")
         .bind(hidden_to_db(hidden))
+        .bind(id)
+        .execute(pool)
+        .await?;
+    Ok(result.rows_affected() > 0)
+}
+
+async fn set_library_name_tx(
+    tx: &mut Transaction<'_, Sqlite>,
+    id: &str,
+    name: &str,
+) -> Result<(), DbError> {
+    let trimmed = name.trim();
+    if trimmed.is_empty() {
+        return Err(DbError::InvalidData(
+            "library name cannot be blank".to_string(),
+        ));
+    }
+    sqlx::query("UPDATE libraries SET name = $1 WHERE id = $2")
+        .bind(trimmed)
+        .bind(id)
+        .execute(&mut **tx)
+        .await?;
+    Ok(())
+}
+
+/// Updates a Greek free TV library display name and enabled channel ticks.
+pub async fn update_greek_free_tv_library(
+    pool: &SqlitePool,
+    id: &str,
+    name: Option<&str>,
+    enabled_channels: &[String],
+) -> Result<(), DbError> {
+    let normalized = normalize_channel_id_list(enabled_channels.iter().map(String::as_str))?;
+    if normalized.is_empty() {
+        return Err(DbError::InvalidGreekFreeTvChannel("empty".to_string()));
+    }
+    let mut tx = pool.begin().await?;
+    if let Some(name) = name {
+        set_library_name_tx(&mut tx, id, name).await?;
+    }
+    replace_greek_free_tv_enabled_channels_tx(&mut tx, id, &normalized).await?;
+    delete_greek_free_tv_titles_for_library_channels_not_in_tx(&mut tx, id, &normalized).await?;
+    tx.commit().await?;
+    Ok(())
+}
+
+pub async fn delete_library(pool: &SqlitePool, id: &str) -> Result<bool, DbError> {
+    let result = sqlx::query("DELETE FROM libraries WHERE id = $1")
         .bind(id)
         .execute(pool)
         .await?;

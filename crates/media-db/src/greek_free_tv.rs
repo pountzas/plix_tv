@@ -188,27 +188,48 @@ pub async fn delete_greek_free_tv_titles_for_library_channel_tx(
 }
 
 /// Drops catalog rows for `library_id` whose `channel_id` is not listed in `keep_channel_ids`.
-pub async fn delete_greek_free_tv_titles_for_library_channels_not_in(
-    pool: &SqlitePool,
+pub(crate) async fn delete_greek_free_tv_titles_for_library_channels_not_in_tx(
+    tx: &mut Transaction<'_, Sqlite>,
     library_id: &str,
     keep_channel_ids: &[String],
 ) -> Result<(), DbError> {
     if keep_channel_ids.is_empty() {
-        return delete_greek_free_tv_titles_for_library(pool, library_id).await;
+        sqlx::query("DELETE FROM greek_free_tv_titles WHERE library_id = ?")
+            .bind(library_id)
+            .execute(&mut **tx)
+            .await?;
+        return Ok(());
     }
     let keep: HashSet<&str> = keep_channel_ids.iter().map(String::as_str).collect();
     let stale: Vec<String> = sqlx::query_scalar::<_, String>(
         "SELECT DISTINCT channel_id FROM greek_free_tv_titles WHERE library_id = ?",
     )
     .bind(library_id)
-    .fetch_all(pool)
+    .fetch_all(&mut **tx)
     .await?
     .into_iter()
     .filter(|id| !keep.contains(id.as_str()))
     .collect();
     for channel_id in stale {
-        delete_greek_free_tv_titles_for_library_channel(pool, library_id, &channel_id).await?;
+        delete_greek_free_tv_titles_for_library_channel_tx(tx, library_id, &channel_id).await?;
     }
+    Ok(())
+}
+
+/// Drops catalog rows for `library_id` whose `channel_id` is not listed in `keep_channel_ids`.
+pub async fn delete_greek_free_tv_titles_for_library_channels_not_in(
+    pool: &SqlitePool,
+    library_id: &str,
+    keep_channel_ids: &[String],
+) -> Result<(), DbError> {
+    let mut tx = pool.begin().await?;
+    delete_greek_free_tv_titles_for_library_channels_not_in_tx(
+        &mut tx,
+        library_id,
+        keep_channel_ids,
+    )
+    .await?;
+    tx.commit().await?;
     Ok(())
 }
 pub async fn list_greek_free_tv_titles(
