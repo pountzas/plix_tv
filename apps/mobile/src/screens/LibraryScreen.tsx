@@ -26,6 +26,7 @@ import {
 } from './libraryRows'
 import {
   excludeOfficialPageFromLibraryContinueWatching,
+  greekFreeTvBrowseSubtitle,
   greekFreeTvSectionLabel,
   shouldHideGreekFreeTvSection,
 } from '../api/officialPagePlayback'
@@ -245,6 +246,11 @@ export function LibraryScreen({
           active={tab === 'shows'}
           onPress={() => { setTab('shows'); }}
         />
+        <LibraryTabButton
+          label="Memories"
+          active={tab === 'memories'}
+          onPress={() => { setTab('memories'); }}
+        />
         {showGreekFreeTvTab ? (
           <LibraryTabButton
             label={greekFreeTvSectionLabel(deviceLocale)}
@@ -252,11 +258,6 @@ export function LibraryScreen({
             onPress={() => { setTab('greekFreeTv'); }}
           />
         ) : null}
-        <LibraryTabButton
-          label="Memories"
-          active={tab === 'memories'}
-          onPress={() => { setTab('memories'); }}
-        />
       </View>
     </>
   )
@@ -265,10 +266,10 @@ export function LibraryScreen({
     return (
       <ScrollView style={styles.container} contentContainerStyle={styles.content}>
         {libraryHeader}
+        <Text style={styles.greekBrowseSubtitle}>{greekFreeTvBrowseSubtitle()}</Text>
         <GreekFreeTvLibrarySection
           pairing={pairing}
           watchRegion={watchRegion}
-          locale={deviceLocale}
           onOpenTitle={onOpenGreekFreeTvTitle}
         />
       </ScrollView>
@@ -444,6 +445,12 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     gap: spacing.sm,
     marginBottom: spacing.lg,
+  },
+  greekBrowseSubtitle: {
+    fontFamily: fonts.sans,
+    fontSize: typography.size.caption,
+    color: colors.textMuted,
+    marginBottom: spacing.md,
   },
   tab: {
     flexGrow: 1,

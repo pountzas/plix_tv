@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react'
 import {
   ActivityIndicator,
   Button,
+  Pressable,
   ScrollView,
   StyleSheet,
   Text,
@@ -12,7 +13,11 @@ import {
 } from 'react-native'
 import { createClient } from '../api/client'
 import { openOfficialGreekTitle } from '../api/openOfficialGreekTitle'
-import { officialPlayButtonLabel } from '../api/officialPagePlayback'
+import {
+  greekFreeTvDetailPlaybackHint,
+  greekFreeTvSectionLabel,
+  officialPlayButtonLabel,
+} from '../api/officialPagePlayback'
 import { loadWatchOnPreferences } from './watchOnPreferences'
 import {
   loadPairing,
@@ -29,12 +34,14 @@ type GreekFreeTvTitleScreenProps = {
   titleId: string
   onBack: () => void
   store?: KeyValueStore
+  locale?: string
 }
 
 export function GreekFreeTvTitleScreen({
   titleId,
   onBack,
   store,
+  locale = 'en',
 }: GreekFreeTvTitleScreenProps) {
   const [pairing, setPairing] = useState<PairingState>(null)
   const [watchRegion, setWatchRegion] = useState('GR')
@@ -150,11 +157,28 @@ export function GreekFreeTvTitleScreen({
     return null
   }
 
-  const playLabel = officialPlayButtonLabel(item.channelId)
+  const sectionBackLabel = greekFreeTvSectionLabel(locale)
+  const playLabel = officialPlayButtonLabel(
+    item.channelId,
+    item.officialPageUrl,
+  )
 
   return (
     <ScrollView style={styles.container} contentContainerStyle={styles.content}>
-      <Button title="Back" onPress={onBack} />
+      <Pressable onPress={onBack} accessibilityRole="button">
+        <Text style={styles.backLink}>{sectionBackLabel}</Text>
+      </Pressable>
+
+      <PosterTile
+        title={item.title}
+        posterUrl={
+          item.posterImageId != null
+            ? `/images/${encodeURIComponent(item.posterImageId)}`
+            : null
+        }
+        pairing={pairing}
+      />
+
       <Text style={styles.title}>{item.title}</Text>
       <Text style={styles.channel}>{channelChipLabel(item.channelId)}</Text>
 
@@ -169,17 +193,16 @@ export function GreekFreeTvTitleScreen({
         </View>
       ) : null}
 
-      <PosterTile
-        title={item.title}
-        posterUrl={
-          item.posterImageId != null
-            ? `/images/${encodeURIComponent(item.posterImageId)}`
-            : null
-        }
-        pairing={pairing}
-      />
+      <Pressable
+        style={styles.playButton}
+        onPress={() => { void playOfficial(); }}
+        accessibilityRole="button"
+        accessibilityLabel={playLabel}
+      >
+        <Text style={styles.playButtonText}>{playLabel}</Text>
+      </Pressable>
+      <Text style={styles.playHint}>{greekFreeTvDetailPlaybackHint()}</Text>
 
-      <Button title={playLabel} onPress={() => { void playOfficial(); }} />
       {markWatched.isError ? (
         <Text style={styles.bannerText} accessibilityRole="alert">
           Could not update watched status
@@ -204,6 +227,12 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     backgroundColor: colors.bg,
   },
+  backLink: {
+    fontFamily: fonts.sans,
+    fontSize: typography.size.body,
+    color: colors.accent,
+    marginBottom: spacing.sm,
+  },
   title: {
     fontFamily: fonts.sans,
     fontSize: typography.size.title,
@@ -212,6 +241,23 @@ const styles = StyleSheet.create({
   },
   channel: {
     fontFamily: fonts.sans,
+    color: colors.textMuted,
+  },
+  playButton: {
+    alignSelf: 'flex-start',
+    backgroundColor: colors.accent,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.md,
+    borderRadius: 8,
+  },
+  playButtonText: {
+    fontFamily: fonts.sans,
+    fontWeight: '600',
+    color: colors.bg,
+  },
+  playHint: {
+    fontFamily: fonts.sans,
+    fontSize: typography.size.caption,
     color: colors.textMuted,
   },
   banner: {

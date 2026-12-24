@@ -22,6 +22,26 @@ export function channelChipLabel(channelId: string): string {
   return match?.label ?? channelId
 }
 
+export function filterChipLabel(chip: GreekFreeTvChannelFilter): string {
+  if (chip === 'all') {
+    return 'All channels'
+  }
+  return channelChipLabel(chip)
+}
+
+export function distinctChannelCount(
+  items: readonly GreekFreeTvChannelDto[],
+): number {
+  return new Set(items.map((item) => item.channelId)).size
+}
+
+export function greekFreeTvShowsHeading(
+  showCount: number,
+  channelCount: number,
+): string {
+  return `${String(showCount)} shows · ${String(channelCount)} channels`
+}
+
 export function filterGreekFreeTvCatalog(
   items: readonly GreekFreeTvChannelDto[],
   filter: GreekFreeTvChannelFilter,

@@ -41,11 +41,56 @@ export function greekFreeTvSectionLabel(locale?: string): string {
     : 'Greek free TV'
 }
 
-export function officialPlayButtonLabel(channelId: string): string {
+export function greekFreeTvBrowseSubtitle(): string {
+  return 'Δωρεάν ελληνική TV · official channel pages, opened in your browser'
+}
+
+export function greekFreeTvContinueSectionSubtitle(): string {
+  return 'Last opened · no progress bar, the official page keeps your place if it can'
+}
+
+export function greekFreeTvDetailPlaybackHint(): string {
+  return "Plays on the channel's site in your system browser — no progress bar here."
+}
+
+export const OFFICIAL_PAGE_BADGE_LABEL = 'Official page'
+export const OPENS_IN_BROWSER_BADGE_LABEL = 'Opens in browser'
+
+export function officialContinueEpisodeLine(item: {
+  showTitle?: string | null
+  seasonNumber?: number | null
+  episodeNumber?: number | null
+}): string | null {
+  if (
+    item.seasonNumber != null &&
+    item.episodeNumber != null &&
+    item.showTitle != null &&
+    item.showTitle.trim() !== ''
+  ) {
+    return `${item.showTitle} · S${String(item.seasonNumber)} · E${String(item.episodeNumber)}`
+  }
+  if (item.seasonNumber != null && item.episodeNumber != null) {
+    return `S${String(item.seasonNumber)} · E${String(item.episodeNumber)}`
+  }
+  return null
+}
+
+export function officialPlayButtonLabel(
+  channelId: string,
+  officialPageUrl?: string,
+): string {
   if (channelId === 'ertflix') {
     return 'Open on ertflix.gr'
   }
-  return 'Play'
+  if (officialPageUrl != null && officialPageUrl.trim() !== '') {
+    try {
+      const host = new URL(officialPageUrl).hostname.replace(/^www\./, '')
+      return `Play on ${host}`
+    } catch {
+      // fall through
+    }
+  }
+  return 'Play in the system browser'
 }
 
 export function filterGreekFreeTvContinueWatching<T extends { mediaId: string }>(

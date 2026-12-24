@@ -7,7 +7,12 @@ import type {
 } from '../api/types'
 import {
   filterGreekFreeTvContinueWatching,
+  greekFreeTvBrowseSubtitle,
+  greekFreeTvContinueSectionSubtitle,
+  greekFreeTvDetailPlaybackHint,
   greekFreeTvSectionLabel,
+  OFFICIAL_PAGE_BADGE_LABEL,
+  officialContinueEpisodeLine,
   officialPlayButtonLabel,
   shouldHideGreekFreeTvSection,
 } from '../api/officialPagePlayback'
@@ -19,7 +24,10 @@ import { showTitleInitials } from './showBrowse'
 import {
   channelChipLabel,
   channelFiltersForCatalog,
+  distinctChannelCount,
+  filterChipLabel,
   filterGreekFreeTvCatalog,
+  greekFreeTvShowsHeading,
   type GreekFreeTvChannelFilter,
 } from './greekFreeTvBrowse'
 export type GreekFreeTvViewProps = {
@@ -105,11 +113,13 @@ function GreekFreeTvPoster({
 
 function GreekFreeTvContinueRow({
   items,
+  catalogById,
   baseUrl,
   onPlay,
   onMarkWatched,
 }: {
   items: ContinueWatchingItemDto[]
+  catalogById: ReadonlyMap<string, GreekFreeTvChannelDto>
   baseUrl: string
   onPlay: (mediaId: string) => void
   onMarkWatched: (mediaId: string) => void
@@ -118,43 +128,71 @@ function GreekFreeTvContinueRow({
     return null
   }
 
+  const continueHint = greekFreeTvContinueSectionSubtitle()
+
   return (
     <section className="greek-free-tv-continue" aria-label="Continue watching">
       <h2 className="greek-free-tv-continue__heading">Continue watching</h2>
+      <p className="greek-free-tv-continue__subtitle">{continueHint}</p>
       <ul className="greek-free-tv-continue__list">
-        {items.map((item) => (
-          <li key={item.mediaId}>
-            <div className="greek-free-tv-continue__card">
-              {item.posterUrl != null ? (
-                <img
-                  className="greek-free-tv-continue__poster"
-                  src={joinStreamUrl(baseUrl, item.posterUrl)}
-                  alt=""
-                />
-              ) : (
-                <span
-                  className="greek-free-tv-continue__poster greek-free-tv-continue__poster--initials"
-                  aria-hidden
-                >
-                  {showTitleInitials(item.title)}
-                </span>
-              )}
-              <p className="greek-free-tv-continue__title">{item.title}</p>
-              <div className="greek-free-tv-continue__actions">
-                <button type="button" onClick={() => { onPlay(item.mediaId); }}>
-                  Play
-                </button>
-                <button
-                  type="button"
-                  className="greek-free-tv-continue__mark"
-                  onClick={() => { onMarkWatched(item.mediaId); }}
-                >
-                  Mark as watched
-                </button>
+        {items.map((item) => {
+          const catalogRow = catalogById.get(item.mediaId)
+          const channelId = catalogRow?.channelId
+          const playLabel =
+            catalogRow != null
+              ? officialPlayButtonLabel(
+                  catalogRow.channelId,
+                  catalogRow.officialPageUrl,
+                )
+              : 'Play in the system browser'
+          const episodeLine = officialContinueEpisodeLine(item)
+          return (
+            <li key={item.mediaId}>
+              <div className="greek-free-tv-continue__card">
+                <div className="greek-free-tv-continue__poster-wrap">
+                  {item.posterUrl != null ? (
+                    <img
+                      className="greek-free-tv-continue__poster"
+                      src={joinStreamUrl(baseUrl, item.posterUrl)}
+                      alt=""
+                    />
+                  ) : (
+                    <span
+                      className="greek-free-tv-continue__poster greek-free-tv-continue__poster--initials"
+                      aria-hidden
+                    >
+                      {showTitleInitials(item.title)}
+                    </span>
+                  )}
+                  {channelId != null ? (
+                    <span className="greek-free-tv-continue__badge greek-free-tv-continue__badge--channel">
+                      {channelChipLabel(channelId)}
+                    </span>
+                  ) : null}
+                  <span className="greek-free-tv-continue__badge greek-free-tv-continue__badge--official">
+                    {OFFICIAL_PAGE_BADGE_LABEL}
+                  </span>
+                </div>
+                <p className="greek-free-tv-continue__title">{item.title}</p>
+                {episodeLine != null ? (
+                  <p className="greek-free-tv-continue__episode">{episodeLine}</p>
+                ) : null}
+                <div className="greek-free-tv-continue__actions">
+                  <button type="button" onClick={() => { onPlay(item.mediaId); }}>
+                    {playLabel}
+                  </button>
+                  <button
+                    type="button"
+                    className="greek-free-tv-continue__mark"
+                    onClick={() => { onMarkWatched(item.mediaId); }}
+                  >
+                    Mark as watched
+                  </button>
+                </div>
               </div>
-            </div>
-          </li>
-        ))}
+            </li>
+          )
+        })}
       </ul>
     </section>
   )
@@ -164,12 +202,14 @@ function GreekFreeTvTitleDetail({
   item,
   client,
   baseUrl,
+  sectionBackLabel,
   onBack,
   onCatalogChange,
 }: {
   item: GreekFreeTvChannelDto
   client: PlixClient
   baseUrl: string
+  sectionBackLabel: string
   onBack: () => void
   onCatalogChange: () => void
 }) {
@@ -225,18 +265,17 @@ function GreekFreeTvTitleDetail({
     })
   }
 
-  const playLabel = officialPlayButtonLabel(item.channelId)
+  const playLabel = officialPlayButtonLabel(
+    item.channelId,
+    item.officialPageUrl,
+  )
 
   return (
     <section className="app-view greek-free-tv-detail" aria-label={item.title}>
       <header className="greek-free-tv-detail__header">
-        <button type="button" onClick={onBack}>
-          Back
+        <button type="button" className="greek-free-tv-detail__back" onClick={onBack}>
+          {sectionBackLabel}
         </button>
-        <h1>{item.title}</h1>
-        <span className="greek-free-tv-detail__channel">
-          {channelChipLabel(item.channelId)}
-        </span>
       </header>
 
       {openFailure != null ? (
@@ -257,20 +296,32 @@ function GreekFreeTvTitleDetail({
         </p>
       ) : null}
 
-      <ul className="greek-free-tv-episodes">
-        <li>
-          <GreekFreeTvPoster title={item.title} item={item} baseUrl={baseUrl} />
-          <div className="greek-free-tv-episodes__meta">
-            <p>{item.title}</p>
-            <GreekFreeTvEpisodeActions
-              playLabel={playLabel}
-              watched={item.watched}
-              onPlay={() => { void playOfficial(); }}
-              onMarkWatched={() => { markWatchedMutation.mutate(); }}
-            />
-          </div>
-        </li>
-      </ul>
+      <div className="greek-free-tv-detail__hero">
+        <GreekFreeTvPoster title={item.title} item={item} baseUrl={baseUrl} />
+        <div className="greek-free-tv-detail__meta">
+          <h1 className="greek-free-tv-detail__title">{item.title}</h1>
+          <p className="greek-free-tv-detail__channel-line">
+            {channelChipLabel(item.channelId)}
+          </p>
+          <button
+            type="button"
+            className="greek-free-tv-detail__play"
+            onClick={() => { void playOfficial(); }}
+          >
+            {playLabel}
+          </button>
+          <p className="greek-free-tv-detail__hint">
+            {greekFreeTvDetailPlaybackHint()}
+          </p>
+          <GreekFreeTvEpisodeActions
+            playLabel={playLabel}
+            watched={item.watched}
+            onPlay={() => { void playOfficial(); }}
+            onMarkWatched={() => { markWatchedMutation.mutate(); }}
+            compact
+          />
+        </div>
+      </div>
 
       {openedToast ? (
         <div className="libraries-toast" role="status">
@@ -286,12 +337,24 @@ function GreekFreeTvEpisodeActions({
   watched,
   onPlay,
   onMarkWatched,
+  compact = false,
 }: {
   playLabel: string
   watched: boolean
   onPlay: () => void
   onMarkWatched: () => void
+  compact?: boolean
 }) {
+  if (compact) {
+    return !watched ? (
+      <div className="greek-free-tv-episodes__actions greek-free-tv-episodes__actions--compact">
+        <button type="button" onClick={onMarkWatched}>
+          Mark as watched
+        </button>
+      </div>
+    ) : null
+  }
+
   return (
     <div className="greek-free-tv-episodes__actions">
       <button type="button" onClick={onPlay}>
@@ -361,6 +424,11 @@ export function GreekFreeTvView({ client, baseUrl }: GreekFreeTvViewProps) {
     return greekOnly.filter((row) => allowedIds.has(row.mediaId))
   }, [continueQuery.data, channelFilter, catalog])
 
+  const catalogById = useMemo(
+    () => new Map(catalog.map((row) => [row.id, row])),
+    [catalog],
+  )
+
   const selectedItem =
     selectedId == null
       ? null
@@ -425,6 +493,7 @@ export function GreekFreeTvView({ client, baseUrl }: GreekFreeTvViewProps) {
         item={selectedItem}
         client={client}
         baseUrl={baseUrl}
+        sectionBackLabel={greekFreeTvSectionLabel(locale)}
         onBack={() => { setSelectedId(null); }}
         onCatalogChange={invalidate}
       />
@@ -437,6 +506,9 @@ export function GreekFreeTvView({ client, baseUrl }: GreekFreeTvViewProps) {
     <section className="app-view" aria-label={sectionTitle}>
       <header className="greek-free-tv-toolbar">
         <h1>{sectionTitle}</h1>
+        <p className="greek-free-tv-toolbar__subtitle">
+          {greekFreeTvBrowseSubtitle()}
+        </p>
       </header>
 
       {browseOpenFailure != null ? (
@@ -468,13 +540,14 @@ export function GreekFreeTvView({ client, baseUrl }: GreekFreeTvViewProps) {
             aria-pressed={channelFilter === chip}
             onClick={() => { setChannelFilter(chip); }}
           >
-            {chip === 'all' ? 'All' : channelChipLabel(chip)}
+            {filterChipLabel(chip)}
           </button>
         ))}
       </div>
 
       <GreekFreeTvContinueRow
         items={continueItems}
+        catalogById={catalogById}
         baseUrl={baseUrl}
         onPlay={(mediaId) => { void resumeContinue(mediaId); }}
         onMarkWatched={(mediaId) => { markContinueWatched.mutate(mediaId); }}
@@ -489,20 +562,34 @@ export function GreekFreeTvView({ client, baseUrl }: GreekFreeTvViewProps) {
         </p>
       ) : null}
 
+      {catalogQuery.isSuccess && visibleCatalog.length > 0 ? (
+        <header className="greek-free-tv-shows__heading">
+          <h2 className="greek-free-tv-shows__title">Shows</h2>
+          <p className="greek-free-tv-shows__counts">
+            {greekFreeTvShowsHeading(
+              catalog.length,
+              distinctChannelCount(catalog),
+            )}
+          </p>
+        </header>
+      ) : null}
+
       <ul className="shows-grid">
         {visibleCatalog.map((row) => (
           <li key={row.id}>
             <button
               type="button"
-              className="shows-grid__card"
+              className="shows-grid__card greek-free-tv-catalog__card"
               aria-label={`Open ${row.title}`}
               onClick={() => { setSelectedId(row.id); }}
             >
-              <GreekFreeTvPoster title={row.title} item={row} baseUrl={baseUrl} />
-              <span className="shows-grid__title">{row.title}</span>
-              <span className="shows-grid__meta">
-                {channelChipLabel(row.channelId)}
+              <span className="greek-free-tv-catalog__poster-wrap">
+                <GreekFreeTvPoster title={row.title} item={row} baseUrl={baseUrl} />
+                <span className="greek-free-tv-catalog__channel-badge">
+                  {channelChipLabel(row.channelId)}
+                </span>
               </span>
+              <span className="shows-grid__title">{row.title}</span>
             </button>
           </li>
         ))}
