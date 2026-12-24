@@ -69,7 +69,7 @@ describe('Sidebar', () => {
     useWatchOnPreferencesStore.setState({
       prefs: {
         region: 'GR',
-        subscribedProviderIds: [],
+        subscribedProviderIds: new Set<number>(),
         showAllServices: false,
       },
     })

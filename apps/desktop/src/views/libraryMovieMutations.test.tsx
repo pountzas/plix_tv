@@ -31,6 +31,7 @@ describe('useLibraryResumeMutation', () => {
         mediaId: 'gftv:demo',
         mediaKind: 'movie',
         title: 'Heritage',
+        posterUrl: null,
       }),
     ).rejects.toThrow(/browser/)
 

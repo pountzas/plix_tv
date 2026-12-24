@@ -176,7 +176,7 @@ function GreekFreeTvTitleDetail({
   const [openFailure, setOpenFailure] = useState<OpenFailureState | null>(null)
   const [openedToast, setOpenedToast] = useState(false)
   const [copyError, setCopyError] = useState<string | null>(null)
-  const openedToastTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(
+  const openedToastTimeoutRef = useRef<ReturnType<typeof window.setTimeout> | null>(
     null,
   )
 

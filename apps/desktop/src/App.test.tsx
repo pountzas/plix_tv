@@ -82,7 +82,7 @@ describe('browse and play UI', () => {
     useWatchOnPreferencesStore.setState({
       prefs: {
         region: 'GR',
-        subscribedProviderIds: [],
+        subscribedProviderIds: new Set<number>(),
         showAllServices: false,
       },
     })
