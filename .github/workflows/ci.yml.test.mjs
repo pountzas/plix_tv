@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -5,7 +6,9 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 
 const here = dirname(fileURLToPath(import.meta.url))
+const repoRoot = join(here, '../..')
 const workflowPath = join(here, 'ci.yml')
+const securityWorkflowPath = join(here, 'security.yml')
 
 function eventBlock(yaml, event) {
   const lines = yaml.split(/\r?\n/)
@@ -45,6 +48,40 @@ function jobBlock(yaml, job) {
 
 function escapeRegExp(text) {
   return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+}
+
+function listRepoTestMjsFiles() {
+  const listed = execFileSync('git', ['ls-files', '-z', '--', '*.test.mjs'], {
+    cwd: repoRoot,
+    encoding: 'utf8',
+  })
+  return listed.split('\0').filter(Boolean).sort()
+}
+
+function testMjsFromWorkflowContract(jobYaml) {
+  const block = stepBlock(jobYaml, 'workflow contract')
+  const match = block.match(/run:\s*node --test\s+(.+)/)
+  assert.ok(match, 'workflow contract step must run node --test')
+  return match[1].trim().split(/\s+/)
+}
+
+function testMjsFromApiSpecNpmScript() {
+  const pkgPath = join(repoRoot, 'packages/api-spec/package.json')
+  const pkg = JSON.parse(readFileSync(pkgPath, 'utf8'))
+  const script = pkg.scripts?.test ?? ''
+  const match = script.match(/node --test\s+(\S+)/)
+  assert.ok(match, 'packages/api-spec package.json test script must run node --test')
+  return [`packages/api-spec/${match[1]}`]
+}
+
+function wiredTestMjsInCi() {
+  const ciYaml = readFileSync(workflowPath, 'utf8')
+  const securityYaml = readFileSync(securityWorkflowPath, 'utf8')
+  return new Set([
+    ...testMjsFromWorkflowContract(jobBlock(ciYaml, 'test')),
+    ...testMjsFromWorkflowContract(jobBlock(securityYaml, 'contracts')),
+    ...testMjsFromApiSpecNpmScript(),
+  ])
 }
 
 function stepBlock(jobYaml, stepName) {
@@ -281,6 +318,25 @@ test('test job installs rustfmt and clippy components', () => {
   const yaml = readFileSync(workflowPath, 'utf8')
   const linux = jobBlock(yaml, 'test')
   assert.match(linux, /dtolnay\/rust-toolchain@[0-9a-f]{40} # stable[\s\S]*components: rustfmt, clippy/m)
+})
+
+test('every *.test.mjs file is wired into CI', () => {
+  const wired = wiredTestMjsInCi()
+  const onDisk = new Set(listRepoTestMjsFiles())
+
+  const unwired = [...onDisk].filter((file) => !wired.has(file))
+  assert.deepEqual(
+    unwired,
+    [],
+    `unwired *.test.mjs (ci.yml or security.yml workflow contract, or packages/api-spec npm test): ${unwired.join(', ')}`,
+  )
+
+  const stale = [...wired].filter((file) => !onDisk.has(file))
+  assert.deepEqual(
+    stale,
+    [],
+    `CI references missing *.test.mjs files: ${stale.join(', ')}`,
+  )
 })
 
 test('windows job lints desktop src-tauri for cfg(windows) modules', () => {
