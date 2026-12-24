@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import {
   ActivityIndicator,
   Button,
@@ -72,13 +72,13 @@ export function LibraryScreen({
   const [tab, setTab] = useState<LibraryTab>('movies')
   const [watchRegion, setWatchRegion] = useState('GR')
 
-  const pairingLoadAliveRef = useRef(true)
   useEffect(() => {
-    pairingLoadAliveRef.current = true
+    let cancelled = false
+    const wasCancelled = () => cancelled
     void (async () => {
       const kv = store ?? createSecureStoreAdapter()
       const loaded = await loadPairing(kv)
-      if (!pairingLoadAliveRef.current) {
+      if (wasCancelled()) {
         return
       }
       if (loaded === null) {
@@ -86,16 +86,21 @@ export function LibraryScreen({
         return
       }
       const prefs = await loadWatchOnPreferences(kv)
+      if (wasCancelled()) {
+        return
+      }
       setPairing(loaded)
       setWatchRegion(prefs.region)
     })()
     return () => {
-      pairingLoadAliveRef.current = false
+      cancelled = true
     }
   }, [onNeedPair, store])
 
   const showGreekFreeTvTab = !shouldHideGreekFreeTvSection(watchRegion)
-
+  const deviceLocale = Intl.DateTimeFormat().resolvedOptions().locale
+  const activeTab =
+    tab === 'greekFreeTv' && !showGreekFreeTvTab ? 'movies' : tab
 
   const clientOpts = useMemo(() => {
     if (pairing === undefined) {
@@ -177,21 +182,21 @@ export function LibraryScreen({
   )
 
   const catalogLoading =
-    tab === 'memories'
+    activeTab === 'memories'
       ? false
-      : tab === 'movies'
+      : activeTab === 'movies'
         ? moviesQuery.isLoading
         : showsQuery.isLoading
   const catalogOffline =
-    tab === 'memories'
+    activeTab === 'memories'
       ? false
-      : tab === 'movies'
+      : activeTab === 'movies'
         ? moviesQuery.isError && isLikelyNetworkError(moviesQuery.error)
         : showsQuery.isError && isLikelyNetworkError(showsQuery.error)
   const catalogFetchError =
-    tab === 'memories'
+    activeTab === 'memories'
       ? null
-      : tab === 'movies'
+      : activeTab === 'movies'
         ? moviesQuery.isError && !catalogOffline
           ? moviesQuery.error instanceof Error
             ? moviesQuery.error.message
@@ -242,7 +247,7 @@ export function LibraryScreen({
         />
         {showGreekFreeTvTab ? (
           <LibraryTabButton
-            label={greekFreeTvSectionLabel()}
+            label={greekFreeTvSectionLabel(deviceLocale)}
             active={tab === 'greekFreeTv'}
             onPress={() => { setTab('greekFreeTv'); }}
           />
@@ -256,20 +261,21 @@ export function LibraryScreen({
     </>
   )
 
-  if (tab === 'greekFreeTv' && showGreekFreeTvTab) {
+  if (activeTab === 'greekFreeTv' && showGreekFreeTvTab) {
     return (
       <ScrollView style={styles.container} contentContainerStyle={styles.content}>
         {libraryHeader}
         <GreekFreeTvLibrarySection
           pairing={pairing}
           watchRegion={watchRegion}
+          locale={deviceLocale}
           onOpenTitle={onOpenGreekFreeTvTitle}
         />
       </ScrollView>
     )
   }
 
-  if (tab === 'memories') {
+  if (activeTab === 'memories') {
     return (
       <View style={[styles.container, styles.memoriesLayout]}>
         <View style={styles.memoriesHeader}>{libraryHeader}</View>
@@ -315,7 +321,7 @@ export function LibraryScreen({
 
       {!catalogLoading && !catalogOffline && catalogFetchError !== null ? (
         <StateView
-          title={tab === 'movies' ? "Couldn't load movies" : "Couldn't load TV shows"}
+          title={activeTab === 'movies' ? "Couldn't load movies" : "Couldn't load TV shows"}
           body={catalogFetchError}
           action={{
             label: 'Retry',
@@ -324,7 +330,7 @@ export function LibraryScreen({
         />
       ) : null}
 
-      {!catalogLoading && !catalogOffline && catalogFetchError === null && tab === 'movies' ? (
+      {!catalogLoading && !catalogOffline && catalogFetchError === null && activeTab === 'movies' ? (
         sortedMovies.length === 0 ? (
           <StateView title={emptyCopy.title} body={emptyCopy.body} />
         ) : (
@@ -338,7 +344,7 @@ export function LibraryScreen({
         )
       ) : null}
 
-      {!catalogLoading && !catalogOffline && catalogFetchError === null && tab === 'shows' ? (
+      {!catalogLoading && !catalogOffline && catalogFetchError === null && activeTab === 'shows' ? (
         sortedShows.length === 0 ? (
           <StateView
             title="No TV shows yet"

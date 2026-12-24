@@ -1,7 +1,8 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import type { PlixClient } from '../api/types'
+import * as openOfficialModule from '../lib/openOfficialGreekTitle'
 import { GreekFreeTvView } from './GreekFreeTvView'
 
 vi.mock('../lib/openExternalUrl', () => ({
@@ -49,12 +50,53 @@ describe('GreekFreeTvView', () => {
     })
     fireEvent.click(screen.getByRole('button', { name: /Open on ertflix.gr/i }))
     await waitFor(() => {
-      expect(putOfficialPageProgress).toHaveBeenCalledWith('gftv:demo', {
-        opened: true,
-      })
       expect(openExternalUrl).toHaveBeenCalledWith(
         'https://www.ertflix.gr/en/vod/heritage-1',
       )
+      expect(putOfficialPageProgress).toHaveBeenCalledWith('gftv:demo', {
+        opened: true,
+      })
     })
+  })
+
+  it('shows Try again when Continue watching open fails', async () => {
+    const openSpy = vi.spyOn(openOfficialModule, 'openOfficialGreekTitle')
+    openSpy.mockResolvedValue({
+      ok: false,
+      url: 'https://www.ertflix.gr/en/vod/heritage-1',
+      message: 'Could not open this page in your browser',
+    })
+    const catalog = [
+      {
+        id: 'gftv:demo',
+        libraryId: 'lib-gftv',
+        channelId: 'ertflix' as const,
+        title: 'Heritage',
+        officialPageUrl: 'https://www.ertflix.gr/en/vod/heritage-1',
+        watched: false,
+      },
+    ]
+    const client = {
+      listGreekFreeTvChannels: vi.fn().mockResolvedValue(catalog),
+      getContinueWatching: vi.fn().mockResolvedValue([
+        {
+          mediaId: 'gftv:demo',
+          mediaKind: 'movie',
+          title: 'Heritage',
+          progressMode: 'opened',
+        },
+      ]),
+      putOfficialPageProgress: vi.fn(),
+    } as unknown as PlixClient
+
+    renderView(client)
+    const continueSection = await screen.findByLabelText('Continue watching')
+    fireEvent.click(within(continueSection).getByRole('button', { name: /^Play$/i }))
+    await waitFor(() => {
+      expect(
+        screen.getByText('Could not open this page in your browser'),
+      ).toBeTruthy()
+    })
+    openSpy.mockRestore()
   })
 })

@@ -7,7 +7,7 @@ import {
   greekFreeTvSectionLabel,
   shouldHideGreekFreeTvSection,
 } from '../api/officialPagePlayback'
-import { readWatchOnPreferences } from '../views/watchOnPreferences'
+import { useWatchOnPreferencesStore } from '../stores/watchOnPreferencesStore'
 import './Sidebar.css'
 
 export type SidebarProps = {
@@ -113,7 +113,7 @@ export function Sidebar({ client, baseUrl }: SidebarProps) {
       (library) => library.kind === 'tv' && !library.hidden,
     )
 
-  const watchRegion = readWatchOnPreferences().region
+  const watchRegion = useWatchOnPreferencesStore((state) => state.prefs.region)
   const showGreekFreeTvBrowse = !shouldHideGreekFreeTvSection(watchRegion)
 
   const greekCountQuery = useQuery({

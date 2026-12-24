@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import type {
   ContinueWatchingItemDto,
   GreekFreeTvChannelDto,
@@ -9,7 +9,9 @@ import {
   filterGreekFreeTvContinueWatching,
   greekFreeTvSectionLabel,
   officialPlayButtonLabel,
+  shouldHideGreekFreeTvSection,
 } from '../api/officialPagePlayback'
+import { useWatchOnPreferencesStore } from '../stores/watchOnPreferencesStore'
 import { openExternalUrl } from '../lib/openExternalUrl'
 import { openOfficialGreekTitle } from '../lib/openOfficialGreekTitle'
 import { joinStreamUrl } from '../lib/urls'
@@ -20,8 +22,6 @@ import {
   filterGreekFreeTvCatalog,
   type GreekFreeTvChannelFilter,
 } from './greekFreeTvBrowse'
-import { readWatchOnPreferences } from './watchOnPreferences'
-
 export type GreekFreeTvViewProps = {
   client: PlixClient
   baseUrl: string
@@ -30,6 +30,41 @@ export type GreekFreeTvViewProps = {
 type OpenFailureState = {
   url: string
   message: string
+}
+
+function OpenFailedAlert({
+  failure,
+  onRetry,
+  onCopyError,
+}: {
+  failure: OpenFailureState
+  onRetry: () => void
+  onCopyError?: (message: string) => void
+}) {
+  async function copyLink(url: string) {
+    try {
+      await navigator.clipboard.writeText(url)
+    } catch {
+      onCopyError?.('Could not copy the link')
+    }
+  }
+
+  return (
+    <div className="greek-free-tv-open-failed" role="alert">
+      <p>{failure.message}</p>
+      <div className="greek-free-tv-open-failed__actions">
+        <button type="button" onClick={onRetry}>
+          Try again
+        </button>
+        <button
+          type="button"
+          onClick={() => { void copyLink(failure.url); }}
+        >
+          Copy link
+        </button>
+      </div>
+    </div>
+  )
 }
 
 function GreekFreeTvPoster({
@@ -140,8 +175,19 @@ function GreekFreeTvTitleDetail({
 }) {
   const [openFailure, setOpenFailure] = useState<OpenFailureState | null>(null)
   const [openedToast, setOpenedToast] = useState(false)
-  const [openToastFailure, setOpenToastFailure] =
-    useState<OpenFailureState | null>(null)
+  const [copyError, setCopyError] = useState<string | null>(null)
+  const openedToastTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(
+    null,
+  )
+
+  useEffect(
+    () => () => {
+      if (openedToastTimeoutRef.current != null) {
+        clearTimeout(openedToastTimeoutRef.current)
+      }
+    },
+    [],
+  )
 
   const markWatchedMutation = useMutation({
     mutationFn: async () => {
@@ -154,7 +200,7 @@ function GreekFreeTvTitleDetail({
 
   async function playOfficial() {
     setOpenFailure(null)
-    setOpenToastFailure(null)
+    setCopyError(null)
     const result = await openOfficialGreekTitle({
       mediaId: item.id,
       officialPageUrl: item.officialPageUrl,
@@ -166,21 +212,19 @@ function GreekFreeTvTitleDetail({
     if (result.ok) {
       setOpenedToast(true)
       onCatalogChange()
-      window.setTimeout(() => { setOpenedToast(false); }, 4000)
+      if (openedToastTimeoutRef.current != null) {
+        clearTimeout(openedToastTimeoutRef.current)
+      }
+      openedToastTimeoutRef.current = window.setTimeout(() => {
+        setOpenedToast(false)
+        openedToastTimeoutRef.current = null
+      }, 4000)
       return
     }
     setOpenFailure({
       url: result.url,
       message: result.message,
     })
-    setOpenToastFailure({
-      url: result.url,
-      message: result.message,
-    })
-  }
-
-  async function copyLink(url: string) {
-    await navigator.clipboard.writeText(url)
   }
 
   const playLabel = officialPlayButtonLabel(item.channelId)
@@ -198,20 +242,21 @@ function GreekFreeTvTitleDetail({
       </header>
 
       {openFailure != null ? (
-        <div className="greek-free-tv-open-failed" role="alert">
-          <p>{openFailure.message}</p>
-          <div className="greek-free-tv-open-failed__actions">
-            <button type="button" onClick={() => { void playOfficial(); }}>
-              Try again
-            </button>
-            <button
-              type="button"
-              onClick={() => { void copyLink(openFailure.url); }}
-            >
-              Copy link
-            </button>
-          </div>
-        </div>
+        <OpenFailedAlert
+          failure={openFailure}
+          onRetry={() => { void playOfficial(); }}
+          onCopyError={setCopyError}
+        />
+      ) : null}
+      {copyError != null ? (
+        <p className="greek-free-tv-copy-error" role="status">
+          {copyError}
+        </p>
+      ) : null}
+      {markWatchedMutation.isError ? (
+        <p className="greek-free-tv-mutation-error" role="alert">
+          Could not update watched status
+        </p>
       ) : null}
 
       <ul className="greek-free-tv-episodes">
@@ -232,20 +277,6 @@ function GreekFreeTvTitleDetail({
       {openedToast ? (
         <div className="libraries-toast" role="status">
           Opened in your browser
-        </div>
-      ) : null}
-      {openToastFailure != null ? (
-        <div className="greek-free-tv-toast-failed" role="alert">
-          <p>{openToastFailure.message}</p>
-          <button type="button" onClick={() => { void playOfficial(); }}>
-            Try again
-          </button>
-          <button
-            type="button"
-            onClick={() => { void copyLink(openToastFailure.url); }}
-          >
-            Copy link
-          </button>
         </div>
       ) : null}
     </section>
@@ -280,13 +311,22 @@ function GreekFreeTvEpisodeActions({
 export function GreekFreeTvView({ client, baseUrl }: GreekFreeTvViewProps) {
   const locale =
     typeof navigator !== 'undefined' ? navigator.language : undefined
-  const watchRegion = readWatchOnPreferences().region
+  const watchRegion = useWatchOnPreferencesStore((state) => state.prefs.region)
   const [channelFilter, setChannelFilter] =
     useState<GreekFreeTvChannelFilter>('all')
   const [selectedId, setSelectedId] = useState<string | null>(null)
+  const [browseOpenFailure, setBrowseOpenFailure] =
+    useState<OpenFailureState | null>(null)
+  const [continueOpenMediaId, setContinueOpenMediaId] = useState<string | null>(
+    null,
+  )
+  const [continueMutationError, setContinueMutationError] = useState<
+    string | null
+  >(null)
   const queryClient = useQueryClient()
 
   const catalogQuery = useQuery({
+    enabled: !shouldHideGreekFreeTvSection(watchRegion),
     queryKey: ['greek-free-tv-channels', watchRegion],
     queryFn: () => client.listGreekFreeTvChannels(watchRegion),
   })
@@ -337,24 +377,48 @@ export function GreekFreeTvView({ client, baseUrl }: GreekFreeTvViewProps) {
     mutationFn: async (mediaId: string) => {
       await client.putOfficialPageProgress(mediaId, { watched: true })
     },
+    onMutate: () => {
+      setContinueMutationError(null)
+    },
     onSuccess: invalidate,
+    onError: () => {
+      setContinueMutationError('Could not update watched status')
+    },
   })
 
-  function resumeContinue(mediaId: string) {
+  async function resumeContinue(mediaId: string) {
     const row = catalog.find((entry) => entry.id === mediaId)
     if (row == null) {
+      setContinueOpenMediaId(mediaId)
+      setBrowseOpenFailure({
+        url: '',
+        message: 'This title is no longer in the catalog',
+      })
       return
     }
-    void openOfficialGreekTitle({
+    setBrowseOpenFailure(null)
+    setContinueOpenMediaId(mediaId)
+    const result = await openOfficialGreekTitle({
       mediaId: row.id,
       officialPageUrl: row.officialPageUrl,
       recordOpened: async (id) => {
         await client.putOfficialPageProgress(id, { opened: true })
       },
       openUrl: openExternalUrl,
-    }).then(() => {
-      invalidate()
     })
+    if (!result.ok) {
+      setBrowseOpenFailure({
+        url: result.url,
+        message: result.message,
+      })
+      return
+    }
+    setContinueOpenMediaId(null)
+    invalidate()
+  }
+
+  if (shouldHideGreekFreeTvSection(watchRegion)) {
+    return null
   }
 
   if (selectedItem != null) {
@@ -377,6 +441,22 @@ export function GreekFreeTvView({ client, baseUrl }: GreekFreeTvViewProps) {
         <h1>{sectionTitle}</h1>
       </header>
 
+      {browseOpenFailure != null ? (
+        <OpenFailedAlert
+          failure={browseOpenFailure}
+          onRetry={() => {
+            if (continueOpenMediaId != null) {
+              void resumeContinue(continueOpenMediaId)
+            }
+          }}
+        />
+      ) : null}
+      {continueMutationError != null ? (
+        <p className="greek-free-tv-mutation-error" role="alert">
+          {continueMutationError}
+        </p>
+      ) : null}
+
       <div className="greek-free-tv-chips" role="toolbar" aria-label="Channels">
         {channelChips.map((chip) => (
           <button
@@ -398,7 +478,7 @@ export function GreekFreeTvView({ client, baseUrl }: GreekFreeTvViewProps) {
       <GreekFreeTvContinueRow
         items={continueItems}
         baseUrl={baseUrl}
-        onPlay={(mediaId) => { resumeContinue(mediaId); }}
+        onPlay={(mediaId) => { void resumeContinue(mediaId); }}
         onMarkWatched={(mediaId) => { markContinueWatched.mutate(mediaId); }}
       />
 

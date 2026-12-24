@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { LibraryDto, PlixClient } from './api/types'
 import { App } from './App'
 import { useAppViewStore } from './stores/appViewStore'
+import { useWatchOnPreferencesStore } from './stores/watchOnPreferencesStore'
 import { usePlayerChromeStore } from './stores/playerChromeStore'
 
 function renderApp(
@@ -78,12 +79,39 @@ async function openSidebarView(name: RegExp | string) {
 describe('browse and play UI', () => {
   afterEach(() => {
     useAppViewStore.setState({ view: 'movies' })
+    useWatchOnPreferencesStore.setState({
+      prefs: {
+        region: 'GR',
+        subscribedProviderIds: [],
+        showAllServices: false,
+      },
+    })
     usePlayerChromeStore.setState({
       streamUrl: null,
       playbackStartMs: null,
       playbackContext: null,
     })
     vi.restoreAllMocks()
+  })
+
+  it('does not mount Greek free TV when watch region is not GR', async () => {
+    useWatchOnPreferencesStore.getState().setRegion('DE')
+    useAppViewStore.setState({ view: 'greek-free-tv' })
+    const client = createFakeClient({
+      listGreekFreeTvChannels: vi.fn().mockResolvedValue([
+        {
+          id: 'gftv:demo',
+          libraryId: 'lib-gftv',
+          channelId: 'ertflix',
+          title: 'Should not render',
+          officialPageUrl: 'https://www.ertflix.gr/en/vod/x',
+          watched: false,
+        },
+      ]),
+    })
+    renderApp(client)
+    await screen.findByRole('button', { name: /Movies/i })
+    expect(screen.queryByText('Should not render')).toBeNull()
   })
 
   it('lists movies', async () => {

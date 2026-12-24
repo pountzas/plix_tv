@@ -23,17 +23,20 @@ import {
   filterGreekFreeTvCatalog,
   type GreekFreeTvChannelFilter,
 } from './greekFreeTvBrowse'
+import { StateView } from '../components/StateView'
 import { PosterTile } from './MoviesGrid'
 
 type GreekFreeTvLibrarySectionProps = {
   pairing: Exclude<PairingState, null>
   watchRegion: string
+  locale: string
   onOpenTitle: (titleId: string) => void
 }
 
 export function GreekFreeTvLibrarySection({
   pairing,
   watchRegion,
+  locale,
   onOpenTitle,
 }: GreekFreeTvLibrarySectionProps) {
   const [channelFilter, setChannelFilter] =
@@ -93,9 +96,22 @@ export function GreekFreeTvLibrarySection({
     return <ActivityIndicator color={colors.accent} style={styles.loader} />
   }
 
+  if (catalogQuery.isError) {
+    return (
+      <StateView
+        title="Couldn't load Greek free TV"
+        body="Check your connection and try again."
+        action={{
+          label: 'Retry',
+          onPress: () => { void catalogQuery.refetch(); },
+        }}
+      />
+    )
+  }
+
   return (
     <View>
-      <Text style={styles.heading}>{greekFreeTvSectionLabel()}</Text>
+      <Text style={styles.heading}>{greekFreeTvSectionLabel(locale)}</Text>
       <View style={styles.chipRow}>
         {chips.map((chip) => (
           <Pressable
@@ -144,16 +160,22 @@ export function GreekFreeTvLibrarySection({
         </View>
       ) : null}
 
-      <FlatList
-        data={visible}
-        keyExtractor={(item) => item.id}
-        numColumns={2}
-        scrollEnabled={false}
-        columnWrapperStyle={styles.gridRow}
-        renderItem={({ item }) => (
-          <CatalogTile item={item} pairing={pairing} onOpenTitle={onOpenTitle} />
-        )}
-      />
+      {visible.length === 0 ? (
+        <Text style={styles.emptyCopy}>
+          No titles yet. Add a Greek free TV library and refresh it on your PC.
+        </Text>
+      ) : (
+        <FlatList
+          data={visible}
+          keyExtractor={(item) => item.id}
+          numColumns={2}
+          scrollEnabled={false}
+          columnWrapperStyle={styles.gridRow}
+          renderItem={({ item }) => (
+            <CatalogTile item={item} pairing={pairing} onOpenTitle={onOpenTitle} />
+          )}
+        />
+      )}
     </View>
   )
 }
@@ -176,7 +198,11 @@ function CatalogTile({
     >
       <PosterTile
         title={item.title}
-        posterUrl={item.posterImageId != null ? `/images/${item.posterImageId}` : null}
+        posterUrl={
+          item.posterImageId != null
+            ? `/images/${encodeURIComponent(item.posterImageId)}`
+            : null
+        }
         pairing={pairing}
       />
       <Text style={styles.tileTitle} numberOfLines={2}>
@@ -251,5 +277,11 @@ const styles = StyleSheet.create({
     fontFamily: fonts.sans,
     fontSize: typography.size.caption,
     color: colors.textMuted,
+  },
+  emptyCopy: {
+    fontFamily: fonts.sans,
+    fontSize: typography.size.body,
+    color: colors.textMuted,
+    marginTop: spacing.md,
   },
 })

@@ -860,3 +860,38 @@ test('patchDeviceParentalLimit PATCHes maxPegi with bearer', async () => {
   expect(body).toEqual({ maxPegi: 16 })
   expect(authHeader).toBe('Bearer tok_abc')
 })
+
+test('listGreekFreeTvChannels requests region query', async () => {
+  let url = ''
+  const fetchImpl: typeof fetch = async (input) => {
+    url = fetchRequestUrl(input)
+    return new Response(JSON.stringify([]), { status: 200 })
+  }
+  const client = createClient({
+    baseUrl: 'http://192.168.1.5:32400',
+    fetchImpl,
+    token: 'tok_abc',
+  })
+  await client.listGreekFreeTvChannels('gr')
+  expect(url).toBe(
+    'http://192.168.1.5:32400/api/greek-free-tv/channels?region=GR',
+  )
+})
+
+test('putOfficialPageProgress PUTs opened body', async () => {
+  let method: string | undefined
+  let body: unknown = null
+  const fetchImpl: typeof fetch = async (input, init) => {
+    method = init?.method
+    body = fetchRequestBodyJson(init?.body)
+    return new Response(null, { status: 204 })
+  }
+  const client = createClient({
+    baseUrl: 'http://192.168.1.5:32400',
+    fetchImpl,
+    token: 'tok_abc',
+  })
+  await client.putOfficialPageProgress('gftv:demo', { opened: true })
+  expect(method).toBe('PUT')
+  expect(body).toEqual({ opened: true })
+})

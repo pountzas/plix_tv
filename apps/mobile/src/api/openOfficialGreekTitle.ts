@@ -4,6 +4,9 @@ export type OpenOfficialGreekTitleResult =
   | { ok: true }
   | { ok: false; url: string; message: string }
 
+const OPEN_FAILED_MESSAGE = 'Could not open this page in your browser'
+const PROGRESS_FAILED_MESSAGE = 'Could not save your progress'
+
 export async function openOfficialGreekTitle(input: {
   mediaId: string
   officialPageUrl: string
@@ -21,14 +24,32 @@ export async function openOfficialGreekTitle(input: {
     }
   }
 
-  await input.recordOpened(input.mediaId)
-  const opened = await input.openUrl(url)
-  if (!opened) {
+  try {
+    const opened = await input.openUrl(url)
+    if (!opened) {
+      return {
+        ok: false,
+        url,
+        message: OPEN_FAILED_MESSAGE,
+      }
+    }
+  } catch {
     return {
       ok: false,
       url,
-      message: 'Could not open this page in your browser',
+      message: OPEN_FAILED_MESSAGE,
     }
   }
+
+  try {
+    await input.recordOpened(input.mediaId)
+  } catch {
+    return {
+      ok: false,
+      url,
+      message: PROGRESS_FAILED_MESSAGE,
+    }
+  }
+
   return { ok: true }
 }

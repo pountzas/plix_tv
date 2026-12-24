@@ -22,6 +22,7 @@ import {
 import { createSecureStoreAdapter } from '../pairing/secureStoreAdapter'
 import { colors, fonts, spacing, typography } from '../theme/tokens'
 import { channelChipLabel } from './greekFreeTvBrowse'
+import { StateView } from '../components/StateView'
 import { PosterTile } from './MoviesGrid'
 
 type GreekFreeTvTitleScreenProps = {
@@ -113,12 +114,40 @@ export function GreekFreeTvTitleScreen({
     void queryClient.invalidateQueries({ queryKey: ['continue-watching'] })
   }
 
-  if (pairing === null || catalogQuery.isLoading || item == null) {
+  if (pairing === null || catalogQuery.isLoading) {
     return (
       <View style={styles.centered}>
         <ActivityIndicator color={colors.accent} />
       </View>
     )
+  }
+
+  if (catalogQuery.isError) {
+    return (
+      <View style={styles.container}>
+        <StateView
+          title="Couldn't load this title"
+          body="Check your connection and try again."
+          action={{ label: 'Back', onPress: onBack }}
+        />
+      </View>
+    )
+  }
+
+  if (catalogQuery.isSuccess && item == null) {
+    return (
+      <View style={styles.container}>
+        <StateView
+          title="Title not found"
+          body="It may have been removed or is not available in your region."
+          action={{ label: 'Back', onPress: onBack }}
+        />
+      </View>
+    )
+  }
+
+  if (item == null) {
+    return null
   }
 
   const playLabel = officialPlayButtonLabel(item.channelId)
@@ -144,13 +173,18 @@ export function GreekFreeTvTitleScreen({
         title={item.title}
         posterUrl={
           item.posterImageId != null
-            ? `/images/${item.posterImageId}`
+            ? `/images/${encodeURIComponent(item.posterImageId)}`
             : null
         }
         pairing={pairing}
       />
 
       <Button title={playLabel} onPress={() => { void playOfficial(); }} />
+      {markWatched.isError ? (
+        <Text style={styles.bannerText} accessibilityRole="alert">
+          Could not update watched status
+        </Text>
+      ) : null}
       {!item.watched ? (
         <Button
           title="Mark as watched"
