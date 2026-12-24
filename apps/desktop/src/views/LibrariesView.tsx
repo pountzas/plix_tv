@@ -1,6 +1,13 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
-import type { LibraryKindDto, PlixClient, ScanSummaryDto } from '../api/types'
+import type {
+  GreekFreeTvChannelId,
+  LastScanDto,
+  LibraryDto,
+  LibraryKindDto,
+  PlixClient,
+  ScanSummaryDto,
+} from '../api/types'
 import { pickLibraryFolder } from '../lib/pickLibraryFolder'
 import {
   formatLastScanLine,
@@ -12,6 +19,78 @@ import {
 export type LibrariesViewProps = {
   client: PlixClient
   pickFolder?: () => Promise<string | null>
+}
+
+const GREEK_FREE_TV_V1_CHANNELS: readonly {
+  id: GreekFreeTvChannelId
+  label: string
+}[] = [
+  { id: 'mega', label: 'Mega' },
+  { id: 'open', label: 'Open' },
+  { id: 'alpha', label: 'Alpha' },
+  { id: 'star', label: 'Star' },
+  { id: 'skai', label: 'Skai' },
+  { id: 'ant1', label: 'ANT1' },
+  { id: 'ertflix', label: 'ERTFLIX' },
+]
+
+function allGreekFreeTvChannelIds(): GreekFreeTvChannelId[] {
+  return GREEK_FREE_TV_V1_CHANNELS.map((channel) => channel.id)
+}
+
+function desktopUiLocale(): string | undefined {
+  if (typeof navigator === 'undefined') {
+    return undefined
+  }
+  return navigator.language
+}
+
+function isGreekDesktopLocale(): boolean {
+  return desktopUiLocale()?.toLowerCase().startsWith('el') === true
+}
+
+function libraryActionErrorMessage(
+  error: unknown,
+  fallback: string,
+): string {
+  if (error instanceof Error && error.message === 'Select at least one channel') {
+    return error.message
+  }
+  return fallback
+}
+
+function greekFreeTvKindOptionLabel(): string {
+  return isGreekDesktopLocale()
+    ? 'Δωρεάν ελληνική TV'
+    : 'Greek free TV'
+}
+
+function defaultGreekFreeTvLibraryName(): string {
+  return greekFreeTvKindOptionLabel()
+}
+
+function formatGreekChannelBadgeLabel(channelId: string): string {
+  const match = GREEK_FREE_TV_V1_CHANNELS.find(
+    (channel) => channel.id === channelId,
+  )
+  return match?.label ?? channelId
+}
+
+function lastScanFromLibrary(library: LibraryDto): ScanSummaryDto | undefined {
+  const last = library.lastScan
+  if (last == null) {
+    return undefined
+  }
+  return {
+    filesSeen: last.filesSeen,
+    moviesUpserted: last.moviesUpserted,
+    episodesUpserted: last.episodesUpserted,
+    tracksUpserted: last.tracksUpserted,
+  }
+}
+
+function formatServerLastRefresh(lastScan: LastScanDto): string {
+  return `Last refresh: ${lastScan.finishedAt}`
 }
 
 /** Paper desktop library visibility eye (`16U-0`). Matches Lucide `eye` / `eye-off`. */
@@ -79,12 +158,66 @@ function isLibraryKind(value: string): value is LibraryKindDto {
     value === 'movies' ||
     value === 'tv' ||
     value === 'music' ||
-    value === 'memories'
+    value === 'memories' ||
+    value === 'greekFreeTv'
   )
 }
 
 function libraryVisibilityLabel(name: string, hidden: boolean): string {
   return hidden ? `Show ${name} in browse` : `Hide ${name} from browse`
+}
+
+function libraryCardAriaLabel(library: LibraryDto): string {
+  const kind = libraryKindLabel(library.kind, desktopUiLocale())
+  if (library.kind === 'greekFreeTv') {
+    const channels =
+      library.enabledChannels?.map(formatGreekChannelBadgeLabel).join(', ') ??
+      ''
+    return `${library.name}, ${kind}, ${channels}`
+  }
+  return `${library.name}, ${kind}, ${library.path}`
+}
+
+type GreekChannelPickerProps = {
+  selected: ReadonlySet<GreekFreeTvChannelId>
+  onToggle: (channelId: GreekFreeTvChannelId) => void
+  disabled?: boolean
+  inputNamePrefix: string
+}
+
+function GreekChannelPicker({
+  selected,
+  onToggle,
+  disabled = false,
+  inputNamePrefix,
+}: GreekChannelPickerProps) {
+  return (
+    <fieldset className="library-add-form" style={{ border: 'none', padding: 0 }}>
+      <legend>Channels</legend>
+      <div
+        style={{
+          display: 'grid',
+          gap: 'var(--space-2)',
+          gridTemplateColumns: 'repeat(auto-fill, minmax(8rem, 1fr))',
+        }}
+      >
+        {GREEK_FREE_TV_V1_CHANNELS.map((channel) => (
+          <label key={channel.id} style={{ display: 'flex', gap: 'var(--space-2)' }}>
+            <input
+              type="checkbox"
+              name={`${inputNamePrefix}-${channel.id}`}
+              checked={selected.has(channel.id)}
+              disabled={disabled}
+              onChange={() => {
+                onToggle(channel.id)
+              }}
+            />
+            <span>{channel.label}</span>
+          </label>
+        ))}
+      </div>
+    </fieldset>
+  )
 }
 
 export function LibrariesView({
@@ -96,6 +229,19 @@ export function LibrariesView({
   const [name, setName] = useState('')
   const [path, setPath] = useState('')
   const [kind, setKind] = useState<LibraryKindDto>('movies')
+  const [addGreekChannels, setAddGreekChannels] = useState<
+    Set<GreekFreeTvChannelId>
+  >(() => new Set(allGreekFreeTvChannelIds()))
+  const [editingGreekLibraryId, setEditingGreekLibraryId] = useState<
+    string | null
+  >(null)
+  const [editName, setEditName] = useState('')
+  const [editGreekChannels, setEditGreekChannels] = useState<
+    Set<GreekFreeTvChannelId>
+  >(new Set())
+  const [libraryActionError, setLibraryActionError] = useState<string | null>(
+    null,
+  )
   const [lastScanByLibraryId, setLastScanByLibraryId] = useState<
     Partial<Record<string, ScanSummaryDto>>
   >({})
@@ -105,10 +251,17 @@ export function LibrariesView({
   )
   const [visibilityError, setVisibilityError] = useState<string | null>(null)
 
+  const isGreekAdd = kind === 'greekFreeTv'
+
   const librariesQuery = useQuery({
-    queryKey: ['libraries'],
+    queryKey: ['libraries', 'admin'],
     queryFn: () => client.listLibraries(),
   })
+
+  const librariesQueryData = librariesQuery.data ?? []
+  const editingGreekLibrary = librariesQueryData.find(
+    (library) => library.id === editingGreekLibraryId,
+  )
 
   const scanProgressQuery = useQuery({
     queryKey: ['library-scan-status', scanningLibraryId],
@@ -135,6 +288,7 @@ export function LibrariesView({
       }))
       setToastMessage(scanToastMessage(library.name, library.kind, summary))
       await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['libraries'] }),
         queryClient.invalidateQueries({ queryKey: ['movies'] }),
         queryClient.invalidateQueries({ queryKey: ['tracks'] }),
         queryClient.invalidateQueries({ queryKey: ['shows'] }),
@@ -168,29 +322,130 @@ export function LibrariesView({
   })
 
   const createLibraryMutation = useMutation({
-    mutationFn: () =>
-      client.createLibrary({
+    mutationFn: () => {
+      if (kind === 'greekFreeTv') {
+        if (addGreekChannels.size === 0) {
+          throw new Error('Select at least one channel')
+        }
+        return client.createLibrary({
+          name,
+          kind: 'greekFreeTv',
+          enabledChannels: [...addGreekChannels],
+        })
+      }
+      return client.createLibrary({
         name,
         kind,
         path,
-      }),
+      })
+    },
+    onMutate: () => {
+      setLibraryActionError(null)
+    },
     onSuccess: async () => {
       setName('')
       setPath('')
       setKind('movies')
+      setAddGreekChannels(new Set(allGreekFreeTvChannelIds()))
       setShowAddPanel(false)
       await queryClient.invalidateQueries({ queryKey: ['libraries'] })
+    },
+    onError: (error) => {
+      setLibraryActionError(
+        libraryActionErrorMessage(error, 'Could not add library'),
+      )
+    },
+  })
+
+  const updateGreekLibraryMutation = useMutation({
+    mutationFn: (libraryId: string) => {
+      if (editGreekChannels.size === 0) {
+        throw new Error('Select at least one channel')
+      }
+      return client.updateGreekFreeTvLibrary(libraryId, {
+        name: editName.trim() === '' ? undefined : editName,
+        enabledChannels: [...editGreekChannels],
+      })
+    },
+    onMutate: () => {
+      setLibraryActionError(null)
+    },
+    onSuccess: async () => {
+      setEditingGreekLibraryId(null)
+      await queryClient.invalidateQueries({ queryKey: ['libraries'] })
+    },
+    onError: (error) => {
+      setLibraryActionError(
+        libraryActionErrorMessage(
+          error,
+          'Could not save Greek free TV library',
+        ),
+      )
+    },
+  })
+
+  const deleteGreekLibraryMutation = useMutation({
+    mutationFn: (libraryId: string) => client.deleteLibrary(libraryId),
+    onMutate: () => {
+      setLibraryActionError(null)
+    },
+    onSuccess: async () => {
+      setEditingGreekLibraryId(null)
+      await queryClient.invalidateQueries({ queryKey: ['libraries'] })
+    },
+    onError: () => {
+      setLibraryActionError('Could not remove Greek free TV library')
     },
   })
 
   const browsePending = createLibraryMutation.isPending
   const visibilityPending = setLibraryHiddenMutation.isPending
+  const greekEditPending =
+    updateGreekLibraryMutation.isPending || deleteGreekLibraryMutation.isPending
+
+  function toggleAddGreekChannel(channelId: GreekFreeTvChannelId) {
+    setAddGreekChannels((current) => {
+      const next = new Set(current)
+      if (next.has(channelId)) {
+        next.delete(channelId)
+      } else {
+        next.add(channelId)
+      }
+      return next
+    })
+  }
+
+  function toggleEditGreekChannel(channelId: GreekFreeTvChannelId) {
+    setEditGreekChannels((current) => {
+      const next = new Set(current)
+      if (next.has(channelId)) {
+        next.delete(channelId)
+      } else {
+        next.add(channelId)
+      }
+      return next
+    })
+  }
+
+  function beginEditGreekLibrary(library: LibraryDto) {
+    setLibraryActionError(null)
+    setEditingGreekLibraryId(library.id)
+    setEditName(library.name)
+    setEditGreekChannels(
+      new Set(
+        (library.enabledChannels ?? []).filter(
+          (id): id is GreekFreeTvChannelId =>
+            GREEK_FREE_TV_V1_CHANNELS.some((channel) => channel.id === id),
+        ),
+      ),
+    )
+  }
 
   return (
     <section className="app-view libraries-view" aria-label="Libraries">
       <header className="libraries-header">
         <h1>Libraries</h1>
-        {!showAddPanel ? (
+        {!showAddPanel && editingGreekLibraryId == null ? (
           <button
             type="button"
             className="libraries-header__add"
@@ -207,15 +462,26 @@ export function LibrariesView({
         </p>
       ) : null}
 
+      {libraryActionError != null ? (
+        <p className="library-add-panel__error" role="alert">
+          {libraryActionError}
+        </p>
+      ) : null}
+
       <ul className="library-card-list">
-        {(librariesQuery.data ?? []).map((library) => {
-          const lastScan = lastScanByLibraryId[library.id]
+        {librariesQueryData.map((library) => {
+          const lastScan =
+            lastScanByLibraryId[library.id] ?? lastScanFromLibrary(library)
           const isScanning =
             scanLibraryMutation.isPending && scanningLibraryId === library.id
           const scanProgress =
             scanningLibraryId === library.id
               ? scanProgressQuery.data
               : undefined
+          const isGreek = library.kind === 'greekFreeTv'
+          const scanButtonLabel = isGreek
+            ? `Refresh ${library.name}`
+            : `Scan ${library.name}`
 
           return (
             <li
@@ -226,7 +492,7 @@ export function LibrariesView({
                   : 'library-card'
               }
               style={library.hidden ? { opacity: 0.55 } : undefined}
-              aria-label={`${library.name}, ${libraryKindLabel(library.kind)}, ${library.path}`}
+              aria-label={libraryCardAriaLabel(library)}
             >
               <div className="library-card__main">
                 <h2
@@ -236,9 +502,32 @@ export function LibrariesView({
                   {library.name}
                 </h2>
                 <p className="library-card__meta">
-                  <span>{libraryKindLabel(library.kind)}</span>
-                  <span className="library-card__path">{library.path}</span>
+                  <span>
+                    {libraryKindLabel(library.kind, desktopUiLocale())}
+                  </span>
+                  {!isGreek ? (
+                    <span className="library-card__path">{library.path}</span>
+                  ) : null}
                 </p>
+                {isGreek && library.enabledChannels != null ? (
+                  <p
+                    className="library-card__meta"
+                    style={{ marginTop: 'var(--space-2)' }}
+                  >
+                    {(library.enabledChannels ?? []).map((channelId) => (
+                      <span
+                        key={channelId}
+                        style={{
+                          border: '1px solid var(--color-border)',
+                          borderRadius: 'var(--radius-sm)',
+                          padding: '0 var(--space-2)',
+                        }}
+                      >
+                        {formatGreekChannelBadgeLabel(channelId)}
+                      </span>
+                    ))}
+                  </p>
+                ) : null}
                 {library.hidden ? (
                   <p className="library-card__hidden-label">
                     Hidden from browse
@@ -247,6 +536,11 @@ export function LibrariesView({
                 {lastScan != null ? (
                   <p className="library-card__last-scan">
                     {formatLastScanLine(lastScan, library.kind)}
+                  </p>
+                ) : null}
+                {isGreek && library.lastScan != null ? (
+                  <p className="library-card__last-scan">
+                    {formatServerLastRefresh(library.lastScan)}
                   </p>
                 ) : null}
                 {isScanning ? (
@@ -273,6 +567,19 @@ export function LibrariesView({
                 >
                   <LibraryVisibilityEyeIcon hidden={library.hidden} />
                 </button>
+                {isGreek ? (
+                  <button
+                    type="button"
+                    className="library-card__scan"
+                    disabled={greekEditPending || scanLibraryMutation.isPending}
+                    onClick={() => {
+                      beginEditGreekLibrary(library)
+                      setShowAddPanel(false)
+                    }}
+                  >
+                    Edit channels
+                  </button>
+                ) : null}
                 <button
                   type="button"
                   className="library-card__scan"
@@ -285,7 +592,7 @@ export function LibrariesView({
                     })
                   }}
                 >
-                  Scan {library.name}
+                  {scanButtonLabel}
                 </button>
               </div>
             </li>
@@ -293,11 +600,78 @@ export function LibrariesView({
         })}
       </ul>
 
-      {showAddPanel ? (
+      {editingGreekLibrary != null ? (
+        <section
+          className="library-add-panel"
+          aria-label="Edit Greek free TV library"
+        >
+          <h2>Edit Greek free TV library</h2>
+          <form
+            className="library-add-form"
+            onSubmit={(event) => {
+              event.preventDefault()
+              updateGreekLibraryMutation.mutate(editingGreekLibrary.id)
+            }}
+          >
+            <label>
+              Name
+              <input
+                value={editName}
+                onChange={(event) => { setEditName(event.target.value); }}
+                required
+              />
+            </label>
+            <GreekChannelPicker
+              selected={editGreekChannels}
+              onToggle={toggleEditGreekChannel}
+              disabled={greekEditPending}
+              inputNamePrefix="edit-gftv"
+            />
+            {editingGreekLibrary.lastScan != null ? (
+              <p className="library-add-panel__hint">
+                {formatServerLastRefresh(editingGreekLibrary.lastScan)}
+              </p>
+            ) : null}
+            <p className="library-add-panel__hint">
+              Catalog refreshes automatically every 6 hours.
+            </p>
+            <div className="library-add-form__actions">
+              <button type="submit" disabled={greekEditPending}>
+                Save
+              </button>
+              <button
+                type="button"
+                className="library-add-form__cancel"
+                disabled={greekEditPending}
+                onClick={() => {
+                  setLibraryActionError(null)
+                  setEditingGreekLibraryId(null)
+                }}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="library-add-form__cancel"
+                disabled={greekEditPending}
+                onClick={() => {
+                  deleteGreekLibraryMutation.mutate(editingGreekLibrary.id)
+                }}
+              >
+                Remove
+              </button>
+            </div>
+          </form>
+        </section>
+      ) : null}
+
+      {showAddPanel && editingGreekLibraryId == null ? (
         <section className="library-add-panel" aria-label="Add library">
           <h2>Add library</h2>
           <p className="library-add-panel__hint">
-            Give the folder a short name you will recognize in the sidebar.
+            {isGreekAdd
+              ? 'Pick the free Greek channels to include in this library.'
+              : 'Give the folder a short name you will recognize in the sidebar.'}
           </p>
           <form
             className="library-add-form"
@@ -314,31 +688,33 @@ export function LibrariesView({
                 required
               />
             </label>
-            <label>
-              Path
-              <span className="library-add-form__path-row">
-                <input
-                  aria-label="Path"
-                  value={path}
-                  onChange={(event) => { setPath(event.target.value); }}
-                  required
-                />
-                <button
-                  type="button"
-                  disabled={browsePending}
-                  onClick={() => {
-                    void (async () => {
-                      const picked = await pickFolder()
-                      if (picked != null) {
-                        setPath(picked)
-                      }
-                    })()
-                  }}
-                >
-                  Browse…
-                </button>
-              </span>
-            </label>
+            {!isGreekAdd ? (
+              <label>
+                Path
+                <span className="library-add-form__path-row">
+                  <input
+                    aria-label="Path"
+                    value={path}
+                    onChange={(event) => { setPath(event.target.value); }}
+                    required
+                  />
+                  <button
+                    type="button"
+                    disabled={browsePending}
+                    onClick={() => {
+                      void (async () => {
+                        const picked = await pickFolder()
+                        if (picked != null) {
+                          setPath(picked)
+                        }
+                      })()
+                    }}
+                  >
+                    Browse…
+                  </button>
+                </span>
+              </label>
+            ) : null}
             <label>
               Kind
               <select
@@ -347,6 +723,12 @@ export function LibrariesView({
                   const next = event.target.value
                   if (isLibraryKind(next)) {
                     setKind(next)
+                    if (next === 'greekFreeTv') {
+                      setName((current) =>
+                        current.trim() === '' ? defaultGreekFreeTvLibraryName() : current,
+                      )
+                      setAddGreekChannels(new Set(allGreekFreeTvChannelIds()))
+                    }
                   }
                 }}
               >
@@ -354,8 +736,22 @@ export function LibrariesView({
                 <option value="tv">TV shows</option>
                 <option value="music">Music</option>
                 <option value="memories">Memories</option>
+                <option value="greekFreeTv">{greekFreeTvKindOptionLabel()}</option>
               </select>
             </label>
+            {isGreekAdd ? (
+              <>
+                <GreekChannelPicker
+                  selected={addGreekChannels}
+                  onToggle={toggleAddGreekChannel}
+                  disabled={browsePending}
+                  inputNamePrefix="add-gftv"
+                />
+                <p className="library-add-panel__hint">
+                  Catalog refreshes automatically every 6 hours.
+                </p>
+              </>
+            ) : null}
             <div className="library-add-form__actions">
               <button type="submit" disabled={createLibraryMutation.isPending}>
                 Add library
@@ -364,9 +760,11 @@ export function LibrariesView({
                 type="button"
                 className="library-add-form__cancel"
                 onClick={() => {
+                  setLibraryActionError(null)
                   setName('')
                   setPath('')
                   setKind('movies')
+                  setAddGreekChannels(new Set(allGreekFreeTvChannelIds()))
                   setShowAddPanel(false)
                 }}
               >
@@ -374,11 +772,6 @@ export function LibrariesView({
               </button>
             </div>
           </form>
-          {createLibraryMutation.isError ? (
-            <p className="library-add-panel__error" role="alert">
-              Could not add library
-            </p>
-          ) : null}
         </section>
       ) : null}
 
