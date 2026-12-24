@@ -21,6 +21,23 @@ function renderView(client: PlixClient) {
 }
 
 describe('GreekFreeTvView', () => {
+  it('shows browse copy and the All channels chip', async () => {
+    const client = {
+      listGreekFreeTvChannels: vi.fn().mockResolvedValue([]),
+      getContinueWatching: vi.fn().mockResolvedValue([]),
+      putOfficialPageProgress: vi.fn(),
+    } as unknown as PlixClient
+
+    renderView(client)
+    await screen.findByText('Greek free TV')
+    expect(
+      screen.getByText(/official channel pages, opened in your browser/i),
+    ).toBeTruthy()
+    expect(
+      screen.getByRole('button', { name: 'All channels' }),
+    ).toBeTruthy()
+  })
+
   it('records last-opened and opens https in the browser', async () => {
     const putOfficialPageProgress = vi.fn().mockResolvedValue(undefined)
     const { openExternalUrl } = await import('../lib/openExternalUrl')
@@ -91,7 +108,11 @@ describe('GreekFreeTvView', () => {
 
     renderView(client)
     const continueSection = await screen.findByLabelText('Continue watching')
-    fireEvent.click(within(continueSection).getByRole('button', { name: /^Play$/i }))
+    fireEvent.click(
+      within(continueSection).getByRole('button', {
+        name: /Open on ertflix\.gr/i,
+      }),
+    )
     await waitFor(() => {
       expect(
         screen.getByText('Could not open this page in your browser'),

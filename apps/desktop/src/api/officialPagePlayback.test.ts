@@ -4,8 +4,10 @@ import {
   excludeOfficialPageFromLibraryContinueWatching,
   filterGreekFreeTvContinueWatching,
   greekCatalogVisibleForWatchRegion,
+  greekFreeTvBrowseSubtitle,
   greekFreeTvSectionLabel,
   isOfficialPageMediaId,
+  officialContinueEpisodeLine,
   officialPlayButtonLabel,
   playbackIntentForMedia,
   shouldHideGreekFreeTvSection,
@@ -42,11 +44,26 @@ describe('officialPagePlayback', () => {
     )
   })
 
-  it('labels the section and ERTFLIX play CTA', () => {
+  it('labels the section, browse copy, and channel play CTAs', () => {
     expect(greekFreeTvSectionLabel('en-US')).toBe('Greek free TV')
     expect(greekFreeTvSectionLabel('el-GR')).toBe('Δωρεάν ελληνική TV')
+    expect(greekFreeTvBrowseSubtitle()).toMatch(/official channel pages/)
     expect(officialPlayButtonLabel('mega')).toBe('Play in the system browser')
+    expect(
+      officialPlayButtonLabel('mega', 'https://www.megatv.com/show/x'),
+    ).toBe('Play on megatv.com')
     expect(officialPlayButtonLabel('ertflix')).toBe('Open on ertflix.gr')
+    expect(
+      officialContinueEpisodeLine({
+        showTitle: 'Show',
+        seasonNumber: 3,
+        episodeNumber: 12,
+      }),
+    ).toBe('Show · S3 · E12')
+    expect(
+      officialContinueEpisodeLine({ seasonNumber: 1, episodeNumber: 2 }),
+    ).toBe('S1 · E2')
+    expect(officialContinueEpisodeLine({})).toBeNull()
   })
 
   it('splits continue watching rows for the Greek section', () => {

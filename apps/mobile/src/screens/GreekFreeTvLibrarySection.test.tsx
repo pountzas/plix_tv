@@ -37,7 +37,6 @@ describe('GreekFreeTvLibrarySection', () => {
           <GreekFreeTvLibrarySection
             pairing={pairing}
             watchRegion="GR"
-            locale="el-GR"
             onOpenTitle={() => {}}
           />
         </QueryClientProvider>,
