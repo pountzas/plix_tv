@@ -256,6 +256,15 @@ private fun GreekFreeTvContinueRow(
                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Text(episode.title)
                             Button(
+                                onClick = { onOpenShow(item) },
+                                scale = plixButtonScale(),
+                                shape = plixButtonShape(),
+                                border = plixButtonBorder(),
+                                glow = plixButtonGlow(),
+                            ) {
+                                Text(stringResource(R.string.greek_free_tv_go_to_show))
+                            }
+                            Button(
                                 onClick = { onMarkWatched(episode) },
                                 scale = plixButtonScale(),
                                 shape = plixButtonShape(),
