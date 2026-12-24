@@ -192,6 +192,13 @@ test('openapi documents Slice 1–3 routes with shared DTO schemas', () => {
     'music',
     'tv',
   ])
+  const putLibrary = schemas.PutLibraryRequest
+  assert.deepEqual(putLibrary.required?.sort(), ['enabledChannels'])
+  assert.equal(putLibrary.properties?.enabledChannels?.minItems, 1)
+  assert.deepEqual(
+    putLibrary.properties?.enabledChannels?.items?.enum?.sort(),
+    ['alpha', 'ant1', 'ertflix', 'mega', 'open', 'skai', 'star'],
+  )
   assert.deepEqual(schemas.DeviceKind?.enum?.sort(), ['desktop', 'phone', 'tv'])
 
   const progressPath = doc.paths['/api/progress/{mediaId}']

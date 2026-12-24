@@ -66,6 +66,25 @@ async fn trusted_local_updates_greek_free_tv_enabled_channels() {
     let created = json_body(created).await;
     let library_id = created["id"].as_str().unwrap();
 
+    for (channel_id, url) in [
+        ("open", "https://example.com/open"),
+        ("mega", "https://example.com/mega"),
+    ] {
+        media_db::upsert_greek_free_tv_title(
+            &state.pool,
+            &media_db::GreekFreeTvTitleRecord {
+                id: media_core::stable_greek_free_tv_title_id(library_id, channel_id, url),
+                library_id: library_id.to_string(),
+                channel_id: channel_id.to_string(),
+                title: channel_id.to_string(),
+                official_page_url: url.to_string(),
+                poster_image_id: None,
+            },
+        )
+        .await
+        .expect("title");
+    }
+
     let update = serde_json::json!({
         "name": "GR free TV",
         "enabledChannels": ["mega", "ertflix"],
@@ -91,6 +110,15 @@ async fn trusted_local_updates_greek_free_tv_enabled_channels() {
         .map(|v| v.as_str().unwrap().to_string())
         .collect();
     assert_eq!(enabled, vec!["ertflix".to_string(), "mega".to_string()]);
+
+    let open_titles: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM greek_free_tv_titles WHERE library_id = ? AND channel_id = 'open'",
+    )
+    .bind(library_id)
+    .fetch_one(&state.pool)
+    .await
+    .unwrap();
+    assert_eq!(open_titles, 0);
 
     let delete = app(state)
         .oneshot(local(
@@ -155,6 +183,143 @@ async fn folder_library_still_requires_path() {
         .await
         .unwrap();
     assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+}
+
+async fn put_library_local(
+    state: &AppState,
+    library_id: &str,
+    body: serde_json::Value,
+) -> StatusCode {
+    let response = app(state.clone())
+        .oneshot(local(
+            Request::builder()
+                .method("PUT")
+                .uri(format!("/api/libraries/{library_id}"))
+                .header("content-type", "application/json")
+                .body(Body::from(body.to_string()))
+                .unwrap(),
+        ))
+        .await
+        .unwrap();
+    response.status()
+}
+
+#[tokio::test]
+async fn put_and_delete_greek_library_forbidden_for_lan_bearer() {
+    let state = test_state_lan().await;
+    let mut service = app(state.clone()).into_service();
+    let phone = pair_phone(&mut service, &state).await;
+    let library_id = "lib-gftv-lan-auth".to_string();
+    insert_library(
+        &state.pool,
+        &LibraryRecord {
+            id: library_id.clone(),
+            name: "GR".to_string(),
+            kind: LibraryKind::GreekFreeTv,
+            path: String::new(),
+            hidden: false,
+        },
+    )
+    .await
+    .expect("insert");
+    media_db::replace_greek_free_tv_enabled_channels(&state.pool, &library_id, &["mega"])
+        .await
+        .expect("channels");
+
+    let update_body = serde_json::json!({ "enabledChannels": ["mega"] });
+    for method in ["PUT", "DELETE"] {
+        let response = service
+            .call(lan_peer(
+                Request::builder()
+                    .method(method)
+                    .uri(format!("/api/libraries/{library_id}"))
+                    .header(header::AUTHORIZATION, format!("Bearer {}", phone.token))
+                    .header("content-type", "application/json")
+                    .body(if method == "PUT" {
+                        Body::from(update_body.to_string())
+                    } else {
+                        Body::empty()
+                    })
+                    .unwrap(),
+            ))
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::FORBIDDEN, "{method}");
+    }
+}
+
+#[tokio::test]
+async fn put_greek_library_rejects_wrong_kind_and_unknown_id() {
+    let state = test_state().await;
+    insert_library(
+        &state.pool,
+        &LibraryRecord {
+            id: "lib-movies-put".to_string(),
+            name: "Films".to_string(),
+            kind: LibraryKind::Movies,
+            path: "/movies".to_string(),
+            hidden: false,
+        },
+    )
+    .await
+    .expect("insert");
+
+    let status = put_library_local(
+        &state,
+        "lib-movies-put",
+        serde_json::json!({ "enabledChannels": ["mega"] }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+
+    let status = put_library_local(
+        &state,
+        "missing-library",
+        serde_json::json!({ "enabledChannels": ["mega"] }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
+async fn put_greek_library_rejects_invalid_enabled_channels_and_blank_name() {
+    let state = test_state().await;
+    let body = serde_json::json!({
+        "name": "Δωρεάν ελληνική TV",
+        "kind": "greekFreeTv",
+        "enabledChannels": ALL_CHANNELS,
+    });
+    let created = app(state.clone())
+        .oneshot(local(
+            Request::builder()
+                .method("POST")
+                .uri("/api/libraries")
+                .header("content-type", "application/json")
+                .body(Body::from(body.to_string()))
+                .unwrap(),
+        ))
+        .await
+        .unwrap();
+    let library_id = json_body(created).await["id"].as_str().unwrap().to_string();
+
+    for (label, update) in [
+        ("missing channels", serde_json::json!({ "name": "OK" })),
+        (
+            "empty channels",
+            serde_json::json!({ "enabledChannels": [] }),
+        ),
+        (
+            "invalid channel",
+            serde_json::json!({ "enabledChannels": ["not-a-channel"] }),
+        ),
+        (
+            "blank name",
+            serde_json::json!({ "name": "   ", "enabledChannels": ["mega"] }),
+        ),
+    ] {
+        let status = put_library_local(&state, &library_id, update).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{label}");
+    }
 }
 
 #[tokio::test]

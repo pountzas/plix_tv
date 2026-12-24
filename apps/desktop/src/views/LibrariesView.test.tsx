@@ -317,4 +317,240 @@ describe('LibrariesView', () => {
     ).toBeInTheDocument()
     expect(client.scanLibrary).toHaveBeenCalledWith('lib-films')
   })
+
+  it('lists libraries without watch region filtering', async () => {
+    const listLibraries = vi.fn().mockResolvedValue([
+      ...sampleLibraries,
+      {
+        id: 'lib-gftv',
+        name: 'Greek free TV',
+        kind: 'greekFreeTv' as const,
+        path: '',
+        hidden: false,
+        enabledChannels: ['mega'],
+      },
+    ])
+    renderLibrariesView(baseClient({ listLibraries }))
+
+    await screen.findByRole('listitem', {
+      name: 'Greek free TV, Greek free TV, Mega',
+    })
+    expect(listLibraries).toHaveBeenCalledWith()
+  })
+
+  it('does not show server last refresh on non-Greek library cards', async () => {
+    const libraries = [
+      {
+        ...sampleLibraries[0],
+        lastScan: {
+          filesSeen: 10,
+          moviesUpserted: 9,
+          episodesUpserted: 0,
+          tracksUpserted: 0,
+          finishedAt: '2025-01-01T12:00:00Z',
+        },
+      },
+    ]
+    renderLibrariesView(
+      baseClient({ listLibraries: vi.fn().mockResolvedValue(libraries) }),
+    )
+
+    await screen.findByText('Films')
+    expect(screen.queryByText(/Last refresh:/)).not.toBeInTheDocument()
+  })
+
+  it('shows server last refresh on Greek library cards', async () => {
+    const libraries = [
+      {
+        id: 'lib-gftv',
+        name: 'Greek free TV',
+        kind: 'greekFreeTv' as const,
+        path: '',
+        hidden: false,
+        enabledChannels: ['mega'],
+        lastScan: {
+          filesSeen: 3,
+          moviesUpserted: 0,
+          episodesUpserted: 0,
+          tracksUpserted: 0,
+          finishedAt: '2025-06-01T08:00:00Z',
+        },
+      },
+    ]
+    renderLibrariesView(
+      baseClient({ listLibraries: vi.fn().mockResolvedValue(libraries) }),
+    )
+
+    const card = await screen.findByRole('listitem', {
+      name: 'Greek free TV, Greek free TV, Mega',
+    })
+    expect(
+      within(card).getByText('Last refresh: 2025-06-01T08:00:00Z'),
+    ).toBeInTheDocument()
+  })
+
+  it('edits and saves a Greek free TV library', async () => {
+    const libraries = [
+      {
+        id: 'lib-gftv',
+        name: 'Greek free TV',
+        kind: 'greekFreeTv' as const,
+        path: '',
+        hidden: false,
+        enabledChannels: ['mega', 'open'],
+      },
+    ]
+    const updateGreekFreeTvLibrary = vi.fn().mockResolvedValue({
+      ...libraries[0],
+      name: 'Renamed',
+      enabledChannels: ['mega'],
+    })
+    const client = baseClient({
+      listLibraries: vi.fn().mockResolvedValue(libraries),
+      updateGreekFreeTvLibrary,
+    })
+    renderLibrariesView(client)
+
+    const card = await screen.findByRole('listitem', {
+      name: 'Greek free TV, Greek free TV, Mega, Open',
+    })
+    fireEvent.click(within(card).getByRole('button', { name: 'Edit channels' }))
+    fireEvent.change(screen.getByLabelText('Name'), {
+      target: { value: 'Renamed' },
+    })
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Open' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+
+    await waitFor(() => {
+      expect(updateGreekFreeTvLibrary).toHaveBeenCalledWith('lib-gftv', {
+        name: 'Renamed',
+        enabledChannels: ['mega'],
+      })
+    })
+  })
+
+  it('removes a Greek free TV library from the edit panel', async () => {
+    const libraries = [
+      {
+        id: 'lib-gftv',
+        name: 'Greek free TV',
+        kind: 'greekFreeTv' as const,
+        path: '',
+        hidden: false,
+        enabledChannels: ['mega'],
+      },
+    ]
+    const deleteLibrary = vi.fn().mockResolvedValue(undefined)
+    const client = baseClient({
+      listLibraries: vi.fn().mockResolvedValue(libraries),
+      deleteLibrary,
+    })
+    renderLibrariesView(client)
+
+    const card = await screen.findByRole('listitem', {
+      name: 'Greek free TV, Greek free TV, Mega',
+    })
+    fireEvent.click(within(card).getByRole('button', { name: 'Edit channels' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Remove' }))
+
+    await waitFor(() => {
+      expect(deleteLibrary).toHaveBeenCalledWith('lib-gftv')
+    })
+  })
+
+  it('surfaces select-channel validation when saving with no channels', async () => {
+    const libraries = [
+      {
+        id: 'lib-gftv',
+        name: 'Greek free TV',
+        kind: 'greekFreeTv' as const,
+        path: '',
+        hidden: false,
+        enabledChannels: ['mega'],
+      },
+    ]
+    const updateGreekFreeTvLibrary = vi.fn()
+    renderLibrariesView(
+      baseClient({
+        listLibraries: vi.fn().mockResolvedValue(libraries),
+        updateGreekFreeTvLibrary,
+      }),
+    )
+
+    const card = await screen.findByRole('listitem', {
+      name: 'Greek free TV, Greek free TV, Mega',
+    })
+    fireEvent.click(within(card).getByRole('button', { name: 'Edit channels' }))
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Mega' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Select at least one channel',
+    )
+    expect(updateGreekFreeTvLibrary).not.toHaveBeenCalled()
+  })
+
+  it('clears library action errors when edit is cancelled', async () => {
+    const libraries = [
+      {
+        id: 'lib-gftv',
+        name: 'Greek free TV',
+        kind: 'greekFreeTv' as const,
+        path: '',
+        hidden: false,
+        enabledChannels: ['mega'],
+      },
+    ]
+    renderLibrariesView(
+      baseClient({ listLibraries: vi.fn().mockResolvedValue(libraries) }),
+    )
+
+    const card = await screen.findByRole('listitem', {
+      name: 'Greek free TV, Greek free TV, Mega',
+    })
+    fireEvent.click(within(card).getByRole('button', { name: 'Edit channels' }))
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Mega' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    expect(await screen.findByRole('alert')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+
+  it('refreshes a Greek free TV library via scanLibrary', async () => {
+    const libraries = [
+      {
+        id: 'lib-gftv',
+        name: 'Greek free TV',
+        kind: 'greekFreeTv' as const,
+        path: '',
+        hidden: false,
+        enabledChannels: ['mega'],
+      },
+    ]
+    const scanLibrary = vi.fn().mockResolvedValue({
+      filesSeen: 5,
+      moviesUpserted: 0,
+      episodesUpserted: 0,
+      tracksUpserted: 0,
+    })
+    const client = baseClient({
+      listLibraries: vi.fn().mockResolvedValue(libraries),
+      scanLibrary,
+    })
+    renderLibrariesView(client)
+
+    const card = await screen.findByRole('listitem', {
+      name: 'Greek free TV, Greek free TV, Mega',
+    })
+    fireEvent.click(
+      within(card).getByRole('button', { name: 'Refresh Greek free TV' }),
+    )
+
+    await waitFor(() => {
+      expect(scanLibrary).toHaveBeenCalledWith('lib-gftv')
+    })
+    expect(await screen.findByRole('status')).toHaveTextContent(
+      'Greek free TV refreshed',
+    )
+  })
 })

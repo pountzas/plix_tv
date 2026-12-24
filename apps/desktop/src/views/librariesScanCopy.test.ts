@@ -12,6 +12,23 @@ describe('librariesScanCopy', () => {
     expect(libraryKindLabel('tv')).toBe('TV shows')
     expect(libraryKindLabel('music')).toBe('Music')
     expect(libraryKindLabel('memories')).toBe('Memories')
+    expect(libraryKindLabel('greekFreeTv')).toBe('Greek free TV')
+    expect(libraryKindLabel('greekFreeTv', 'el-GR')).toBe('Δωρεάν ελληνική TV')
+    expect(libraryKindLabel('greekFreeTv', 'el')).toBe('Δωρεάν ελληνική TV')
+  })
+
+  it('formatLastScanLine uses title count for Greek free TV', () => {
+    expect(
+      formatLastScanLine(
+        {
+          filesSeen: 42,
+          moviesUpserted: 0,
+          episodesUpserted: 0,
+          tracksUpserted: 0,
+        },
+        'greekFreeTv',
+      ),
+    ).toBe('Last scan: 42 titles')
   })
 
   it('formatLastScanLine includes items for memories libraries', () => {
