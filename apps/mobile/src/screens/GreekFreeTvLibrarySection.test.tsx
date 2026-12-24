@@ -15,6 +15,7 @@ vi.mock('../api/client', () => ({
 const pairing = {
   baseUrl: 'http://192.168.1.5:32400',
   token: 'tok',
+  deviceId: 'phone-1',
   certSha256: 'abc',
 }
 
