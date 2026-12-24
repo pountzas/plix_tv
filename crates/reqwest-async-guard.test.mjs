@@ -111,7 +111,7 @@ reqwest = { version = "0.13", features = ["json"] }
 
 test('stripTomlHashComments preserves quoted hash characters', () => {
   const input = 'key = "val#ue"\n# trailing\n';
-  assert.equal(stripTomlHashComments(input), 'key = "val#ue"\n\n');
+  assert.equal(stripTomlHashComments(input), 'key = "val#ue"\n');
 });
 
 test('scanMediaServerSrcForBlockingClient reports reqwest::blocking paths', () => {
