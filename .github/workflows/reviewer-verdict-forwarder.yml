@@ -24,7 +24,6 @@ jobs:
 
       - name: Forward review to Coder
         env:
-          GITHUB_EVENT_PATH: ${{ github.event_path }}
           REPO: ${{ github.repository }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
           REVIEW_ID: ${{ github.event.review.id }}
