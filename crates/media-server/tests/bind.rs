@@ -1,3 +1,15 @@
+#![allow(
+    clippy::expect_used,
+    clippy::unwrap_used,
+    clippy::panic,
+    clippy::too_many_lines,
+    clippy::items_after_statements,
+    clippy::unreadable_literal,
+    clippy::cast_possible_truncation,
+    clippy::cast_possible_wrap,
+    clippy::cast_precision_loss,
+    clippy::used_underscore_binding
+)] // Integration tests assert HTTP/DB behavior with expect/unwrap and long fixtures.
 use std::net::{IpAddr, Ipv4Addr};
 
 use media_server::{
@@ -42,6 +54,7 @@ fn prepare_bind_refuses_non_loopback_when_lan_disabled() {
         lan_tls_dir: None,
         updates_dir: None,
         db_path: None,
+        greek_free_tv_refresh_secs: 0,
     };
     let err = prepare_bind(&cfg).expect_err("non-loopback bind must fail when LAN off");
     assert!(
@@ -63,6 +76,7 @@ fn prepare_bind_uses_chosen_lan_interface() {
         lan_tls_dir: None,
         updates_dir: None,
         db_path: None,
+        greek_free_tv_refresh_secs: 0,
     };
     let addr = prepare_bind(&cfg).expect("LAN bind must be allowed");
     assert_eq!(addr.to_string(), "192.168.1.5:32400");
@@ -81,6 +95,7 @@ fn prepare_bind_refuses_127_0_0_1_lan_address() {
         lan_tls_dir: None,
         updates_dir: None,
         db_path: None,
+        greek_free_tv_refresh_secs: 0,
     };
     let err = prepare_bind(&cfg).expect_err("127.0.0.1 must fail when LAN on");
     assert!(
@@ -102,6 +117,7 @@ fn prepare_bind_refuses_unspecified_lan_address() {
         lan_tls_dir: None,
         updates_dir: None,
         db_path: None,
+        greek_free_tv_refresh_secs: 0,
     };
     let err = prepare_bind(&cfg).expect_err("0.0.0.0 must fail when LAN on");
     assert!(
@@ -147,6 +163,7 @@ async fn serve_refuses_non_loopback_when_lan_disabled() {
         lan_tls_dir: None,
         updates_dir: None,
         db_path: None,
+        greek_free_tv_refresh_secs: 0,
     };
     let err = serve(pool, cfg)
         .await

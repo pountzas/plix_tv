@@ -14,6 +14,9 @@ pub enum MetadataError {
 }
 
 pub trait MetadataProvider {
+    /// # Errors
+    ///
+    /// Returns [`MetadataError::LookupFailed`] when the provider cannot complete the lookup.
     fn find_movie(
         &self,
         title: &str,

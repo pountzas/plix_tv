@@ -12,6 +12,7 @@ describe('libraryCopy', () => {
           name: 'Films',
           kind: 'movies',
           path: 'C:\\Media\\Movies',
+          hidden: false,
         },
         128,
       ),

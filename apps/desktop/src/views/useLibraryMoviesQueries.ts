@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { useMemo } from 'react'
+import { excludeOfficialPageFromLibraryContinueWatching } from '../api/officialPagePlayback'
 import type { PlixClient } from '../api/types'
 import { browseMovies, type MovieSort } from './movieBrowse'
 
@@ -42,7 +43,9 @@ export function useLibraryMoviesQueries(
     [moviesQuery.data, search, sort],
   )
 
-  const continueItems = continueQuery.data ?? []
+  const continueItems = excludeOfficialPageFromLibraryContinueWatching(
+    continueQuery.data ?? [],
+  )
 
   return {
     moviesLibrary,

@@ -13,7 +13,13 @@ describe('PlixClient', () => {
       vi.fn().mockResolvedValue({
         ok: true,
         json: async () => [
-          { id: '1', name: 'Films', kind: 'movies', path: '/media' },
+          {
+            id: '1',
+            name: 'Films',
+            kind: 'movies',
+            path: '/media',
+            hidden: false,
+          },
         ],
       }),
     )
@@ -22,6 +28,179 @@ describe('PlixClient', () => {
     const libraries = await client.listLibraries()
 
     expect(libraries[0].name).toBe('Films')
+  })
+
+  it('patchLibrary', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({
+        ok: true,
+        json: async () => ({
+          id: 'lib-tv',
+          name: 'Series',
+          kind: 'tv',
+          path: '/tv',
+          hidden: true,
+        }),
+      }),
+    )
+
+    const client = createClient('http://127.0.0.1:32400')
+    const library = await client.patchLibrary('lib-tv', { hidden: true })
+
+    expect(library.hidden).toBe(true)
+    expect(fetch).toHaveBeenCalledWith(
+      'http://127.0.0.1:32400/api/libraries/lib-tv',
+      {
+        method: 'PATCH',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ hidden: true }),
+      },
+    )
+  })
+
+  it('createGreekFreeTvLibrary', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({
+        ok: true,
+        json: async () => ({
+          id: 'lib-gftv',
+          name: 'Greek free TV',
+          kind: 'greekFreeTv',
+          path: '',
+          hidden: false,
+          enabledChannels: ['mega', 'open'],
+        }),
+      }),
+    )
+
+    const client = createClient('http://127.0.0.1:32400')
+    const library = await client.createLibrary({
+      name: 'Greek free TV',
+      kind: 'greekFreeTv',
+      enabledChannels: ['mega', 'open'],
+    })
+
+    expect(library.kind).toBe('greekFreeTv')
+    expect(fetch).toHaveBeenCalledWith(
+      'http://127.0.0.1:32400/api/libraries',
+      {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          name: 'Greek free TV',
+          kind: 'greekFreeTv',
+          enabledChannels: ['mega', 'open'],
+        }),
+      },
+    )
+  })
+
+  it('updateGreekFreeTvLibrary', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({
+        ok: true,
+        json: async () => ({
+          id: 'lib-gftv',
+          name: 'GR TV',
+          kind: 'greekFreeTv',
+          path: '',
+          hidden: false,
+          enabledChannels: ['mega'],
+        }),
+      }),
+    )
+
+    const client = createClient('http://127.0.0.1:32400')
+    await client.updateGreekFreeTvLibrary('lib-gftv', {
+      name: 'GR TV',
+      enabledChannels: ['mega'],
+    })
+
+    expect(fetch).toHaveBeenCalledWith(
+      'http://127.0.0.1:32400/api/libraries/lib-gftv',
+      {
+        method: 'PUT',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          name: 'GR TV',
+          enabledChannels: ['mega'],
+        }),
+      },
+    )
+  })
+
+  it('deleteLibrary', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({
+        ok: true,
+      }),
+    )
+
+    const client = createClient('http://127.0.0.1:32400')
+    await client.deleteLibrary('lib-gftv')
+
+    expect(fetch).toHaveBeenCalledWith(
+      'http://127.0.0.1:32400/api/libraries/lib-gftv',
+      { method: 'DELETE' },
+    )
+  })
+
+  it('listLibraries passes watch region', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({
+        ok: true,
+        json: async () => [],
+      }),
+    )
+
+    const client = createClient('http://127.0.0.1:32400')
+    await client.listLibraries('gr')
+
+    expect(fetch).toHaveBeenCalledWith(
+      'http://127.0.0.1:32400/api/libraries?region=GR',
+    )
+  })
+
+  it('listGreekFreeTvChannels passes watch region', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({
+        ok: true,
+        json: async () => [],
+      }),
+    )
+
+    const client = createClient('http://127.0.0.1:32400')
+    await client.listGreekFreeTvChannels('gr')
+
+    expect(fetch).toHaveBeenCalledWith(
+      'http://127.0.0.1:32400/api/greek-free-tv/channels?region=GR',
+    )
+  })
+
+  it('putOfficialPageProgress sends opened body', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({
+        ok: true,
+      }),
+    )
+
+    const client = createClient('http://127.0.0.1:32400')
+    await client.putOfficialPageProgress('gftv:abc', { opened: true })
+
+    expect(fetch).toHaveBeenCalledWith(
+      'http://127.0.0.1:32400/api/progress/gftv%3Aabc',
+      expect.objectContaining({
+        method: 'PUT',
+        body: JSON.stringify({ opened: true }),
+      }),
+    )
   })
 
   it('createLibrary', async () => {
@@ -34,6 +213,7 @@ describe('PlixClient', () => {
           name: 'Films',
           kind: 'movies',
           path: '/media',
+          hidden: false,
         }),
       }),
     )
@@ -184,6 +364,33 @@ describe('PlixClient', () => {
     expect(movie.path).toContain('Heat (1995).mkv')
     expect(fetch).toHaveBeenCalledWith(
       'http://127.0.0.1:32400/api/movies/movie-heat',
+    )
+  })
+
+  it('listMovieVersions', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({
+        ok: true,
+        json: async () => [
+          {
+            id: 'file-2160',
+            label: '2160p',
+            height: 2160,
+            edition: null,
+            fileName: 'Heat (1995) 2160p.mkv',
+          },
+        ],
+      }),
+    )
+
+    const client = createClient('http://127.0.0.1:32400')
+    const versions = await client.listMovieVersions('movie-heat')
+
+    expect(versions).toHaveLength(1)
+    expect(versions[0]?.id).toBe('file-2160')
+    expect(fetch).toHaveBeenCalledWith(
+      'http://127.0.0.1:32400/api/movies/movie-heat/versions',
     )
   })
 
@@ -437,6 +644,8 @@ describe('PlixClient', () => {
           name: 'Pixel 8',
           kind: 'phone',
           lastSeenAt: 1_700_000_000_000,
+          isAdmin: false,
+          maxPegi: 12,
         },
       ],
     })
@@ -448,6 +657,40 @@ describe('PlixClient', () => {
     expect(devices[0].name).toBe('Pixel 8')
     expect(fetchMock).toHaveBeenCalledWith(
       'http://127.0.0.1:32400/api/devices',
+    )
+  })
+
+  it('patchDeviceAdmin', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({ ok: true, status: 204 })
+    vi.stubGlobal('fetch', fetchMock)
+
+    const client = createClient('http://127.0.0.1:32400')
+    await client.patchDeviceAdmin('dev-1', true)
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      'http://127.0.0.1:32400/api/devices/dev-1/admin',
+      {
+        method: 'PATCH',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ isAdmin: true }),
+      },
+    )
+  })
+
+  it('patchDeviceParentalLimit', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({ ok: true, status: 204 })
+    vi.stubGlobal('fetch', fetchMock)
+
+    const client = createClient('http://127.0.0.1:32400')
+    await client.patchDeviceParentalLimit('dev-1', 16)
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      'http://127.0.0.1:32400/api/devices/dev-1/parental-limit',
+      {
+        method: 'PATCH',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ maxPegi: 16 }),
+      },
     )
   })
 

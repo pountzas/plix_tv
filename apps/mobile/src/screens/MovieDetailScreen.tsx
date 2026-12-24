@@ -32,18 +32,16 @@ import {
   shouldShowMovieResume,
 } from './movieDetail'
 import { WatchOnRow } from './WatchOnRow'
+import { TitleVersionPickerSection } from './TitleVersionPickerSection'
+import type { TitlePlayHandler } from './useTitleVersions'
+import { useTitleVersions } from './useTitleVersions'
 
 type MovieDetailScreenProps = {
   movieId: string
   title: string
   onBack: () => void
   onNeedPair: () => void
-  onPlay: (
-    mediaId: string,
-    mediaKind: MediaKindDto,
-    title: string,
-    startPositionMs?: number,
-  ) => void
+  onPlay: TitlePlayHandler
   onPlayOnTv: (mediaId: string, mediaKind: MediaKindDto) => void
   store?: KeyValueStore
   client?: PlixClient
@@ -108,6 +106,8 @@ export function MovieDetailScreen({
       return client.getMovie(movieId)
     },
   })
+
+  const titleVersions = useTitleVersions(client, 'movie', movieId)
 
   const librariesQuery = useQuery({
     queryKey: ['libraries', pairing?.baseUrl, pairing?.token],
@@ -207,7 +207,11 @@ export function MovieDetailScreen({
             style={styles.primaryButton}
             accessibilityRole="button"
             onPress={() => {
-              onPlay(movie.id, 'movie', headerTitle, movie.progressMs ?? undefined)
+              titleVersions.playTitle(
+                onPlay,
+                headerTitle,
+                movie.progressMs ?? undefined,
+              )
             }}
           >
             <Text style={styles.primaryButtonText}>
@@ -219,7 +223,7 @@ export function MovieDetailScreen({
           style={showResume ? styles.secondaryButton : styles.primaryButton}
           accessibilityRole="button"
           onPress={() => {
-            onPlay(movie.id, 'movie', headerTitle, 0)
+            titleVersions.playTitle(onPlay, headerTitle, 0)
           }}
         >
           <Text
@@ -238,6 +242,24 @@ export function MovieDetailScreen({
           <Text style={styles.secondaryButtonText}>Play on TV</Text>
         </Pressable>
       </View>
+
+      {titleVersions.showVersionPicker ? (
+        <TitleVersionPickerSection
+          titleLabel={headerTitle}
+          versions={titleVersions.versions}
+          playModeById={titleVersions.playModeById}
+          selectedVersionId={titleVersions.selectedVersionId}
+          defaultVersionId={titleVersions.defaultVersionId}
+          onSelectVersionId={titleVersions.setSelectedVersionId}
+          onPlaySelected={() => {
+            titleVersions.playTitle(
+              onPlay,
+              headerTitle,
+              showResume ? (movie.progressMs ?? undefined) : 0,
+            )
+          }}
+        />
+      ) : null}
 
       {pairing !== undefined ? (
         <WatchOnRow

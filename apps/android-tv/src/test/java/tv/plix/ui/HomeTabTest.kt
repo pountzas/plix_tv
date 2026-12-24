@@ -7,7 +7,14 @@ class HomeTabTest {
     @Test
     fun homeTabs_includeSettings() {
         assertEquals(
-            listOf(HomeTab.Home, HomeTab.Movies, HomeTab.TvShows, HomeTab.Memories, HomeTab.Settings),
+            listOf(
+                HomeTab.Home,
+                HomeTab.Movies,
+                HomeTab.TvShows,
+                HomeTab.GreekFreeTv,
+                HomeTab.Memories,
+                HomeTab.Settings,
+            ),
             HomeTab.entries,
         )
     }

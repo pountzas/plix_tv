@@ -5,10 +5,10 @@ on:
     branches:
       - dev
       - main
-    paths-ignore:
-      - docs/**
-      - "**/*.md"
-      - third_party/**
+  # Run CI after every merge into dev so a bad combination of PRs turns dev red right away.
+  push:
+    branches:
+      - dev
   workflow_dispatch:
 
 concurrency:
@@ -28,11 +28,25 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
+      # Required `test` status on every PR (including docs-only). Skip heavy steps when
+      # the diff is only docs/, *.md, or third_party/.
+      - name: detect docs-only pull request
+        id: scope
+        if: github.event_name == 'pull_request'
+        run: |
+          git fetch --no-tags --depth=1 origin "${{ github.event.pull_request.base.sha }}"
+          changed=$(git diff --name-only "${{ github.event.pull_request.base.sha }}" HEAD)
+          if [ -z "$changed" ] || grep -qvE '^(docs/|third_party/)|\.md$' <<<"$changed"; then
+            echo "code=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "code=false" >> "$GITHUB_OUTPUT"
+          fi
+
       # Skip the cargo and Android TV steps on PRs that don't touch their code
       # (e.g. phone-app-only PRs). Step-level gating keeps the single `test` check reporting.
       - name: detect changed paths
         id: changes
-        if: github.event_name == 'pull_request'
+        if: github.event_name == 'pull_request' && steps.scope.outputs.code == 'true'
         uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
         with:
           filters: |
@@ -43,6 +57,10 @@ jobs:
               - Cargo.lock
               - .cargo/**
               - rust-toolchain*
+              - rustfmt.toml
+              - clippy.toml
+              - deny.toml
+              - apps/desktop/src-tauri/**
               - .github/workflows/ci.yml
             desktop_tauri:
               - apps/desktop/src-tauri/**
@@ -57,27 +75,60 @@ jobs:
               - gradle.properties
               - gradlew
               - gradlew.bat
+            landing:
+              - apps/landing/**
+              - .github/workflows/ci.yml
+            web_tv:
+              - apps/web-tv/**
+              - packages/plix-api/**
+              - apps/tizen/**
+              - apps/webos/**
+              - .github/workflows/ci.yml
 
       - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
         if: >-
-          env.RUN_RUST == 'true' || steps.changes.outputs.rust == 'true' ||
-          steps.changes.outputs.desktop_tauri == 'true'
+          env.RUN_RUST == 'true' || (steps.scope.outputs.code == 'true' &&
+          (steps.changes.outputs.rust == 'true' ||
+          steps.changes.outputs.desktop_tauri == 'true'))
+        with:
+          components: rustfmt, clippy
 
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         if: >-
-          env.RUN_RUST == 'true' || steps.changes.outputs.rust == 'true' ||
-          steps.changes.outputs.desktop_tauri == 'true'
+          env.RUN_RUST == 'true' || (steps.scope.outputs.code == 'true' &&
+          (steps.changes.outputs.rust == 'true' ||
+          steps.changes.outputs.desktop_tauri == 'true'))
 
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 22
 
       - name: cargo test
-        if: env.RUN_RUST == 'true' || steps.changes.outputs.rust == 'true'
+        if: env.RUN_RUST == 'true' || (steps.scope.outputs.code == 'true' && steps.changes.outputs.rust == 'true')
         run: cargo test --workspace
 
+      - name: workspace fmt
+        if: env.RUN_RUST == 'true' || (steps.scope.outputs.code == 'true' && steps.changes.outputs.rust == 'true')
+        run: cargo fmt --check
+
+      - name: workspace clippy
+        if: env.RUN_RUST == 'true' || (steps.scope.outputs.code == 'true' && steps.changes.outputs.rust == 'true')
+        run: cargo clippy --locked --all-targets -- -D warnings
+
+      - name: cargo deny workspace
+        if: env.RUN_RUST == 'true' || (steps.scope.outputs.code == 'true' && steps.changes.outputs.rust == 'true')
+        uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa # v2.1.5
+        with:
+          manifest-path: Cargo.toml
+
+      - name: cargo deny desktop tauri
+        if: env.RUN_RUST == 'true' || (steps.scope.outputs.code == 'true' && steps.changes.outputs.rust == 'true')
+        uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa # v2.1.5
+        with:
+          manifest-path: apps/desktop/src-tauri/Cargo.toml
+
       - name: install desktop tauri linux deps
-        if: env.RUN_RUST == 'true' || steps.changes.outputs.desktop_tauri == 'true'
+        if: env.RUN_RUST == 'true' || (steps.scope.outputs.code == 'true' && steps.changes.outputs.desktop_tauri == 'true')
         run: |
           sudo apt-get update
           sudo apt-get install -y \
@@ -86,48 +137,64 @@ jobs:
             librsvg2-dev
 
       - name: prepare desktop tauri binary placeholders
-        if: env.RUN_RUST == 'true' || steps.changes.outputs.desktop_tauri == 'true'
+        if: env.RUN_RUST == 'true' || (steps.scope.outputs.code == 'true' && steps.changes.outputs.desktop_tauri == 'true')
         working-directory: apps/desktop/src-tauri
         run: |
           mkdir -p binaries
           touch binaries/media-server-x86_64-unknown-linux-gnu
 
       - name: desktop tauri fmt
-        if: env.RUN_RUST == 'true' || steps.changes.outputs.desktop_tauri == 'true'
+        if: env.RUN_RUST == 'true' || (steps.scope.outputs.code == 'true' && steps.changes.outputs.desktop_tauri == 'true')
         working-directory: apps/desktop/src-tauri
         run: cargo fmt --check
 
       - name: desktop tauri clippy
-        if: env.RUN_RUST == 'true' || steps.changes.outputs.desktop_tauri == 'true'
+        if: env.RUN_RUST == 'true' || (steps.scope.outputs.code == 'true' && steps.changes.outputs.desktop_tauri == 'true')
         working-directory: apps/desktop/src-tauri
-        run: cargo clippy --all-targets -- -D warnings
+        run: cargo clippy --locked --all-targets -- -D warnings
 
       - name: workflow contract
-        run: node --test .github/workflows/ci.yml.test.mjs .github/workflows/release-desktop.yml.test.mjs .github/workflows/release-mobile.yml.test.mjs .github/workflows/release-android-tv.yml.test.mjs .github/release-please-config.test.mjs .github/scripts/bootstrap-release-please-tags.test.mjs .github/scripts/decide-release.test.mjs .github/scripts/generate-latest-json.test.mjs .github/scripts/tv-apk-manifest.test.mjs
+        run: node --test .github/workflows/build-apps.yml.test.mjs .github/workflows/ci.yml.test.mjs .github/workflows/deploy-landing.yml.test.mjs .github/workflows/release-desktop.yml.test.mjs .github/workflows/release-mobile.yml.test.mjs .github/workflows/release-android-tv.yml.test.mjs .github/workflows/review-gate.yml.test.mjs .github/workflows/reviewer-verdict-forwarder.yml.test.mjs .github/release-please-config.test.mjs .github/scripts/bootstrap-release-please-tags.test.mjs .github/scripts/decide-release.test.mjs .github/scripts/generate-latest-json.test.mjs .github/scripts/tv-apk-manifest.test.mjs scripts/hooks/rust-pre-commit-plan.test.mjs scripts/hooks/eslint-pre-commit-plan.test.mjs
 
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
-        if: env.RUN_ANDROID == 'true' || steps.changes.outputs.android == 'true'
+        if: env.RUN_ANDROID == 'true' || (steps.scope.outputs.code == 'true' && steps.changes.outputs.android == 'true')
         with:
           distribution: temurin
           java-version: 21
           cache: gradle
 
       - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4
-        if: env.RUN_ANDROID == 'true' || steps.changes.outputs.android == 'true'
+        if: env.RUN_ANDROID == 'true' || (steps.scope.outputs.code == 'true' && steps.changes.outputs.android == 'true')
 
       - name: android tv unit tests
-        if: env.RUN_ANDROID == 'true' || steps.changes.outputs.android == 'true'
+        if: env.RUN_ANDROID == 'true' || (steps.scope.outputs.code == 'true' && steps.changes.outputs.android == 'true')
         run: bash ./gradlew :plix-pinned-http:testDebugUnitTest :android-tv:testDebugUnitTest
 
+      - name: npm ci mobile
+        if: env.RUN_RUST == 'true' || steps.scope.outputs.code == 'true'
+        working-directory: apps/mobile
+        run: npm ci
+
+      - name: expo doctor mobile
+        if: env.RUN_RUST == 'true' || steps.scope.outputs.code == 'true'
+        working-directory: apps/mobile
+        run: npx expo-doctor
+
+      - name: expo install check mobile
+        if: env.RUN_RUST == 'true' || steps.scope.outputs.code == 'true'
+        working-directory: apps/mobile
+        run: npx expo install --check
+
       - name: npm test mobile
+        if: env.RUN_RUST == 'true' || steps.scope.outputs.code == 'true'
         working-directory: apps/mobile
         run: |
-          npm ci
           npm run typecheck
           npm run lint
           npm test
 
       - name: npm test desktop
+        if: env.RUN_RUST == 'true' || steps.scope.outputs.code == 'true'
         working-directory: apps/desktop
         run: |
           npm ci
@@ -135,17 +202,168 @@ jobs:
           npm test
 
       - name: npm test api-spec
+        if: env.RUN_RUST == 'true' || steps.scope.outputs.code == 'true'
         working-directory: packages/api-spec
         run: |
           npm ci
           npm test
 
       - name: npm test watch-providers
+        if: env.RUN_RUST == 'true' || steps.scope.outputs.code == 'true'
         working-directory: packages/watch-providers
         run: |
           npm ci
           npm run typecheck
           npm test
+
+      - name: npm test landing
+        if: >-
+          env.RUN_RUST == 'true' || (steps.scope.outputs.code == 'true' &&
+          steps.changes.outputs.landing == 'true')
+        working-directory: apps/landing
+        run: |
+          npm ci
+          npm run lint
+          npm run typecheck
+          npm test
+          npm run build
+
+      - name: npm test plix-api
+        if: >-
+          env.RUN_RUST == 'true' || (steps.scope.outputs.code == 'true' &&
+          steps.changes.outputs.web_tv == 'true')
+        working-directory: packages/plix-api
+        run: |
+          npm ci
+          npm run lint
+          npm run typecheck
+          npm test
+
+      - name: npm test web-tv
+        if: >-
+          env.RUN_RUST == 'true' || (steps.scope.outputs.code == 'true' &&
+          steps.changes.outputs.web_tv == 'true')
+        working-directory: apps/web-tv
+        run: |
+          npm ci
+          npm run lint
+          npm run typecheck
+          npm test
+          npm run build
+          npm run verify:legacy
+
+      - name: npm test tizen wrapper
+        if: >-
+          env.RUN_RUST == 'true' || (steps.scope.outputs.code == 'true' &&
+          steps.changes.outputs.web_tv == 'true')
+        working-directory: apps/tizen
+        run: |
+          npm ci
+          npm run prepare:icons
+          npm run lint
+          npm run typecheck
+          npm test
+
+      - name: npm test webos
+        if: >-
+          env.RUN_RUST == 'true' || (steps.scope.outputs.code == 'true' &&
+          steps.changes.outputs.web_tv == 'true')
+        working-directory: apps/webos
+        run: |
+          npm ci
+          npm run lint
+          npm run typecheck
+          npm test
+
+  test-windows-desktop-rust:
+    runs-on: windows-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    env:
+      RUN_RUST: ${{ github.event_name != 'pull_request' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: detect docs-only pull request
+        id: scope
+        if: github.event_name == 'pull_request'
+        shell: bash
+        run: |
+          git fetch --no-tags --depth=1 origin "${{ github.event.pull_request.base.sha }}"
+          changed=$(git diff --name-only "${{ github.event.pull_request.base.sha }}" HEAD)
+          if [ -z "$changed" ] || grep -qvE '^(docs/|third_party/)|\.md$' <<<"$changed"; then
+            echo "code=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "code=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: detect changed paths
+        id: changes
+        if: github.event_name == 'pull_request' && steps.scope.outputs.code == 'true'
+        uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+        with:
+          filters: |
+            rust:
+              - crates/**
+              - packages/**
+              - Cargo.toml
+              - Cargo.lock
+              - .cargo/**
+              - rust-toolchain*
+              - rustfmt.toml
+              - clippy.toml
+              - deny.toml
+              - apps/desktop/src-tauri/**
+              - .github/workflows/ci.yml
+            desktop_tauri:
+              - apps/desktop/src-tauri/**
+              - .github/workflows/ci.yml
+
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+        if: >-
+          env.RUN_RUST == 'true' || (steps.scope.outputs.code == 'true' &&
+          (steps.changes.outputs.rust == 'true' ||
+          steps.changes.outputs.desktop_tauri == 'true'))
+        with:
+          components: rustfmt, clippy
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        if: >-
+          env.RUN_RUST == 'true' || (steps.scope.outputs.code == 'true' &&
+          (steps.changes.outputs.rust == 'true' ||
+          steps.changes.outputs.desktop_tauri == 'true'))
+        with:
+          workspaces: apps/desktop/src-tauri
+
+      - name: prepare desktop tauri binary placeholders
+        if: >-
+          env.RUN_RUST == 'true' || (steps.scope.outputs.code == 'true' &&
+          (steps.changes.outputs.rust == 'true' ||
+          steps.changes.outputs.desktop_tauri == 'true'))
+        working-directory: apps/desktop/src-tauri
+        shell: bash
+        run: |
+          mkdir -p binaries
+          for name in media-server ffmpeg ffprobe mpv; do
+            touch "binaries/${name}-x86_64-pc-windows-msvc.exe"
+          done
+
+      - name: desktop tauri fmt (windows)
+        if: >-
+          env.RUN_RUST == 'true' || (steps.scope.outputs.code == 'true' &&
+          (steps.changes.outputs.rust == 'true' ||
+          steps.changes.outputs.desktop_tauri == 'true'))
+        working-directory: apps/desktop/src-tauri
+        run: cargo fmt --check
+
+      - name: desktop tauri clippy (windows)
+        if: >-
+          env.RUN_RUST == 'true' || (steps.scope.outputs.code == 'true' &&
+          (steps.changes.outputs.rust == 'true' ||
+          steps.changes.outputs.desktop_tauri == 'true'))
+        working-directory: apps/desktop/src-tauri
+        run: cargo clippy --locked --all-targets -- -D warnings
 
   test-macos:
     if: github.event_name == 'workflow_dispatch'

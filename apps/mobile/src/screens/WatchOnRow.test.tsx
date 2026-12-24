@@ -7,6 +7,7 @@ import { describe, expect, it, vi } from 'vitest'
 import type { PlixClient, WatchProvidersDto } from '../api/types'
 import type { KeyValueStore } from '../pairing/pairingStore'
 import { getItemAsync, openURL } from '../../test/vitest.setup'
+import { plixClientGreekFreeTvMocks } from '../api/plixClientTestExtras'
 import { WatchOnRow } from './WatchOnRow'
 
 const defaultStore: KeyValueStore = {
@@ -33,9 +34,12 @@ const providersDto: WatchProvidersDto = {
 function mockClient(dto: WatchProvidersDto = providersDto): PlixClient {
   return {
     completePairing: vi.fn(),
+    startPairing: vi.fn(),
     listLibraries: vi.fn(),
     listMovies: vi.fn(),
     getMovie: vi.fn(),
+    listMovieVersions: vi.fn().mockResolvedValue([]),
+    listEpisodeVersions: vi.fn().mockResolvedValue([]),
     getMovieWatchProviders: vi.fn().mockResolvedValue(dto),
     listShows: vi.fn(),
     getShow: vi.fn(),
@@ -46,6 +50,7 @@ function mockClient(dto: WatchProvidersDto = providersDto): PlixClient {
     getContinueWatching: vi.fn(),
     createPlaybackSession: vi.fn(),
     listDevices: vi.fn(),
+    patchDeviceParentalLimit: vi.fn(),
     deleteDevice: vi.fn(),
     getServerInfo: vi.fn(),
     probeServerHealth: vi.fn(),
@@ -54,6 +59,7 @@ function mockClient(dto: WatchProvidersDto = providersDto): PlixClient {
     putProgress: vi.fn(),
     getProgress: vi.fn(),
     getSessionPosition: vi.fn(),
+    ...plixClientGreekFreeTvMocks(),
   }
 }
 

@@ -6,16 +6,18 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
-    "lint": "eslint .",
+    "lint": "eslint . --max-warnings 0",
     "preview": "vite preview",
     "tauri": "tauri",
     "test": "vitest run"
   },
   "dependencies": {
-    "@fontsource/inter": "^5.3.1",
+    "@fontsource/inter": "^5.3.2",
     "@fontsource/roboto-mono": "^5.3.1",
+    "@plix/api": "file:../../packages/plix-api",
     "@plix/watch-providers": "file:../../packages/watch-providers",
-    "@tanstack/react-query": "^5.108.6",
+    "qrcode": "^1.5.4",
+    "@tanstack/react-query": "^5.108.7",
     "@tauri-apps/api": "^2.11.1",
     "@tauri-apps/plugin-dialog": "^2.6.0",
     "@tauri-apps/plugin-shell": "^2.6.0",
@@ -26,7 +28,7 @@
   },
   "devDependencies": {
     "@pountzas/eslint-config": "^1.2.0",
-    "@tauri-apps/cli": "^2.13.0",
+    "@tauri-apps/cli": "^2.13.1",
     "@testing-library/jest-dom": "^7.0.1",
     "@testing-library/react": "^16.3.3",
     "@types/node": "^24.13.3",
@@ -35,8 +37,9 @@
     "@vitejs/plugin-react": "^6.3.1",
     "eslint": "^9.39.5",
     "jsdom": "^29.1.1",
+    "@types/qrcode": "^1.5.5",
     "typescript": "~6.0.2",
-    "vite": "^8.4.1",
+    "vite": "^8.4.2",
     "vitest": "^5.1.2"
   }
 }

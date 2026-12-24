@@ -1,6 +1,7 @@
 import { expect, test } from 'vitest'
 import type { PlixClient } from '../api/types'
 import { FakePlayer } from './FakePlayer'
+import { plixClientGreekFreeTvNotImplemented } from '../api/plixClientTestExtras'
 import { wireProgressOnPause } from './progressOnPause'
 
 function fakeClient(): PlixClient & {
@@ -12,6 +13,9 @@ function fakeClient(): PlixClient & {
     completePairing: async () => {
       throw new Error('not implemented')
     },
+    startPairing: async () => {
+      throw new Error('not implemented')
+    },
     listLibraries: async () => {
       throw new Error('not implemented')
     },
@@ -19,6 +23,12 @@ function fakeClient(): PlixClient & {
       throw new Error('not implemented')
     },
     getMovie: async () => {
+      throw new Error('not implemented')
+    },
+    listMovieVersions: async () => {
+      throw new Error('not implemented')
+    },
+    listEpisodeVersions: async () => {
       throw new Error('not implemented')
     },
     getMovieWatchProviders: async () => {
@@ -44,6 +54,7 @@ function fakeClient(): PlixClient & {
       throw new Error('not implemented')
     },
     listDevices: async () => [],
+    patchDeviceParentalLimit: async () => undefined,
     getContinueWatching: async () => [],
     deleteDevice: async () => undefined,
     getServerInfo: async () => {
@@ -65,6 +76,7 @@ function fakeClient(): PlixClient & {
     getSessionPosition: async () => {
       throw new Error('not implemented')
     },
+    ...plixClientGreekFreeTvNotImplemented,
   }
 }
 

@@ -1,3 +1,15 @@
+#![allow(
+    clippy::expect_used,
+    clippy::unwrap_used,
+    clippy::panic,
+    clippy::too_many_lines,
+    clippy::items_after_statements,
+    clippy::unreadable_literal,
+    clippy::cast_possible_truncation,
+    clippy::cast_possible_wrap,
+    clippy::cast_precision_loss,
+    clippy::used_underscore_binding
+)] // Integration tests assert HTTP/DB behavior with expect/unwrap and long fixtures.
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
@@ -166,6 +178,7 @@ async fn scan_stores_tmdb_id_when_poster_is_already_cached() {
             name: "Films".to_string(),
             kind: LibraryKind::Movies,
             path: movies.to_string_lossy().into_owned(),
+            hidden: false,
         },
     )
     .await
@@ -227,6 +240,7 @@ async fn scan_stores_show_tmdb_id_when_poster_is_already_cached() {
             name: "TV".to_string(),
             kind: LibraryKind::Tv,
             path: shows.to_string_lossy().into_owned(),
+            hidden: false,
         },
     )
     .await
@@ -286,6 +300,7 @@ async fn scan_leaves_tmdb_id_none_when_tmdb_returns_empty_results() {
             name: "Films".to_string(),
             kind: LibraryKind::Movies,
             path: movies.to_string_lossy().into_owned(),
+            hidden: false,
         },
     )
     .await
@@ -332,6 +347,7 @@ async fn scan_leaves_tmdb_id_none_when_tmdb_returns_unauthorized() {
             name: "Films".to_string(),
             kind: LibraryKind::Movies,
             path: movies.to_string_lossy().into_owned(),
+            hidden: false,
         },
     )
     .await
@@ -378,6 +394,7 @@ async fn scan_stores_tmdb_id_from_provider_artwork_on_first_scan() {
             name: "Films".to_string(),
             kind: LibraryKind::Movies,
             path: movies.to_string_lossy().into_owned(),
+            hidden: false,
         },
     )
     .await

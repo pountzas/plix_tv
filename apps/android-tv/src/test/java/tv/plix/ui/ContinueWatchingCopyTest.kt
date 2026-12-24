@@ -83,4 +83,39 @@ class ContinueWatchingCopyTest {
         assertEquals("1 season", showsSeasonLabel(1))
         assertEquals("3 seasons", showsSeasonLabel(3))
     }
+
+    @Test
+    fun continueWatchingCardSubtitle_openedEpisodeOmitsTimeLeft() {
+        val item =
+            ContinueWatchingItemDto(
+                mediaId = "gftv-1",
+                mediaKind = "episode",
+                title = "Episode title",
+                showTitle = "Show",
+                seasonNumber = 1,
+                episodeNumber = 2,
+                positionMs = 0L,
+                durationMs = 3_600_000,
+                posterUrl = null,
+                progressMode = "opened",
+            )
+
+        assertEquals(" · 'Episode title'", continueWatchingCardSubtitle(item, emptyMap()))
+    }
+
+    @Test
+    fun continueWatchingProgressFraction_openedReturnsNullEvenWithDuration() {
+        val item =
+            ContinueWatchingItemDto(
+                mediaId = "gftv-1",
+                mediaKind = "episode",
+                title = "Episode",
+                positionMs = 0L,
+                durationMs = 3_600_000,
+                posterUrl = null,
+                progressMode = "opened",
+            )
+
+        assertNull(continueWatchingProgressFraction(item))
+    }
 }

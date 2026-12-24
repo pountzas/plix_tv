@@ -1,3 +1,15 @@
+#![allow(
+    clippy::expect_used,
+    clippy::unwrap_used,
+    clippy::panic,
+    clippy::too_many_lines,
+    clippy::items_after_statements,
+    clippy::unreadable_literal,
+    clippy::cast_possible_truncation,
+    clippy::cast_possible_wrap,
+    clippy::cast_precision_loss,
+    clippy::used_underscore_binding
+)] // Integration tests assert HTTP/DB behavior with expect/unwrap and long fixtures.
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -65,6 +77,7 @@ async fn seed_hevc(state: &AppState) {
             name: "Films".to_string(),
             kind: LibraryKind::Movies,
             path: "/media/movies".to_string(),
+            hidden: false,
         },
     )
     .await

@@ -1,3 +1,4 @@
+#![allow(clippy::expect_used, clippy::unwrap_used, clippy::panic)] // Integration tests use expect/unwrap for fixtures and assertions.
 use media_core::{
     decide, probe_result_from_ffprobe_json, AudioStream, ClientCapabilities, HwAccel, PlaybackMode,
     ProbeResult, VideoStream,

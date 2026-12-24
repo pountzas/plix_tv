@@ -32,3 +32,35 @@ test('pairedDeviceRows includes kind labels on each row', () => {
   expect(rows[1]?.kindLabel).toBe('Android TV app')
   expect(rows[1]?.isThisDevice).toBe(true)
 })
+
+test('pairedDeviceRows exposes admin badge and PEGI display for non-admin devices', () => {
+  const devices = [
+    { id: 'admin', name: 'Admin phone', kind: 'phone' as const, isAdmin: true, maxPegi: null },
+    {
+      id: 'kid',
+      name: 'Kid phone',
+      kind: 'phone' as const,
+      isAdmin: false,
+      maxPegi: 16,
+    },
+  ] as DeviceDto[]
+  const rows = pairedDeviceRows(devices, 'admin', true)
+  expect(rows.find((row) => row.id === 'admin')).toMatchObject({
+    adminStatusLabel: 'Admin',
+    pegiLimitVisible: false,
+  })
+  expect(rows.find((row) => row.id === 'kid')).toMatchObject({
+    adminStatusLabel: 'Not admin',
+    pegiLimitVisible: true,
+    pegiLimitLabel: 'PEGI 16',
+    pegiLimitEditable: true,
+  })
+})
+
+test('pairedDeviceRows makes PEGI read-only when viewer is not admin', () => {
+  const devices = [
+    { id: 'kid', name: 'Kid', kind: 'phone' as const, isAdmin: false, maxPegi: 12 },
+  ] as DeviceDto[]
+  const rows = pairedDeviceRows(devices, 'kid', false)
+  expect(rows[0]?.pegiLimitEditable).toBe(false)
+})

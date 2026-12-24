@@ -7,6 +7,7 @@ import type {
   MovieDto,
   PlixClient,
 } from '../api/types'
+import { plixClientGreekFreeTvMocks } from '../api/plixClientTestExtras'
 import { usePlayerChromeStore } from '../stores/playerChromeStore'
 import { LibraryView } from './LibraryView'
 
@@ -31,6 +32,7 @@ function baseClient(overrides: Partial<PlixClient> = {}): PlixClient {
         name: 'Films',
         kind: 'movies',
         path: 'C:\\Media\\Movies',
+        hidden: false,
       },
     ]),
     createLibrary: vi.fn(),
@@ -43,6 +45,7 @@ function baseClient(overrides: Partial<PlixClient> = {}): PlixClient {
       }
       return movieDetailFromListItem(movie)
     }),
+    listMovieVersions: vi.fn().mockResolvedValue([]),
     listShows: vi.fn(),
     getShow: vi.fn(),
     listShowEpisodes: vi.fn(),
@@ -57,6 +60,8 @@ function baseClient(overrides: Partial<PlixClient> = {}): PlixClient {
     startPairing: vi.fn(),
     checkHealth: vi.fn(),
     listDevices: vi.fn().mockResolvedValue([]),
+    patchDeviceAdmin: vi.fn(),
+    patchDeviceParentalLimit: vi.fn(),
     deleteDevice: vi.fn(),
     getServerInfo: vi.fn(),
     getMovieWatchProviders: vi
@@ -65,6 +70,10 @@ function baseClient(overrides: Partial<PlixClient> = {}): PlixClient {
     getShowWatchProviders: vi
       .fn()
       .mockResolvedValue({ region: 'GR', providers: [] }),
+    patchLibrary: vi.fn(),
+    updateGreekFreeTvLibrary: vi.fn(),
+    deleteLibrary: vi.fn(),
+    ...plixClientGreekFreeTvMocks(),
     ...overrides,
   }
 }

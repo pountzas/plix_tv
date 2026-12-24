@@ -18,7 +18,7 @@ use crate::tmdb::{
 use crate::AppState;
 
 /// How long cached watch-provider rows are reused before a client request refetches TMDB.
-pub const DEFAULT_WATCH_PROVIDER_CACHE_TTL: Duration = Duration::from_secs(24 * 60 * 60);
+pub const DEFAULT_WATCH_PROVIDER_CACHE_TTL: Duration = Duration::from_hours(24);
 
 pub const DEFAULT_WATCH_REGION: &str = "GR";
 
@@ -52,7 +52,7 @@ pub fn parse_watch_region_query(region: Option<&str>) -> Result<String, WatchPro
         None => Ok(DEFAULT_WATCH_REGION.to_string()),
         Some(value) => {
             let chars: Vec<char> = value.chars().collect();
-            if chars.len() != 2 || !chars.iter().all(|ch| ch.is_ascii_alphabetic()) {
+            if chars.len() != 2 || !chars.iter().all(char::is_ascii_alphabetic) {
                 return Err(WatchProvidersError::BadRequest);
             }
             Ok(value.to_uppercase())
@@ -132,20 +132,17 @@ async fn load_or_refresh(
             return Ok(record_to_dto(state, row));
         }
     }
-    match fetch_from_tmdb(state, kind, tmdb_id, &region).await {
-        Some(payload) => {
-            let record = persist_payload(state, catalog_id, kind, &region, payload)
-                .await
-                .map_err(|_| WatchProvidersError::Internal)?;
-            Ok(record_to_dto(state, record))
+    if let Some(payload) = fetch_from_tmdb(state, kind, tmdb_id, &region).await {
+        let record = persist_payload(state, catalog_id, kind, &region, payload)
+            .await
+            .map_err(|_| WatchProvidersError::Internal)?;
+        Ok(record_to_dto(state, record))
+    } else {
+        if let Some(mut stale) = cached {
+            hydrate_logos(state, &mut stale).await;
+            return Ok(record_to_dto(state, stale));
         }
-        None => {
-            if let Some(mut stale) = cached {
-                hydrate_logos(state, &mut stale).await;
-                return Ok(record_to_dto(state, stale));
-            }
-            Err(WatchProvidersError::Internal)
-        }
+        Err(WatchProvidersError::Internal)
     }
 }
 
@@ -165,7 +162,7 @@ fn is_stale(fetched_at: &str, ttl: Duration) -> bool {
     };
     let parsed = parsed.assume_utc();
     let age = OffsetDateTime::now_utc() - parsed;
-    age.whole_seconds() >= ttl.as_secs() as i64
+    age.whole_seconds() >= i64::try_from(ttl.as_secs()).unwrap_or(i64::MAX)
 }
 
 async fn fetch_from_tmdb(

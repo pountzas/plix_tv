@@ -38,3 +38,10 @@ test('unknown reason shows generic title and includes the reason code', () => {
   expect(view.title).toMatch(/can't play/i)
   expect(view.body).toContain('missing_url')
 })
+
+test('device parental block shows short not-available copy', () => {
+  const view = describePlaybackError('device_parental_blocked')
+  expect(view.kind).toBe('parental_blocked')
+  expect(view.title).toMatch(/not available on this device/i)
+  expect(view.body.length).toBeGreaterThan(10)
+})

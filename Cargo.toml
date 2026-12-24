@@ -12,5 +12,28 @@ exclude = [
 [workspace.package]
 version = "0.4.0"
 edition = "2021"
+license = "MIT"
 
 [workspace.dependencies]
+
+# BEGIN pountzas-shared-rust-lints
+# Copied from pountzas/my-eslint-config rust/lints.Cargo.toml. App-specific
+# [lints] keys go outside this block.
+
+[workspace.lints.rust]
+# Leave `unsafe_code` at the default. These apps use Windows FFI and a few other
+# unsafe blocks. Do not `forbid` or `deny` it from the template.
+
+[workspace.lints.clippy]
+all = { level = "deny", priority = -1 }
+pedantic = { level = "deny", priority = -1 }
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+print_stdout = "deny"
+print_stderr = "deny"
+dbg_macro = "deny"
+todo = "deny"
+unimplemented = "deny"
+
+# END pountzas-shared-rust-lints

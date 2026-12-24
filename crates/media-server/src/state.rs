@@ -7,7 +7,9 @@ use media_core::{probe_result_from_ffprobe_json, HwAccel, PairingPin, Probe, Pro
 use sqlx::SqlitePool;
 
 use crate::artwork::ArtworkSource;
+use crate::greek_free_tv::default_greek_free_tv_provider;
 use crate::hub::DeviceHub;
+use crate::media_ticket::MediaTicketStore;
 use crate::pairing_guard::{new_shared_pairing_guard, SharedPairingGuard};
 use crate::poster_cache::PosterCache;
 use crate::scan_registry::LibraryScanRegistry;
@@ -17,9 +19,12 @@ use crate::transcode::{CommandFfmpeg, Ffmpeg, FfmpegSession};
 use crate::watch_providers::DEFAULT_WATCH_PROVIDER_CACHE_TTL;
 use crate::ServerConfig;
 
+type GreekFreeTvProviderHandle =
+    std::sync::Arc<dyn crate::greek_free_tv::GreekFreeTvProvider + Send + Sync>;
+
 /// How long a playback session and its HLS job may sit with no playback
 /// command and no playlist or segment read before they are stopped and removed.
-pub const SESSION_IDLE_TIMEOUT: Duration = Duration::from_secs(30 * 60);
+pub const SESSION_IDLE_TIMEOUT: Duration = Duration::from_mins(30);
 
 #[derive(Clone)]
 pub struct PlaybackSession {
@@ -36,6 +41,7 @@ pub type SessionPositions = Arc<Mutex<HashMap<String, u64>>>;
 pub struct HlsJob {
     pub out_dir: PathBuf,
     pub ffmpeg_session: FfmpegSession,
+    pub media_id: String,
     pub last_activity: Instant,
 }
 
@@ -50,6 +56,9 @@ pub struct AppState {
     pub pairing_pin: Arc<Mutex<Option<PairingPin>>>,
     pub pairing_guard: SharedPairingGuard,
     pub hub: DeviceHub,
+    pub media_tickets: MediaTicketStore,
+    /// Upper bound on long-poll wait for `GET .../events/poll`.
+    pub event_poll_wait_max: Duration,
     pub sessions: SessionTargets,
     pub session_positions: SessionPositions,
     pub probe: Arc<dyn Probe + Send + Sync>,
@@ -70,9 +79,11 @@ pub struct AppState {
     pub device_last_seen_throttle: Arc<Mutex<HashMap<String, u64>>>,
     pub library_scans: LibraryScanRegistry,
     pub watch_provider_cache_ttl: Duration,
+    pub greek_free_tv_provider: GreekFreeTvProviderHandle,
 }
 
 impl AppState {
+    #[must_use]
     pub fn new(pool: SqlitePool) -> Self {
         let tmdb = Arc::new(TmdbClient::from_key(None));
         Self {
@@ -82,6 +93,8 @@ impl AppState {
             pairing_pin: Arc::new(Mutex::new(None)),
             pairing_guard: new_shared_pairing_guard(),
             hub: DeviceHub::new(),
+            media_tickets: MediaTicketStore::new(),
+            event_poll_wait_max: Duration::from_secs(3),
             sessions: Arc::new(Mutex::new(HashMap::new())),
             session_positions: Arc::new(Mutex::new(HashMap::new())),
             probe: Arc::new(DefaultFileProbe::production()),
@@ -98,9 +111,11 @@ impl AppState {
             device_last_seen_throttle: Arc::new(Mutex::new(HashMap::new())),
             library_scans: LibraryScanRegistry::default(),
             watch_provider_cache_ttl: DEFAULT_WATCH_PROVIDER_CACHE_TTL,
+            greek_free_tv_provider: default_greek_free_tv_provider(),
         }
     }
 
+    #[must_use]
     pub fn from_config(pool: SqlitePool, cfg: &ServerConfig) -> Self {
         Self::from_config_with_tls(pool, cfg, None)
     }
@@ -118,6 +133,8 @@ impl AppState {
             pairing_pin: Arc::new(Mutex::new(None)),
             pairing_guard: new_shared_pairing_guard(),
             hub: DeviceHub::new(),
+            media_tickets: MediaTicketStore::new(),
+            event_poll_wait_max: Duration::from_secs(3),
             sessions: Arc::new(Mutex::new(HashMap::new())),
             session_positions: Arc::new(Mutex::new(HashMap::new())),
             probe: Arc::new(DefaultFileProbe::production()),
@@ -139,12 +156,12 @@ impl AppState {
             updates_dir: cfg.updates_dir.clone().unwrap_or_else(|| {
                 cfg.db_path
                     .as_deref()
-                    .map(crate::config::updates_dir_for)
-                    .unwrap_or_else(|| PathBuf::from("updates"))
+                    .map_or_else(|| PathBuf::from("updates"), crate::config::updates_dir_for)
             }),
             device_last_seen_throttle: Arc::new(Mutex::new(HashMap::new())),
             library_scans: LibraryScanRegistry::default(),
             watch_provider_cache_ttl: DEFAULT_WATCH_PROVIDER_CACHE_TTL,
+            greek_free_tv_provider: default_greek_free_tv_provider(),
         }
     }
 

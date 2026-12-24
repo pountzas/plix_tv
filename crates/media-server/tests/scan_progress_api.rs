@@ -1,4 +1,16 @@
-#![allow(clippy::await_holding_lock)]
+#![allow(
+    clippy::expect_used,
+    clippy::unwrap_used,
+    clippy::panic,
+    clippy::too_many_lines,
+    clippy::items_after_statements,
+    clippy::unreadable_literal,
+    clippy::cast_possible_truncation,
+    clippy::cast_possible_wrap,
+    clippy::cast_precision_loss,
+    clippy::used_underscore_binding
+)] // Integration tests assert HTTP/DB behavior with expect/unwrap and long fixtures.
+#![allow(clippy::await_holding_lock)] // Test coordinates scan state under a mutex while awaiting HTTP responses.
 
 use std::path::Path;
 use std::path::PathBuf;
@@ -71,6 +83,7 @@ async fn seed_movies_library(state: &AppState, library_id: &str) -> String {
             name: "Movies".to_string(),
             kind: LibraryKind::Movies,
             path: movies_fixture_path().to_string_lossy().into_owned(),
+            hidden: false,
         },
     )
     .await
@@ -259,6 +272,7 @@ async fn scan_releases_registry_after_missing_library_path_returns_500() {
             name: "Missing".to_string(),
             kind: LibraryKind::Movies,
             path: "Z:\\definitely\\not\\a\\real\\library\\path".to_string(),
+            hidden: false,
         },
     )
     .await
@@ -314,6 +328,7 @@ async fn async_scan_failure_exposes_last_error_on_get() {
             name: "Missing async".to_string(),
             kind: LibraryKind::Movies,
             path: "Z:\\definitely\\not\\a\\real\\library\\path".to_string(),
+            hidden: false,
         },
     )
     .await

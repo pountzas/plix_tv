@@ -1,8 +1,10 @@
+#![allow(clippy::expect_used, clippy::unwrap_used, clippy::panic)] // Integration tests use expect/unwrap for fixtures and assertions.
+use media_core::stable_media_file_id;
 use media_core::{parse_music_file_name, DeviceKind, LibraryKind};
 use media_core::{AudioStream, ProbeResult, SubtitleStream, VideoStream};
 use media_db::{
-    delete_device, find_device_by_token_hash, get_album, get_artist_by_name, get_episode,
-    get_media_info, get_movie, get_progress, get_season, get_show, get_track_by_title,
+    delete_device, effective_duration_ms, find_device_by_token_hash, get_album, get_artist_by_name,
+    get_episode, get_media_info, get_movie, get_progress, get_season, get_show, get_track_by_title,
     insert_device, insert_library, list_albums, list_artists, list_continue_watching, list_devices,
     list_libraries, list_tracks, put_progress, replace_streams_for_file, scan_music_library,
     set_movie_tmdb_id_if_null, set_show_tmdb_id_if_null, upsert_media_file, upsert_movie,
@@ -38,6 +40,7 @@ async fn replace_streams_for_file_persists_duration_and_track_rows() {
         name: "Movies".to_string(),
         kind: LibraryKind::Movies,
         path: "/media/movies".to_string(),
+        hidden: false,
     };
     insert_library(&pool, &library)
         .await
@@ -51,6 +54,7 @@ async fn replace_streams_for_file_persists_duration_and_track_rows() {
             title: "Heat".to_string(),
             year: Some(1995),
             tmdb_id: None,
+            pegi_age: None,
         },
     )
     .await
@@ -63,6 +67,7 @@ async fn replace_streams_for_file_persists_duration_and_track_rows() {
             path: "/media/movies/Heat (1995).mkv".to_string(),
             movie_id: Some(movie_id.clone()),
             episode_id: None,
+            edition: None,
         },
     )
     .await
@@ -116,6 +121,7 @@ async fn replace_streams_for_file_replaces_rows_on_rescan() {
         name: "Movies".to_string(),
         kind: LibraryKind::Movies,
         path: "/media/movies".to_string(),
+        hidden: false,
     };
     insert_library(&pool, &library)
         .await
@@ -129,6 +135,7 @@ async fn replace_streams_for_file_replaces_rows_on_rescan() {
             title: "Heat".to_string(),
             year: Some(1995),
             tmdb_id: None,
+            pegi_age: None,
         },
     )
     .await
@@ -141,6 +148,7 @@ async fn replace_streams_for_file_replaces_rows_on_rescan() {
             path: "/media/movies/Heat (1995).mkv".to_string(),
             movie_id: Some(movie_id.clone()),
             episode_id: None,
+            edition: None,
         },
     )
     .await
@@ -212,6 +220,7 @@ async fn insert_then_list_libraries() {
         name: "Films".to_string(),
         kind: LibraryKind::Movies,
         path: "/media/movies".to_string(),
+        hidden: false,
     };
 
     insert_library(&pool, &rec).await.expect("insert");
@@ -228,6 +237,7 @@ async fn upsert_then_get_movie_heat() {
         name: "Movies".to_string(),
         kind: LibraryKind::Movies,
         path: "/media/movies".to_string(),
+        hidden: false,
     };
     insert_library(&pool, &library)
         .await
@@ -239,6 +249,7 @@ async fn upsert_then_get_movie_heat() {
         title: "Heat".to_string(),
         year: Some(1995),
         tmdb_id: None,
+        pegi_age: None,
     };
     upsert_movie(&pool, &movie).await.expect("upsert movie");
 
@@ -254,6 +265,7 @@ async fn movie_and_show_tmdb_id_round_trip_and_stays_null_until_set() {
         name: "Movies".to_string(),
         kind: LibraryKind::Movies,
         path: "/media/movies".to_string(),
+        hidden: false,
     };
     insert_library(&pool, &library)
         .await
@@ -265,6 +277,7 @@ async fn movie_and_show_tmdb_id_round_trip_and_stays_null_until_set() {
         title: "Heat".to_string(),
         year: Some(1995),
         tmdb_id: Some(949),
+        pegi_age: None,
     };
     upsert_movie(&pool, &movie).await.expect("upsert movie");
     assert_eq!(
@@ -287,6 +300,7 @@ async fn movie_and_show_tmdb_id_round_trip_and_stays_null_until_set() {
             title: "Heat (director's cut)".to_string(),
             year: Some(1995),
             tmdb_id: Some(999),
+            pegi_age: None,
         },
     )
     .await
@@ -303,6 +317,7 @@ async fn movie_and_show_tmdb_id_round_trip_and_stays_null_until_set() {
         name: "TV".to_string(),
         kind: LibraryKind::Tv,
         path: "/media/shows".to_string(),
+        hidden: false,
     };
     insert_library(&pool, &tv_library)
         .await
@@ -312,6 +327,7 @@ async fn movie_and_show_tmdb_id_round_trip_and_stays_null_until_set() {
         library_id: tv_library.id.clone(),
         title: "The Bear".to_string(),
         tmdb_id: Some(136_315),
+        pegi_age: None,
     };
     let season = SeasonRecord {
         id: "season-tmdb-1".to_string(),
@@ -341,6 +357,7 @@ async fn upsert_show_tree_lands_show_season_episode() {
         name: "TV".to_string(),
         kind: LibraryKind::Tv,
         path: "/media/shows".to_string(),
+        hidden: false,
     };
     insert_library(&pool, &library)
         .await
@@ -351,6 +368,7 @@ async fn upsert_show_tree_lands_show_season_episode() {
         library_id: library.id.clone(),
         title: "The Bear".to_string(),
         tmdb_id: None,
+        pegi_age: None,
     };
     let season = SeasonRecord {
         id: "season-bear-2".to_string(),
@@ -394,6 +412,7 @@ async fn upsert_show_tree_rolls_back_when_episode_insert_fails() {
         name: "TV".to_string(),
         kind: LibraryKind::Tv,
         path: "/media/shows".to_string(),
+        hidden: false,
     };
     insert_library(&pool, &library)
         .await
@@ -404,6 +423,7 @@ async fn upsert_show_tree_rolls_back_when_episode_insert_fails() {
         library_id: library.id.clone(),
         title: "Rollback Test".to_string(),
         tmdb_id: None,
+        pegi_age: None,
     };
     let season = SeasonRecord {
         id: "season-rollback-1".to_string(),
@@ -420,7 +440,7 @@ async fn upsert_show_tree_rolls_back_when_episode_insert_fails() {
     let err = upsert_show_tree(&pool, &show, &season, &episode)
         .await
         .expect_err("episode FK must fail");
-    assert!(!err.to_string().is_empty());
+    assert_ne!(err.to_string().len(), 0);
 
     assert_eq!(
         get_show(&pool, &show.id).await.expect("get show"),
@@ -437,6 +457,7 @@ async fn continue_watching_lists_older_in_progress_behind_many_watched() {
         name: "Movies".to_string(),
         kind: LibraryKind::Movies,
         path: "/media/movies".to_string(),
+        hidden: false,
     };
     insert_library(&pool, &library)
         .await
@@ -451,6 +472,7 @@ async fn continue_watching_lists_older_in_progress_behind_many_watched() {
             title: "Resume Me".to_string(),
             year: None,
             tmdb_id: None,
+            pegi_age: None,
         },
     )
     .await
@@ -463,6 +485,7 @@ async fn continue_watching_lists_older_in_progress_behind_many_watched() {
             path: "/media/resume.mkv".to_string(),
             movie_id: Some(in_progress_id.clone()),
             episode_id: None,
+            edition: None,
         },
     )
     .await
@@ -481,6 +504,7 @@ async fn continue_watching_lists_older_in_progress_behind_many_watched() {
                 title: format!("Watched {index}"),
                 year: None,
                 tmdb_id: None,
+                pegi_age: None,
             },
         )
         .await
@@ -493,6 +517,7 @@ async fn continue_watching_lists_older_in_progress_behind_many_watched() {
                 path: format!("/media/{index}.mkv"),
                 movie_id: Some(movie_id.clone()),
                 episode_id: None,
+                edition: None,
             },
         )
         .await
@@ -503,11 +528,84 @@ async fn continue_watching_lists_older_in_progress_behind_many_watched() {
         tokio::time::sleep(std::time::Duration::from_millis(2)).await;
     }
 
-    let items = list_continue_watching(&pool, 3)
+    let items = list_continue_watching(&pool, 3, None)
         .await
         .expect("list continue watching");
     assert_eq!(items.len(), 1);
     assert_eq!(items[0].media_id, in_progress_id);
+}
+
+#[tokio::test]
+async fn effective_duration_resolves_stable_file_id() {
+    let pool = temp_pool().await;
+    let library = LibraryRecord {
+        id: "lib-dur".to_string(),
+        name: "Movies".to_string(),
+        kind: LibraryKind::Movies,
+        path: "/media/movies".to_string(),
+        hidden: false,
+    };
+    insert_library(&pool, &library)
+        .await
+        .expect("insert library");
+    let movie_id = "movie-duration".to_string();
+    upsert_movie(
+        &pool,
+        &MovieRecord {
+            id: movie_id.clone(),
+            library_id: library.id.clone(),
+            title: "Duration".to_string(),
+            year: None,
+            tmdb_id: None,
+            pegi_age: None,
+        },
+    )
+    .await
+    .expect("movie");
+    let path = "/media/movies/Duration.mkv".to_string();
+    let file_id = stable_media_file_id(&library.id, &path);
+    upsert_media_file(
+        &pool,
+        &MediaFileRecord {
+            id: file_id.clone(),
+            library_id: library.id.clone(),
+            path,
+            movie_id: Some(movie_id.clone()),
+            episode_id: None,
+            edition: None,
+        },
+    )
+    .await
+    .expect("file");
+    sqlx::query("UPDATE media_files SET duration_ms = ? WHERE id = ?")
+        .bind(7_200_000_i64)
+        .bind(&file_id)
+        .execute(&pool)
+        .await
+        .expect("duration");
+
+    let from_file = effective_duration_ms(&pool, &file_id, None)
+        .await
+        .expect("duration for file id");
+    assert_eq!(from_file, Some(7_200_000));
+
+    let from_title = effective_duration_ms(&pool, &movie_id, None)
+        .await
+        .expect("duration for title id");
+    assert_eq!(from_title, Some(7_200_000));
+
+    put_progress(&pool, &file_id, 1_000, None)
+        .await
+        .expect("progress");
+    let items = list_continue_watching(&pool, 10, None)
+        .await
+        .expect("continue watching");
+    assert!(
+        items
+            .iter()
+            .any(|row| row.media_id == file_id && row.duration_ms == Some(7_200_000)),
+        "continue watching should pick up file duration for stable file id"
+    );
 }
 
 #[tokio::test]
@@ -532,6 +630,8 @@ async fn insert_and_find_device_by_token_hash() {
         token_hash: "abc".to_string(),
         capabilities_json: None,
         last_seen_at: None,
+        is_admin: false,
+        max_pegi: None,
     };
 
     insert_device(&pool, &rec).await.expect("insert device");
@@ -552,6 +652,8 @@ async fn list_and_delete_devices() {
         token_hash: "hash-phone".to_string(),
         capabilities_json: None,
         last_seen_at: None,
+        is_admin: false,
+        max_pegi: None,
     };
     let tv = DeviceRecord {
         id: "dev-tv".to_string(),
@@ -560,6 +662,8 @@ async fn list_and_delete_devices() {
         token_hash: "hash-tv".to_string(),
         capabilities_json: None,
         last_seen_at: None,
+        is_admin: false,
+        max_pegi: None,
     };
 
     insert_device(&pool, &phone).await.expect("insert phone");
@@ -587,6 +691,7 @@ async fn music_scan_upserts_radiohead_airbag() {
         name: "Music".to_string(),
         kind: LibraryKind::Music,
         path: dir.path().display().to_string(),
+        hidden: false,
     };
     insert_library(&pool, &library)
         .await
@@ -636,6 +741,7 @@ async fn music_scan_reads_nested_folders_and_skips_other_files() {
         name: "Music".to_string(),
         kind: LibraryKind::Music,
         path: dir.path().display().to_string(),
+        hidden: false,
     };
     insert_library(&pool, &library)
         .await
@@ -663,6 +769,7 @@ async fn music_scan_ignores_artist_folder_as_album() {
         name: "Music".to_string(),
         kind: LibraryKind::Music,
         path: dir.path().display().to_string(),
+        hidden: false,
     };
     insert_library(&pool, &library)
         .await
@@ -711,6 +818,7 @@ async fn music_scan_fills_album_and_keeps_unnumbered_tracks() {
         name: "Music".to_string(),
         kind: LibraryKind::Music,
         path: dir.path().display().to_string(),
+        hidden: false,
     };
     insert_library(&pool, &library)
         .await
@@ -778,6 +886,7 @@ async fn list_music_returns_radiohead_airbag() {
             name: "Music".to_string(),
             kind: LibraryKind::Music,
             path: "/music".to_string(),
+            hidden: false,
         },
     )
     .await

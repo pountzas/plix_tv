@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { LibraryDto, PlixClient } from './api/types'
 import { App } from './App'
 import { useAppViewStore } from './stores/appViewStore'
+import { useWatchOnPreferencesStore } from './stores/watchOnPreferencesStore'
 import { usePlayerChromeStore } from './stores/playerChromeStore'
 
 function renderApp(
@@ -33,6 +34,7 @@ function createFakeClient(overrides: Partial<PlixClient> = {}): PlixClient {
     createLibrary: vi.fn(),
     listMovies: vi.fn().mockResolvedValue([]),
     getMovie: vi.fn(),
+    listMovieVersions: vi.fn().mockResolvedValue([]),
     listShows: vi.fn().mockResolvedValue([]),
     getShow: vi.fn(),
     listShowEpisodes: vi.fn(),
@@ -47,6 +49,8 @@ function createFakeClient(overrides: Partial<PlixClient> = {}): PlixClient {
     startPairing: vi.fn(),
     checkHealth: vi.fn().mockResolvedValue(true),
     listDevices: vi.fn().mockResolvedValue([]),
+    patchDeviceAdmin: vi.fn(),
+    patchDeviceParentalLimit: vi.fn(),
     deleteDevice: vi.fn(),
     getServerInfo: vi.fn().mockResolvedValue({
       name: 'NIKOS-PC',
@@ -59,6 +63,11 @@ function createFakeClient(overrides: Partial<PlixClient> = {}): PlixClient {
     getShowWatchProviders: vi
       .fn()
       .mockResolvedValue({ region: 'GR', providers: [] }),
+    patchLibrary: vi.fn(),
+    updateGreekFreeTvLibrary: vi.fn(),
+    deleteLibrary: vi.fn(),
+    listGreekFreeTvChannels: vi.fn().mockResolvedValue([]),
+    putOfficialPageProgress: vi.fn(),
     ...overrides,
   }
 }
@@ -70,12 +79,39 @@ async function openSidebarView(name: RegExp | string) {
 describe('browse and play UI', () => {
   afterEach(() => {
     useAppViewStore.setState({ view: 'movies' })
+    useWatchOnPreferencesStore.setState({
+      prefs: {
+        region: 'GR',
+        subscribedProviderIds: new Set<number>(),
+        showAllServices: false,
+      },
+    })
     usePlayerChromeStore.setState({
       streamUrl: null,
       playbackStartMs: null,
       playbackContext: null,
     })
     vi.restoreAllMocks()
+  })
+
+  it('does not mount Greek free TV when watch region is not GR', async () => {
+    useWatchOnPreferencesStore.getState().setRegion('DE')
+    useAppViewStore.setState({ view: 'greek-free-tv' })
+    const client = createFakeClient({
+      listGreekFreeTvChannels: vi.fn().mockResolvedValue([
+        {
+          id: 'gftv:demo',
+          libraryId: 'lib-gftv',
+          channelId: 'ertflix',
+          title: 'Should not render',
+          officialPageUrl: 'https://www.ertflix.gr/en/vod/x',
+          watched: false,
+        },
+      ]),
+    })
+    renderApp(client)
+    await screen.findByRole('button', { name: /Movies/i })
+    expect(screen.queryByText('Should not render')).toBeNull()
   })
 
   it('lists movies', async () => {
@@ -105,6 +141,7 @@ describe('browse and play UI', () => {
           name: input.name,
           kind: input.kind,
           path: input.path,
+          hidden: false,
         }
         libraries.push(library)
         return library
@@ -136,6 +173,7 @@ describe('browse and play UI', () => {
       name: 'Songs',
       kind: 'music',
       path: '/music',
+      hidden: false,
     })
     const client = createFakeClient({
       listLibraries: vi.fn().mockResolvedValue([]),
@@ -287,6 +325,7 @@ describe('browse and play UI', () => {
           name: 'Films',
           kind: 'movies',
           path: '/movies',
+          hidden: false,
         },
       ]),
       scanLibrary,
@@ -313,6 +352,7 @@ describe('browse and play UI', () => {
           name: 'Films',
           kind: 'movies',
           path: 'C:\\Media\\Movies',
+          hidden: false,
         },
       ]),
       listMovies: vi.fn().mockResolvedValue([
@@ -796,6 +836,15 @@ describe('browse and play UI', () => {
 
   it('opens the TV Shows browse grid from the sidebar', async () => {
     const client = createFakeClient({
+      listLibraries: vi.fn().mockResolvedValue([
+        {
+          id: 'lib-tv',
+          name: 'Series',
+          kind: 'tv',
+          path: '/tv',
+          hidden: false,
+        },
+      ]),
       listShows: vi.fn().mockResolvedValue([
         {
           id: 'show-bear',

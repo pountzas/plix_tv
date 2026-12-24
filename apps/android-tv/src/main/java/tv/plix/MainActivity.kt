@@ -10,6 +10,8 @@ import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -22,6 +24,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.platform.LocalContext
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
@@ -34,6 +37,7 @@ import kotlinx.coroutines.launch
 import tv.plix.api.ContinueWatchingItemDto
 import tv.plix.api.EpisodeDto
 import tv.plix.api.MemoryItemDto
+import tv.plix.api.MediaVersionDto
 import tv.plix.api.MovieDetailDto
 import tv.plix.api.MovieDto
 import tv.plix.api.PlixApi
@@ -67,6 +71,8 @@ import tv.plix.playback.StateScreenAction
 import tv.plix.playback.describeLoadFailure
 import tv.plix.playback.describePlaybackFailure
 import tv.plix.playback.mapSession
+import tv.plix.playback.moviePlaybackMediaId
+import tv.plix.playback.pickDefaultMovieVersionId
 import tv.plix.player.Media3Player
 import tv.plix.player.MediaPlayer
 import tv.plix.player.RemotePlayerController
@@ -127,6 +133,28 @@ import tv.plix.watch.readWatchOnPreferences
 import tv.plix.watch.splitWatchProvidersForDisplay
 import tv.plix.watch.watchHandoffActionForProvider
 import tv.plix.watch.watchTitleSearchHint
+import tv.plix.api.GreekFreeTvChannelDto
+import tv.plix.api.GreekFreeTvPlayerSelectorConfigDto
+import tv.plix.api.ProgressWriteDto
+import tv.plix.greekfree.GreekFreeTvPlaybackPath
+import tv.plix.greekfree.GreekFreeTvShowGroup
+import tv.plix.greekfree.greekChannelDisplayName
+import tv.plix.greekfree.greekFreeTvLibraryVisible
+import tv.plix.greekfree.handoffPackageForChannel
+import tv.plix.greekfree.officialPagePlaySelectorForChannel
+import tv.plix.greekfree.resolveGreekFreeTvPlaybackPath
+import tv.plix.greekfree.resolveLibraryPlaybackPath
+import tv.plix.greekfree.resumeGreekFreeTvEpisodeId
+import tv.plix.greekfree.splitContinueWatching
+import tv.plix.ui.GreekFreeTvBrowserFallbackScreen
+import tv.plix.ui.GreekFreeTvHandoffScreen
+import tv.plix.ui.GreekFreeTvHomeScreen
+import tv.plix.ui.GreekFreeTvShowScreen
+import tv.plix.ui.MarkWatchedPromptDialog
+import tv.plix.ui.OfficialPageWebViewScreen
+import tv.plix.ui.openOfficialPageInBrowser
+import tv.plix.watch.WatchHandoffAction
+import tv.plix.R
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -178,6 +206,23 @@ private sealed interface AppRoute {
         val itemId: String,
         val title: String,
     ) : AppRoute
+
+    data class GreekFreeTvShow(
+        val group: GreekFreeTvShowGroup,
+    ) : AppRoute
+
+    data class OfficialPagePlayer(
+        val episode: GreekFreeTvChannelDto,
+        val playSelector: String,
+    ) : AppRoute
+
+    data class GreekFreeTvBrowserFallback(
+        val episode: GreekFreeTvChannelDto,
+    ) : AppRoute
+
+    data class GreekFreeTvHandoff(
+        val episode: GreekFreeTvChannelDto,
+    ) : AppRoute
 }
 
 @Composable
@@ -206,10 +251,21 @@ fun PlixTvApp(
     var movies by remember { mutableStateOf<List<MovieDto>>(emptyList()) }
     var shows by remember { mutableStateOf<List<ShowDto>>(emptyList()) }
     var continueWatching by remember { mutableStateOf<List<ContinueWatchingItemDto>>(emptyList()) }
+    var greekContinueWatching by remember { mutableStateOf<List<ContinueWatchingItemDto>>(emptyList()) }
+    var greekCatalog by remember { mutableStateOf<List<GreekFreeTvChannelDto>>(emptyList()) }
+    var greekTitleIds by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var greekSelectorConfig by remember {
+        mutableStateOf<GreekFreeTvPlayerSelectorConfigDto?>(null)
+    }
+    var greekLoadKey by remember { mutableIntStateOf(0) }
+    var greekMarkWatchedFailed by remember { mutableStateOf(false) }
+    var pendingMarkWatched by remember { mutableStateOf<GreekFreeTvChannelDto?>(null) }
     var memories by remember { mutableStateOf<List<MemoryItemDto>>(emptyList()) }
     var episodeList by remember { mutableStateOf<List<EpisodeDto>>(emptyList()) }
     var showDetail by remember { mutableStateOf<ShowDetailDto?>(null) }
     var movieDetail by remember { mutableStateOf<MovieDetailDto?>(null) }
+    var movieVersions by remember { mutableStateOf<List<MediaVersionDto>>(emptyList()) }
+    var movieSelectedVersionId by remember { mutableStateOf<String?>(null) }
     var episodesLoading by remember { mutableStateOf(false) }
     var movieDetailLoading by remember { mutableStateOf(false) }
     var homeLoadKey by remember { mutableIntStateOf(0) }
@@ -463,7 +519,12 @@ fun PlixTvApp(
                 selection.reset()
                 route = AppRoute.Pairing
             }
-            LaunchedEffect(clients.baseUrl, homeLoadKey) {
+            LaunchedEffect(watchPrefs.region) {
+                if (!greekFreeTvLibraryVisible(watchPrefs.region) && homeTab == HomeTab.GreekFreeTv) {
+                    homeTab = HomeTab.Home
+                }
+            }
+            LaunchedEffect(clients.baseUrl, homeLoadKey, watchPrefs.region, greekLoadKey) {
                 val failures = mutableListOf<Throwable>()
                 try {
                     movies = api.listMovies()
@@ -481,12 +542,40 @@ fun PlixTvApp(
                     failures += e
                     shows = emptyList()
                 }
+                if (greekFreeTvLibraryVisible(watchPrefs.region)) {
+                    try {
+                        greekCatalog = api.listGreekFreeTvChannels(watchPrefs.region)
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (_: Exception) {
+                        greekCatalog = emptyList()
+                    }
+                    try {
+                        greekSelectorConfig = api.getGreekFreeTvPlayerSelectorConfig()
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (_: Exception) {
+                        greekSelectorConfig = null
+                    }
+                } else {
+                    greekCatalog = emptyList()
+                    greekSelectorConfig = null
+                }
+                greekTitleIds = greekCatalog.map { row -> row.id }.toSet()
                 try {
-                    continueWatching = api.listContinueWatching()
+                    val split =
+                        splitContinueWatching(
+                            api.listContinueWatching(),
+                            greekTitleIds,
+                            greekFreeTvLibraryVisible(watchPrefs.region),
+                        )
+                    continueWatching = split.local
+                    greekContinueWatching = split.greekOfficial
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (_: Exception) {
                     continueWatching = emptyList()
+                    greekContinueWatching = emptyList()
                 }
                 try {
                     memories = api.listMemories()
@@ -592,8 +681,11 @@ fun PlixTvApp(
                     updateBanner?.let { bannerMessage ->
                         UpdateBanner(message = bannerMessage)
                     }
+                    val greekTabLabel = stringResource(R.string.greek_free_tv_tab)
                     HomeTopTabs(
                         selectedTab = homeTab,
+                        showGreekFreeTvTab = greekFreeTvLibraryVisible(watchPrefs.region),
+                        greekFreeTvTabLabel = greekTabLabel,
                         onSelect = { tab ->
                             homeTab = tab
                             if (tab == HomeTab.Settings) {
@@ -615,35 +707,51 @@ fun PlixTvApp(
                                 token = tokenStore.read()?.token.orEmpty(),
                                 certSha256 = tokenStore.read()?.certSha256,
                                 onResumeContinue = { item ->
-                                    playMedia(
-                                        scope = scope,
-                                        api = api,
-                                        baseUrl = clients.baseUrl,
-                                        mediaId = item.mediaId,
-                                        mediaKind = item.mediaKind,
-                                        title = continueWatchingResumeTitle(item),
-                                        startPositionMs = item.positionMs,
-                                        onPlayer = { url, sessionId, playbackMode, title, startPositionMs ->
-                                            failureScreen = null
-                                            route =
-                                                AppRoute.Player(
-                                                    url = url,
-                                                    sessionId = sessionId,
-                                                    startPositionMs = startPositionMs,
-                                                    title = title,
-                                                    playbackMode = playbackMode,
-                                                    episodeId =
-                                                        if (item.mediaKind == "episode") {
-                                                            item.mediaId
-                                                        } else {
-                                                            null
-                                                        },
-                                                )
-                                        },
-                                        onFailure = { failure -> failureScreen = failure },
-                                        returnTo = AppRoute.Home,
-                                        serverDisplayName = serverDisplayName,
-                                    )
+                                    if (item.progressMode == "opened" ||
+                                        resolveLibraryPlaybackPath(item.mediaId, greekTitleIds) !=
+                                        GreekFreeTvPlaybackPath.LibraryMedia3
+                                    ) {
+                                        greekCatalog.find { row -> row.id == item.mediaId }?.let { episode ->
+                                            playGreekFreeTvEpisode(
+                                                scope = scope,
+                                                api = api,
+                                                episode = episode,
+                                                selectorConfig = greekSelectorConfig,
+                                                watchRegion = watchPrefs.region,
+                                                onRoute = { next -> route = next },
+                                            )
+                                        }
+                                    } else {
+                                        playMedia(
+                                            scope = scope,
+                                            api = api,
+                                            baseUrl = clients.baseUrl,
+                                            mediaId = item.mediaId,
+                                            mediaKind = item.mediaKind,
+                                            title = continueWatchingResumeTitle(item),
+                                            startPositionMs = item.positionMs ?: 0L,
+                                            onPlayer = { url, sessionId, playbackMode, title, startPositionMs ->
+                                                failureScreen = null
+                                                route =
+                                                    AppRoute.Player(
+                                                        url = url,
+                                                        sessionId = sessionId,
+                                                        startPositionMs = startPositionMs,
+                                                        title = title,
+                                                        playbackMode = playbackMode,
+                                                        episodeId =
+                                                            if (item.mediaKind == "episode") {
+                                                                item.mediaId
+                                                            } else {
+                                                                null
+                                                            },
+                                                    )
+                                            },
+                                            onFailure = { failure -> failureScreen = failure },
+                                            returnTo = AppRoute.Home,
+                                            serverDisplayName = serverDisplayName,
+                                        )
+                                    }
                                 },
                                 onPlay = { movie ->
                                     movieDetail = null
@@ -660,6 +768,50 @@ fun PlixTvApp(
                                     route = AppRoute.Episodes(show)
                                 },
                             )
+                        HomeTab.GreekFreeTv -> {
+                            Column(modifier = Modifier.fillMaxSize()) {
+                            if (greekMarkWatchedFailed) {
+                                Text(
+                                    text = stringResource(R.string.greek_free_tv_mark_watched_failed),
+                                    color = MaterialTheme.colorScheme.error,
+                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                                )
+                            }
+                            GreekFreeTvHomeScreen(
+                                catalog = greekCatalog,
+                                continueWatching = greekContinueWatching,
+                                baseUrl = clients.baseUrl,
+                                token = tokenStore.read()?.token.orEmpty(),
+                                certSha256 = tokenStore.read()?.certSha256,
+                                onOpenShow = { group ->
+                                    route = AppRoute.GreekFreeTvShow(group)
+                                },
+                                onPlayEpisode = { episode ->
+                                    playGreekFreeTvEpisode(
+                                        scope = scope,
+                                        api = api,
+                                        episode = episode,
+                                        selectorConfig = greekSelectorConfig,
+                                        watchRegion = watchPrefs.region,
+                                        onRoute = { next -> route = next },
+                                    )
+                                },
+                                onMarkWatched = { episode ->
+                                    markGreekEpisodeWatched(
+                                        scope = scope,
+                                        api = api,
+                                        episode = episode,
+                                        onDone = {
+                                            greekMarkWatchedFailed = false
+                                            greekLoadKey++
+                                        },
+                                        onError = { greekMarkWatchedFailed = true },
+                                    )
+                                },
+                                modifier = Modifier.weight(1f).fillMaxWidth(),
+                            )
+                            }
+                        }
                         HomeTab.Memories ->
                             MemoriesBrowseScreen(
                                 items = memories,
@@ -824,8 +976,137 @@ fun PlixTvApp(
                             modifier = Modifier.fillMaxSize(),
                         )
                     }
+                    pendingMarkWatched?.let { episode ->
+                        MarkWatchedPromptDialog(
+                            onConfirm = {
+                                pendingMarkWatched = null
+                                markGreekEpisodeWatched(
+                                    scope = scope,
+                                    api = api,
+                                    episode = episode,
+                                    onDone = {
+                                        greekMarkWatchedFailed = false
+                                        greekLoadKey++
+                                    },
+                                    onError = { greekMarkWatchedFailed = true },
+                                )
+                            },
+                            onDismiss = { pendingMarkWatched = null },
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    }
                 }
             }
+        }
+
+        is AppRoute.GreekFreeTvShow -> {
+            val group = current.group
+            BackHandler { route = AppRoute.Home }
+            GreekFreeTvShowScreen(
+                group = group,
+                continueWatchingIds = greekContinueWatching.map { it.mediaId }.toSet(),
+                resumeEpisodeId =
+                    resumeGreekFreeTvEpisodeId(
+                        group,
+                        greekContinueWatching.map { it.mediaId },
+                    ),
+                baseUrl = clients.baseUrl,
+                token = tokenStore.read()?.token.orEmpty(),
+                certSha256 = tokenStore.read()?.certSha256,
+                onPlay = { episode ->
+                    playGreekFreeTvEpisode(
+                        scope = scope,
+                        api = api,
+                        episode = episode,
+                        selectorConfig = greekSelectorConfig,
+                        watchRegion = watchPrefs.region,
+                        onRoute = { next -> route = next },
+                    )
+                },
+                onMarkWatched = { episode ->
+                    markGreekEpisodeWatched(
+                        scope = scope,
+                        api = api,
+                        episode = episode,
+                        onDone = {
+                            greekMarkWatchedFailed = false
+                            greekLoadKey++
+                        },
+                        onError = { greekMarkWatchedFailed = true },
+                    )
+                },
+                onBack = { route = AppRoute.Home },
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+
+        is AppRoute.OfficialPagePlayer -> {
+            val episode = current.episode
+            OfficialPageWebViewScreen(
+                officialPageUrl = episode.officialPageUrl,
+                playSelector = current.playSelector,
+                onRequestClose = {
+                    pendingMarkWatched = episode
+                    route = AppRoute.Home
+                    homeTab = HomeTab.GreekFreeTv
+                },
+                onLoadFailed = {
+                    route = AppRoute.GreekFreeTvBrowserFallback(episode)
+                },
+                onAutoplayTimedOut = {
+                    route = AppRoute.GreekFreeTvBrowserFallback(episode)
+                },
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+
+        is AppRoute.GreekFreeTvBrowserFallback -> {
+            val episode = current.episode
+            BackHandler { route = AppRoute.Home }
+            GreekFreeTvBrowserFallbackScreen(
+                officialPageUrl = episode.officialPageUrl,
+                onOpenBrowser = {
+                    openOfficialPageInBrowser(context, episode.officialPageUrl)
+                },
+                onTryAgain = {
+                    route =
+                        AppRoute.OfficialPagePlayer(
+                            episode,
+                            officialPagePlaySelectorForChannel(
+                                episode.channelId,
+                                greekSelectorConfig,
+                            ),
+                        )
+                },
+                onBack = { route = AppRoute.Home },
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+
+        is AppRoute.GreekFreeTvHandoff -> {
+            val episode = current.episode
+            val packageName =
+                handoffPackageForChannel(episode.channelId, greekSelectorConfig)
+            BackHandler { route = AppRoute.Home }
+            GreekFreeTvHandoffScreen(
+                providerName = greekChannelDisplayName(episode.channelId),
+                packageName = packageName,
+                officialPageUrl = episode.officialPageUrl,
+                isAppInstalled = isTvPackageInstalled,
+                onLaunchApp = { pkg ->
+                    executeWatchHandoffAction(
+                        context,
+                        WatchHandoffAction.LaunchPackage(
+                            packageName = pkg,
+                            searchHint = null,
+                            providerName = greekChannelDisplayName(episode.channelId),
+                        ),
+                    )
+                },
+                onOpenBrowser = { url -> openOfficialPageInBrowser(context, url) },
+                onBack = { route = AppRoute.Home },
+                modifier = Modifier.fillMaxSize(),
+            )
         }
 
         is AppRoute.MovieDetail -> {
@@ -842,6 +1123,8 @@ fun PlixTvApp(
                 watchHandoffStatus = null
                 watchFocusHint = null
                 movieDetailLoading = true
+                movieVersions = emptyList()
+                movieSelectedVersionId = null
                 try {
                     movieDetail = api.getMovie(listing.id)
                     if (failureScreen?.returnTo == movieReturn) {
@@ -851,6 +1134,8 @@ fun PlixTvApp(
                     throw cancelled
                 } catch (e: Exception) {
                     movieDetail = null
+                    movieVersions = emptyList()
+                    movieSelectedVersionId = null
                     failureScreen =
                         FailureScreenState(
                             description = describeLoadFailure(e, serverDisplayName),
@@ -863,6 +1148,17 @@ fun PlixTvApp(
                 } finally {
                     movieDetailLoading = false
                 }
+                val versions =
+                    try {
+                        api.listMovieVersions(listing.id)
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (_: Exception) {
+                        emptyList()
+                    }
+                movieVersions = versions
+                val defaultVersionId = pickDefaultMovieVersionId(versions, TvCapabilities.detect())
+                movieSelectedVersionId = defaultVersionId
             }
             LaunchedEffect(listing.id, movieDetailLoadKey, watchPrefs.region) {
                 movieWatchProvidersLoading = true
@@ -882,6 +1178,10 @@ fun PlixTvApp(
                         movieWatchProviders?.providers.orEmpty(),
                         watchPrefs,
                     )
+                }
+            val movieDefaultVersionId =
+                remember(movieVersions) {
+                    pickDefaultMovieVersionId(movieVersions, TvCapabilities.detect())
                 }
             Box(modifier = Modifier.fillMaxSize()) {
                 if (detail != null) {
@@ -911,15 +1211,22 @@ fun PlixTvApp(
                                 )
                             watchHandoffStatus = executeWatchHandoffAction(context, action)
                         },
+                        versions = movieVersions,
+                        selectedVersionId = movieSelectedVersionId,
+                        defaultVersionId = movieDefaultVersionId,
+                        onVersionSelect = { version -> movieSelectedVersionId = version.id },
                         onResume = {
-                            playMedia(
+                            startMoviePlayback(
                                 scope = scope,
                                 api = api,
                                 baseUrl = clients.baseUrl,
-                                mediaId = detail.id,
-                                mediaKind = "movie",
-                                title = detail.title,
-                                startPositionMs = movieStartPositionMs(detail, fromStart = false),
+                                detail = detail,
+                                versions = movieVersions,
+                                selectedVersionId = movieSelectedVersionId,
+                                fromStart = false,
+                                movieReturn = movieReturn,
+                                serverDisplayName = serverDisplayName,
+                                onFailure = { failure -> failureScreen = failure },
                                 onPlayer = { url, sessionId, playbackMode, title, startPositionMs ->
                                     failureScreen = null
                                     route =
@@ -933,20 +1240,20 @@ fun PlixTvApp(
                                             episodeId = null,
                                         )
                                 },
-                                onFailure = { failure -> failureScreen = failure },
-                                returnTo = movieReturn,
-                                serverDisplayName = serverDisplayName,
                             )
                         },
                         onPlayFromStart = {
-                            playMedia(
+                            startMoviePlayback(
                                 scope = scope,
                                 api = api,
                                 baseUrl = clients.baseUrl,
-                                mediaId = detail.id,
-                                mediaKind = "movie",
-                                title = detail.title,
-                                startPositionMs = 0L,
+                                detail = detail,
+                                versions = movieVersions,
+                                selectedVersionId = movieSelectedVersionId,
+                                fromStart = true,
+                                movieReturn = movieReturn,
+                                serverDisplayName = serverDisplayName,
+                                onFailure = { failure -> failureScreen = failure },
                                 onPlayer = { url, sessionId, playbackMode, title, startPositionMs ->
                                     failureScreen = null
                                     route =
@@ -960,9 +1267,6 @@ fun PlixTvApp(
                                             episodeId = null,
                                         )
                                 },
-                                onFailure = { failure -> failureScreen = failure },
-                                returnTo = movieReturn,
-                                serverDisplayName = serverDisplayName,
                             )
                         },
                         modifier = Modifier.fillMaxSize(),
@@ -1351,6 +1655,124 @@ private fun playShowEpisode(
         returnTo = episodesReturn,
         serverDisplayName = serverDisplayName,
     )
+}
+
+private fun startMoviePlayback(
+    scope: CoroutineScope,
+    api: PlixApi,
+    baseUrl: String,
+    detail: MovieDetailDto,
+    versions: List<MediaVersionDto>,
+    selectedVersionId: String?,
+    fromStart: Boolean,
+    movieReturn: AppRoute,
+    serverDisplayName: String,
+    onPlayer: (
+        url: String,
+        sessionId: String?,
+        playbackMode: String,
+        title: String,
+        startPositionMs: Long,
+    ) -> Unit,
+    onFailure: (FailureScreenState) -> Unit,
+) {
+    val mediaId =
+        moviePlaybackMediaId(
+            catalogId = detail.id,
+            versions = versions,
+            selectedVersionId = selectedVersionId,
+            caps = TvCapabilities.detect(),
+        )
+    playMedia(
+        scope = scope,
+        api = api,
+        baseUrl = baseUrl,
+        mediaId = mediaId,
+        mediaKind = "movie",
+        title = detail.title,
+        startPositionMs = movieStartPositionMs(detail, fromStart),
+        onPlayer = onPlayer,
+        onFailure = onFailure,
+        returnTo = movieReturn,
+        serverDisplayName = serverDisplayName,
+    )
+}
+
+private fun playGreekFreeTvEpisode(
+    scope: CoroutineScope,
+    api: PlixApi,
+    episode: GreekFreeTvChannelDto,
+    selectorConfig: GreekFreeTvPlayerSelectorConfigDto?,
+    watchRegion: String,
+    onRoute: (AppRoute) -> Unit,
+) {
+    if (!greekFreeTvLibraryVisible(watchRegion)) {
+        return
+    }
+    scope.launch {
+        try {
+            val config =
+                try {
+                    api.getGreekFreeTvPlayerSelectorConfig()
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    selectorConfig ?: throw IllegalStateException("Selector config unavailable")
+                }
+            api.putProgress(
+                episode.id,
+                ProgressWriteDto(opened = true),
+            )
+            val path =
+                resolveGreekFreeTvPlaybackPath(
+                    watchRegion = watchRegion,
+                    channelId = episode.channelId,
+                    selectorConfig = config,
+                )
+            val next =
+                when (path) {
+                    GreekFreeTvPlaybackPath.OfficialWebView ->
+                        AppRoute.OfficialPagePlayer(
+                            episode,
+                            officialPagePlaySelectorForChannel(episode.channelId, config),
+                        )
+                    GreekFreeTvPlaybackPath.OfficialHandoff ->
+                        AppRoute.GreekFreeTvHandoff(episode)
+                    GreekFreeTvPlaybackPath.BrowserFallback ->
+                        AppRoute.GreekFreeTvBrowserFallback(episode)
+                    GreekFreeTvPlaybackPath.Hidden,
+                    GreekFreeTvPlaybackPath.LibraryMedia3,
+                    -> return@launch
+                }
+            onRoute(next)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            onRoute(AppRoute.GreekFreeTvBrowserFallback(episode))
+        }
+    }
+}
+
+private fun markGreekEpisodeWatched(
+    scope: CoroutineScope,
+    api: PlixApi,
+    episode: GreekFreeTvChannelDto,
+    onDone: () -> Unit,
+    onError: () -> Unit,
+) {
+    scope.launch {
+        try {
+            api.putProgress(
+                episode.id,
+                ProgressWriteDto(watched = true),
+            )
+            onDone()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            onError()
+        }
+    }
 }
 
 private fun playMedia(

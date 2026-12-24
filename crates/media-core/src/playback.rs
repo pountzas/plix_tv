@@ -25,10 +25,12 @@ fn caps_list_contains(list: &[String], value: &str) -> bool {
     list.iter().any(|entry| entry == value)
 }
 
+#[must_use]
 pub fn primary_video_height(file: &ProbeResult) -> Option<u32> {
     file.video.first().and_then(|stream| stream.height)
 }
 
+#[must_use]
 pub fn decide(file: &ProbeResult, caps: &ClientCapabilities, media_id: &str) -> PlaybackPlan {
     let video_height = primary_video_height(file);
     if caps.video.is_empty() {
@@ -45,8 +47,7 @@ pub fn decide(file: &ProbeResult, caps: &ClientCapabilities, media_id: &str) -> 
     let audio_codec = file
         .audio
         .first()
-        .map(|stream| stream.codec.as_str())
-        .unwrap_or("");
+        .map_or("", |stream| stream.codec.as_str());
     let audio_ok = file.audio.is_empty() || caps_list_contains(&caps.audio, audio_codec);
     let container_ok = caps_list_contains(&caps.containers, &file.container);
 
@@ -86,8 +87,7 @@ pub fn decide(file: &ProbeResult, caps: &ClientCapabilities, media_id: &str) -> 
     let video_codec = file
         .video
         .first()
-        .map(|stream| stream.codec.as_str())
-        .unwrap_or("");
+        .map_or("", |stream| stream.codec.as_str());
     let video_ok = caps_list_contains(&caps.video, video_codec);
 
     if video_ok && audio_ok && container_ok {
@@ -130,19 +130,24 @@ fn transcode_plan(hw_accel: HwAccel, video_height: Option<u32>) -> PlaybackPlan 
     }
 }
 
+#[must_use]
 pub fn encode_path_segment(id: &str) -> String {
+    use std::fmt::Write;
     let mut out = String::new();
     for byte in id.bytes() {
         match byte {
             b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
                 out.push(byte as char);
             }
-            _ => out.push_str(&format!("%{byte:02X}")),
+            _ => {
+                let _ = write!(out, "%{byte:02X}");
+            }
         }
     }
     out
 }
 
+#[must_use]
 pub fn decide_direct_play(file_exists: bool, media_id: &str) -> PlaybackPlan {
     if file_exists {
         PlaybackPlan {

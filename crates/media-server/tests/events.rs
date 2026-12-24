@@ -1,3 +1,15 @@
+#![allow(
+    clippy::expect_used,
+    clippy::unwrap_used,
+    clippy::panic,
+    clippy::too_many_lines,
+    clippy::items_after_statements,
+    clippy::unreadable_literal,
+    clippy::cast_possible_truncation,
+    clippy::cast_possible_wrap,
+    clippy::cast_precision_loss,
+    clippy::used_underscore_binding
+)] // Integration tests assert HTTP/DB behavior with expect/unwrap and long fixtures.
 use std::convert::Infallible;
 use std::net::SocketAddr;
 use std::time::Duration;
@@ -100,6 +112,8 @@ async fn seed_device(state: &AppState, id: &str, kind: DeviceKind) {
             token_hash: format!("hash-{id}"),
             capabilities_json: None,
             last_seen_at: None,
+            is_admin: false,
+            max_pegi: None,
         },
     )
     .await

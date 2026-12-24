@@ -11,6 +11,7 @@ pub struct PosterCache {
 }
 
 impl PosterCache {
+    #[must_use]
     pub fn new() -> Self {
         Self::default()
     }
@@ -37,24 +38,25 @@ impl PosterCache {
             }
             return;
         }
-        self.inner.lock().expect("poster cache").insert(id, bytes);
+        crate::sync::lock_mutex(&self.inner).insert(id, bytes);
     }
 
+    #[must_use]
     pub fn contains(&self, id: &str) -> bool {
         match &self.dir {
             Some(dir) => std::fs::metadata(poster_path(dir, id))
-                .map(|meta| meta.is_file() && meta.len() > 0)
-                .unwrap_or(false),
-            None => self.inner.lock().expect("poster cache").contains_key(id),
+                .is_ok_and(|meta| meta.is_file() && meta.len() > 0),
+            None => crate::sync::lock_mutex(&self.inner).contains_key(id),
         }
     }
 
+    #[must_use]
     pub fn get(&self, id: &str) -> Option<Vec<u8>> {
         match &self.dir {
             Some(dir) => std::fs::read(poster_path(dir, id))
                 .ok()
                 .filter(|bytes| !bytes.is_empty()),
-            None => self.inner.lock().expect("poster cache").get(id).cloned(),
+            None => crate::sync::lock_mutex(&self.inner).get(id).cloned(),
         }
     }
 }

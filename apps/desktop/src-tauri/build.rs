@@ -1,3 +1,10 @@
+// `println!("cargo:…")` lines are required Cargo build-script instructions, not app stdout.
+#![allow(clippy::print_stdout)]
+// Cargo injects TARGET and CARGO_MANIFEST_DIR in build scripts; missing vars mean a broken build.
+#![allow(clippy::expect_used)]
+// Unreadable workspace manifest or missing version must abort the build.
+#![allow(clippy::panic)]
+
 fn main() {
     println!("cargo:rerun-if-changed=build.rs");
 

@@ -4,6 +4,7 @@ pub enum LibraryKind {
     Tv,
     Music,
     Memories,
+    GreekFreeTv,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -26,6 +27,7 @@ pub enum ParsedMediaName {
     Unrecognized,
 }
 
+#[must_use]
 pub fn parse_media_file_name(file_name: &str) -> ParsedMediaName {
     let stem = file_stem(file_name);
     if let Some(episode) = parse_sxxexx_episode(stem) {
@@ -108,7 +110,8 @@ fn segment_is_sxxexx_shaped(part: &str) -> bool {
     idx == len && idx > episode_start
 }
 
-fn file_stem(file_name: &str) -> &str {
+#[must_use]
+pub fn file_stem(file_name: &str) -> &str {
     match file_name.rsplit_once('.') {
         Some((stem, _)) => stem,
         None => file_name,

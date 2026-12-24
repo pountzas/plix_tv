@@ -91,6 +91,8 @@ fun SettingsScreen(
                         label = "This TV",
                         value = "${content.thisTvName} · ${content.thisTvKind}",
                     )
+                    SettingsRow(label = "Admin", value = content.adminLabel)
+                    SettingsRow(label = "Age limit", value = content.ageLimitLabel)
                     SettingsRow(label = "Token", value = content.tokenStatus)
                     Text(
                         text =

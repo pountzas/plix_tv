@@ -1,5 +1,5 @@
 use media_core::ProbeResult;
-use sqlx::SqlitePool;
+use sqlx::{Sqlite, SqlitePool, Transaction};
 
 use crate::error::DbError;
 
@@ -34,8 +34,8 @@ pub struct SubtitleStreamRecord {
     pub language: Option<String>,
 }
 
-pub async fn replace_streams_for_file(
-    pool: &SqlitePool,
+pub async fn replace_streams_in_transaction(
+    tx: &mut Transaction<'_, Sqlite>,
     media_file_id: &str,
     probe: &ProbeResult,
 ) -> Result<(), DbError> {
@@ -43,25 +43,23 @@ pub async fn replace_streams_for_file(
         .duration_ms
         .map(|v| i64::try_from(v).unwrap_or(i64::MAX));
 
-    let mut tx = pool.begin().await?;
-
     sqlx::query("UPDATE media_files SET duration_ms = $1 WHERE id = $2")
         .bind(duration_ms)
         .bind(media_file_id)
-        .execute(&mut *tx)
+        .execute(&mut **tx)
         .await?;
 
     sqlx::query("DELETE FROM video_streams WHERE media_file_id = $1")
         .bind(media_file_id)
-        .execute(&mut *tx)
+        .execute(&mut **tx)
         .await?;
     sqlx::query("DELETE FROM audio_streams WHERE media_file_id = $1")
         .bind(media_file_id)
-        .execute(&mut *tx)
+        .execute(&mut **tx)
         .await?;
     sqlx::query("DELETE FROM subtitle_streams WHERE media_file_id = $1")
         .bind(media_file_id)
-        .execute(&mut *tx)
+        .execute(&mut **tx)
         .await?;
 
     for stream in &probe.video {
@@ -78,7 +76,7 @@ pub async fn replace_streams_for_file(
         .bind(&stream.codec)
         .bind(width)
         .bind(height)
-        .execute(&mut *tx)
+        .execute(&mut **tx)
         .await?;
     }
 
@@ -97,7 +95,7 @@ pub async fn replace_streams_for_file(
         .bind(&stream.codec)
         .bind(&stream.language)
         .bind(channels)
-        .execute(&mut *tx)
+        .execute(&mut **tx)
         .await?;
     }
 
@@ -112,10 +110,20 @@ pub async fn replace_streams_for_file(
         .bind(i32::try_from(stream.index).unwrap_or(i32::MAX))
         .bind(&stream.codec)
         .bind(&stream.language)
-        .execute(&mut *tx)
+        .execute(&mut **tx)
         .await?;
     }
 
+    Ok(())
+}
+
+pub async fn replace_streams_for_file(
+    pool: &SqlitePool,
+    media_file_id: &str,
+    probe: &ProbeResult,
+) -> Result<(), DbError> {
+    let mut tx = pool.begin().await?;
+    replace_streams_in_transaction(&mut tx, media_file_id, probe).await?;
     tx.commit().await?;
     Ok(())
 }

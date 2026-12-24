@@ -11,6 +11,9 @@ import { promisify } from 'node:util'
 import { expect, test } from 'vitest'
 import { WINDOWS_SIDECAR_NAMES, windowsSidecarFileNames } from './windowsSidecars'
 
+/** Mirrors `FFMPEG_ROOT` in `scripts/download-windows-sidecars.mjs` (test-only). */
+const FFMPEG_ROOT = 'ffmpeg-N-129944-ge061d2c014-win64-lgpl'
+
 function storedZip(name: string, data: Buffer): Buffer {
   const n = Buffer.from(name)
   const crc = crc32(data)
@@ -127,10 +130,10 @@ test('download script prints pinned archive sources', () => {
     env,
   })
   expect(output).toContain(
-    'ffmpeg https://github.com/BtbN/FFmpeg-Builds/releases/download/autobuild-2026-11-11-12-39/ffmpeg-N-128790-g9bee1e603c-win64-lgpl.zip 8540103c95a84dded2fe18aded18a9402364a7f36c362d295b5f88c4411839d9',
+    'ffmpeg https://github.com/pountzas/plix_tv/releases/download/sidecars-windows-ffmpeg-N-129944/ffmpeg-N-129944-ge061d2c014-win64-lgpl.zip a8781eb5108791f596b086d2f8a7a0fb3fee176952f64d64b383c4bd72c8f1c4',
   )
-  expect(output).toContain('ffmpeg:zip:ffmpeg-N-128790-g9bee1e603c-win64-lgpl/bin/ffmpeg.exe exe:e00cc012ed20dabbe6ea1515c0d52360df1cb7b45f4a98e64e92a3b6a9aee74a')
-  expect(output).toContain('ffprobe:zip:ffmpeg-N-128790-g9bee1e603c-win64-lgpl/bin/ffprobe.exe exe:b5f62296252761ad950c436dae49dd369417ab162b6af336927850429b739051')
+  expect(output).toContain('ffmpeg:zip:ffmpeg-N-129944-ge061d2c014-win64-lgpl/bin/ffmpeg.exe exe:b11c175da7d8e03f73b6fab8a2f346417ea2eed8bc01f690300b576302832e20')
+  expect(output).toContain('ffprobe:zip:ffmpeg-N-129944-ge061d2c014-win64-lgpl/bin/ffprobe.exe exe:ef3a552654b5341dd843989cd61599e4aa7a1981e1545f988a42a1f767d43868')
   expect(output).toContain(
     'mpv https://github.com/shinchiro/mpv-winbuild-cmake/releases/download/20261111/mpv-x86_64-20261111-git-bcde6b93cc.7z f259b5fd4b5c395617c948a4fadcdf55bba1c5282fb7c13e88626b3f71072baf',
   )
@@ -181,7 +184,7 @@ const run = promisify(execFile)
 
 test('download script verifies archive and exe sha256 and writes the tauri sidecar names', async () => {
   const script = join(here, '../../scripts/download-windows-sidecars.mjs')
-  const ffmpegRoot = 'ffmpeg-N-128790-g9bee1e603c-win64-lgpl'
+  const ffmpegRoot = FFMPEG_ROOT
   // Build a minimal zip with both ffmpeg and ffprobe entries.
   const ffmpegBytes = Buffer.from('ffmpeg-bytes')
   const ffprobeBytes = Buffer.from('ffprobe-bytes')
@@ -247,9 +250,42 @@ test('download script verifies archive and exe sha256 and writes the tauri sidec
   }
 })
 
+test('download script fails on ffmpeg archive 404 without staging sidecars', async () => {
+  const script = join(here, '../../scripts/download-windows-sidecars.mjs')
+  const server = createServer((_req, res) => {
+    res.statusCode = 404
+    res.end()
+  })
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+  const { port } = server.address() as { port: number }
+  const dest = mkdtempSync(join(tmpdir(), 'plix-win-sidecars-ffmpeg-404-'))
+  const env: NodeJS.ProcessEnv = { ...process.env }
+  for (const key of Object.keys(env)) {
+    if (key.startsWith('PLIX_URL_WINDOWS_') || key.startsWith('PLIX_SHA256_WINDOWS_')) {
+      delete env[key]
+    }
+  }
+  env.PLIX_URL_WINDOWS_FFMPEG_ARCHIVE = `http://127.0.0.1:${port}/missing-ffmpeg.zip`
+  env.PLIX_SHA256_WINDOWS_FFMPEG_ARCHIVE = 'a8781eb5108791f596b086d2f8a7a0fb3fee176952f64d64b383c4bd72c8f1c4'
+  try {
+    await expect(run(process.execPath, [script, dest], { env })).rejects.toMatchObject({
+      stderr: expect.stringMatching(
+        /ffmpeg archive download failed \(HTTP 404\):.*apps\/desktop\/src-tauri\/binaries\/README\.md/,
+      ),
+    })
+    for (const name of windowsSidecarFileNames()) {
+      expect(existsSync(join(dest, name))).toBe(false)
+    }
+    expect(existsSync(join(dest, 'ffmpeg.archive.part'))).toBe(false)
+  } finally {
+    server.close()
+    rmSync(dest, { recursive: true, force: true })
+  }
+})
+
 test('download script rejects a wrong exe sha256 without staging sidecars', async () => {
   const script = join(here, '../../scripts/download-windows-sidecars.mjs')
-  const ffmpegRoot = 'ffmpeg-N-128790-g9bee1e603c-win64-lgpl'
+  const ffmpegRoot = FFMPEG_ROOT
   const ffmpegBytes = Buffer.from('ffmpeg-bytes')
   const ffprobeBytes = Buffer.from('ffprobe-bytes')
   const combinedFfmpegZip = makeTwoEntryZip([

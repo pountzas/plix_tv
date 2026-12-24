@@ -101,7 +101,7 @@ export type TrackDto = {
 
 export type MediaKindDto = 'movie' | 'episode'
 
-export type WatchProviderMonetizationDto = 'flatrate' | 'ads' | 'free'
+type WatchProviderMonetizationDto = 'flatrate' | 'ads' | 'free'
 
 export type WatchProviderDto = {
   providerId: number
@@ -119,6 +119,31 @@ export type WatchProvidersDto = {
   fetchedAt?: string | null
 }
 
+export type ProgressModeDto = 'opened' | 'position'
+
+export type GreekFreeTvChannelId =
+  | 'mega'
+  | 'open'
+  | 'alpha'
+  | 'star'
+  | 'skai'
+  | 'ant1'
+  | 'ertflix'
+
+export type GreekFreeTvChannelDto = {
+  id: string
+  libraryId: string
+  channelId: GreekFreeTvChannelId
+  title: string
+  officialPageUrl: string
+  posterImageId?: string
+  watched: boolean
+}
+
+export type OfficialPageProgressWrite =
+  | { opened: true }
+  | { watched: boolean }
+
 export type ContinueWatchingItemDto = {
   mediaId: string
   mediaKind: MediaKindDto
@@ -126,7 +151,8 @@ export type ContinueWatchingItemDto = {
   showTitle?: string
   seasonNumber?: number
   episodeNumber?: number
-  positionMs: number
+  positionMs?: number
+  progressMode?: ProgressModeDto
   durationMs?: number | null
   posterUrl: string | null
 }
@@ -147,6 +173,14 @@ export type PlaybackSessionRequest = {
   clientCapabilities?: ClientCapabilities | null
 }
 
+export type MediaVersionDto = {
+  id: string
+  label: string
+  height: number | null
+  edition?: string | null
+  fileName: string
+}
+
 export type PlaybackModeDto = 'direct_play' | 'unavailable' | 'transcode' | 'remux'
 
 export type PlaybackSessionResponse = {
@@ -163,6 +197,8 @@ export type DeviceDto = {
   name: string
   kind: DeviceKindDto
   capabilities?: ClientCapabilities | null
+  isAdmin?: boolean
+  maxPegi?: number | null
 }
 
 export type PlaybackCommand =
@@ -177,6 +213,11 @@ export type PairingCompleteResponse = {
   deviceId: string
   token: string
   certSha256?: string
+}
+
+export type PairingStartResponse = {
+  pin: string
+  expiresAt: string
 }
 
 export type ServerInfoDto = {
@@ -206,9 +247,12 @@ export type PlixClient = {
     deviceName: string
     deviceKind: DeviceKindDto
   }) => Promise<PairingCompleteResponse>
+  startPairing: () => Promise<PairingStartResponse>
   listLibraries: () => Promise<LibraryDto[]>
   listMovies: () => Promise<MovieDto[]>
   getMovie: (movieId: string) => Promise<MovieDetailDto>
+  listMovieVersions: (movieId: string) => Promise<MediaVersionDto[]>
+  listEpisodeVersions: (episodeId: string) => Promise<MediaVersionDto[]>
   getMovieWatchProviders: (
     movieId: string,
     region: string,
@@ -227,6 +271,10 @@ export type PlixClient = {
     input: PlaybackSessionRequest,
   ) => Promise<PlaybackSessionResponse>
   listDevices: () => Promise<DeviceDto[]>
+  patchDeviceParentalLimit: (
+    deviceId: string,
+    maxPegi: number | null,
+  ) => Promise<void>
   deleteDevice: (deviceId: string) => Promise<void>
   getServerInfo: () => Promise<ServerInfoDto>
   probeServerHealth: () => Promise<HealthProbeResult>
@@ -236,6 +284,13 @@ export type PlixClient = {
   ) => Promise<void>
   deletePlaybackSession: (sessionId: string) => Promise<void>
   putProgress: (mediaId: string, positionMs: number) => Promise<void>
+  putOfficialPageProgress: (
+    mediaId: string,
+    body: OfficialPageProgressWrite,
+  ) => Promise<void>
+  listGreekFreeTvChannels: (
+    region?: string,
+  ) => Promise<GreekFreeTvChannelDto[]>
   getProgress: (mediaId: string) => Promise<number | null>
   getSessionPosition: (sessionId: string) => Promise<number | null>
 }

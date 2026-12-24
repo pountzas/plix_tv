@@ -4,6 +4,7 @@ import { act } from 'react'
 import TestRenderer from 'react-test-renderer'
 import { Image, Pressable, Text } from 'react-native'
 import { beforeEach, expect, test, vi } from 'vitest'
+import { plixClientGreekFreeTvMocks } from '../api/plixClientTestExtras'
 import type { LibraryDto, MemoryItemDto, PlixClient } from '../api/types'
 import { MemoriesBrowseScreen, MemoryTile } from './MemoriesBrowseScreen'
 
@@ -49,9 +50,12 @@ let memoriesData: MemoryItemDto[] = [photoA, videoA, photoHome]
 function mockClient(): PlixClient {
   return {
     completePairing: vi.fn(),
+    startPairing: vi.fn(),
     listLibraries: vi.fn().mockResolvedValue(memoryLibraries),
     listMovies: vi.fn(),
     getMovie: vi.fn(),
+    listMovieVersions: vi.fn().mockResolvedValue([]),
+    listEpisodeVersions: vi.fn().mockResolvedValue([]),
     getMovieWatchProviders: vi.fn(),
     listShows: vi.fn(),
     getShow: vi.fn(),
@@ -62,6 +66,7 @@ function mockClient(): PlixClient {
     getContinueWatching: vi.fn(),
     createPlaybackSession: vi.fn(),
     listDevices: vi.fn(),
+    patchDeviceParentalLimit: vi.fn(),
     deleteDevice: vi.fn(),
     getServerInfo: vi.fn().mockResolvedValue({
       name: 'NIKOS-PC',
@@ -74,6 +79,7 @@ function mockClient(): PlixClient {
     putProgress: vi.fn(),
     getProgress: vi.fn(),
     getSessionPosition: vi.fn(),
+    ...plixClientGreekFreeTvMocks(),
   }
 }
 

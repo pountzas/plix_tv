@@ -73,6 +73,17 @@ class OkHttpPlixApi(
             execute(request) { text -> json.decodeFromString(text) }
         }
 
+    override suspend fun listMovieVersions(movieId: String): List<MediaVersionDto> =
+        withContext(Dispatchers.IO) {
+            val request =
+                Request.Builder()
+                    .url(apiUrl("api", "movies", movieId, "versions"))
+                    .get()
+                    .applyAuth()
+                    .build()
+            execute(request) { text -> json.decodeFromString(text) }
+        }
+
     override suspend fun getMovieWatchProviders(
         movieId: String,
         region: String,
@@ -175,6 +186,53 @@ class OkHttpPlixApi(
                     .build()
             execute(request) { text -> json.decodeFromString(text) }
         }
+
+    override suspend fun listGreekFreeTvChannels(region: String): List<GreekFreeTvChannelDto> =
+        withContext(Dispatchers.IO) {
+            val normalized = region.trim().ifBlank { "GR" }.uppercase()
+            val url =
+                baseUrl.trimEnd('/').toHttpUrlOrNull()
+                    ?.newBuilder()
+                    ?.addPathSegments("api/greek-free-tv/channels")
+                    ?.addQueryParameter("region", normalized)
+                    ?.build()
+                    ?: throw IllegalArgumentException("Invalid Plix base URL: $baseUrl")
+            val request =
+                Request.Builder()
+                    .url(url)
+                    .get()
+                    .applyAuth()
+                    .build()
+            execute(request) { text -> json.decodeFromString(text) }
+        }
+
+    override suspend fun getGreekFreeTvPlayerSelectorConfig(): GreekFreeTvPlayerSelectorConfigDto =
+        withContext(Dispatchers.IO) {
+            val request =
+                Request.Builder()
+                    .url(joinUrl("/api/greek-free-tv/player-selector-config"))
+                    .get()
+                    .applyAuth()
+                    .build()
+            execute(request) { text -> json.decodeFromString(text) }
+        }
+
+    override suspend fun putProgress(
+        mediaId: String,
+        body: ProgressWriteDto,
+    ) {
+        withContext(Dispatchers.IO) {
+            val encoded =
+                json.encodeToString(body)
+            val request =
+                Request.Builder()
+                    .url(apiUrl("api", "progress", mediaId))
+                    .put(encoded.toRequestBody(JSON))
+                    .applyAuth()
+                    .build()
+            execute(request) { }
+        }
+    }
 
     override suspend fun listShowEpisodes(showId: String): List<EpisodeDto> =
         withContext(Dispatchers.IO) {

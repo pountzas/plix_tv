@@ -3,7 +3,7 @@ name = "app"
 version = "0.4.0"
 description = "A Tauri App"
 authors = ["you"]
-license = ""
+license = "MIT"
 repository = ""
 edition = "2021"
 rust-version = "1.77.2"
@@ -41,3 +41,25 @@ windows-sys = { version = "0.59", features = [
   "Win32_System_Pipes",
   "Win32_UI_WindowsAndMessaging",
 ] }
+
+# BEGIN pountzas-shared-rust-lints
+# Copied from pountzas/my-eslint-config rust/lints.Cargo.toml. App-specific
+# [lints] keys go outside this block.
+
+[lints.rust]
+# Leave `unsafe_code` at the default. These apps use Windows FFI and a few other
+# unsafe blocks. Do not `forbid` or `deny` it from the template.
+
+[lints.clippy]
+all = { level = "deny", priority = -1 }
+pedantic = { level = "deny", priority = -1 }
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+print_stdout = "deny"
+print_stderr = "deny"
+dbg_macro = "deny"
+todo = "deny"
+unimplemented = "deny"
+
+# END pountzas-shared-rust-lints

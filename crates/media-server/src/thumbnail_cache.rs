@@ -8,7 +8,7 @@ type InMemoryThumbnails = Vec<(String, Vec<u8>)>;
 
 fn thumbnail_gen_permits() -> Arc<Semaphore> {
     let permits = std::thread::available_parallelism()
-        .map_or(2, |n| n.get())
+        .map_or(2, std::num::NonZero::get)
         .min(4);
     Arc::new(Semaphore::new(permits))
 }
@@ -33,6 +33,7 @@ impl Default for ThumbnailCache {
 }
 
 impl ThumbnailCache {
+    #[must_use]
     pub fn new() -> Self {
         Self {
             dir: None,
@@ -53,41 +54,39 @@ impl ThumbnailCache {
         }
     }
 
+    #[must_use]
     pub fn gen_permits(&self) -> &Semaphore {
         &self.gen_permits
     }
 
+    #[must_use]
     pub fn ffmpeg_permits(&self) -> &Semaphore {
         &self.ffmpeg_permits
     }
 
+    #[must_use]
     pub fn cache_path(&self, cache_key: &str) -> Option<PathBuf> {
         self.dir.as_ref().map(|dir| thumbnail_path(dir, cache_key))
     }
 
+    #[must_use]
     pub fn contains(&self, cache_key: &str) -> bool {
         match &self.dir {
             Some(dir) => std::fs::metadata(thumbnail_path(dir, cache_key))
-                .map(|meta| meta.is_file() && meta.len() > 0)
-                .unwrap_or(false),
-            None => self
-                .memory
-                .lock()
-                .expect("thumbnail cache")
+                .is_ok_and(|meta| meta.is_file() && meta.len() > 0),
+            None => crate::sync::lock_mutex(&self.memory)
                 .iter()
                 .any(|(key, _)| key == cache_key),
         }
     }
 
+    #[must_use]
     pub fn get(&self, cache_key: &str) -> Option<Vec<u8>> {
         match &self.dir {
             Some(dir) => std::fs::read(thumbnail_path(dir, cache_key))
                 .ok()
                 .filter(|bytes| !bytes.is_empty()),
-            None => self
-                .memory
-                .lock()
-                .expect("thumbnail cache")
+            None => crate::sync::lock_mutex(&self.memory)
                 .iter()
                 .find(|(key, _)| key == cache_key)
                 .map(|(_, bytes)| bytes.clone()),
@@ -105,7 +104,7 @@ impl ThumbnailCache {
             }
             return;
         }
-        let mut guard = self.memory.lock().expect("thumbnail cache");
+        let mut guard = crate::sync::lock_mutex(&self.memory);
         if let Some(slot) = guard.iter_mut().find(|(key, _)| *key == cache_key) {
             slot.1 = bytes;
         } else {
@@ -114,6 +113,7 @@ impl ThumbnailCache {
     }
 }
 
+#[must_use]
 pub fn thumbnail_cache_key(
     item_id: &str,
     size_px: u32,

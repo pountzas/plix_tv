@@ -2,7 +2,38 @@ use sqlx::SqlitePool;
 
 use crate::error::DbError;
 
-type MovieRow = (String, String, String, Option<i32>, Option<i32>);
+type MovieRow = (
+    String,
+    String,
+    String,
+    Option<i32>,
+    Option<i32>,
+    Option<i32>,
+);
+type ShowRow = (String, String, String, Option<i32>, Option<i32>);
+
+fn movie_from_row(row: MovieRow) -> MovieRecord {
+    let (id, library_id, title, year, tmdb_id, pegi_age) = row;
+    MovieRecord {
+        id,
+        library_id,
+        title,
+        year,
+        tmdb_id,
+        pegi_age,
+    }
+}
+
+fn show_from_row(row: ShowRow) -> ShowRecord {
+    let (id, library_id, title, tmdb_id, pegi_age) = row;
+    ShowRecord {
+        id,
+        library_id,
+        title,
+        tmdb_id,
+        pegi_age,
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MovieRecord {
@@ -11,6 +42,7 @@ pub struct MovieRecord {
     pub title: String,
     pub year: Option<i32>,
     pub tmdb_id: Option<i32>,
+    pub pegi_age: Option<i32>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -19,6 +51,7 @@ pub struct ShowRecord {
     pub library_id: String,
     pub title: String,
     pub tmdb_id: Option<i32>,
+    pub pegi_age: Option<i32>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -53,22 +86,24 @@ pub struct MediaFileRecord {
     pub path: String,
     pub movie_id: Option<String>,
     pub episode_id: Option<String>,
+    pub edition: Option<String>,
 }
 
 pub async fn upsert_media_file(pool: &SqlitePool, file: &MediaFileRecord) -> Result<(), DbError> {
     sqlx::query(
-        "INSERT INTO media_files (id, library_id, path, movie_id, episode_id) VALUES ($1, $2, $3, $4, $5)
-         ON CONFLICT(id) DO UPDATE SET
-           library_id = excluded.library_id,
-           path = excluded.path,
+        "INSERT INTO media_files (id, library_id, path, movie_id, episode_id, edition)
+         VALUES ($1, $2, $3, $4, $5, $6)
+         ON CONFLICT(library_id, path) DO UPDATE SET
            movie_id = excluded.movie_id,
-           episode_id = excluded.episode_id",
+           episode_id = excluded.episode_id,
+           edition = excluded.edition",
     )
     .bind(&file.id)
     .bind(&file.library_id)
     .bind(&file.path)
     .bind(&file.movie_id)
     .bind(&file.episode_id)
+    .bind(&file.edition)
     .execute(pool)
     .await?;
     Ok(())
@@ -118,40 +153,111 @@ pub async fn set_show_tmdb_id_if_null(
     Ok(result.rows_affected() > 0)
 }
 
-pub async fn get_movie(pool: &SqlitePool, id: &str) -> Result<Option<MovieRecord>, DbError> {
-    let row: Option<MovieRow> =
-        sqlx::query_as("SELECT id, library_id, title, year, tmdb_id FROM movies WHERE id = $1")
-            .bind(id)
-            .fetch_optional(pool)
-            .await?;
+pub async fn set_movie_pegi_age(
+    pool: &SqlitePool,
+    movie_id: &str,
+    pegi_age: Option<i32>,
+) -> Result<(), DbError> {
+    sqlx::query("UPDATE movies SET pegi_age = $1 WHERE id = $2")
+        .bind(pegi_age)
+        .bind(movie_id)
+        .execute(pool)
+        .await?;
+    Ok(())
+}
 
-    Ok(
-        row.map(|(id, library_id, title, year, tmdb_id)| MovieRecord {
-            id,
-            library_id,
-            title,
-            year,
-            tmdb_id,
-        }),
+pub async fn set_show_pegi_age(
+    pool: &SqlitePool,
+    show_id: &str,
+    pegi_age: Option<i32>,
+) -> Result<(), DbError> {
+    sqlx::query("UPDATE shows SET pegi_age = $1 WHERE id = $2")
+        .bind(pegi_age)
+        .bind(show_id)
+        .execute(pool)
+        .await?;
+    Ok(())
+}
+
+/// PEGI for playback: `None` = unknown media id, `Some(None)` = unrated, `Some(Some(n))` = rated.
+pub async fn pegi_for_playback_media_id(
+    pool: &SqlitePool,
+    media_id: &str,
+) -> Result<Option<Option<i32>>, DbError> {
+    if let Some(movie) = get_movie(pool, media_id).await? {
+        return Ok(Some(movie.pegi_age));
+    }
+
+    let file_movie: Option<Option<i32>> = sqlx::query_scalar(
+        "SELECT m.pegi_age FROM media_files mf
+         INNER JOIN movies m ON m.id = mf.movie_id
+         INNER JOIN libraries l ON l.id = m.library_id AND l.hidden = 0
+         WHERE mf.id = $1",
     )
+    .bind(media_id)
+    .fetch_optional(pool)
+    .await?;
+    if file_movie.is_some() {
+        return Ok(file_movie);
+    }
+
+    let episode_show: Option<Option<i32>> = sqlx::query_scalar(
+        "SELECT sh.pegi_age FROM episodes e
+         INNER JOIN seasons s ON s.id = e.season_id
+         INNER JOIN shows sh ON sh.id = s.show_id
+         INNER JOIN libraries l ON l.id = sh.library_id AND l.hidden = 0
+         WHERE e.id = $1",
+    )
+    .bind(media_id)
+    .fetch_optional(pool)
+    .await?;
+    if episode_show.is_some() {
+        return Ok(episode_show);
+    }
+
+    let file_episode: Option<Option<i32>> = sqlx::query_scalar(
+        "SELECT sh.pegi_age FROM media_files mf
+         INNER JOIN episodes e ON e.id = mf.episode_id
+         INNER JOIN seasons s ON s.id = e.season_id
+         INNER JOIN shows sh ON sh.id = s.show_id
+         INNER JOIN libraries l ON l.id = sh.library_id AND l.hidden = 0
+         WHERE mf.id = $1",
+    )
+    .bind(media_id)
+    .fetch_optional(pool)
+    .await?;
+    if file_episode.is_some() {
+        return Ok(file_episode);
+    }
+
+    Ok(None)
+}
+
+pub async fn get_movie(pool: &SqlitePool, id: &str) -> Result<Option<MovieRecord>, DbError> {
+    let row: Option<MovieRow> = sqlx::query_as(
+        "SELECT m.id, m.library_id, m.title, m.year, m.tmdb_id, m.pegi_age
+         FROM movies m
+         INNER JOIN libraries l ON l.id = m.library_id AND l.hidden = 0
+         WHERE m.id = $1",
+    )
+    .bind(id)
+    .fetch_optional(pool)
+    .await?;
+
+    Ok(row.map(movie_from_row))
 }
 
 pub async fn list_movies(pool: &SqlitePool) -> Result<Vec<MovieRecord>, DbError> {
-    let rows: Vec<MovieRow> =
-        sqlx::query_as("SELECT id, library_id, title, year, tmdb_id FROM movies ORDER BY title")
-            .fetch_all(pool)
-            .await?;
+    let rows: Vec<MovieRow> = sqlx::query_as(
+        "SELECT m.id, m.library_id, m.title, m.year, m.tmdb_id, m.pegi_age
+         FROM movies m
+         INNER JOIN libraries l ON l.id = m.library_id AND l.hidden = 0
+         ORDER BY m.title",
+    )
+    .fetch_all(pool)
+    .await?;
 
-    Ok(rows
-        .into_iter()
-        .map(|(id, library_id, title, year, tmdb_id)| MovieRecord {
-            id,
-            library_id,
-            title,
-            year,
-            tmdb_id,
-        })
-        .collect())
+    Ok(rows.into_iter().map(movie_from_row).collect())
 }
 
 pub async fn upsert_tmdb_episode_placeholder(
@@ -214,6 +320,63 @@ pub async fn episode_has_media_file(pool: &SqlitePool, episode_id: &str) -> Resu
     Ok(row.is_some())
 }
 
+pub async fn episode_has_visible_media_file(
+    pool: &SqlitePool,
+    episode_id: &str,
+) -> Result<bool, DbError> {
+    let row: Option<(i64,)> = sqlx::query_as(
+        "SELECT 1 FROM media_files mf
+         INNER JOIN libraries l ON l.id = mf.library_id AND l.hidden = 0
+         WHERE mf.episode_id = $1
+         LIMIT 1",
+    )
+    .bind(episode_id)
+    .fetch_optional(pool)
+    .await?;
+    Ok(row.is_some())
+}
+
+pub async fn list_movies_for_library(
+    pool: &SqlitePool,
+    library_id: &str,
+) -> Result<Vec<MovieRecord>, DbError> {
+    let rows: Vec<MovieRow> = sqlx::query_as(
+        "SELECT id, library_id, title, year, tmdb_id, pegi_age FROM movies WHERE library_id = $1 ORDER BY title",
+    )
+    .bind(library_id)
+    .fetch_all(pool)
+    .await?;
+
+    Ok(rows.into_iter().map(movie_from_row).collect())
+}
+
+pub async fn list_shows_for_library(
+    pool: &SqlitePool,
+    library_id: &str,
+) -> Result<Vec<ShowRecord>, DbError> {
+    let rows: Vec<ShowRow> = sqlx::query_as(
+        "SELECT id, library_id, title, tmdb_id, pegi_age FROM shows WHERE library_id = $1 ORDER BY title, id",
+    )
+    .bind(library_id)
+    .fetch_all(pool)
+    .await?;
+
+    Ok(rows.into_iter().map(show_from_row).collect())
+}
+
+pub async fn get_show_in_library(
+    pool: &SqlitePool,
+    id: &str,
+) -> Result<Option<ShowRecord>, DbError> {
+    let row: Option<ShowRow> =
+        sqlx::query_as("SELECT id, library_id, title, tmdb_id, pegi_age FROM shows WHERE id = $1")
+            .bind(id)
+            .fetch_optional(pool)
+            .await?;
+
+    Ok(row.map(show_from_row))
+}
+
 pub async fn upsert_show_tree(
     pool: &SqlitePool,
     show: &ShowRecord,
@@ -271,10 +434,11 @@ pub async fn list_episodes_for_show(
 ) -> Result<Vec<ShowEpisodeRecord>, DbError> {
     let rows: Vec<(String, i32, i32, Option<String>, i64)> = sqlx::query_as(
         "SELECT e.id, s.season_number, e.episode_number, e.title,
-                CASE WHEN mf.id IS NULL THEN 1 ELSE 0 END AS missing
+                CASE WHEN EXISTS (
+                  SELECT 1 FROM media_files mf WHERE mf.episode_id = e.id
+                ) THEN 0 ELSE 1 END AS missing
          FROM episodes e
          INNER JOIN seasons s ON s.id = e.season_id
-         LEFT JOIN media_files mf ON mf.episode_id = e.id
          WHERE s.show_id = $1
          ORDER BY s.season_number, e.episode_number",
     )
@@ -321,9 +485,10 @@ pub async fn list_all_show_aggregate_counts(
     let rows: Vec<(String, i64, i64, i64)> = sqlx::query_as(
         "SELECT sh.id,
                 COUNT(DISTINCT se.id) AS season_count,
-                COUNT(mf.episode_id) AS episode_count,
-                COUNT(ep.id) AS expected_episode_count
+                COUNT(DISTINCT mf.episode_id) AS episode_count,
+                COUNT(DISTINCT ep.id) AS expected_episode_count
          FROM shows sh
+         INNER JOIN libraries l ON l.id = sh.library_id AND l.hidden = 0
          LEFT JOIN seasons se ON se.show_id = sh.id
          LEFT JOIN episodes ep ON ep.season_id = se.id
          LEFT JOIN media_files mf ON mf.episode_id = ep.id
@@ -351,8 +516,8 @@ pub async fn list_season_episode_counts_for_show(
 ) -> Result<Vec<SeasonEpisodeCount>, DbError> {
     let rows: Vec<(i32, i64, i64)> = sqlx::query_as(
         "SELECT se.season_number,
-                COUNT(mf.episode_id) AS episode_count,
-                COUNT(ep.id) AS expected_episode_count
+                COUNT(DISTINCT mf.episode_id) AS episode_count,
+                COUNT(DISTINCT ep.id) AS expected_episode_count
          FROM seasons se
          LEFT JOIN episodes ep ON ep.season_id = se.id
          LEFT JOIN media_files mf ON mf.episode_id = ep.id
@@ -377,35 +542,30 @@ pub async fn list_season_episode_counts_for_show(
 }
 
 pub async fn list_shows(pool: &SqlitePool) -> Result<Vec<ShowRecord>, DbError> {
-    let rows: Vec<(String, String, String, Option<i32>)> =
-        sqlx::query_as("SELECT id, library_id, title, tmdb_id FROM shows ORDER BY title, id")
-            .fetch_all(pool)
-            .await?;
+    let rows: Vec<ShowRow> = sqlx::query_as(
+        "SELECT sh.id, sh.library_id, sh.title, sh.tmdb_id, sh.pegi_age
+         FROM shows sh
+         INNER JOIN libraries l ON l.id = sh.library_id AND l.hidden = 0
+         ORDER BY sh.title, sh.id",
+    )
+    .fetch_all(pool)
+    .await?;
 
-    Ok(rows
-        .into_iter()
-        .map(|(id, library_id, title, tmdb_id)| ShowRecord {
-            id,
-            library_id,
-            title,
-            tmdb_id,
-        })
-        .collect())
+    Ok(rows.into_iter().map(show_from_row).collect())
 }
 
 pub async fn get_show(pool: &SqlitePool, id: &str) -> Result<Option<ShowRecord>, DbError> {
-    let row: Option<(String, String, String, Option<i32>)> =
-        sqlx::query_as("SELECT id, library_id, title, tmdb_id FROM shows WHERE id = $1")
-            .bind(id)
-            .fetch_optional(pool)
-            .await?;
+    let row: Option<ShowRow> = sqlx::query_as(
+        "SELECT sh.id, sh.library_id, sh.title, sh.tmdb_id, sh.pegi_age
+         FROM shows sh
+         INNER JOIN libraries l ON l.id = sh.library_id AND l.hidden = 0
+         WHERE sh.id = $1",
+    )
+    .bind(id)
+    .fetch_optional(pool)
+    .await?;
 
-    Ok(row.map(|(id, library_id, title, tmdb_id)| ShowRecord {
-        id,
-        library_id,
-        title,
-        tmdb_id,
-    }))
+    Ok(row.map(show_from_row))
 }
 
 pub async fn get_season(pool: &SqlitePool, id: &str) -> Result<Option<SeasonRecord>, DbError> {
@@ -436,6 +596,8 @@ pub async fn get_next_episode(
         "SELECT e.id, s.season_number, e.episode_number, e.title
          FROM episodes e
          INNER JOIN seasons s ON s.id = e.season_id
+         INNER JOIN shows sh ON sh.id = s.show_id
+         INNER JOIN libraries l ON l.id = sh.library_id AND l.hidden = 0
          INNER JOIN media_files mf ON mf.episode_id = e.id
          WHERE s.show_id = $1
            AND (
@@ -463,11 +625,17 @@ pub async fn get_next_episode(
 }
 
 pub async fn get_episode(pool: &SqlitePool, id: &str) -> Result<Option<EpisodeRecord>, DbError> {
-    let row: Option<(String, String, i32, Option<String>)> =
-        sqlx::query_as("SELECT id, season_id, episode_number, title FROM episodes WHERE id = $1")
-            .bind(id)
-            .fetch_optional(pool)
-            .await?;
+    let row: Option<(String, String, i32, Option<String>)> = sqlx::query_as(
+        "SELECT e.id, e.season_id, e.episode_number, e.title
+         FROM episodes e
+         INNER JOIN seasons s ON s.id = e.season_id
+         INNER JOIN shows sh ON sh.id = s.show_id
+         INNER JOIN libraries l ON l.id = sh.library_id AND l.hidden = 0
+         WHERE e.id = $1",
+    )
+    .bind(id)
+    .fetch_optional(pool)
+    .await?;
 
     Ok(
         row.map(|(id, season_id, episode_number, title)| EpisodeRecord {

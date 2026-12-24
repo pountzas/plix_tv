@@ -10,9 +10,10 @@ use media_core::{
     ScanSummary,
 };
 use media_db::{
-    get_library, get_library_scan, get_show, list_movies, list_shows,
-    scan_memories_library_for_record, scan_music_library, set_movie_tmdb_id_if_null,
-    set_show_tmdb_id_if_null, upsert_library_scan, LibraryRecord, LibraryScanRecord,
+    get_library, get_library_scan, get_show_in_library, list_movies_for_library,
+    list_shows_for_library, scan_memories_library_for_record, scan_music_library,
+    set_movie_pegi_age, set_movie_tmdb_id_if_null, set_show_pegi_age, set_show_tmdb_id_if_null,
+    upsert_library_scan, LibraryRecord, LibraryScanRecord,
 };
 use serde::{Deserialize, Serialize};
 use time::format_description::well_known::Rfc3339;
@@ -84,7 +85,7 @@ impl Probe for LogProbe {
         match self.inner.probe(path) {
             ok @ Ok(_) => ok,
             Err(err) => {
-                eprintln!(
+                log::warn!(
                     "skipping probe during library scan: path={} error={err}",
                     path.display()
                 );
@@ -129,7 +130,7 @@ fn record_to_summary(record: &LibraryScanRecord) -> ScanSummaryDto {
 fn idle_scan_status(
     state: &AppState,
     library_id: &str,
-    last: Option<LibraryScanRecord>,
+    last: Option<&LibraryScanRecord>,
 ) -> LibraryScanStatusDto {
     let last_error = state.library_scans.get_last_error(library_id);
     LibraryScanStatusDto {
@@ -138,7 +139,7 @@ fn idle_scan_status(
         files_total: 0,
         started_at: None,
         finished_at: last.as_ref().map(|row| row.finished_at.clone()),
-        last_summary: last.as_ref().map(record_to_summary),
+        last_summary: last.map(record_to_summary),
         last_error: last_error.as_ref().map(|e| e.message.clone()),
         last_error_at: last_error.and_then(|e| e.at.format(&Rfc3339).ok()),
     }
@@ -171,7 +172,7 @@ pub async fn get_library_scan_handler(
     let last = get_library_scan(&state.pool, &library_id)
         .await
         .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
-    Ok(Json(idle_scan_status(&state, &library_id, last)))
+    Ok(Json(idle_scan_status(&state, &library_id, last.as_ref())))
 }
 
 pub async fn scan_library_handler(
@@ -201,7 +202,7 @@ pub async fn scan_library_handler(
             match run_library_scan(run_state.clone(), run_library, guard).await {
                 Ok(_) => {}
                 Err(status) => {
-                    eprintln!(
+                    log::warn!(
                         "async library scan failed: library_id={library_id_log} http_status={status}"
                     );
                 }
@@ -240,6 +241,7 @@ pub async fn scan_library_handler(
     }
 }
 
+#[allow(clippy::too_many_lines)] // One scan function branches per library kind (music, greek TV, memories, folder).
 async fn run_library_scan(
     state: AppState,
     library: LibraryRecord,
@@ -262,6 +264,31 @@ async fn run_library_scan(
             movies_upserted: 0,
             episodes_upserted: 0,
             tracks_upserted: tracks,
+        })
+    } else if library.kind == LibraryKind::GreekFreeTv {
+        let pool = state.pool.clone();
+        let provider = state.greek_free_tv_provider.clone();
+        let poster_source: std::sync::Arc<dyn crate::greek_free_tv::GreekFreeTvSource> =
+            std::sync::Arc::new(crate::greek_free_tv::ReqwestGreekFreeTvSource::new());
+        registry.set_progress(&library_id, 0, 1);
+        let upserted = crate::greek_free_tv::refresh_greek_free_tv_library(
+            &pool,
+            &library.id,
+            provider.as_ref(),
+            Some(&state.posters),
+            Some(&poster_source),
+        )
+        .await
+        .map_err(|err| {
+            guard.registry().record_error(&library_id, err.to_string());
+            StatusCode::INTERNAL_SERVER_ERROR
+        })?;
+        registry.set_progress(&library_id, 1, 1);
+        Ok(ScanSummaryDto {
+            files_seen: upserted,
+            movies_upserted: 0,
+            episodes_upserted: 0,
+            tracks_upserted: 0,
         })
     } else if library.kind == LibraryKind::Memories {
         let pool = state.pool.clone();
@@ -331,6 +358,7 @@ async fn run_library_scan(
     tokio::spawn(async move {
         store_movie_posters(&poster_state, &poster_library_id).await;
         enrich_shows_from_tmdb(&poster_state, &poster_library_id).await;
+        enrich_pegi_from_tmdb(&poster_state, &poster_library_id).await;
         prefetch_watch_providers_for_library(&poster_state, &poster_library_id).await;
     });
 
@@ -338,13 +366,10 @@ async fn run_library_scan(
 }
 
 async fn store_movie_posters(state: &AppState, library_id: &str) {
-    let Ok(movies) = list_movies(&state.pool).await else {
+    let Ok(movies) = list_movies_for_library(&state.pool, library_id).await else {
         return;
     };
-    for movie in movies
-        .into_iter()
-        .filter(|movie| movie.library_id == library_id)
-    {
+    for movie in movies {
         let needs_tmdb_id = movie.tmdb_id.is_none();
         let needs_poster = !state.posters.contains(&movie.id);
         if !needs_tmdb_id && !needs_poster {
@@ -358,7 +383,7 @@ async fn store_movie_posters(state: &AppState, library_id: &str) {
         if needs_tmdb_id {
             if let Some(tmdb_id) = lookup.tmdb_id {
                 if let Err(err) = set_movie_tmdb_id_if_null(&state.pool, &movie.id, tmdb_id).await {
-                    eprintln!(
+                    log::warn!(
                         "failed to store movie tmdb_id during library scan: movie_id={} tmdb_id={tmdb_id} error={err}",
                         movie.id
                     );
@@ -373,25 +398,61 @@ async fn store_movie_posters(state: &AppState, library_id: &str) {
     }
 }
 
-async fn prefetch_watch_providers_for_library(state: &AppState, library_id: &str) {
-    let Ok(movies) = list_movies(&state.pool).await else {
+async fn enrich_pegi_from_tmdb(state: &AppState, library_id: &str) {
+    let tmdb = state.tmdb.as_ref();
+    let Ok(movies) = list_movies_for_library(&state.pool, library_id).await else {
         return;
     };
-    for movie in movies
-        .into_iter()
-        .filter(|movie| movie.library_id == library_id)
-    {
+    for movie in &movies {
+        if movie.pegi_age.is_some() {
+            continue;
+        }
+        let Some(tmdb_id) = movie.tmdb_id else {
+            continue;
+        };
+        if let Some(pegi) = tmdb.fetch_movie_pegi_age(tmdb_id).await {
+            if let Err(err) = set_movie_pegi_age(&state.pool, &movie.id, Some(pegi)).await {
+                log::warn!(
+                    "failed to store movie pegi during library scan: movie_id={} error={err}",
+                    movie.id
+                );
+            }
+        }
+    }
+    let Ok(shows) = list_shows_for_library(&state.pool, library_id).await else {
+        return;
+    };
+    for show in &shows {
+        if show.pegi_age.is_some() {
+            continue;
+        }
+        let Some(tmdb_id) = show.tmdb_id else {
+            continue;
+        };
+        if let Some(pegi) = tmdb.fetch_show_pegi_age(tmdb_id).await {
+            if let Err(err) = set_show_pegi_age(&state.pool, &show.id, Some(pegi)).await {
+                log::warn!(
+                    "failed to store show pegi during library scan: show_id={} error={err}",
+                    show.id
+                );
+            }
+        }
+    }
+}
+
+async fn prefetch_watch_providers_for_library(state: &AppState, library_id: &str) {
+    let Ok(movies) = list_movies_for_library(&state.pool, library_id).await else {
+        return;
+    };
+    for movie in movies {
         if let Some(tmdb_id) = movie.tmdb_id {
             crate::watch_providers::prefetch_movie_watch_providers(state, &movie.id, tmdb_id).await;
         }
     }
-    let Ok(shows) = list_shows(&state.pool).await else {
+    let Ok(shows) = list_shows_for_library(&state.pool, library_id).await else {
         return;
     };
-    for show in shows
-        .into_iter()
-        .filter(|show| show.library_id == library_id)
-    {
+    for show in shows {
         if let Some(tmdb_id) = show.tmdb_id {
             crate::watch_providers::prefetch_show_watch_providers(state, &show.id, tmdb_id).await;
         }
@@ -399,13 +460,10 @@ async fn prefetch_watch_providers_for_library(state: &AppState, library_id: &str
 }
 
 async fn enrich_shows_from_tmdb(state: &AppState, library_id: &str) {
-    let Ok(shows) = list_shows(&state.pool).await else {
+    let Ok(shows) = list_shows_for_library(&state.pool, library_id).await else {
         return;
     };
-    for show in shows
-        .into_iter()
-        .filter(|show| show.library_id == library_id)
-    {
+    for show in shows {
         let needs_tmdb_id = show.tmdb_id.is_none();
         let needs_poster = !state.posters.contains(&show.id);
         if needs_tmdb_id || needs_poster {
@@ -414,7 +472,7 @@ async fn enrich_shows_from_tmdb(state: &AppState, library_id: &str) {
                 if let Some(tmdb_id) = lookup.tmdb_id {
                     if let Err(err) = set_show_tmdb_id_if_null(&state.pool, &show.id, tmdb_id).await
                     {
-                        eprintln!(
+                        log::warn!(
                             "failed to store show tmdb_id during library scan: show_id={} tmdb_id={tmdb_id} error={err}",
                             show.id
                         );
@@ -427,7 +485,7 @@ async fn enrich_shows_from_tmdb(state: &AppState, library_id: &str) {
                 }
             }
         }
-        let Ok(Some(current)) = get_show(&state.pool, &show.id).await else {
+        let Ok(Some(current)) = get_show_in_library(&state.pool, &show.id).await else {
             continue;
         };
         if current.tmdb_id.is_some() {

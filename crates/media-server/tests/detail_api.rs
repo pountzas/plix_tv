@@ -1,3 +1,15 @@
+#![allow(
+    clippy::expect_used,
+    clippy::unwrap_used,
+    clippy::panic,
+    clippy::too_many_lines,
+    clippy::items_after_statements,
+    clippy::unreadable_literal,
+    clippy::cast_possible_truncation,
+    clippy::cast_possible_wrap,
+    clippy::cast_precision_loss,
+    clippy::used_underscore_binding
+)] // Integration tests assert HTTP/DB behavior with expect/unwrap and long fixtures.
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -78,6 +90,7 @@ async fn scan_movies(state: &AppState) -> String {
             name: "Movies".to_string(),
             kind: LibraryKind::Movies,
             path: movies_fixture_path().to_string_lossy().into_owned(),
+            hidden: false,
         },
     )
     .await
@@ -106,6 +119,7 @@ async fn scan_shows(state: &AppState) -> (String, String) {
             name: "TV".to_string(),
             kind: LibraryKind::Tv,
             path: shows_fixture_path().to_string_lossy().into_owned(),
+            hidden: false,
         },
     )
     .await

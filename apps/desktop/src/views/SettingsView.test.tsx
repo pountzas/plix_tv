@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import type { ComponentProps } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { plixClientGreekFreeTvMocks } from '../api/plixClientTestExtras'
 import type { PlixClient } from '../api/types'
 import { useWatchOnPreferencesStore } from '../stores/watchOnPreferencesStore'
 import { readWatchOnPreferences } from './watchOnPreferences'
@@ -20,6 +21,7 @@ function createClient(): PlixClient {
     createLibrary: vi.fn(),
     listMovies: vi.fn().mockResolvedValue([]),
     getMovie: vi.fn(),
+    listMovieVersions: vi.fn().mockResolvedValue([]),
     listShows: vi.fn(),
     getShow: vi.fn(),
     listShowEpisodes: vi.fn(),
@@ -34,6 +36,8 @@ function createClient(): PlixClient {
     startPairing: vi.fn(),
     checkHealth: vi.fn(),
     listDevices: vi.fn(),
+    patchDeviceAdmin: vi.fn(),
+    patchDeviceParentalLimit: vi.fn(),
     deleteDevice: vi.fn(),
     getServerInfo: vi.fn().mockResolvedValue({
       name: 'NIKOS-PC',
@@ -46,6 +50,10 @@ function createClient(): PlixClient {
     getShowWatchProviders: vi
       .fn()
       .mockResolvedValue({ region: 'GR', providers: [] }),
+    patchLibrary: vi.fn(),
+    updateGreekFreeTvLibrary: vi.fn(),
+    deleteLibrary: vi.fn(),
+    ...plixClientGreekFreeTvMocks(),
   }
 }
 

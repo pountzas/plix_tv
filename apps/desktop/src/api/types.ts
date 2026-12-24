@@ -1,4 +1,26 @@
-export type LibraryKindDto = 'movies' | 'tv' | 'music' | 'memories'
+export type LibraryKindDto =
+  | 'movies'
+  | 'tv'
+  | 'music'
+  | 'memories'
+  | 'greekFreeTv'
+
+export type GreekFreeTvChannelId =
+  | 'mega'
+  | 'open'
+  | 'alpha'
+  | 'star'
+  | 'skai'
+  | 'ant1'
+  | 'ertflix'
+
+export type LastScanDto = {
+  filesSeen: number
+  moviesUpserted: number
+  episodesUpserted: number
+  tracksUpserted: number
+  finishedAt: string
+}
 
 export type MemoryItemDto = {
   id: string
@@ -16,6 +38,26 @@ export type LibraryDto = {
   name: string
   kind: LibraryKindDto
   path: string
+  hidden: boolean
+  enabledChannels?: string[]
+  lastScan?: LastScanDto
+}
+
+export type CreateLibraryInput =
+  | {
+      name: string
+      kind: 'movies' | 'tv' | 'music' | 'memories'
+      path: string
+    }
+  | {
+      name: string
+      kind: 'greekFreeTv'
+      enabledChannels: string[]
+    }
+
+export type UpdateGreekFreeTvLibraryInput = {
+  name?: string
+  enabledChannels: string[]
 }
 
 export type MovieDto = {
@@ -54,6 +96,14 @@ export type MovieDetailDto = MovieDto & {
   subtitleTracks: SubtitleTrackDto[]
   progressMs: number | null
   watched: boolean
+}
+
+export type MediaVersionDto = {
+  id: string
+  label: string
+  height: number | null
+  edition?: string | null
+  fileName: string
 }
 
 export type ShowDto = {
@@ -144,6 +194,22 @@ export type LibraryScanStatusDto = {
   lastErrorAt?: string
 }
 
+export type ProgressModeDto = 'opened' | 'position'
+
+export type GreekFreeTvChannelDto = {
+  id: string
+  libraryId: string
+  channelId: GreekFreeTvChannelId
+  title: string
+  officialPageUrl: string
+  posterImageId?: string
+  watched: boolean
+}
+
+export type OfficialPageProgressWrite =
+  | { opened: true }
+  | { watched: boolean }
+
 export type ContinueWatchingItemDto = {
   mediaId: string
   mediaKind: MediaKindDto
@@ -151,7 +217,8 @@ export type ContinueWatchingItemDto = {
   showTitle?: string
   seasonNumber?: number
   episodeNumber?: number
-  positionMs: number
+  positionMs?: number
+  progressMode?: ProgressModeDto
   durationMs?: number | null
   posterUrl: string | null
 }
@@ -168,6 +235,8 @@ export type DeviceDto = {
   name: string
   kind: DeviceKindDto
   lastSeenAt?: number | null
+  isAdmin: boolean
+  maxPegi?: number | null
 }
 
 export type ServerInfoDto = {
@@ -193,14 +262,20 @@ export type WatchProvidersDto = {
 }
 
 export type PlixClient = {
-  listLibraries: () => Promise<LibraryDto[]>
-  createLibrary: (input: {
-    name: string
-    kind: LibraryKindDto
-    path: string
-  }) => Promise<LibraryDto>
+  listLibraries: (region?: string) => Promise<LibraryDto[]>
+  createLibrary: (input: CreateLibraryInput) => Promise<LibraryDto>
+  updateGreekFreeTvLibrary: (
+    libraryId: string,
+    input: UpdateGreekFreeTvLibraryInput,
+  ) => Promise<LibraryDto>
+  deleteLibrary: (libraryId: string) => Promise<void>
+  patchLibrary: (
+    libraryId: string,
+    input: { hidden: boolean },
+  ) => Promise<LibraryDto>
   listMovies: () => Promise<MovieDto[]>
   getMovie: (movieId: string) => Promise<MovieDetailDto>
+  listMovieVersions: (movieId: string) => Promise<MediaVersionDto[]>
   listShows: () => Promise<ShowDto[]>
   getShow: (showId: string) => Promise<ShowDetailDto>
   listShowEpisodes: (showId: string) => Promise<EpisodeDto[]>
@@ -217,6 +292,11 @@ export type PlixClient = {
   startPairing: () => Promise<PairingStartResponse>
   checkHealth: () => Promise<boolean>
   listDevices: () => Promise<DeviceDto[]>
+  patchDeviceAdmin: (deviceId: string, isAdmin: boolean) => Promise<void>
+  patchDeviceParentalLimit: (
+    deviceId: string,
+    maxPegi: number | null,
+  ) => Promise<void>
   deleteDevice: (deviceId: string) => Promise<void>
   getServerInfo: () => Promise<ServerInfoDto>
   getMovieWatchProviders: (
@@ -227,4 +307,11 @@ export type PlixClient = {
     showId: string,
     region?: string,
   ) => Promise<WatchProvidersDto>
+  listGreekFreeTvChannels: (
+    region?: string,
+  ) => Promise<GreekFreeTvChannelDto[]>
+  putOfficialPageProgress: (
+    mediaId: string,
+    body: OfficialPageProgressWrite,
+  ) => Promise<void>
 }

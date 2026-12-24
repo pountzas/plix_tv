@@ -7,6 +7,7 @@ import java.net.UnknownHostException
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
+import tv.plix.api.PlixHttpException
 
 class DescribePlaybackFailureTest {
     @Test
@@ -76,6 +77,22 @@ class DescribePlaybackFailureTest {
         assertEquals("Can't play this item", screen.title)
         assertEquals(StateScreenAction.Back, screen.primaryAction)
         assertEquals("Reason: weird_legacy_code", screen.body)
+    }
+
+    @Test
+    fun playbackSessionNotFoundShowsNotAvailableOnThisDevice() {
+        val screen =
+            describePlaybackFailure(
+                exception =
+                    PlixHttpException(
+                        404,
+                        "POST /api/playback/session failed: 404",
+                    ),
+                serverDisplayName = "NIKOS-PC",
+            )
+        assertEquals("Not available on this device", screen.title)
+        assertEquals(StateScreenAction.Back, screen.primaryAction)
+        assertEquals("Back", screen.primaryActionLabel)
     }
 
     @Test

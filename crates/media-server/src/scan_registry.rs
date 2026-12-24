@@ -44,8 +44,9 @@ impl Drop for ScanGuard {
 }
 
 impl LibraryScanRegistry {
+    #[must_use]
     pub fn try_begin(&self, library_id: &str) -> Option<ScanGuard> {
-        let mut map = self.active.lock().expect("scan registry lock");
+        let mut map = crate::sync::lock_mutex(&self.active);
         if map.contains_key(library_id) {
             return None;
         }
@@ -82,6 +83,7 @@ impl LibraryScanRegistry {
         }
     }
 
+    #[must_use]
     pub fn get_active(&self, library_id: &str) -> Option<ActiveLibraryScan> {
         self.active.lock().ok()?.get(library_id).cloned()
     }
@@ -98,6 +100,7 @@ impl LibraryScanRegistry {
         }
     }
 
+    #[must_use]
     pub fn get_last_error(&self, library_id: &str) -> Option<ScanErrorRecord> {
         self.last_errors.lock().ok()?.get(library_id).cloned()
     }

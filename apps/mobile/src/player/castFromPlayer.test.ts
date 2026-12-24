@@ -65,6 +65,27 @@ test('castFromPlayerPosition saves progress, stops local session, and seeks the 
   expect(result).toEqual({ tvName: 'Living room', sessionId: 'tv-sess' })
 })
 
+test('castFromPlayerPosition saves progress under progressMediaId when provided', async () => {
+  let progressMediaId = ''
+  const { client } = fakeCastClient()
+  const trackingClient = {
+    ...client,
+    putProgress: async (mediaId: string, positionMs: number) => {
+      progressMediaId = mediaId
+      await client.putProgress(mediaId, positionMs)
+    },
+  }
+  await castFromPlayerPosition({
+    client: trackingClient,
+    mediaId: 'file-1080',
+    progressMediaId: 'm-heat',
+    mediaKind: 'movie',
+    positionMs: 1000,
+    localSessionId: null,
+  })
+  expect(progressMediaId).toBe('m-heat')
+})
+
 test('castFromPlayerPosition keeps the local session when startCast fails', async () => {
   const steps: string[] = []
   const client = {

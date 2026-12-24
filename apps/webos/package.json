@@ -1,0 +1,23 @@
+{
+  "name": "webos",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "build:platform": "vite build -c vite.platform.config.ts",
+    "stage": "node scripts/stage-app.mjs",
+    "package:ipk": "node scripts/package-ipk.mjs"
+  },
+  "devDependencies": {
+    "@pountzas/eslint-config": "^1.2.0",
+    "@types/node": "^24.13.3",
+    "eslint": "^9.39.5",
+    "jsdom": "^29.1.1",
+    "typescript": "~6.0.2",
+    "vite": "^8.4.2",
+    "vitest": "^5.0.3"
+  }
+}

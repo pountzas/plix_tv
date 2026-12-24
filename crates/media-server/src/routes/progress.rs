@@ -1,21 +1,28 @@
-use axum::extract::{Path, Query, State};
+use axum::extract::{Extension, Path, Query, State};
 use axum::http::StatusCode;
 use axum::Json;
 use media_core::encode_path_segment;
 use media_db::{
-    get_progress, list_continue_watching, put_progress, ContinueWatchingKind,
-    ContinueWatchingRecord,
+    get_progress, list_continue_watching, put_progress, record_opened, set_progress_watched,
+    ContinueWatchingKind, ContinueWatchingRecord, DbError,
 };
 use serde::{Deserialize, Serialize};
 
+use crate::auth::{BearerDevice, TrustedLocal};
+use crate::parental::viewer_policy;
 use crate::AppState;
 
 #[derive(Debug, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct ProgressWriteDto {
-    pub position_ms: u64,
+    #[serde(default)]
+    pub position_ms: Option<u64>,
     #[serde(default)]
     pub duration_ms: Option<u64>,
+    #[serde(default)]
+    pub opened: bool,
+    #[serde(default)]
+    pub watched: Option<bool>,
 }
 
 #[derive(Debug, Serialize, Deserialize, PartialEq, Eq)]
@@ -46,7 +53,9 @@ pub struct ContinueWatchingItemDto {
     pub season_number: Option<i32>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub episode_number: Option<i32>,
-    pub position_ms: u64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub position_ms: Option<u64>,
+    pub progress_mode: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub duration_ms: Option<u64>,
     pub poster_url: Option<String>,
@@ -80,6 +89,7 @@ fn to_continue_watching_dto(
         season_number: row.season_number,
         episode_number: row.episode_number,
         position_ms: row.position_ms,
+        progress_mode: row.progress_mode.as_str().to_string(),
         duration_ms: row.duration_ms,
         poster_url,
     }
@@ -90,24 +100,56 @@ pub async fn put_progress_handler(
     Path(media_id): Path<String>,
     Json(body): Json<ProgressWriteDto>,
 ) -> Result<StatusCode, StatusCode> {
-    put_progress(&state.pool, &media_id, body.position_ms, body.duration_ms)
+    if let Some(watched) = body.watched {
+        set_progress_watched(&state.pool, &media_id, watched)
+            .await
+            .map_err(progress_write_status)?;
+        return Ok(StatusCode::NO_CONTENT);
+    }
+    if body.opened {
+        record_opened(&state.pool, &media_id)
+            .await
+            .map_err(progress_write_status)?;
+        return Ok(StatusCode::NO_CONTENT);
+    }
+    let Some(position_ms) = body.position_ms else {
+        return Err(StatusCode::BAD_REQUEST);
+    };
+    put_progress(&state.pool, &media_id, position_ms, body.duration_ms)
         .await
         .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
     Ok(StatusCode::NO_CONTENT)
 }
 
+fn progress_write_status(err: DbError) -> StatusCode {
+    match err {
+        DbError::NotOfficialPageMedia(_) => StatusCode::BAD_REQUEST,
+        _ => StatusCode::INTERNAL_SERVER_ERROR,
+    }
+}
+
 pub async fn list_continue_watching_handler(
     State(state): State<AppState>,
+    trusted: Option<Extension<TrustedLocal>>,
+    bearer: Option<Extension<BearerDevice>>,
     Query(query): Query<ContinueWatchingQuery>,
 ) -> Result<Json<Vec<ContinueWatchingItemDto>>, StatusCode> {
-    let rows = list_continue_watching(&state.pool, query.limit)
+    let policy = viewer_policy(&state.pool, trusted.as_ref(), bearer.as_ref())
+        .await
+        .map_err(|()| StatusCode::INTERNAL_SERVER_ERROR)?;
+    let max_pegi = if policy.is_admin || policy.max_pegi.is_none() {
+        None
+    } else {
+        policy.max_pegi
+    };
+    let rows = list_continue_watching(&state.pool, query.limit, max_pegi)
         .await
         .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
-    Ok(Json(
-        rows.into_iter()
-            .map(|row| to_continue_watching_dto(&state, row))
-            .collect(),
-    ))
+    let items = rows
+        .into_iter()
+        .map(|row| to_continue_watching_dto(&state, row))
+        .collect();
+    Ok(Json(items))
 }
 
 pub async fn get_progress_handler(

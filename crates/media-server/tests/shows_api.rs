@@ -1,3 +1,15 @@
+#![allow(
+    clippy::expect_used,
+    clippy::unwrap_used,
+    clippy::panic,
+    clippy::too_many_lines,
+    clippy::items_after_statements,
+    clippy::unreadable_literal,
+    clippy::cast_possible_truncation,
+    clippy::cast_possible_wrap,
+    clippy::cast_precision_loss,
+    clippy::used_underscore_binding
+)] // Integration tests assert HTTP/DB behavior with expect/unwrap and long fixtures.
 use std::future::Future;
 use std::path::PathBuf;
 use std::pin::Pin;
@@ -56,6 +68,7 @@ async fn attach_episode_media_file(pool: &sqlx::SqlitePool, library_id: &str, ep
             path: format!(r"C:\tv\{episode_id}.mkv"),
             movie_id: None,
             episode_id: Some(episode_id.to_string()),
+            edition: None,
         },
     )
     .await
@@ -93,6 +106,7 @@ async fn scan_shows_fixture(state: &AppState) -> String {
             name: "TV".to_string(),
             kind: LibraryKind::Tv,
             path: shows_fixture_path().to_string_lossy().into_owned(),
+            hidden: false,
         },
     )
     .await
@@ -277,6 +291,7 @@ async fn get_show_episodes_orders_by_season_then_episode() {
             name: "TV".to_string(),
             kind: LibraryKind::Tv,
             path: shows_fixture_path().to_string_lossy().into_owned(),
+            hidden: false,
         },
     )
     .await
@@ -286,6 +301,7 @@ async fn get_show_episodes_orders_by_season_then_episode() {
         id: stable_show_id(&library_id, "Order Show"),
         library_id: library_id.clone(),
         tmdb_id: None,
+        pegi_age: None,
         title: "Order Show".to_string(),
     };
     // Inserted deliberately out of order: S02E01, S01E10, S01E02.
@@ -382,6 +398,7 @@ async fn get_show_detail_returns_seasons_and_counts() {
             name: "TV".to_string(),
             kind: LibraryKind::Tv,
             path: shows_fixture_path().to_string_lossy().into_owned(),
+            hidden: false,
         },
     )
     .await
@@ -391,6 +408,7 @@ async fn get_show_detail_returns_seasons_and_counts() {
         id: stable_show_id(&library_id, "Detail Show"),
         library_id: library_id.clone(),
         tmdb_id: None,
+        pegi_age: None,
         title: "Detail Show".to_string(),
     };
     for (season_number, episode_numbers) in [(1, &[2, 10][..]), (2, &[1][..])] {
@@ -490,6 +508,7 @@ async fn get_show_list_includes_season_and_episode_counts_for_multi_season_show(
             name: "TV".to_string(),
             kind: LibraryKind::Tv,
             path: shows_fixture_path().to_string_lossy().into_owned(),
+            hidden: false,
         },
     )
     .await
@@ -499,6 +518,7 @@ async fn get_show_list_includes_season_and_episode_counts_for_multi_season_show(
         id: stable_show_id(&library_id, "Grid Show"),
         library_id: library_id.clone(),
         tmdb_id: None,
+        pegi_age: None,
         title: "Grid Show".to_string(),
     };
     for (season_number, episode_numbers) in [(1, &[1, 2][..]), (2, &[1][..]), (3, &[1, 2, 3][..])] {
@@ -572,6 +592,7 @@ async fn episode_list_includes_progress_and_watched() {
             name: "TV".to_string(),
             kind: LibraryKind::Tv,
             path: shows_fixture_path().to_string_lossy().into_owned(),
+            hidden: false,
         },
     )
     .await
@@ -581,6 +602,7 @@ async fn episode_list_includes_progress_and_watched() {
         id: stable_show_id(&library_id, "Progress Show"),
         library_id: library_id.clone(),
         tmdb_id: None,
+        pegi_age: None,
         title: "Progress Show".to_string(),
     };
     let season = SeasonRecord {
@@ -651,6 +673,236 @@ async fn episode_list_includes_progress_and_watched() {
 }
 
 #[tokio::test]
+async fn greek_free_tv_show_resume_episode_is_last_opened_unwatched() {
+    use media_core::{stable_episode_id, stable_season_id, stable_show_id};
+    use media_db::{upsert_show_tree, EpisodeRecord, SeasonRecord, ShowRecord};
+
+    let state = test_state().await;
+    let library_id = "lib-gftv-resume".to_string();
+    insert_library(
+        &state.pool,
+        &LibraryRecord {
+            id: library_id.clone(),
+            name: "GR TV".to_string(),
+            kind: LibraryKind::GreekFreeTv,
+            path: String::new(),
+            hidden: false,
+        },
+    )
+    .await
+    .expect("insert library");
+
+    let show = ShowRecord {
+        id: stable_show_id(&library_id, "GR Series"),
+        library_id: library_id.clone(),
+        tmdb_id: None,
+        pegi_age: None,
+        title: "GR Series".to_string(),
+    };
+    let season = SeasonRecord {
+        id: stable_season_id(&show.id, 1),
+        show_id: show.id.clone(),
+        season_number: 1,
+    };
+    let ep1 = EpisodeRecord {
+        id: stable_episode_id(&season.id, 1),
+        season_id: season.id.clone(),
+        episode_number: 1,
+        title: Some("First".to_string()),
+    };
+    let ep2 = EpisodeRecord {
+        id: stable_episode_id(&season.id, 2),
+        season_id: season.id.clone(),
+        episode_number: 2,
+        title: Some("Second".to_string()),
+    };
+    for ep in [&ep1, &ep2] {
+        upsert_show_tree(&state.pool, &show, &season, ep)
+            .await
+            .expect("upsert");
+    }
+
+    put_progress(&state, &ep1.id, r#"{"opened":true}"#).await;
+    tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    put_progress(&state, &ep2.id, r#"{"opened":true}"#).await;
+
+    let response = app(state.clone())
+        .oneshot(local(
+            Request::builder()
+                .uri(format!("/api/shows/{}", encode_path_segment(&show.id)))
+                .body(Body::empty())
+                .unwrap(),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    let detail: serde_json::Value =
+        serde_json::from_slice(&response.into_body().collect().await.unwrap().to_bytes())
+            .expect("show detail json");
+    assert_eq!(detail["resumeEpisodeId"], ep2.id);
+
+    let episodes_response = app(state.clone())
+        .oneshot(local(
+            Request::builder()
+                .uri(format!(
+                    "/api/shows/{}/episodes",
+                    encode_path_segment(&show.id)
+                ))
+                .body(Body::empty())
+                .unwrap(),
+        ))
+        .await
+        .unwrap();
+    let listed: serde_json::Value = serde_json::from_slice(
+        &episodes_response
+            .into_body()
+            .collect()
+            .await
+            .unwrap()
+            .to_bytes(),
+    )
+    .expect("episodes json");
+    let by_id: std::collections::HashMap<String, &serde_json::Value> = listed
+        .as_array()
+        .expect("array")
+        .iter()
+        .map(|row| (row["id"].as_str().unwrap().to_string(), row))
+        .collect();
+    assert_eq!(by_id[&ep2.id]["progressMode"], "opened");
+    assert!(by_id[&ep2.id].get("progressMs").is_none());
+    assert_eq!(by_id[&ep2.id]["watched"], false);
+
+    put_progress(&state, &ep2.id, r#"{"watched":true}"#).await;
+    let after_watched = app(state.clone())
+        .oneshot(local(
+            Request::builder()
+                .uri(format!(
+                    "/api/shows/{}/episodes",
+                    encode_path_segment(&show.id)
+                ))
+                .body(Body::empty())
+                .unwrap(),
+        ))
+        .await
+        .unwrap();
+    let after_json: serde_json::Value = serde_json::from_slice(
+        &after_watched
+            .into_body()
+            .collect()
+            .await
+            .unwrap()
+            .to_bytes(),
+    )
+    .expect("episodes after watched");
+    let after_by_id: std::collections::HashMap<String, &serde_json::Value> = after_json
+        .as_array()
+        .expect("array")
+        .iter()
+        .map(|row| (row["id"].as_str().unwrap().to_string(), row))
+        .collect();
+    assert_eq!(after_by_id[&ep2.id]["watched"], true);
+
+    let resume_ep1 = app(state.clone())
+        .oneshot(local(
+            Request::builder()
+                .uri(format!("/api/shows/{}", encode_path_segment(&show.id)))
+                .body(Body::empty())
+                .unwrap(),
+        ))
+        .await
+        .unwrap();
+    let resume_ep1_json: serde_json::Value =
+        serde_json::from_slice(&resume_ep1.into_body().collect().await.unwrap().to_bytes())
+            .expect("show after ep2 watched");
+    assert_eq!(resume_ep1_json["resumeEpisodeId"], ep1.id);
+
+    put_progress(&state, &ep1.id, r#"{"watched":true}"#).await;
+    let resume_clear = app(state)
+        .oneshot(local(
+            Request::builder()
+                .uri(format!("/api/shows/{}", encode_path_segment(&show.id)))
+                .body(Body::empty())
+                .unwrap(),
+        ))
+        .await
+        .unwrap();
+    let resume_clear_json: serde_json::Value =
+        serde_json::from_slice(&resume_clear.into_body().collect().await.unwrap().to_bytes())
+            .expect("show after all watched");
+    assert!(resume_clear_json["resumeEpisodeId"].is_null());
+}
+
+#[tokio::test]
+async fn greek_free_tv_episode_position_uses_progress_mode_position() {
+    use media_core::{stable_episode_id, stable_season_id, stable_show_id};
+    use media_db::{upsert_show_tree, EpisodeRecord, SeasonRecord, ShowRecord};
+
+    let state = test_state().await;
+    let library_id = "lib-gftv-ep-pos".to_string();
+    insert_library(
+        &state.pool,
+        &LibraryRecord {
+            id: library_id.clone(),
+            name: "GR TV".to_string(),
+            kind: LibraryKind::GreekFreeTv,
+            path: String::new(),
+            hidden: false,
+        },
+    )
+    .await
+    .expect("insert library");
+
+    let show = ShowRecord {
+        id: stable_show_id(&library_id, "GR Position"),
+        library_id: library_id.clone(),
+        tmdb_id: None,
+        pegi_age: None,
+        title: "GR Position".to_string(),
+    };
+    let season = SeasonRecord {
+        id: stable_season_id(&show.id, 1),
+        show_id: show.id.clone(),
+        season_number: 1,
+    };
+    let ep = EpisodeRecord {
+        id: stable_episode_id(&season.id, 1),
+        season_id: season.id.clone(),
+        episode_number: 1,
+        title: Some("Halfway".to_string()),
+    };
+    upsert_show_tree(&state.pool, &show, &season, &ep)
+        .await
+        .expect("upsert");
+
+    put_progress(&state, &ep.id, r#"{"positionMs":45000,"durationMs":90000}"#).await;
+
+    let episodes_response = app(state)
+        .oneshot(local(
+            Request::builder()
+                .uri(format!(
+                    "/api/shows/{}/episodes",
+                    encode_path_segment(&show.id)
+                ))
+                .body(Body::empty())
+                .unwrap(),
+        ))
+        .await
+        .unwrap();
+    let listed: serde_json::Value = serde_json::from_slice(
+        &episodes_response
+            .into_body()
+            .collect()
+            .await
+            .unwrap()
+            .to_bytes(),
+    )
+    .expect("episodes json");
+    let row = &listed.as_array().expect("array")[0];
+    assert_eq!(row["progressMode"], "position");
+    assert_eq!(row["progressMs"], 45_000);
+}
+
+#[tokio::test]
 async fn show_detail_includes_resume_episode_id() {
     let state = test_state().await;
     let library_id = "lib-tv".to_string();
@@ -661,6 +913,7 @@ async fn show_detail_includes_resume_episode_id() {
             name: "TV".to_string(),
             kind: LibraryKind::Tv,
             path: shows_fixture_path().to_string_lossy().into_owned(),
+            hidden: false,
         },
     )
     .await
@@ -670,6 +923,7 @@ async fn show_detail_includes_resume_episode_id() {
         id: stable_show_id(&library_id, "Resume Show"),
         library_id: library_id.clone(),
         tmdb_id: None,
+        pegi_age: None,
         title: "Resume Show".to_string(),
     };
     let season = SeasonRecord {
@@ -727,6 +981,7 @@ async fn next_episode_crosses_season_and_204_after_last() {
             name: "TV".to_string(),
             kind: LibraryKind::Tv,
             path: shows_fixture_path().to_string_lossy().into_owned(),
+            hidden: false,
         },
     )
     .await
@@ -736,6 +991,7 @@ async fn next_episode_crosses_season_and_204_after_last() {
         id: stable_show_id(&library_id, "Next Show"),
         library_id: library_id.clone(),
         tmdb_id: None,
+        pegi_age: None,
         title: "Next Show".to_string(),
     };
     let s1 = SeasonRecord {

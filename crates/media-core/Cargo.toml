@@ -2,6 +2,10 @@
 name = "media-core"
 version.workspace = true
 edition.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
 
 [lib]
 path = "src/lib.rs"
@@ -11,7 +15,9 @@ getrandom = "0.4.3"
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.157"
 subtle = "2.6.1"
+sha2 = "0.11.0"
 thiserror = "2.0.20"
+log = "0.4"
 imagesize = "0.14.0"
 kamadak-exif = "0.6.1"
 time = { version = "0.3.37", features = ["formatting", "parsing"] }

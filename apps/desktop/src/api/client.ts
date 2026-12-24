@@ -2,10 +2,11 @@ import type {
   AlbumDto,
   ArtistDto,
   ContinueWatchingItemDto,
+  CreateLibraryInput,
   EpisodeDto,
   LibraryDto,
-  LibraryKindDto,
   MemoryItemDto,
+  MediaVersionDto,
   MovieDto,
   MovieDetailDto,
   ShowDetailDto,
@@ -16,6 +17,9 @@ import type {
   ServerInfoDto,
   PlaybackSessionResponse,
   PlixClient,
+  UpdateGreekFreeTvLibraryInput,
+  GreekFreeTvChannelDto,
+  OfficialPageProgressWrite,
   WatchProvidersDto,
   LibraryScanStatusDto,
   ScanSummaryDto,
@@ -56,25 +60,86 @@ function watchProvidersPath(
 
 export function createClient(baseUrl: string): PlixClient {
   return {
-    listLibraries: async (): Promise<LibraryDto[]> => {
-      const response = await fetch(joinUrl(baseUrl, '/api/libraries'))
+    listLibraries: async (region?: string): Promise<LibraryDto[]> => {
+      const trimmedRegion = region?.trim()
+      const librariesPath =
+        trimmedRegion != null && trimmedRegion !== ''
+          ? `/api/libraries?region=${encodeURIComponent(trimmedRegion.toUpperCase())}`
+          : '/api/libraries'
+      const response = await fetch(joinUrl(baseUrl, librariesPath))
       if (!response.ok) {
         throw new Error(`listLibraries failed: ${response.status}`)
       }
       return (await response.json()) as LibraryDto[]
     },
-    createLibrary: async (input: {
-      name: string
-      kind: LibraryKindDto
-      path: string
-    }): Promise<LibraryDto> => {
+    createLibrary: async (input: CreateLibraryInput): Promise<LibraryDto> => {
+      const body =
+        input.kind === 'greekFreeTv'
+          ? {
+              name: input.name,
+              kind: input.kind,
+              enabledChannels: input.enabledChannels,
+            }
+          : input
       const response = await fetch(joinUrl(baseUrl, '/api/libraries'), {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify(input),
+        body: JSON.stringify(body),
       })
       if (!response.ok) {
         throw new Error(`createLibrary failed: ${response.status}`)
+      }
+      return (await response.json()) as LibraryDto
+    },
+    updateGreekFreeTvLibrary: async (
+      libraryId: string,
+      input: UpdateGreekFreeTvLibraryInput,
+    ): Promise<LibraryDto> => {
+      const response = await fetch(
+        joinUrl(
+          baseUrl,
+          `/api/libraries/${encodeURIComponent(libraryId)}`,
+        ),
+        {
+          method: 'PUT',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify(input),
+        },
+      )
+      if (!response.ok) {
+        throw new Error(`updateGreekFreeTvLibrary failed: ${response.status}`)
+      }
+      return (await response.json()) as LibraryDto
+    },
+    deleteLibrary: async (libraryId: string): Promise<void> => {
+      const response = await fetch(
+        joinUrl(
+          baseUrl,
+          `/api/libraries/${encodeURIComponent(libraryId)}`,
+        ),
+        { method: 'DELETE' },
+      )
+      if (!response.ok) {
+        throw new Error(`deleteLibrary failed: ${response.status}`)
+      }
+    },
+    patchLibrary: async (
+      libraryId: string,
+      input: { hidden: boolean },
+    ): Promise<LibraryDto> => {
+      const response = await fetch(
+        joinUrl(
+          baseUrl,
+          `/api/libraries/${encodeURIComponent(libraryId)}`,
+        ),
+        {
+          method: 'PATCH',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify(input),
+        },
+      )
+      if (!response.ok) {
+        throw new Error(`patchLibrary failed: ${response.status}`)
       }
       return (await response.json()) as LibraryDto
     },
@@ -93,6 +158,18 @@ export function createClient(baseUrl: string): PlixClient {
         throw new Error(`getMovie failed: ${response.status}`)
       }
       return (await response.json()) as MovieDetailDto
+    },
+    listMovieVersions: async (movieId: string): Promise<MediaVersionDto[]> => {
+      const response = await fetch(
+        joinUrl(
+          baseUrl,
+          `/api/movies/${encodeURIComponent(movieId)}/versions`,
+        ),
+      )
+      if (!response.ok) {
+        throw new Error(`listMovieVersions failed: ${response.status}`)
+      }
+      return (await response.json()) as MediaVersionDto[]
     },
     listShows: async (): Promise<ShowDto[]> => {
       const response = await fetch(joinUrl(baseUrl, '/api/shows'))
@@ -230,6 +307,46 @@ export function createClient(baseUrl: string): PlixClient {
       }
       return (await response.json()) as DeviceDto[]
     },
+    patchDeviceAdmin: async (
+      deviceId: string,
+      isAdmin: boolean,
+    ): Promise<void> => {
+      const response = await fetch(
+        joinUrl(
+          baseUrl,
+          `/api/devices/${encodeURIComponent(deviceId)}/admin`,
+        ),
+        {
+          method: 'PATCH',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ isAdmin }),
+        },
+      )
+      if (!response.ok) {
+        throw new Error(`patchDeviceAdmin failed: ${response.status}`)
+      }
+    },
+    patchDeviceParentalLimit: async (
+      deviceId: string,
+      maxPegi: number | null,
+    ): Promise<void> => {
+      const response = await fetch(
+        joinUrl(
+          baseUrl,
+          `/api/devices/${encodeURIComponent(deviceId)}/parental-limit`,
+        ),
+        {
+          method: 'PATCH',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ maxPegi }),
+        },
+      )
+      if (!response.ok) {
+        throw new Error(
+          `patchDeviceParentalLimit failed: ${response.status}`,
+        )
+      }
+    },
     deleteDevice: async (deviceId: string): Promise<void> => {
       const response = await fetch(
         joinUrl(baseUrl, `/api/devices/${encodeURIComponent(deviceId)}`),
@@ -269,6 +386,39 @@ export function createClient(baseUrl: string): PlixClient {
         throw new Error(`getShowWatchProviders failed: ${response.status}`)
       }
       return (await response.json()) as WatchProvidersDto
+    },
+    listGreekFreeTvChannels: async (
+      region?: string,
+    ): Promise<GreekFreeTvChannelDto[]> => {
+      const trimmedRegion = region?.trim()
+      const path =
+        trimmedRegion != null && trimmedRegion !== ''
+          ? `/api/greek-free-tv/channels?region=${encodeURIComponent(trimmedRegion.toUpperCase())}`
+          : '/api/greek-free-tv/channels'
+      const response = await fetch(joinUrl(baseUrl, path))
+      if (!response.ok) {
+        throw new Error(`listGreekFreeTvChannels failed: ${response.status}`)
+      }
+      return (await response.json()) as GreekFreeTvChannelDto[]
+    },
+    putOfficialPageProgress: async (
+      mediaId: string,
+      body: OfficialPageProgressWrite,
+    ): Promise<void> => {
+      const response = await fetch(
+        joinUrl(
+          baseUrl,
+          `/api/progress/${encodeURIComponent(mediaId)}`,
+        ),
+        {
+          method: 'PUT',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify(body),
+        },
+      )
+      if (!response.ok) {
+        throw new Error(`putOfficialPageProgress failed: ${response.status}`)
+      }
     },
   }
 }

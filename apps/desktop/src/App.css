@@ -139,6 +139,20 @@ html.player-active .app-view[aria-label='Player'] {
   color: var(--color-accent);
 }
 
+.library-card--hidden .library-card__hidden-label {
+  margin: var(--space-2) 0 0;
+  font-size: 0.875rem;
+  color: var(--color-text-muted);
+}
+
+.library-card__visibility {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-2);
+  min-width: 2.5rem;
+}
+
 .library-add-panel {
   padding: var(--space-4);
   border: 1px solid var(--color-border);
@@ -858,12 +872,34 @@ html.player-active .app-view[aria-label='Player'] {
   color: var(--color-text-subtle);
 }
 
+.movie-detail__columns {
+  display: grid;
+  gap: var(--space-4);
+  margin-bottom: var(--space-5);
+}
+
+@media (min-width: 64rem) {
+  .movie-detail__columns {
+    grid-template-columns: minmax(0, 1fr) minmax(16rem, 22rem);
+    align-items: start;
+  }
+}
+
+.movie-detail__aside {
+  display: grid;
+  gap: var(--space-4);
+}
+
 .movie-detail__card {
   margin-bottom: var(--space-5);
   padding: var(--space-4);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
   background: var(--color-surface);
+}
+
+.movie-detail__columns .movie-detail__card {
+  margin-bottom: 0;
 }
 
 .movie-detail__card h2 {
@@ -895,6 +931,109 @@ html.player-active .app-view[aria-label='Player'] {
   font-family: var(--font-mono);
   font-size: 0.875rem;
   word-break: break-all;
+}
+
+.movie-detail__versions-heading {
+  margin: 0 0 var(--space-3);
+  font-size: 0.75rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--color-text-muted);
+}
+
+.movie-detail__versions-list {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  display: grid;
+  gap: var(--space-2);
+}
+
+.movie-detail__versions-legend {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.movie-detail__version-option {
+  display: flex;
+  gap: var(--space-3);
+  align-items: flex-start;
+  padding: var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-bg);
+  cursor: pointer;
+}
+
+.movie-detail__version-option--selected {
+  border-color: var(--color-accent);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--color-accent) 45%, transparent);
+}
+
+.movie-detail__version-accessible {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.movie-detail__version-radio {
+  order: -1;
+  margin-top: 0.2rem;
+  flex-shrink: 0;
+  accent-color: var(--color-accent);
+}
+
+.movie-detail__version-copy {
+  display: grid;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.movie-detail__version-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  font-weight: 600;
+}
+
+.movie-detail__version-default {
+  font-size: 0.625rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  padding: 0.1rem 0.35rem;
+  border-radius: var(--radius-sm);
+  color: var(--color-accent);
+  border: 1px solid color-mix(in srgb, var(--color-accent) 40%, transparent);
+}
+
+.movie-detail__version-subtitle {
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  color: var(--color-text-muted);
+  line-height: 1.4;
+  word-break: break-word;
+}
+
+.movie-detail__versions-footnote {
+  margin: var(--space-3) 0 0;
+  font-size: 0.75rem;
+  color: var(--color-text-subtle);
+  line-height: 1.4;
 }
 
 .server-devices-card {
@@ -988,10 +1127,38 @@ html.player-active .app-view[aria-label='Player'] {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex-wrap: wrap;
   gap: var(--space-3);
   padding: var(--space-3);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-sm);
+}
+
+.server-devices-row__controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+  flex: 1 1 16rem;
+}
+
+.server-devices-row__admin,
+.server-devices-row__pegi {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: 0.875rem;
+  color: var(--color-text-muted);
+}
+
+.server-devices-row__pegi-static {
+  margin: 0;
+  font-size: 0.875rem;
+  color: var(--color-text-muted);
+}
+
+.server-devices-row__pegi select {
+  min-width: 6rem;
 }
 
 .server-devices-row__name {
@@ -1374,4 +1541,250 @@ html.player-active .app-view[aria-label='Player'] {
   background: var(--color-accent-bg);
   color: var(--color-text);
   cursor: pointer;
+}
+
+.greek-free-tv-toolbar h1 {
+  margin: 0 0 var(--space-2);
+}
+
+.greek-free-tv-toolbar__subtitle {
+  margin: 0 0 var(--space-4);
+  color: var(--color-text-muted, #888);
+  font-size: 0.95rem;
+  max-width: 40rem;
+}
+
+.greek-free-tv-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-bottom: var(--space-4);
+}
+
+.greek-free-tv-chips__item {
+  padding: var(--space-1) var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--color-text);
+  cursor: pointer;
+}
+
+.greek-free-tv-chips__item--active {
+  border-color: var(--color-accent-border);
+  background: var(--color-accent-bg);
+}
+
+.greek-free-tv-continue {
+  margin-bottom: var(--space-5);
+}
+
+.greek-free-tv-continue__heading {
+  font-size: 1rem;
+  margin: 0 0 var(--space-2);
+}
+
+.greek-free-tv-continue__subtitle {
+  margin: 0 0 var(--space-3);
+  font-size: 0.85rem;
+  color: var(--color-text-muted, #888);
+  max-width: 36rem;
+}
+
+.greek-free-tv-continue__list {
+  display: flex;
+  gap: var(--space-3);
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  overflow-x: auto;
+}
+
+.greek-free-tv-continue__card {
+  width: 12.5rem;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.greek-free-tv-continue__poster-wrap {
+  position: relative;
+}
+
+.greek-free-tv-continue__badge {
+  position: absolute;
+  padding: 0.1rem 0.35rem;
+  border-radius: var(--radius-xs, 4px);
+  font-size: 0.65rem;
+  font-weight: 600;
+  background: rgb(0 0 0 / 72%);
+  color: #fff;
+  line-height: 1.2;
+}
+
+.greek-free-tv-continue__badge--channel {
+  top: var(--space-1);
+  left: var(--space-1);
+}
+
+.greek-free-tv-continue__badge--official {
+  top: var(--space-1);
+  right: var(--space-1);
+}
+
+.greek-free-tv-continue__episode {
+  margin: 0;
+  font-size: 0.75rem;
+  color: var(--color-text-muted, #888);
+}
+
+.greek-free-tv-continue__poster {
+  width: 100%;
+  aspect-ratio: 2 / 3;
+  object-fit: cover;
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+}
+
+.greek-free-tv-continue__poster--initials {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 600;
+}
+
+.greek-free-tv-continue__title {
+  margin: 0;
+  font-size: 0.9rem;
+}
+
+.greek-free-tv-continue__actions {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.greek-free-tv-open-failed {
+  padding: var(--space-3);
+  margin-bottom: var(--space-4);
+  border: 1px solid var(--color-danger-border, #c44);
+  border-radius: var(--radius-sm);
+  background: var(--color-danger-bg, rgb(200 50 50 / 8%));
+}
+
+.greek-free-tv-open-failed__actions {
+  display: flex;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+}
+
+.greek-free-tv-episodes {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.greek-free-tv-detail__back {
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--color-accent, #4af);
+  cursor: pointer;
+  font: inherit;
+  margin-bottom: var(--space-3);
+}
+
+.greek-free-tv-detail__hero {
+  display: grid;
+  grid-template-columns: minmax(8rem, 12rem) 1fr;
+  gap: var(--space-5);
+  align-items: start;
+}
+
+.greek-free-tv-detail__title {
+  margin: 0 0 var(--space-2);
+  font-size: 1.5rem;
+}
+
+.greek-free-tv-detail__channel-line {
+  margin: 0 0 var(--space-3);
+  color: var(--color-text-muted, #888);
+}
+
+.greek-free-tv-detail__play {
+  display: inline-block;
+  margin-bottom: var(--space-2);
+  padding: var(--space-2) var(--space-4);
+  border: none;
+  border-radius: var(--radius-sm);
+  background: var(--color-accent, #4af);
+  color: var(--color-on-accent, #111);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.greek-free-tv-detail__hint {
+  margin: 0 0 var(--space-3);
+  font-size: 0.85rem;
+  color: var(--color-text-muted, #888);
+  max-width: 28rem;
+}
+
+.greek-free-tv-shows__heading {
+  margin-bottom: var(--space-3);
+}
+
+.greek-free-tv-shows__title {
+  margin: 0 0 var(--space-1);
+  font-size: 1.1rem;
+}
+
+.greek-free-tv-shows__counts {
+  margin: 0;
+  font-size: 0.85rem;
+  color: var(--color-text-muted, #888);
+}
+
+.greek-free-tv-catalog__poster-wrap {
+  position: relative;
+  display: block;
+}
+
+.greek-free-tv-catalog__channel-badge {
+  position: absolute;
+  top: var(--space-1);
+  left: var(--space-1);
+  padding: 0.1rem 0.35rem;
+  border-radius: var(--radius-xs, 4px);
+  font-size: 0.65rem;
+  font-weight: 600;
+  background: rgb(0 0 0 / 72%);
+  color: #fff;
+}
+
+.greek-free-tv-episodes li {
+  display: grid;
+  grid-template-columns: 8rem 1fr;
+  gap: var(--space-4);
+}
+
+.greek-free-tv-episodes__actions--compact {
+  margin-top: 0;
+}
+
+.greek-free-tv-episodes__actions {
+  display: flex;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+}
+
+.greek-free-tv-toast-failed {
+  position: fixed;
+  right: var(--space-4);
+  bottom: var(--space-4);
+  padding: var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--color-bg);
+  border: 1px solid var(--color-border);
+  box-shadow: 0 4px 24px rgb(0 0 0 / 20%);
 }

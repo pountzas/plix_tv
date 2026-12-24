@@ -30,18 +30,32 @@ import {
   resolvePairingServerPlaceholder,
 } from './phonePairingDefault'
 
+import type { ServerPinFormPatch } from '../pairing/applyServerPinQr'
+
 type PairScreenProps = {
   onPaired: () => void
+  onScanServerPin?: () => void
+  scanPrefill?: ServerPinFormPatch
   store?: KeyValueStore
   browse?: () => Promise<DiscoveredService[]>
   serviceRecords?: string
 }
 
-export function PairScreen({ onPaired, store, browse, serviceRecords }: PairScreenProps) {
+export function PairScreen({
+  onPaired,
+  onScanServerPin,
+  scanPrefill,
+  store,
+  browse,
+  serviceRecords,
+}: PairScreenProps) {
   const pinInputRef = useRef<ComponentRef<typeof TextInput>>(null)
   const androidEmulator = isAndroidEmulator()
   const pairingServerPlaceholder = resolvePairingServerPlaceholder(androidEmulator)
   const [baseUrl, setBaseUrl] = useState(() => {
+    if (scanPrefill !== undefined) {
+      return scanPrefill.baseUrl
+    }
     if (browse) {
       return resolveInitialPairingBaseUrl({
         isAndroidEmulator: androidEmulator,
@@ -55,6 +69,10 @@ export function PairScreen({ onPaired, store, browse, serviceRecords }: PairScre
       browsePlixUrl,
     })
   })
+  const [pin, setPin] = useState(() => scanPrefill?.pin ?? '')
+  const [deviceName, setDeviceName] = useState('Pixel')
+  const [error, setError] = useState<string | null>(null)
+  const [submitting, setSubmitting] = useState(false)
 
   useEffect(() => {
     if (!browse) {
@@ -70,10 +88,6 @@ export function PairScreen({ onPaired, store, browse, serviceRecords }: PairScre
       discoverAliveRef.current = false
     }
   }, [browse])
-  const [pin, setPin] = useState('')
-  const [deviceName, setDeviceName] = useState('Pixel')
-  const [error, setError] = useState<string | null>(null)
-  const [submitting, setSubmitting] = useState(false)
 
   const pinSlots = pinBoxDigits(pin)
   const canSubmit = canSubmitPairing({ submitting, pin, baseUrl })
@@ -183,6 +197,16 @@ export function PairScreen({ onPaired, store, browse, serviceRecords }: PairScre
       </View>
 
       <Text style={styles.pinHint}>{PAIR_SCREEN_COPY.pinExpiryHint}</Text>
+
+      {onScanServerPin ? (
+        <Pressable
+          accessibilityRole="button"
+          style={styles.scanQrButton}
+          onPress={onScanServerPin}
+        >
+          <Text style={styles.scanQrButtonLabel}>{PAIR_SCREEN_COPY.scanServerPinButton}</Text>
+        </Pressable>
+      ) : null}
 
       {error !== null ? <Text style={styles.error}>{error}</Text> : null}
 
@@ -295,6 +319,19 @@ const styles = StyleSheet.create({
     fontSize: typography.size.caption,
     color: colors.textSubtle,
     textAlign: 'center',
+  },
+  scanQrButton: {
+    borderRadius: radius.md,
+    paddingVertical: spacing.md,
+    alignItems: 'center',
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  scanQrButtonLabel: {
+    fontFamily: fonts.sans,
+    fontSize: typography.size.body,
+    fontWeight: '600',
+    color: colors.text,
   },
   error: {
     fontFamily: fonts.sans,

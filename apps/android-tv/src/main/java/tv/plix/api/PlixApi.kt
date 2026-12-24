@@ -16,6 +16,8 @@ interface PlixApi {
 
     suspend fun getMovie(movieId: String): MovieDetailDto
 
+    suspend fun listMovieVersions(movieId: String): List<MediaVersionDto>
+
     suspend fun getMovieWatchProviders(movieId: String, region: String = "GR"): WatchProvidersDto
 
     suspend fun getShowWatchProviders(showId: String, region: String = "GR"): WatchProvidersDto
@@ -27,6 +29,15 @@ interface PlixApi {
     suspend fun getShow(showId: String): ShowDetailDto
 
     suspend fun listContinueWatching(): List<ContinueWatchingItemDto>
+
+    suspend fun listGreekFreeTvChannels(region: String = "GR"): List<GreekFreeTvChannelDto>
+
+    suspend fun getGreekFreeTvPlayerSelectorConfig(): GreekFreeTvPlayerSelectorConfigDto
+
+    suspend fun putProgress(
+        mediaId: String,
+        body: ProgressWriteDto,
+    )
 
     suspend fun listShowEpisodes(showId: String): List<EpisodeDto>
 

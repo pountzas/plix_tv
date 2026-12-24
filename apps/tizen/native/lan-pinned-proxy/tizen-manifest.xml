@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns="http://tizen.org/ns/packages" api-version="4.0" package="PLACEHOLDER.lanpinnedproxy" version="0.1.0">
+  <profile name="tv-samsung" />
+  <ui-application appid="PLACEHOLDER.lanpinnedproxy" exec="lan-pinned-proxy" type="service" multiple="false" taskmanage="false" nodisplay="true">
+    <label>Plix LAN proxy</label>
+    <icon>shared/res/lan-pinned-proxy.png</icon>
+    <metadata key="http://tizen.org/metadata/app_ui_type/base_screen_resolution" value="extensive=1920x1080,normal=1280x720" />
+  </ui-application>
+  <privileges>
+    <privilege>http://tizen.org/privilege/internet</privilege>
+  </privileges>
+</manifest>

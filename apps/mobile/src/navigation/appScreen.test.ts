@@ -13,6 +13,35 @@ test('initial screen is boot', () => {
   expect(INITIAL_APP_SCREEN).toEqual({ name: 'boot' })
 })
 
+test('goQrScan opens scanner for tv setup', () => {
+  const main: AppScreen = { name: 'main', tab: 'devices' }
+  expect(reduceAppScreen(main, { type: 'goQrScan', kind: 'tv-setup' })).toEqual({
+    name: 'qrScan',
+    kind: 'tv-setup',
+  })
+})
+
+test('closeQrScan from tv setup returns to devices tab', () => {
+  const scan: AppScreen = { name: 'qrScan', kind: 'tv-setup' }
+  expect(reduceAppScreen(scan, { type: 'closeQrScan' })).toEqual({
+    name: 'main',
+    tab: 'devices',
+  })
+})
+
+test('server pin scan lands on pair screen with prefill', () => {
+  const scan: AppScreen = { name: 'qrScan', kind: 'server-pin' }
+  expect(
+    reduceAppScreen(scan, {
+      type: 'serverPinScanned',
+      patch: { baseUrl: 'https://192.168.1.5:32400', pin: '123456' },
+    }),
+  ).toEqual({
+    name: 'pair',
+    scanPrefill: { baseUrl: 'https://192.168.1.5:32400', pin: '123456' },
+  })
+})
+
 test('pairing resolved with credentials opens library tab', () => {
   const next = reduceAppScreen(INITIAL_APP_SCREEN, { type: 'pairingLoaded', paired: true })
   expect(next).toEqual({ name: 'main', tab: 'library' })
@@ -54,6 +83,26 @@ test('playMedia opens player and hides tab bar', () => {
     title: 'Heat',
   })
   expect(shouldShowTabBar(next)).toBe(false)
+})
+
+test('playMedia keeps progress on the catalog id when playback uses a file id', () => {
+  const main: AppScreen = { name: 'main', tab: 'library' }
+  const next = reduceAppScreen(main, {
+    type: 'playMedia',
+    mediaId: 'file-1080',
+    progressMediaId: 'm-heat',
+    mediaKind: movieKind,
+    title: 'Heat',
+    startPositionMs: 1200,
+  })
+  expect(next).toEqual({
+    name: 'player',
+    mediaId: 'file-1080',
+    progressMediaId: 'm-heat',
+    mediaKind: movieKind,
+    title: 'Heat',
+    startPositionMs: 1200,
+  })
 })
 
 test('playOnTvHandoff opens remote with an existing cast session', () => {

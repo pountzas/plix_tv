@@ -1,3 +1,15 @@
+#![allow(
+    clippy::expect_used,
+    clippy::unwrap_used,
+    clippy::panic,
+    clippy::too_many_lines,
+    clippy::items_after_statements,
+    clippy::unreadable_literal,
+    clippy::cast_possible_truncation,
+    clippy::cast_possible_wrap,
+    clippy::cast_precision_loss,
+    clippy::used_underscore_binding
+)] // Integration tests assert HTTP/DB behavior with expect/unwrap and long fixtures.
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -89,6 +101,7 @@ async fn movie_list_poster_url_follows_in_memory_store() {
             name: "Films".to_string(),
             kind: LibraryKind::Movies,
             path: "/media/movies".to_string(),
+            hidden: false,
         },
     )
     .await
@@ -101,6 +114,7 @@ async fn movie_list_poster_url_follows_in_memory_store() {
             title: "Heat".to_string(),
             year: Some(1995),
             tmdb_id: None,
+            pegi_age: None,
         },
     )
     .await
@@ -113,6 +127,7 @@ async fn movie_list_poster_url_follows_in_memory_store() {
             title: "Plain".to_string(),
             year: None,
             tmdb_id: None,
+            pegi_age: None,
         },
     )
     .await
@@ -299,6 +314,7 @@ async fn scan_with_fake_provider_persists_poster_across_cache_rebuild() {
             name: "Films".to_string(),
             kind: LibraryKind::Movies,
             path: movies.to_string_lossy().into_owned(),
+            hidden: false,
         },
     )
     .await
@@ -400,6 +416,7 @@ async fn scan_keeps_poster_null_when_lookup_fails() {
             name: "Films".to_string(),
             kind: LibraryKind::Movies,
             path: movies.to_string_lossy().into_owned(),
+            hidden: false,
         },
     )
     .await

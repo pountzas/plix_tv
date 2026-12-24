@@ -1,3 +1,15 @@
+#![allow(
+    clippy::expect_used,
+    clippy::unwrap_used,
+    clippy::panic,
+    clippy::too_many_lines,
+    clippy::items_after_statements,
+    clippy::unreadable_literal,
+    clippy::cast_possible_truncation,
+    clippy::cast_possible_wrap,
+    clippy::cast_precision_loss,
+    clippy::used_underscore_binding
+)] // Integration tests assert HTTP/DB behavior with expect/unwrap and long fixtures.
 use std::convert::Infallible;
 
 use axum::body::Body;
@@ -177,6 +189,8 @@ async fn known_device_stores_a_report_and_an_unknown_device_is_not_found() {
             token_hash: "hash-tv-1".into(),
             capabilities_json: None,
             last_seen_at: None,
+            is_admin: false,
+            max_pegi: None,
         },
     )
     .await
@@ -226,13 +240,15 @@ async fn incomplete_capability_report_is_rejected_and_not_stored() {
             token_hash: "hash-tv-1".into(),
             capabilities_json: None,
             last_seen_at: None,
+            is_admin: false,
+            max_pegi: None,
         },
     )
     .await
     .expect("seed tv");
     let mut service = app(state).into_service();
 
-    for body in [r#"{}"#, r#"{"video":["h264"]}"#] {
+    for body in [r"{}", r#"{"video":["h264"]}"#] {
         let rejected = ServiceExt::<Request<Body>>::ready(&mut service)
             .await
             .expect("put ready")

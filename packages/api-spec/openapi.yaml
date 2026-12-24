@@ -12,10 +12,21 @@ info:
     `POST /api/pairing/complete` returns `certSha256` (SHA-256 of the TLS certificate DER, lowercase hex)
     so clients can pin the server certificate. Protected routes require
     `Authorization: Bearer <device-token>` from pairing. CORS policy when LAN is on:
-    **any origin** (`Access-Control-Allow-Origin: *`), allow `Authorization` and
-    `Content-Type` request headers, methods GET/POST/PUT/DELETE/OPTIONS.
+    **any origin** (`Access-Control-Allow-Origin: *`), allow `Authorization`,
+    `Content-Type`, `Range`, and `Accept` request headers, expose
+    `Content-Range`, `Accept-Ranges`, and `Content-Type`, methods
+    GET/POST/PUT/DELETE/OPTIONS.
 
-    Public without bearer: `GET /health`, `POST /api/pairing/start`, `POST /api/pairing/complete`.
+    **Web TV media tickets:** `POST /api/media-access` (bearer required) returns a
+    short-lived `accessTicket` bound to the caller device. Stream, transcode, poster
+    (`/images/{id}`), device SSE, and `GET /api/devices/{id}/events/poll` accept
+    `?accessTicket=` instead of `Authorization`. The long-lived device bearer is never
+    accepted in the query string.
+
+    Public without bearer: `GET /health`, `POST /api/pairing/complete`.
+    `POST /api/pairing/start` accepts trusted-local loopback (desktop Show PIN) or
+    `Authorization: Bearer` from an already-paired device; unauthenticated LAN
+    callers receive `403`.
 
     Protected catalog/playback routes include `GET/PUT /api/progress/{mediaId}` for resume position.
 
@@ -67,6 +78,14 @@ paths:
       summary: List configured libraries
       security:
         - bearerAuth: []
+      parameters:
+        - name: region
+          in: query
+          required: false
+          description: ISO 3166-1 alpha-2 watch region; omitted defaults to GR. Non-GR hides Greek free TV libraries.
+          schema:
+            type: string
+            default: GR
       responses:
         '200':
           description: Libraries
@@ -102,6 +121,98 @@ paths:
           description: Missing or invalid bearer (LAN on)
         '403':
           description: Device bearer; creating libraries requires trusted-local (desktop)
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /api/libraries/{id}:
+    put:
+      operationId: putLibrary
+      summary: Update a Greek free TV library (name and channel ticks)
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PutLibraryRequest'
+      responses:
+        '200':
+          description: Updated library
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LibraryDto'
+        '400':
+          description: Not a Greek free TV library or invalid channels
+        '401':
+          description: Missing or invalid bearer (LAN on)
+        '403':
+          description: Device bearer; updating libraries requires trusted-local (desktop)
+        '404':
+          description: Unknown library id
+        '500':
+          $ref: '#/components/responses/InternalError'
+    delete:
+      operationId: deleteLibrary
+      summary: Remove a Greek free TV library
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '204':
+          description: Removed
+        '400':
+          description: Not a Greek free TV library
+        '401':
+          description: Missing or invalid bearer (LAN on)
+        '403':
+          description: Device bearer; removing libraries requires trusted-local (desktop)
+        '404':
+          description: Unknown library id
+        '500':
+          $ref: '#/components/responses/InternalError'
+    patch:
+      operationId: patchLibrary
+      summary: Update library settings (hidden visibility)
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchLibraryRequest'
+      responses:
+        '200':
+          description: Updated library
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LibraryDto'
+        '401':
+          description: Missing or invalid bearer (LAN on)
+        '403':
+          description: Device bearer; hiding libraries requires trusted-local (desktop)
+        '404':
+          description: Unknown library id
         '500':
           $ref: '#/components/responses/InternalError'
 
@@ -269,6 +380,52 @@ paths:
         '500':
           $ref: '#/components/responses/InternalError'
 
+  /api/greek-free-tv/channels:
+    get:
+      operationId: listGreekFreeTvChannels
+      summary: Greek free TV channel catalog (official page URLs, not local files)
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: region
+          in: query
+          required: false
+          description: ISO 3166-1 alpha-2 watch region; omitted defaults to GR.
+          schema:
+            type: string
+            default: GR
+      responses:
+        '200':
+          description: Channel titles for visible regions (empty outside GR)
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/GreekFreeTvChannelDto'
+        '401':
+          description: Missing or invalid bearer (LAN on)
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /api/greek-free-tv/player-selector-config:
+    get:
+      operationId: getGreekFreeTvPlayerSelectorConfig
+      summary: Per-channel player selector skeleton (versioned JSON)
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Player selector entries for enabled channels
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GreekFreeTvPlayerSelectorConfigDto'
+        '401':
+          description: Missing or invalid bearer (LAN on)
+        '500':
+          $ref: '#/components/responses/InternalError'
+
   /api/movies:
     get:
       operationId: listMovies
@@ -311,6 +468,38 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/MovieDetailDto'
+        '401':
+          description: Missing or invalid bearer (LAN on)
+        '404':
+          description: Unknown movie id
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /api/movies/{id}/versions:
+    get:
+      operationId: listMovieVersions
+      summary: Alternate media files for a movie
+      description: |
+        Each scanned file for this movie id (different paths/resolutions/editions). `id` is
+        `media_files.id`; pass it to `POST /api/playback/session` to play that file. Omit resolution
+        pickers in this slice — clients use the list after #192+.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Versions sorted by height descending
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/MediaVersionDto'
         '401':
           description: Missing or invalid bearer (LAN on)
         '404':
@@ -704,6 +893,34 @@ paths:
         '500':
           $ref: '#/components/responses/InternalError'
 
+  /api/episodes/{id}/versions:
+    get:
+      operationId: listEpisodeVersions
+      summary: Alternate media files for an episode
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Versions sorted by height descending
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/MediaVersionDto'
+        '401':
+          description: Missing or invalid bearer (LAN on)
+        '404':
+          description: Unknown episode id
+        '500':
+          $ref: '#/components/responses/InternalError'
+
   /api/episodes/{id}/next:
     get:
       operationId: getNextEpisode
@@ -783,13 +1000,14 @@ paths:
           required: true
           schema:
             type: string
-          description: media_files.id (Slice 1 uses the same id as catalog movie/episode for the primary file)
+          description: Playable id — `media_files.id`, or a movie/episode id (resolves the default version)
         - name: Range
           in: header
           required: false
           schema:
             type: string
           description: HTTP Range header (mpv uses partial content)
+        - $ref: '#/components/parameters/AccessTicketQuery'
       responses:
         '200':
           description: Full file body
@@ -929,16 +1147,83 @@ paths:
 
   /transcode/{sessionId}/master.m3u8:
     get:
+      operationId: transcodeMasterPlaylist
       summary: Serve the HLS master playlist for a playback session
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: sessionId
+          in: path
+          required: true
+          schema:
+            type: string
+        - $ref: '#/components/parameters/AccessTicketQuery'
+      responses:
+        '200':
+          description: HLS master playlist
+          content:
+            application/vnd.apple.mpegurl:
+              schema:
+                type: string
+        '401':
+          description: Missing or invalid bearer or access ticket (LAN on)
 
   /transcode/{sessionId}/{segment}:
     get:
+      operationId: transcodeSegment
       summary: Serve one HLS media segment for a playback session
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: sessionId
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: segment
+          in: path
+          required: true
+          schema:
+            type: string
+        - $ref: '#/components/parameters/AccessTicketQuery'
+      responses:
+        '200':
+          description: MPEG-TS segment
+          content:
+            video/mp2t:
+              schema:
+                type: string
+                format: binary
+        '401':
+          description: Missing or invalid bearer or access ticket (LAN on)
+
+  /api/media-access:
+    post:
+      operationId: postMediaAccess
+      summary: Issue a short-lived ticket for browser media and event access
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Opaque ticket and expiry (only a hash is stored server-side)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MediaAccessResponse'
+        '401':
+          description: Missing or invalid bearer (LAN on)
+        '500':
+          $ref: '#/components/responses/InternalError'
 
   /api/pairing/start:
     post:
       operationId: startPairing
       summary: Generate a short-lived 6-digit pairing PIN
+      description: |
+        Trusted-local loopback (desktop Show PIN) or a valid bearer from an
+        already-paired device. Unauthenticated LAN requests are rejected.
+      security:
+        - bearerAuth: []
       responses:
         '200':
           description: PIN and expiry
@@ -946,6 +1231,10 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/PairingStartResponse'
+        '401':
+          description: Invalid bearer (LAN on)
+        '403':
+          description: Not trusted-local and no bearer
         '500':
           $ref: '#/components/responses/InternalError'
 
@@ -1051,6 +1340,7 @@ paths:
           required: true
           schema:
             type: string
+        - $ref: '#/components/parameters/AccessTicketQuery'
       responses:
         '200':
           description: Open event stream for a known device
@@ -1063,6 +1353,40 @@ paths:
           description: Missing or invalid bearer (LAN on)
         '403':
           description: Bearer token belongs to a different device (or the id is unknown); LAN on
+        '404':
+          description: Unknown device id
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /api/devices/{id}/events/poll:
+    get:
+      operationId: deviceEventsPoll
+      summary: Poll queued device events (JSON alternative to SSE)
+      description: >
+        Returns pending Play, Pause, Resume, Seek, and Stop events with the same JSON
+        shapes as SSE `data:` lines. May long-poll for up to a few seconds. A successful
+        poll (and a short grace period after it) counts the device as connected for
+        Play on TV, like an open SSE stream.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+        - $ref: '#/components/parameters/AccessTicketQuery'
+      responses:
+        '200':
+          description: Zero or more queued device events
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeviceEventsPollResponse'
+        '401':
+          description: Missing or invalid bearer or access ticket (LAN on)
+        '403':
+          description: Ticket or bearer belongs to a different device (LAN on)
         '404':
           description: Unknown device id
         '500':
@@ -1114,6 +1438,17 @@ paths:
           $ref: '#/components/responses/InternalError'
 
 components:
+  parameters:
+    AccessTicketQuery:
+      name: accessTicket
+      in: query
+      required: false
+      schema:
+        type: string
+      description: >
+        Short-lived ticket from `POST /api/media-access`. Alternative to the
+        `Authorization` header on stream, transcode, images, SSE, and poll routes.
+        The long-lived device bearer is not accepted here.
   securitySchemes:
     bearerAuth:
       type: http
@@ -1131,6 +1466,28 @@ components:
           type: string
           enum: [ok]
 
+    MediaAccessResponse:
+      type: object
+      required: [ticket, expiresAt]
+      properties:
+        ticket:
+          type: string
+          description: Opaque ticket for `accessTicket` query auth (returned once; stored hashed)
+        expiresAt:
+          type: string
+          format: date-time
+          description: RFC3339 expiry (about six hours after issue)
+
+    DeviceEventsPollResponse:
+      type: object
+      required: [events]
+      properties:
+        events:
+          type: array
+          items:
+            type: object
+            description: DeviceEvent (Play, Pause, Resume, Seek, or Stop)
+
     ServerInfoResponse:
       type: object
       required: [name, version, apiVersion]
@@ -1147,11 +1504,33 @@ components:
 
     LibraryKind:
       type: string
-      enum: [movies, tv, music, memories]
+      enum: [movies, tv, music, memories, greekFreeTv]
+
+    PatchLibraryRequest:
+      type: object
+      required: [hidden]
+      properties:
+        hidden:
+          type: boolean
+          description: When true, titles from this library are omitted from browse and playback APIs.
+
+    PutLibraryRequest:
+      type: object
+      required: [enabledChannels]
+      properties:
+        name:
+          type: string
+        enabledChannels:
+          type: array
+          minItems: 1
+          items:
+            type: string
+            enum: [mega, open, alpha, star, skai, ant1, ertflix]
+          description: Broadcaster ids (mega, open, alpha, star, skai, ant1, ertflix).
 
     LibraryDto:
       type: object
-      required: [id, name, kind, path]
+      required: [id, name, kind, path, hidden]
       properties:
         id:
           type: string
@@ -1161,6 +1540,13 @@ components:
           $ref: '#/components/schemas/LibraryKind'
         path:
           type: string
+        hidden:
+          type: boolean
+        enabledChannels:
+          type: array
+          items:
+            type: string
+          description: Present for Greek free TV libraries; selected broadcaster ids.
         lastScan:
           $ref: '#/components/schemas/LastScanDto'
 
@@ -1208,7 +1594,7 @@ components:
 
     CreateLibraryRequest:
       type: object
-      required: [name, kind, path]
+      required: [name, kind]
       properties:
         name:
           type: string
@@ -1216,6 +1602,58 @@ components:
           $ref: '#/components/schemas/LibraryKind'
         path:
           type: string
+          description: Required for folder libraries (movies, tv, music, memories).
+        enabledChannels:
+          type: array
+          items:
+            type: string
+          description: Required for `greekFreeTv`; broadcaster ids (mega, open, alpha, star, skai, ant1, ertflix).
+
+    GreekFreeTvChannelDto:
+      type: object
+      required: [id, libraryId, channelId, title, officialPageUrl, watched]
+      properties:
+        id:
+          type: string
+        libraryId:
+          type: string
+        channelId:
+          type: string
+        title:
+          type: string
+        officialPageUrl:
+          type: string
+          format: uri
+        posterImageId:
+          type: string
+        watched:
+          type: boolean
+          description: >
+            True when playback progress for this official title was marked watched explicitly.
+
+    GreekFreeTvPlayerSelectorConfigDto:
+      type: object
+      required: [version, channels]
+      properties:
+        version:
+          type: integer
+        channels:
+          type: object
+          additionalProperties:
+            $ref: '#/components/schemas/GreekFreeTvPlayerSelectorChannelDto'
+
+    GreekFreeTvPlayerSelectorChannelDto:
+      type: object
+      properties:
+        playMode:
+          type: string
+          enum: [webview, handoff]
+        androidTvAppPackage:
+          type: string
+          description: Official Android TV app package when playMode is handoff (ERTFLIX only in v1).
+        officialPagePlaySelector:
+          type: string
+          description: CSS selector for the official-page play control when playMode is webview.
 
     ScanSummaryDto:
       type: object
@@ -1338,6 +1776,27 @@ components:
         channels:
           type: integer
           nullable: true
+
+    MediaVersionDto:
+      type: object
+      required: [id, label, fileName]
+      properties:
+        id:
+          type: string
+          description: Stable `media_files.id` for this path
+        label:
+          type: string
+          description: Edition name or resolution label (for example `2160p`)
+        height:
+          type: integer
+          nullable: true
+          description: Max video height from probe, when known
+        edition:
+          type: string
+          nullable: true
+        fileName:
+          type: string
+          description: Basename of the file on disk
 
     SubtitleTrackDto:
       type: object
@@ -1557,7 +2016,7 @@ components:
     EpisodeDto:
       type: object
       required:
-        [id, seasonNumber, episodeNumber, title, missing, progressMs, watched, durationMs]
+        [id, seasonNumber, episodeNumber, title, missing, watched, durationMs]
       properties:
         id:
           type: string
@@ -1582,9 +2041,16 @@ components:
           type: integer
           minimum: 0
           description: Saved playback position for this episode.
+        progressMode:
+          type: string
+          enum: [opened, position]
+          description: >
+            Present for official-page Greek free TV episodes. opened omits a meaningful positionMs.
         watched:
           type: boolean
-          description: True when position is at least 95% of known duration.
+          description: >
+            True when position is at least 95% of known duration for local files, or when the
+            official-page row was marked watched explicitly.
         durationMs:
           type: integer
           nullable: true
@@ -1598,7 +2064,7 @@ components:
           mediaId,
           mediaKind,
           title,
-          positionMs,
+          progressMode,
           posterUrl,
         ]
       properties:
@@ -1620,6 +2086,14 @@ components:
         positionMs:
           type: integer
           minimum: 0
+          description: >
+            Present when progressMode is position. Omitted for official-page rows opened without a
+            known playback position.
+        progressMode:
+          type: string
+          enum: [opened, position]
+          description: >
+            opened means last-opened with no known position; position means a saved playback offset.
         durationMs:
           type: integer
           nullable: true
@@ -1639,15 +2113,26 @@ components:
 
     ProgressWriteDto:
       type: object
-      required: [positionMs]
       properties:
         positionMs:
           type: integer
           minimum: 0
+          description: >
+            Local-library clients send this as before. Official-page clients omit it when only
+            recording last-opened or an explicit watched mark.
         durationMs:
           type: integer
           minimum: 0
           description: Optional duration from the client; used for watched detection.
+        opened:
+          type: boolean
+          description: >
+            Official-page only. Records last-opened without inventing a playback position.
+        watched:
+          type: boolean
+          description: >
+            Official-page only. Marks the title watched or clears an explicit watched mark when
+            false.
 
     UpdateManifestDto:
       type: object
@@ -1690,6 +2175,9 @@ components:
       properties:
         mediaId:
           type: string
+          description: |
+            Movie or episode catalog id (plays the default version), or a specific `media_files.id`
+            from `GET /api/movies/{id}/versions` or `GET /api/episodes/{id}/versions`.
         mediaKind:
           $ref: '#/components/schemas/MediaKind'
         targetDeviceId:

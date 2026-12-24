@@ -1,17 +1,24 @@
+//! HTTP and LAN services for the Plix media library.
+#![allow(clippy::missing_errors_doc)] // Route and repository errors are mapped to HTTP status or `anyhow` upstream.
+
 mod app;
 mod artwork;
 pub mod auth;
 mod config;
 mod db_catalog;
+pub mod greek_free_tv;
 mod hub;
 mod mdns;
+mod media_ticket;
 mod pairing_guard;
+mod parental;
 mod poster_cache;
 mod routes;
 mod scan_registry;
 mod server;
 mod server_identity;
 mod state;
+mod sync;
 mod thumbnail_cache;
 mod tls;
 mod tmdb;
@@ -23,8 +30,8 @@ mod watch_providers;
 pub use app::app;
 pub use artwork::{ArtworkLookup, ArtworkSource, ProviderArtwork};
 pub use config::{
-    default_lan_bind_host, detect_lan_bind_ipv4, poster_dir_for, thumbnails_dir_for,
-    updates_dir_for, ServerConfig,
+    default_lan_bind_host, detect_lan_bind_ipv4, parse_greek_free_tv_refresh_secs, poster_dir_for,
+    thumbnails_dir_for, updates_dir_for, ServerConfig, DEFAULT_GREEK_FREE_TV_REFRESH_SECS,
 };
 pub use hub::{DeviceHub, HubError};
 pub use mdns::{advertise_lan, Bonjour, FakeBonjour, MdnsAdvertiser, MdnsError, ServiceInfo};

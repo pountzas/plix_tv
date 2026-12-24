@@ -1,0 +1,8 @@
+{
+  "name": "pinned-lan-proxy",
+  "private": true,
+  "main": "pinned_lan_proxy.js",
+  "dependencies": {
+    "webos-service": "^1.2.1"
+  }
+}

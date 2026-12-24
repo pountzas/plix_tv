@@ -1,3 +1,15 @@
+#![allow(
+    clippy::expect_used,
+    clippy::unwrap_used,
+    clippy::panic,
+    clippy::too_many_lines,
+    clippy::items_after_statements,
+    clippy::unreadable_literal,
+    clippy::cast_possible_truncation,
+    clippy::cast_possible_wrap,
+    clippy::cast_precision_loss,
+    clippy::used_underscore_binding
+)] // Integration tests assert HTTP/DB behavior with expect/unwrap and long fixtures.
 use axum::body::Body;
 use axum::http::{Request, StatusCode};
 use http_body_util::BodyExt;
@@ -58,6 +70,7 @@ async fn list_music_catalog_routes() {
             name: "Music".to_string(),
             kind: LibraryKind::Music,
             path: "/music".to_string(),
+            hidden: false,
         },
     )
     .await
@@ -110,6 +123,7 @@ async fn list_music_catalog_shows_album_and_unnumbered_tracks() {
         name: "Music".to_string(),
         kind: LibraryKind::Music,
         path: dir.path().display().to_string(),
+        hidden: false,
     };
     insert_library(&state.pool, &library)
         .await

@@ -4,13 +4,17 @@ import type {
   EpisodeDto,
   LibraryDto,
   MemoryItemDto,
+  MediaVersionDto,
   MovieDetailDto,
   MovieDto,
   PairingCompleteResponse,
+  PairingStartResponse,
   ServerInfoDto,
   ShowDetailDto,
   WatchProvidersDto,
   ShowDto,
+  GreekFreeTvChannelDto,
+  OfficialPageProgressWrite,
   TrackDto,
   PlaybackCommand,
   PlaybackSessionRequest,
@@ -65,6 +69,16 @@ export function createClient(opts: {
   }
 
   return {
+    startPairing: async (): Promise<PairingStartResponse> => {
+      const response = await fetchFn(joinUrl(opts.baseUrl, '/api/pairing/start'), {
+        method: 'POST',
+        headers: authHeaders(),
+      })
+      if (!response.ok) {
+        throw new PlixHttpError(response.status)
+      }
+      return (await response.json()) as PairingStartResponse
+    },
     completePairing: async (input): Promise<PairingCompleteResponse> => {
       const url = joinUrl(opts.baseUrl, '/api/pairing/complete')
       const init: RequestInit = {
@@ -132,6 +146,32 @@ export function createClient(opts: {
         throw new Error(`getMovie failed: ${response.status}`)
       }
       return (await response.json()) as MovieDetailDto
+    },
+    listMovieVersions: async (movieId): Promise<MediaVersionDto[]> => {
+      const response = await fetchFn(
+        joinUrl(
+          opts.baseUrl,
+          `/api/movies/${encodeURIComponent(movieId)}/versions`,
+        ),
+        { headers: authHeaders() },
+      )
+      if (!response.ok) {
+        throw new Error(`listMovieVersions failed: ${response.status}`)
+      }
+      return (await response.json()) as MediaVersionDto[]
+    },
+    listEpisodeVersions: async (episodeId): Promise<MediaVersionDto[]> => {
+      const response = await fetchFn(
+        joinUrl(
+          opts.baseUrl,
+          `/api/episodes/${encodeURIComponent(episodeId)}/versions`,
+        ),
+        { headers: authHeaders() },
+      )
+      if (!response.ok) {
+        throw new Error(`listEpisodeVersions failed: ${response.status}`)
+      }
+      return (await response.json()) as MediaVersionDto[]
     },
     getMovieWatchProviders: async (
       movieId,
@@ -251,7 +291,7 @@ export function createClient(opts: {
         body: JSON.stringify(input),
       })
       if (!response.ok) {
-        throw new Error(`createPlaybackSession failed: ${response.status}`)
+        throw new PlixHttpError(response.status)
       }
       return (await response.json()) as PlaybackSessionResponse
     },
@@ -263,6 +303,28 @@ export function createClient(opts: {
         throw new Error(`listDevices failed: ${response.status}`)
       }
       return (await response.json()) as DeviceDto[]
+    },
+    patchDeviceParentalLimit: async (
+      deviceId: string,
+      maxPegi: number | null,
+    ): Promise<void> => {
+      const response = await fetchFn(
+        joinUrl(
+          opts.baseUrl,
+          `/api/devices/${encodeURIComponent(deviceId)}/parental-limit`,
+        ),
+        {
+          method: 'PATCH',
+          headers: {
+            'content-type': 'application/json',
+            ...authHeaders(),
+          },
+          body: JSON.stringify({ maxPegi }),
+        },
+      )
+      if (!response.ok) {
+        throw new PlixHttpError(response.status)
+      }
     },
     deleteDevice: async (deviceId: string): Promise<void> => {
       const response = await fetchFn(
@@ -326,6 +388,36 @@ export function createClient(opts: {
       if (!response.ok) {
         throw new Error(`putProgress failed: ${response.status}`)
       }
+    },
+    putOfficialPageProgress: async (mediaId, body: OfficialPageProgressWrite) => {
+      const response = await fetchFn(
+        joinUrl(opts.baseUrl, `/api/progress/${encodeURIComponent(mediaId)}`),
+        {
+          method: 'PUT',
+          headers: {
+            'content-type': 'application/json',
+            ...authHeaders(),
+          },
+          body: JSON.stringify(body),
+        },
+      )
+      if (!response.ok) {
+        throw new Error(`putOfficialPageProgress failed: ${response.status}`)
+      }
+    },
+    listGreekFreeTvChannels: async (region?: string) => {
+      const trimmedRegion = region?.trim()
+      const path =
+        trimmedRegion != null && trimmedRegion !== ''
+          ? `/api/greek-free-tv/channels?region=${encodeURIComponent(trimmedRegion.toUpperCase())}`
+          : '/api/greek-free-tv/channels'
+      const response = await fetchFn(joinUrl(opts.baseUrl, path), {
+        headers: authHeaders(),
+      })
+      if (!response.ok) {
+        throw new Error(`listGreekFreeTvChannels failed: ${response.status}`)
+      }
+      return (await response.json()) as GreekFreeTvChannelDto[]
     },
     getProgress: async (mediaId) => {
       const response = await fetchFn(

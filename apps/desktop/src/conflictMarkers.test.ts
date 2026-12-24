@@ -11,6 +11,8 @@ const ignoredDirNames = new Set([
   'dist',
   'target',
   '.git',
+  'build',
+  '.gradle',
 ])
 
 function listSourceFiles(dir: string): string[] {

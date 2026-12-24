@@ -1,7 +1,7 @@
+#![allow(clippy::expect_used, clippy::unwrap_used, clippy::panic)] // Integration tests use expect/unwrap for fixtures and assertions.
 use std::path::Path;
 
-use media_core::LibraryKind;
-use media_db::{get_movie, get_show, insert_library, set_movie_tmdb_id_if_null, LibraryRecord};
+use media_db::{get_movie, get_show, set_movie_tmdb_id_if_null};
 use sqlx::sqlite::{SqliteConnectOptions, SqlitePool};
 use sqlx::AssertSqlSafe;
 use tokio::fs;
@@ -60,17 +60,14 @@ async fn pool_through_migration_008() -> SqlitePool {
 async fn migration_009_adds_tmdb_id_columns_on_legacy_database() {
     let pool = pool_through_migration_008().await;
 
-    insert_library(
-        &pool,
-        &LibraryRecord {
-            id: "lib-legacy".to_string(),
-            name: "Films".to_string(),
-            kind: LibraryKind::Movies,
-            path: "/media/movies".to_string(),
-        },
-    )
-    .await
-    .expect("library");
+    sqlx::query("INSERT INTO libraries (id, name, kind, path) VALUES (?, ?, ?, ?)")
+        .bind("lib-legacy")
+        .bind("Films")
+        .bind("movies")
+        .bind("/media/movies")
+        .execute(&pool)
+        .await
+        .expect("library");
 
     sqlx::query("INSERT INTO movies (id, library_id, title, year) VALUES (?, ?, ?, ?)")
         .bind("movie-legacy")
@@ -91,6 +88,8 @@ async fn migration_009_adds_tmdb_id_columns_on_legacy_database() {
 
     let migrations = Path::new(env!("CARGO_MANIFEST_DIR")).join("migrations");
     apply_sql_file(&pool, &migrations.join("009_tmdb_ids.sql")).await;
+    apply_sql_file(&pool, &migrations.join("013_libraries_hidden.sql")).await;
+    apply_sql_file(&pool, &migrations.join("014_pegi_parental.sql")).await;
 
     let movie = get_movie(&pool, "movie-legacy")
         .await

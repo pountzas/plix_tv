@@ -11,9 +11,11 @@ const specPath = join(here, 'openapi.yaml')
 const REQUIRED_PATHS = new Set([
   '/health',
   '/api/libraries',
+  '/api/libraries/{id}',
   '/api/libraries/{id}/scan',
   '/api/movies',
   '/api/movies/{id}',
+  '/api/movies/{id}/versions',
   '/api/movies/{id}/watch-providers',
   '/api/shows',
   '/api/shows/{id}',
@@ -23,6 +25,8 @@ const REQUIRED_PATHS = new Set([
   '/api/music/albums',
   '/api/music/tracks',
   '/api/memories',
+  '/api/greek-free-tv/channels',
+  '/api/greek-free-tv/player-selector-config',
   '/api/playback/session',
   '/api/playback/session/{sessionId}',
   '/api/playback/{sessionId}/command',
@@ -30,6 +34,7 @@ const REQUIRED_PATHS = new Set([
   '/api/progress/{mediaId}',
   '/api/continue-watching',
   '/api/episodes/{id}',
+  '/api/episodes/{id}/versions',
   '/api/episodes/{id}/next',
   '/stream/{id}',
   '/thumbnails/{id}',
@@ -41,6 +46,8 @@ const REQUIRED_PATHS = new Set([
   '/api/devices',
   '/api/devices/{id}',
   '/api/devices/{id}/events',
+  '/api/devices/{id}/events/poll',
+  '/api/media-access',
   '/api/devices/{id}/capabilities',
   '/api/updates/{app}',
   '/updates/{app}/{fileName}',
@@ -54,6 +61,11 @@ const REQUIRED_SCHEMAS = new Set([
   'MemoryItemDto',
   'MemoryMediaKind',
   'CreateLibraryRequest',
+  'GreekFreeTvChannelDto',
+  'GreekFreeTvPlayerSelectorConfigDto',
+  'GreekFreeTvPlayerSelectorChannelDto',
+  'PatchLibraryRequest',
+  'PutLibraryRequest',
   'ScanSummaryDto',
   'LastScanDto',
   'LibraryScanStatusDto',
@@ -65,6 +77,7 @@ const REQUIRED_SCHEMAS = new Set([
   'VideoSummaryDto',
   'AudioTrackDto',
   'SubtitleTrackDto',
+  'MediaVersionDto',
   'ShowDto',
   'EpisodeDto',
   'PlaybackSessionRequest',
@@ -78,6 +91,8 @@ const REQUIRED_SCHEMAS = new Set([
   'ProgressWriteDto',
   'ContinueWatchingItemDto',
   'UpdateManifestDto',
+  'MediaAccessResponse',
+  'DeviceEventsPollResponse',
 ])
 
 function loadSpec() {
@@ -148,6 +163,7 @@ test('openapi documents Slice 1–3 routes with shared DTO schemas', () => {
     'episodeNumber',
     'id',
     'missing',
+    'progressMode',
     'progressMs',
     'seasonNumber',
     'title',
@@ -158,22 +174,31 @@ test('openapi documents Slice 1–3 routes with shared DTO schemas', () => {
     'episodeNumber',
     'id',
     'missing',
-    'progressMs',
     'seasonNumber',
     'title',
     'watched',
   ])
   assert.deepEqual(Object.keys(schemas.ProgressWriteDto?.properties ?? {}).sort(), [
     'durationMs',
+    'opened',
     'positionMs',
+    'watched',
   ])
 
   assert.deepEqual(schemas.LibraryKind?.enum?.sort(), [
+    'greekFreeTv',
     'memories',
     'movies',
     'music',
     'tv',
   ])
+  const putLibrary = schemas.PutLibraryRequest
+  assert.deepEqual(putLibrary.required?.sort(), ['enabledChannels'])
+  assert.equal(putLibrary.properties?.enabledChannels?.minItems, 1)
+  assert.deepEqual(
+    putLibrary.properties?.enabledChannels?.items?.enum?.sort(),
+    ['alpha', 'ant1', 'ertflix', 'mega', 'open', 'skai', 'star'],
+  )
   assert.deepEqual(schemas.DeviceKind?.enum?.sort(), ['desktop', 'phone', 'tv'])
 
   const progressPath = doc.paths['/api/progress/{mediaId}']

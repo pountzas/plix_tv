@@ -92,9 +92,42 @@ data class ContinueWatchingItemDto(
     val showTitle: String? = null,
     val seasonNumber: Int? = null,
     val episodeNumber: Int? = null,
-    val positionMs: Long,
+    val positionMs: Long? = null,
+    val progressMode: String? = null,
     val durationMs: Long? = null,
     val posterUrl: String? = null,
+)
+
+@Serializable
+data class GreekFreeTvChannelDto(
+    val id: String,
+    val libraryId: String,
+    val channelId: String,
+    val title: String,
+    val officialPageUrl: String,
+    val posterImageId: String? = null,
+    val watched: Boolean = false,
+)
+
+@Serializable
+data class GreekFreeTvPlayerSelectorChannelDto(
+    val playMode: String? = null,
+    val androidTvAppPackage: String? = null,
+    val officialPagePlaySelector: String? = null,
+)
+
+@Serializable
+data class GreekFreeTvPlayerSelectorConfigDto(
+    val version: Int,
+    val channels: Map<String, GreekFreeTvPlayerSelectorChannelDto> = emptyMap(),
+)
+
+@Serializable
+data class ProgressWriteDto(
+    val positionMs: Long? = null,
+    val durationMs: Long? = null,
+    val opened: Boolean = false,
+    val watched: Boolean? = null,
 )
 
 @Serializable
@@ -152,6 +185,17 @@ data class DeviceDto(
     val id: String,
     val name: String,
     val kind: String,
+    val isAdmin: Boolean = false,
+    val maxPegi: Int? = null,
+)
+
+@Serializable
+data class MediaVersionDto(
+    val id: String,
+    val label: String,
+    val height: Int? = null,
+    val edition: String? = null,
+    val fileName: String,
 )
 
 @Serializable
@@ -198,5 +242,7 @@ fun decodeContinueWatchingList(json: String): List<ContinueWatchingItemDto> =
 fun decodeMemoryItemList(json: String): List<MemoryItemDto> = Json.decodeFromString(json)
 
 fun decodePlaybackSession(json: String): PlaybackSessionDto = Json.decodeFromString(json)
+
+fun decodeMediaVersionList(json: String): List<MediaVersionDto> = Json.decodeFromString(json)
 
 fun decodeWatchProviders(json: String): WatchProvidersDto = Json.decodeFromString(json)

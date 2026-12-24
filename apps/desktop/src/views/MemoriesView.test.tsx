@@ -1,6 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
+import { plixClientGreekFreeTvMocks } from '../api/plixClientTestExtras'
 import type { MemoryItemDto, PlixClient } from '../api/types'
 import { memoryItemStreamPath } from './memoriesBrowse'
 import { MemoriesView } from './MemoriesView'
@@ -30,6 +31,7 @@ function createClient(
     createLibrary: vi.fn(),
     listMovies: vi.fn(),
     getMovie: vi.fn(),
+    listMovieVersions: vi.fn().mockResolvedValue([]),
     listShows: vi.fn(),
     getShow: vi.fn(),
     listShowEpisodes: vi.fn(),
@@ -48,10 +50,16 @@ function createClient(
     startPairing: vi.fn(),
     checkHealth: vi.fn(),
     listDevices: vi.fn(),
+    patchDeviceAdmin: vi.fn(),
+    patchDeviceParentalLimit: vi.fn(),
     deleteDevice: vi.fn(),
     getServerInfo: vi.fn(),
     getMovieWatchProviders: vi.fn(),
     getShowWatchProviders: vi.fn(),
+    patchLibrary: vi.fn(),
+    updateGreekFreeTvLibrary: vi.fn(),
+    deleteLibrary: vi.fn(),
+    ...plixClientGreekFreeTvMocks(),
     ...overrides,
   }
 }

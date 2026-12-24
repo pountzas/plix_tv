@@ -1,6 +1,7 @@
 import { expect, test } from 'vitest'
 import type { PlaybackSessionRequest, PlaybackSessionResponse, PlixClient } from '../api/types'
 import { FakePlayer } from './FakePlayer'
+import { plixClientGreekFreeTvNotImplemented } from '../api/plixClientTestExtras'
 import { startLocalPlayback } from './createPlayback'
 import { resolveResumePositionMs } from './resumePlayback'
 
@@ -10,11 +11,16 @@ function fakeClient(session: PlaybackSessionResponse): PlixClient {
     completePairing: async () => {
       throw new Error('not implemented')
     },
+    startPairing: async () => {
+      throw new Error('not implemented')
+    },
     listLibraries: async () => [],
     listMovies: async () => [],
     getMovie: async () => {
       throw new Error('not implemented')
     },
+    listMovieVersions: async () => [],
+    listEpisodeVersions: async () => [],
     getMovieWatchProviders: async () => ({ region: 'GR', providers: [] }),
     listShows: async () => [],
     getShow: async () => {
@@ -29,6 +35,7 @@ function fakeClient(session: PlaybackSessionResponse): PlixClient {
       return session
     },
     listDevices: async () => [],
+    patchDeviceParentalLimit: async () => undefined,
     getContinueWatching: async () => [],
     deleteDevice: async () => undefined,
     getServerInfo: async () => {
@@ -40,6 +47,7 @@ function fakeClient(session: PlaybackSessionResponse): PlixClient {
     putProgress: async () => {},
     getProgress: async () => 33_000,
     getSessionPosition: async () => null,
+    ...plixClientGreekFreeTvNotImplemented,
   }
 }
 

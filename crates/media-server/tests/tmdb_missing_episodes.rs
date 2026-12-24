@@ -1,3 +1,15 @@
+#![allow(
+    clippy::expect_used,
+    clippy::unwrap_used,
+    clippy::panic,
+    clippy::too_many_lines,
+    clippy::items_after_statements,
+    clippy::unreadable_literal,
+    clippy::cast_possible_truncation,
+    clippy::cast_possible_wrap,
+    clippy::cast_precision_loss,
+    clippy::used_underscore_binding
+)] // Integration tests assert HTTP/DB behavior with expect/unwrap and long fixtures.
 use axum::body::Body;
 use axum::extract::Path;
 use axum::http::Request;
@@ -111,6 +123,7 @@ async fn seed_show_with_two_episodes(state: &AppState) -> (String, String) {
             name: "TV".to_string(),
             kind: LibraryKind::Tv,
             path: "/unused".to_string(),
+            hidden: false,
         },
     )
     .await
@@ -123,6 +136,7 @@ async fn seed_show_with_two_episodes(state: &AppState) -> (String, String) {
         library_id: library_id.clone(),
         title: "Sync Show".to_string(),
         tmdb_id: Some(TMDB_SHOW_ID),
+        pegi_age: None,
     };
     let season = SeasonRecord {
         id: season_id.clone(),
@@ -149,6 +163,7 @@ async fn seed_show_with_two_episodes(state: &AppState) -> (String, String) {
                 path: format!(r"C:\tv\S01E0{episode_number}.mkv"),
                 movie_id: None,
                 episode_id: Some(episode_id),
+                edition: None,
             },
         )
         .await

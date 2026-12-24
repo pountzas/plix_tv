@@ -12,13 +12,17 @@ local.properties
 
 # Node / Vite
 node_modules/
+*.tsbuildinfo
 dist/
 dist-ssr/
+.next/
+.vercel/
 *.local
 .npm
 .pnpm-store/
 
 # Tauri
+apps/desktop/src-tauri/tauri.local.conf.json
 apps/desktop/src-tauri/target/
 apps/desktop/src-tauri/gen/
 apps/desktop/src-tauri/WixTools/

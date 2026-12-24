@@ -24,6 +24,8 @@ import { SettingsScreen } from './src/screens/SettingsScreen'
 import { MovieDetailScreen } from './src/screens/MovieDetailScreen'
 import { MemoryPhotoScreen } from './src/screens/MemoryPhotoScreen'
 import { ShowDetailScreen } from './src/screens/ShowDetailScreen'
+import { GreekFreeTvTitleScreen } from './src/screens/GreekFreeTvTitleScreen'
+import { QrScanRoute } from './src/screens/QrScanRoute'
 import { colors } from './src/theme/tokens'
 import { usePlixFonts } from './src/theme/usePlixFonts'
 
@@ -41,10 +43,10 @@ export default function App() {
   const [screen, dispatch] = useReducer(appScreenReducer, INITIAL_APP_SCREEN)
 
   useEffect(() => {
-    let cancelled = false
+    const ac = new AbortController()
     void (async () => {
       const pairing = await loadPairing(createSecureStoreAdapter())
-      if (cancelled) {
+      if (ac.signal.aborted) {
         return
       }
       dispatch({
@@ -53,18 +55,23 @@ export default function App() {
       })
     })()
     return () => {
-      cancelled = true
+      ac.abort()
     }
   }, [])
 
-  const goPair = useCallback(() => dispatch({ type: 'goPair' }), [])
-  const goLibrary = useCallback(() => dispatch({ type: 'goLibrary' }), [])
+  const goPair = useCallback(() => {
+    dispatch({ type: 'goPair' })
+  }, [])
+  const goLibrary = useCallback(() => {
+    dispatch({ type: 'goLibrary' })
+  }, [])
   const playMedia = useCallback(
     (
       mediaId: string,
       mediaKind: MediaKindDto,
       title: string,
       startPositionMs?: number,
+      progressMediaId?: string,
     ) => {
       dispatch({
         type: 'playMedia',
@@ -72,32 +79,35 @@ export default function App() {
         mediaKind,
         title,
         startPositionMs,
+        progressMediaId,
       })
     },
     [],
   )
-  const closeShowDetail = useCallback(
-    () => dispatch({ type: 'closeShowDetail' }),
-    [],
-  )
-  const closeMovieDetail = useCallback(
-    () => dispatch({ type: 'closeMovieDetail' }),
-    [],
-  )
-  const openShow = useCallback(
-    (showId: string) => dispatch({ type: 'openShow', showId }),
-    [],
-  )
+  const closeShowDetail = useCallback(() => {
+    dispatch({ type: 'closeShowDetail' })
+  }, [])
+  const closeMovieDetail = useCallback(() => {
+    dispatch({ type: 'closeMovieDetail' })
+  }, [])
+  const openShow = useCallback((showId: string) => {
+    dispatch({ type: 'openShow', showId })
+  }, [])
   const openMovie = useCallback((movieId: string, title: string) => {
     dispatch({ type: 'openMovie', movieId, title })
   }, [])
   const openMemoryPhoto = useCallback((memoryId: string) => {
     dispatch({ type: 'openMemoryPhoto', memoryId })
   }, [])
-  const closeMemoryPhoto = useCallback(
-    () => dispatch({ type: 'closeMemoryPhoto' }),
-    [],
-  )
+  const closeMemoryPhoto = useCallback(() => {
+    dispatch({ type: 'closeMemoryPhoto' })
+  }, [])
+  const openGreekFreeTvTitle = useCallback((titleId: string) => {
+    dispatch({ type: 'openGreekFreeTvTitle', titleId })
+  }, [])
+  const closeGreekFreeTvTitle = useCallback(() => {
+    dispatch({ type: 'closeGreekFreeTvTitle' })
+  }, [])
   const playMemoryVideo = useCallback(
     (memoryId: string, title: string) => {
       playMedia(memoryId, 'movie', title)
@@ -126,6 +136,21 @@ export default function App() {
   const selectTab = useCallback((tab: MainTab) => {
     dispatch({ type: 'selectTab', tab })
   }, [])
+  const goSetupTvScan = useCallback(() => {
+    dispatch({ type: 'goQrScan', kind: 'tv-setup' })
+  }, [])
+  const goServerPinScan = useCallback(() => {
+    dispatch({ type: 'goQrScan', kind: 'server-pin' })
+  }, [])
+  const closeQrScan = useCallback(() => {
+    dispatch({ type: 'closeQrScan' })
+  }, [])
+  const onServerPinScanned = useCallback(
+    (patch: { baseUrl: string; pin: string }) => {
+      dispatch({ type: 'serverPinScanned', patch })
+    },
+    [],
+  )
 
   if (!fontsReady && fontError === null) {
     return (
@@ -145,7 +170,30 @@ export default function App() {
       )
       break
     case 'pair':
-      body = <PairScreen onPaired={goLibrary} browse={browseLan} />
+      body = (
+        <PairScreen
+          key={
+            screen.scanPrefill
+              ? `pair:${screen.scanPrefill.baseUrl}:${screen.scanPrefill.pin}`
+              : 'pair'
+          }
+          onPaired={goLibrary}
+          onScanServerPin={goServerPinScan}
+          scanPrefill={screen.scanPrefill}
+          browse={browseLan}
+        />
+      )
+      break
+    case 'qrScan':
+      body = (
+        <QrScanRoute
+          kind={screen.kind}
+          onCancel={closeQrScan}
+          onTvSetupComplete={closeQrScan}
+          onServerPinScanned={onServerPinScanned}
+          onNeedPair={goPair}
+        />
+      )
       break
     case 'main':
       body = (
@@ -160,6 +208,7 @@ export default function App() {
                 onOpenShow={openShow}
                 onOpenMemoryPhoto={openMemoryPhoto}
                 onPlayMemoryVideo={playMemoryVideo}
+                onOpenGreekFreeTvTitle={openGreekFreeTvTitle}
               />
             ) : screen.tab === 'search' ? (
               <SearchScreen
@@ -168,7 +217,7 @@ export default function App() {
                 onOpenShow={openShow}
               />
             ) : screen.tab === 'devices' ? (
-              <DevicesScreen onNeedPair={goPair} />
+              <DevicesScreen onNeedPair={goPair} onSetupTv={goSetupTvScan} />
             ) : (
               <SettingsScreen onNeedPair={goPair} />
             )}
@@ -209,10 +258,19 @@ export default function App() {
         />
       )
       break
+    case 'greekFreeTvTitle':
+      body = (
+        <GreekFreeTvTitleScreen
+          titleId={screen.titleId}
+          onBack={closeGreekFreeTvTitle}
+        />
+      )
+      break
     case 'player':
       body = (
         <PlayerScreen
           mediaId={screen.mediaId}
+          progressMediaId={screen.progressMediaId}
           mediaKind={screen.mediaKind}
           title={screen.title}
           startPositionMs={screen.startPositionMs}
@@ -235,13 +293,7 @@ export default function App() {
       break
     default: {
       const _exhaustive: never = screen
-      body = (
-        <View style={styles.centered}>
-          <ActivityIndicator color={colors.accent} />
-        </View>
-      )
-      void _exhaustive
-      break
+      throw new Error(`Unhandled screen: ${String(_exhaustive)}`)
     }
   }
 

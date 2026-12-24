@@ -1,0 +1,30 @@
+{
+  "name": "@plix/tizen-wrapper",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "vitest": {
+    "environment": "jsdom",
+    "globals": true,
+    "include": ["**/*.test.ts"]
+  },
+  "scripts": {
+    "lint": "eslint .",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run --environment jsdom --globals",
+    "prepare:icons": "node scripts/prepare-icons.mjs",
+    "build:platform": "vite build -c vite.platform.config.ts",
+    "build:stage": "node scripts/stage.mjs",
+    "package:wgt": "node scripts/package-wgt.mjs"
+  },
+  "devDependencies": {
+    "@pountzas/eslint-config": "^1.2.0",
+    "@types/node": "^24.13.3",
+    "eslint": "^9.39.5",
+    "jsdom": "^29.1.1",
+    "sharp": "^0.34.5",
+    "typescript": "~6.0.2",
+    "vite": "^8.4.2",
+    "vitest": "^5.0.3"
+  }
+}
