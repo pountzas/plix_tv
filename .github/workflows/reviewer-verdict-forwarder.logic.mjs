@@ -15,8 +15,16 @@ export function stripMarkdownDecorations(line) {
 }
 
 export function isFinitePositiveInt(value) {
-  const n = Number(value)
-  return Number.isInteger(n) && n > 0 && n < Number.MAX_SAFE_INTEGER
+  if (typeof value === 'boolean') return false
+  if (typeof value === 'string') {
+    if (!/^\d+$/.test(value)) return false
+    const n = Number(value)
+    return Number.isSafeInteger(n) && n > 0
+  }
+  if (typeof value === 'number') {
+    return Number.isSafeInteger(value) && value > 0
+  }
+  return false
 }
 
 export function shouldForwardReview(body, state) {

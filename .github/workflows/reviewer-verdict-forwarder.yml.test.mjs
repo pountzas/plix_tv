@@ -302,7 +302,12 @@ test('reviewer-verdict-forwarder.yml checkout pins default branch ref and disabl
 })
 
 test('reviewer-verdict-forwarder.yml uses setup-node 22 like CI', () => {
-  assert.match(yamlLf, /uses: actions\/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020/)
+  const ciYaml = readFileSync(join(here, 'ci.yml'), 'utf8').replace(/\r/g, '')
+  const ciSetupNode = ciYaml.match(/uses: actions\/setup-node@[0-9a-f]{40}/)?.[0]
+  const forwarderSetupNode = yamlLf.match(/uses: actions\/setup-node@[0-9a-f]{40}/)?.[0]
+  assert.ok(ciSetupNode, 'ci.yml must pin actions/setup-node to a commit SHA')
+  assert.match(yamlLf, /uses: actions\/setup-node@[0-9a-f]{40}/)
+  assert.equal(forwarderSetupNode, ciSetupNode, 'forwarder setup-node pin must match ci.yml')
   assert.match(yamlLf, /node-version:\s*22/)
 })
 
@@ -313,6 +318,9 @@ test('reviewer-verdict-forwarder.yml does not request pull-requests: read', () =
 test('isFinitePositiveInt accepts only finite positive integers', () => {
   assert.equal(isFinitePositiveInt(1), true)
   assert.equal(isFinitePositiveInt('42'), true)
+  assert.equal(isFinitePositiveInt(Number.MAX_SAFE_INTEGER), true)
+  assert.equal(isFinitePositiveInt(true), false)
+  assert.equal(isFinitePositiveInt(' 42 '), false)
   assert.equal(isFinitePositiveInt(0), false)
   assert.equal(isFinitePositiveInt(-1), false)
   assert.equal(isFinitePositiveInt(1.5), false)
@@ -323,12 +331,15 @@ test('isFinitePositiveInt accepts only finite positive integers', () => {
 test('payload CLI fails on invalid pr or review id', () => {
   const baseEnv = {
     ...process.env,
+    GITHUB_EVENT_PATH: '',
     REPO: 'pountzas/plix_tv',
     PR_NUMBER: '42',
     REVIEW_ID: '9001',
     REVIEW_STATE: 'approved',
     HEAD_SHA: 'a'.repeat(40),
   }
+  const ok = spawnSync(process.execPath, [logicPath, 'payload'], { encoding: 'utf8', env: baseEnv })
+  assert.equal(ok.status, 0, ok.stderr || ok.stdout)
   for (const env of [
     { ...baseEnv, PR_NUMBER: '0' },
     { ...baseEnv, PR_NUMBER: '-1' },
