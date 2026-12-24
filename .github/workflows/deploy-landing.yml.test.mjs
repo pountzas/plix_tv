@@ -71,16 +71,28 @@ test('deploy-landing.yml requires Vercel secrets before deploy', () => {
   assert.match(deploy, /secret:VERCEL_PROJECT_ID/)
 })
 
+const PINNED_VERCEL_CLI = '69.10.0'
+
 test('deploy-landing.yml uses Node 22 and prebuilt Vercel production deploy from repo root', () => {
   const yaml = readFileSync(workflowPath, 'utf8')
   const deploy = jobBlock(yaml, 'deploy')
+  const vercelPin = `vercel@${PINNED_VERCEL_CLI}`
 
   assert.match(deploy, /node-version:\s*22\b/)
-  assert.match(deploy, /npx vercel@latest pull --yes --environment=production --token="\$VERCEL_TOKEN"/)
-  assert.match(deploy, /npx vercel@latest build --prod --token="\$VERCEL_TOKEN"/)
+  assert.doesNotMatch(yaml, /vercel@latest/)
   assert.match(
     deploy,
-    /npx vercel@latest deploy --prebuilt --prod --yes --token="\$VERCEL_TOKEN"/,
+    new RegExp(`npx ${vercelPin.replace('.', '\\.')} pull --yes --environment=production --token="\\$VERCEL_TOKEN"`),
+  )
+  assert.match(
+    deploy,
+    new RegExp(`npx ${vercelPin.replace('.', '\\.')} build --prod --token="\\$VERCEL_TOKEN"`),
+  )
+  assert.match(
+    deploy,
+    new RegExp(
+      `npx ${vercelPin.replace('.', '\\.')} deploy --prebuilt --prod --yes --token="\\$VERCEL_TOKEN"`,
+    ),
   )
   assert.doesNotMatch(deploy, /working-directory:\s*apps\/landing/)
 })
