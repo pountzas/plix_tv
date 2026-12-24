@@ -1522,8 +1522,10 @@ components:
           type: string
         enabledChannels:
           type: array
+          minItems: 1
           items:
             type: string
+            enum: [mega, open, alpha, star, skai, ant1, ertflix]
           description: Broadcaster ids (mega, open, alpha, star, skai, ant1, ertflix).
 
     LibraryDto:

@@ -4,7 +4,14 @@ import type {
   ScanSummaryDto,
 } from '../api/types'
 
-export function libraryKindLabel(kind: LibraryKindDto): string {
+export function libraryKindLabel(
+  kind: LibraryKindDto,
+  locale?: string,
+): string {
+  const greekLabel =
+    locale?.toLowerCase().startsWith('el') === true
+      ? 'Δωρεάν ελληνική TV'
+      : 'Greek free TV'
   switch (kind) {
     case 'movies':
       return 'Movies'
@@ -15,7 +22,7 @@ export function libraryKindLabel(kind: LibraryKindDto): string {
     case 'memories':
       return 'Memories'
     case 'greekFreeTv':
-      return 'Greek free TV'
+      return greekLabel
     default: {
       const unhandled: never = kind
       return unhandled
@@ -49,7 +56,7 @@ export function formatLastScanLine(
   } else if (kind === 'memories') {
     parts.push(`${summary.filesSeen} items`)
   } else if (kind === 'greekFreeTv') {
-    parts.push(`${summary.filesSeen} titles`)
+    return `Last scan: ${summary.filesSeen} titles`
   } else {
     parts.push(`${summary.moviesUpserted} movies`)
     parts.push(`${summary.episodesUpserted} episodes`)

@@ -9,7 +9,6 @@ import type {
   ScanSummaryDto,
 } from '../api/types'
 import { pickLibraryFolder } from '../lib/pickLibraryFolder'
-import { readWatchOnPreferences } from './watchOnPreferences'
 import {
   formatLastScanLine,
   formatScanProgressLabel,
@@ -39,11 +38,25 @@ function allGreekFreeTvChannelIds(): GreekFreeTvChannelId[] {
   return GREEK_FREE_TV_V1_CHANNELS.map((channel) => channel.id)
 }
 
-function isGreekDesktopLocale(): boolean {
+function desktopUiLocale(): string | undefined {
   if (typeof navigator === 'undefined') {
-    return false
+    return undefined
   }
-  return navigator.language.toLowerCase().startsWith('el')
+  return navigator.language
+}
+
+function isGreekDesktopLocale(): boolean {
+  return desktopUiLocale()?.toLowerCase().startsWith('el') === true
+}
+
+function libraryActionErrorMessage(
+  error: unknown,
+  fallback: string,
+): string {
+  if (error instanceof Error && error.message === 'Select at least one channel') {
+    return error.message
+  }
+  return fallback
 }
 
 function greekFreeTvKindOptionLabel(): string {
@@ -155,7 +168,7 @@ function libraryVisibilityLabel(name: string, hidden: boolean): string {
 }
 
 function libraryCardAriaLabel(library: LibraryDto): string {
-  const kind = libraryKindLabel(library.kind)
+  const kind = libraryKindLabel(library.kind, desktopUiLocale())
   if (library.kind === 'greekFreeTv') {
     const channels =
       library.enabledChannels?.map(formatGreekChannelBadgeLabel).join(', ') ??
@@ -241,9 +254,8 @@ export function LibrariesView({
   const isGreekAdd = kind === 'greekFreeTv'
 
   const librariesQuery = useQuery({
-    queryKey: ['libraries'],
-    queryFn: () =>
-      client.listLibraries(readWatchOnPreferences().region),
+    queryKey: ['libraries', 'admin'],
+    queryFn: () => client.listLibraries(),
   })
 
   const librariesQueryData = librariesQuery.data ?? []
@@ -338,8 +350,10 @@ export function LibrariesView({
       setShowAddPanel(false)
       await queryClient.invalidateQueries({ queryKey: ['libraries'] })
     },
-    onError: () => {
-      setLibraryActionError('Could not add library')
+    onError: (error) => {
+      setLibraryActionError(
+        libraryActionErrorMessage(error, 'Could not add library'),
+      )
     },
   })
 
@@ -360,8 +374,13 @@ export function LibrariesView({
       setEditingGreekLibraryId(null)
       await queryClient.invalidateQueries({ queryKey: ['libraries'] })
     },
-    onError: () => {
-      setLibraryActionError('Could not save Greek free TV library')
+    onError: (error) => {
+      setLibraryActionError(
+        libraryActionErrorMessage(
+          error,
+          'Could not save Greek free TV library',
+        ),
+      )
     },
   })
 
@@ -483,7 +502,9 @@ export function LibrariesView({
                   {library.name}
                 </h2>
                 <p className="library-card__meta">
-                  <span>{libraryKindLabel(library.kind)}</span>
+                  <span>
+                    {libraryKindLabel(library.kind, desktopUiLocale())}
+                  </span>
                   {!isGreek ? (
                     <span className="library-card__path">{library.path}</span>
                   ) : null}
@@ -517,7 +538,7 @@ export function LibrariesView({
                     {formatLastScanLine(lastScan, library.kind)}
                   </p>
                 ) : null}
-                {library.lastScan != null ? (
+                {isGreek && library.lastScan != null ? (
                   <p className="library-card__last-scan">
                     {formatServerLastRefresh(library.lastScan)}
                   </p>
@@ -623,6 +644,7 @@ export function LibrariesView({
                 className="library-add-form__cancel"
                 disabled={greekEditPending}
                 onClick={() => {
+                  setLibraryActionError(null)
                   setEditingGreekLibraryId(null)
                 }}
               >
@@ -738,6 +760,7 @@ export function LibrariesView({
                 type="button"
                 className="library-add-form__cancel"
                 onClick={() => {
+                  setLibraryActionError(null)
                   setName('')
                   setPath('')
                   setKind('movies')

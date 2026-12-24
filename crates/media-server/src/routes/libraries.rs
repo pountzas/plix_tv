@@ -16,7 +16,7 @@ use crate::AppState;
 
 fn library_db_status(err: DbError) -> StatusCode {
     match err {
-        DbError::InvalidGreekFreeTvChannel(_) => StatusCode::BAD_REQUEST,
+        DbError::InvalidGreekFreeTvChannel(_) | DbError::InvalidData(_) => StatusCode::BAD_REQUEST,
         _ => StatusCode::INTERNAL_SERVER_ERROR,
     }
 }
