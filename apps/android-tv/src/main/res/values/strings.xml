@@ -2,4 +2,20 @@
 <resources>
     <string name="app_name">Plix TV</string>
     <string name="update_available_banner">Update available — Plix TV %1$s</string>
+    <string name="greek_free_tv_tab">Greek free TV</string>
+    <string name="greek_free_tv_continue_watching">Continue watching</string>
+    <string name="greek_free_tv_mark_watched">Mark as watched</string>
+    <string name="greek_free_tv_play">Play</string>
+    <string name="greek_free_tv_go_to_show">Go to show</string>
+    <string name="greek_free_tv_mark_watched_prompt">Mark as watched?</string>
+    <string name="greek_free_tv_not_yet">Not yet</string>
+    <string name="greek_free_tv_open_ertflix">Open ERTFLIX</string>
+    <string name="greek_free_tv_install_ertflix">Install or open ERTFLIX on this device to watch there.</string>
+    <string name="greek_free_tv_open_handoff_app">Open %1$s</string>
+    <string name="greek_free_tv_install_handoff_app">Install or open %1$s on this device to watch there.</string>
+    <string name="greek_free_tv_mark_watched_failed">Could not update watch progress. Try again.</string>
+    <string name="greek_free_tv_browser_fallback_title">Open in browser</string>
+    <string name="greek_free_tv_browser_fallback_body">Playback did not start in Plix. Open the official page in your browser instead.</string>
+    <string name="greek_free_tv_try_again">Try again</string>
+    <string name="greek_free_tv_empty">No Greek free TV titles in your library yet.</string>
 </resources>

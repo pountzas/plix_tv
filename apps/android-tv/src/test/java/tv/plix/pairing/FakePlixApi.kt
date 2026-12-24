@@ -1,6 +1,9 @@
 package tv.plix.pairing
 
 import tv.plix.api.ContinueWatchingItemDto
+import tv.plix.api.GreekFreeTvChannelDto
+import tv.plix.api.GreekFreeTvPlayerSelectorConfigDto
+import tv.plix.api.ProgressWriteDto
 import tv.plix.api.DeviceDto
 import tv.plix.api.EpisodeDto
 import tv.plix.api.MediaVersionDto
@@ -24,6 +27,9 @@ class FakePlixApi(
     private val movies: List<MovieDto> = emptyList(),
     private val shows: List<ShowDto> = emptyList(),
     private val continueWatching: List<ContinueWatchingItemDto> = emptyList(),
+    private val greekFreeTvChannels: List<GreekFreeTvChannelDto> = emptyList(),
+    private val greekSelectorConfig: GreekFreeTvPlayerSelectorConfigDto =
+        GreekFreeTvPlayerSelectorConfigDto(version = 1),
     private val memories: List<MemoryItemDto> = emptyList(),
     private val episodes: List<EpisodeDto> = emptyList(),
     private val showDetails: Map<String, ShowDetailDto> = emptyMap(),
@@ -41,6 +47,8 @@ class FakePlixApi(
     var lastSessionMediaId: String? = null
         private set
     var lastSessionMediaKind: String? = null
+        private set
+    var lastProgressWrites: MutableList<Pair<String, ProgressWriteDto>> = mutableListOf()
         private set
     var deletedSessionId: String? = null
         private set
@@ -122,6 +130,19 @@ class FakePlixApi(
             )
 
     override suspend fun listContinueWatching(): List<ContinueWatchingItemDto> = continueWatching
+
+    override suspend fun listGreekFreeTvChannels(region: String): List<GreekFreeTvChannelDto> =
+        greekFreeTvChannels
+
+    override suspend fun getGreekFreeTvPlayerSelectorConfig(): GreekFreeTvPlayerSelectorConfigDto =
+        greekSelectorConfig
+
+    override suspend fun putProgress(
+        mediaId: String,
+        body: ProgressWriteDto,
+    ) {
+        lastProgressWrites += mediaId to body
+    }
 
     override suspend fun listShowEpisodes(showId: String): List<EpisodeDto> = episodes
 
