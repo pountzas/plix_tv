@@ -1,5 +1,6 @@
+import { execFileSync } from 'node:child_process'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
-import { dirname, join, relative } from 'node:path'
+import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -49,22 +50,12 @@ function escapeRegExp(text) {
   return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 }
 
-const skipWalkDirs = new Set(['node_modules', '.git'])
-
 function listRepoTestMjsFiles() {
-  const files = []
-  function walk(dir) {
-    for (const ent of readdirSync(dir, { withFileTypes: true })) {
-      if (skipWalkDirs.has(ent.name)) continue
-      const full = join(dir, ent.name)
-      if (ent.isDirectory()) walk(full)
-      else if (ent.name.endsWith('.test.mjs')) {
-        files.push(relative(repoRoot, full).replace(/\\/g, '/'))
-      }
-    }
-  }
-  walk(repoRoot)
-  return files.sort()
+  const listed = execFileSync('git', ['ls-files', '-z', '--', '*.test.mjs'], {
+    cwd: repoRoot,
+    encoding: 'utf8',
+  })
+  return listed.split('\0').filter(Boolean).sort()
 }
 
 function testMjsFromWorkflowContract(jobYaml) {
