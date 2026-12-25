@@ -21,5 +21,6 @@ export default defineConfig({
     setupFiles: ['./src/test/setup.ts'],
     fileParallelism: false,
     maxWorkers: 1,
+    unstubGlobals: true,
   },
 })

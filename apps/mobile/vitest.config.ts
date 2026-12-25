@@ -8,6 +8,7 @@ export default defineConfig({
   test: {
     environment: 'node',
     setupFiles: [path.resolve(here, 'test/vitest.setup.ts')],
+    unstubGlobals: true,
   },
   resolve: {
     alias: {
