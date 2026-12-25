@@ -1233,7 +1233,7 @@ dependencies = [
 
 [[package]]
 name = "media-core"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "getrandom 0.4.4",
  "imagesize",
@@ -1253,7 +1253,7 @@ dependencies = [
 
 [[package]]
 name = "media-db"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "media-core",
  "serde",
@@ -1266,7 +1266,7 @@ dependencies = [
 
 [[package]]
 name = "media-server"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "anyhow",
  "async-trait",

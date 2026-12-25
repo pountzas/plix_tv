@@ -1,5 +1,28 @@
 # Changelog
 
+## [0.7.0](https://github.com/pountzas/plix_tv/compare/android-tv-v0.6.0...android-tv-v0.7.0) (2026-12-25)
+
+
+### Features
+
+* **android-tv:** Greek free TV official WebView browse and play ([11ccde8](https://github.com/pountzas/plix_tv/commit/11ccde874552094b220b998521188485c381574d))
+* **android-tv:** Greek free TV official WebView on TV ([88a081d](https://github.com/pountzas/plix_tv/commit/88a081d2eec32e6198397e97c5665c6507e8d72d))
+* **android-tv:** movie version picker on detail and play ([8cd4a23](https://github.com/pountzas/plix_tv/commit/8cd4a23d47d96ea0491c24e1089ce6cf042ee7cb))
+* **android-tv:** pick movie version at play time ([#194](https://github.com/pountzas/plix_tv/issues/194)) ([7b2792a](https://github.com/pountzas/plix_tv/commit/7b2792a1b9a5c1295d6e936ed0fde51c484445cb))
+* **android-tv:** show read-only admin and PEGI limit in Settings ([e120735](https://github.com/pountzas/plix_tv/commit/e12073529f38a77c55e538e7e1d2fcad391f74a9))
+* **android-tv:** show read-only PEGI limit in Settings ([9fc5d44](https://github.com/pountzas/plix_tv/commit/9fc5d44a62b0ecc6f9e4d16d159c83c12cc6c863))
+* **ui:** add Paper settings gear icons on phone, desktop, and TV ([028ec33](https://github.com/pountzas/plix_tv/commit/028ec33a25a9994f2854af31279c4d32a66c4c54))
+* **ui:** settings gear icons from Paper on phone, desktop, and TV ([0378ceb](https://github.com/pountzas/plix_tv/commit/0378ceb35b24adf51afdfdecc38a6d196ad3a438))
+
+
+### Bug Fixes
+
+* **android-tv:** address Coder verify gaps for Greek free TV ([#202](https://github.com/pountzas/plix_tv/issues/202)) ([01a7e14](https://github.com/pountzas/plix_tv/commit/01a7e148aa05062e49ea9bb058a2ae792d8e6f4b))
+* **android-tv:** address PR 397 version picker review notes ([04844df](https://github.com/pountzas/plix_tv/commit/04844df8948522b2fe8cc6d75bc15f17d7fb2aa1))
+* **android-tv:** address PR 407 Reviewer feedback for Greek free TV ([185ef86](https://github.com/pountzas/plix_tv/commit/185ef8641166c64b8d78553290bd3490dbcaef73))
+* **android-tv:** use tv.material3.Icon for settings gear ([a89caf5](https://github.com/pountzas/plix_tv/commit/a89caf585c24ce70d58ea2f2522925f609058c17))
+* **ui:** native Compose settings gear on TV; scope TabBar eslint disable ([985f4ab](https://github.com/pountzas/plix_tv/commit/985f4ab1400eeac1b57483bbddc3be294af95f90))
+
 ## [0.6.0](https://github.com/pountzas/plix_tv/compare/android-tv-v0.5.0...android-tv-v0.6.0) (2026-12-15)
 
 
