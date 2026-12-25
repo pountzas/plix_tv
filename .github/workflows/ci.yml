@@ -153,8 +153,11 @@ jobs:
         working-directory: apps/desktop/src-tauri
         run: cargo clippy --locked --all-targets -- -D warnings
 
+      - name: scratch artifact check
+        run: node scripts/hooks/scratch-artifact-check.mjs --tracked
+
       - name: workflow contract
-        run: node --test .github/workflows/build-apps.yml.test.mjs .github/workflows/ci.yml.test.mjs .github/workflows/deploy-landing.yml.test.mjs .github/workflows/release-desktop.yml.test.mjs .github/workflows/release-mobile.yml.test.mjs .github/workflows/release-android-tv.yml.test.mjs .github/workflows/review-gate.yml.test.mjs .github/workflows/reviewer-verdict-forwarder.yml.test.mjs .github/release-please-config.test.mjs .github/scripts/bootstrap-release-please-tags.test.mjs .github/scripts/decide-release.test.mjs .github/scripts/generate-latest-json.test.mjs .github/scripts/tv-apk-manifest.test.mjs scripts/hooks/rust-pre-commit-plan.test.mjs scripts/hooks/eslint-pre-commit-plan.test.mjs
+        run: node --test .github/workflows/ci.yml.test.mjs .github/workflows/deploy-landing.yml.test.mjs .github/workflows/release-desktop.yml.test.mjs .github/workflows/release-mobile.yml.test.mjs .github/workflows/release-android-tv.yml.test.mjs .github/workflows/review-gate.yml.test.mjs .github/workflows/reviewer-verdict-forwarder.yml.test.mjs .github/release-please-config.test.mjs .github/scripts/bootstrap-release-please-tags.test.mjs .github/scripts/decide-release.test.mjs .github/scripts/generate-latest-json.test.mjs .github/scripts/tv-apk-manifest.test.mjs scripts/hooks/rust-pre-commit-plan.test.mjs scripts/hooks/eslint-pre-commit-plan.test.mjs scripts/hooks/scratch-artifact-check.test.mjs crates/reqwest-async-guard.test.mjs
 
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         if: env.RUN_ANDROID == 'true' || (steps.scope.outputs.code == 'true' && steps.changes.outputs.android == 'true')
