@@ -1,5 +1,51 @@
 # Changelog
 
+## [0.5.0](https://github.com/pountzas/plix_tv/compare/desktop-v0.4.0...desktop-v0.5.0) (2026-12-25)
+
+
+### Features
+
+* **android-tv:** Greek free TV official WebView on TV ([88a081d](https://github.com/pountzas/plix_tv/commit/88a081d2eec32e6198397e97c5665c6507e8d72d))
+* **desktop:** add Greek free TV library setup on Libraries view ([23b2583](https://github.com/pountzas/plix_tv/commit/23b2583e171f0991de45b6a1d699595087dfcba4))
+* **desktop:** admin toggle and PEGI limits on paired devices ([dcc6396](https://github.com/pountzas/plix_tv/commit/dcc6396774a48d41a02b4127ff04aaa650f3b8e1))
+* **desktop:** admin toggle and PEGI limits on paired devices ([0fb0720](https://github.com/pountzas/plix_tv/commit/0fb0720bdd17ec7250a7634e7d6c12eee9d35cbc))
+* **desktop:** Greek free TV library setup on Libraries view ([2d2f089](https://github.com/pountzas/plix_tv/commit/2d2f089b4e884265791ef08d88d9fd7dae27998d))
+* **desktop:** hide/show libraries from browse with eye control ([f9ba6d8](https://github.com/pountzas/plix_tv/commit/f9ba6d83c822dd7e730cf60460ad14f741071bf0))
+* **desktop:** library hide/show eye on library cards ([adfbb27](https://github.com/pountzas/plix_tv/commit/adfbb27eff0faccfe30af2b36225d33465670c5f))
+* **desktop:** pick movie version at play time ([b092bbd](https://github.com/pountzas/plix_tv/commit/b092bbd9afb90cbd5322e68fe1c00a29853e13b0))
+* **desktop:** pick movie version at play time on detail view ([5302b37](https://github.com/pountzas/plix_tv/commit/5302b376c01bfd9fec935b6b56877e93e8bf20b7))
+* match Greek free TV browse UI to design previews ([2772462](https://github.com/pountzas/plix_tv/commit/277246270ab4cd28caa65ac402e6ff4bc8cd1da6))
+* **phone,desktop:** browse Greek free TV and open official pages ([d089b72](https://github.com/pountzas/plix_tv/commit/d089b72b54f567113b82d040048c4b4b6d6e19f8))
+* **phone,desktop:** browse Greek free TV and play in browser ([45ab3c2](https://github.com/pountzas/plix_tv/commit/45ab3c22352b6ae1a7c047a103d0b7a0e81d232c))
+* QR pairing for web TV, phone push, and desktop PIN QR ([187704e](https://github.com/pountzas/plix_tv/commit/187704e89c90f01a7251cfe99d66b5d0ee898f5b))
+* **ui:** add Paper settings gear icons on phone, desktop, and TV ([028ec33](https://github.com/pountzas/plix_tv/commit/028ec33a25a9994f2854af31279c4d32a66c4c54))
+* **ui:** settings gear icons from Paper on phone, desktop, and TV ([0378ceb](https://github.com/pountzas/plix_tv/commit/0378ceb35b24adf51afdfdecc38a6d196ad3a438))
+* **web-tv:** QR pairing for TV, phone push, and desktop PIN QR ([df11e12](https://github.com/pountzas/plix_tv/commit/df11e12c336480151c4142123b01b6a89fd7f105))
+
+
+### Bug Fixes
+
+* apply PR 414 review threads for Greek free TV libraries ([77599d6](https://github.com/pountzas/plix_tv/commit/77599d69c90b4f64b216c973692fa0ec13ffea13))
+* **desktop:** address PR 380 library visibility review ([0ba8468](https://github.com/pountzas/plix_tv/commit/0ba846835f15c9ad48e34e4f7b42f1b5e826233a))
+* **desktop:** address Reviewer device admin and PEGI UX on PR 394 ([4ecf24c](https://github.com/pountzas/plix_tv/commit/4ecf24cf264a20ce08e71f5ad32865b074a7fa9e))
+* **desktop:** address version picker review feedback ([1c7f4ee](https://github.com/pountzas/plix_tv/commit/1c7f4ee65e1a0bd0323b6816e54a9c378cbe8aaf))
+* **desktop:** align windows sidecar tests with pinned ffmpeg folder ([cbf26b1](https://github.com/pountzas/plix_tv/commit/cbf26b1d4051031b6feb852b363e24d7472b1f8d))
+* **desktop:** bump parse5 for npm audit high advisory ([f3d514c](https://github.com/pountzas/plix_tv/commit/f3d514c07654eecf3ad4c5ebdf41158d724eef63))
+* **desktop:** mirror pinned Windows FFmpeg zip ([fc57aa7](https://github.com/pountzas/plix_tv/commit/fc57aa7f75c41c4a07362cbd1777ea45f3a69319))
+* **desktop:** point Windows ffmpeg download at plix mirror ([2262e8a](https://github.com/pountzas/plix_tv/commit/2262e8a13fa39659170c1b8fbcc4f3e8a228b7d1))
+* **desktop:** rename Windows binary from app.exe ([58a5163](https://github.com/pountzas/plix_tv/commit/58a516319bddbbda907f7e6d2dd5fd28a55a696c))
+* **desktop:** satisfy tsc after dev merge and review tests ([ff38390](https://github.com/pountzas/plix_tv/commit/ff38390f413d3ca6fc1548e17711eeaff519cfc2))
+* **desktop:** set mainBinaryName so Windows install is not app.exe ([59b5a1c](https://github.com/pountzas/plix_tv/commit/59b5a1c97a12974cf73a530b92f3ffd6ac3ea728))
+* **desktop:** skip Gradle build dirs in conflict-marker scan ([cd4e583](https://github.com/pountzas/plix_tv/commit/cd4e583bfe6456576634ad9b2aa6b4ee49a8e768))
+* **desktop:** sync windows sidecar test ffmpeg paths with download script ([66ab66b](https://github.com/pountzas/plix_tv/commit/66ab66b2b69f8ff4d33e5db8199162a1ccea5e8f))
+* **desktop:** type qrcode SVG helper for eslint ([ddb69e8](https://github.com/pountzas/plix_tv/commit/ddb69e846e8de9a4bbcde7581019dbcee6dff32f))
+* **desktop:** use number for browser toast timeout id ([ea5e6ae](https://github.com/pountzas/plix_tv/commit/ea5e6ae79ab01624138a55c1fc723f6ce341c894))
+* **phone,desktop:** address PR 422 review for Greek free TV browser flow ([1fae754](https://github.com/pountzas/plix_tv/commit/1fae754e9fb21b8c2f30acd2cf44c5aa892125ae))
+* **rust:** address PR 387 review (allows, logging, playback) ([4d9b287](https://github.com/pountzas/plix_tv/commit/4d9b2871e3a0d178a0079df2904c1355af3d40bb))
+* **rust:** clippy needless_borrow on unix IPC clone ([8ff2698](https://github.com/pountzas/plix_tv/commit/8ff269820ffe1cca9884b1b68dce9813fb8c3b69))
+* **rust:** desktop clippy on non-Windows stubs and IPC handler ref ([5f5f923](https://github.com/pountzas/plix_tv/commit/5f5f923af8821b20714e13f8d9baecbd2ade5ae5))
+* **test:** enable unstubGlobals in all Vitest configs ([a3b0a96](https://github.com/pountzas/plix_tv/commit/a3b0a962756706212bafb907abae127c633fd3eb))
+
 ## [0.4.0](https://github.com/pountzas/plix_tv/compare/desktop-v0.3.0...desktop-v0.4.0) (2026-12-15)
 
 
