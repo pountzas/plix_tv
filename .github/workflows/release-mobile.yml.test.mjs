@@ -69,6 +69,13 @@ test('release-mobile.yml decides ota without bumping and builds an apk from a mo
   assert.doesNotMatch(apk, /git commit/)
 })
 
+test('release-mobile dispatch can rebuild an APK from a source ref other than the tag', () => {
+  const yaml = readFileSync(workflowPath, 'utf8')
+  assert.match(yaml, /source_ref/)
+  const apk = jobBlock(yaml, 'build-apk')
+  assert.match(apk, /inputs\.source_ref/)
+})
+
 test('eas.json keeps the mobile version local and builds a production apk', () => {
   assert.equal(existsSync(easPath), true, 'apps/mobile/eas.json must exist')
   const eas = JSON.parse(readFileSync(easPath, 'utf8'))

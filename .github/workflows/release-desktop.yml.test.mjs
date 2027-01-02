@@ -26,7 +26,7 @@ function jobBlock(yaml, job) {
   return body.join('\n')
 }
 
-test('release-desktop.yml ships a signed updater build on main, not on pull requests', () => {
+test('release-desktop.yml ships Windows installers on main, not on pull requests', () => {
   assert.equal(existsSync(workflowPath), true, 'release-desktop.yml must exist')
   const yaml = readFileSync(workflowPath, 'utf8')
 
@@ -40,13 +40,10 @@ test('release-desktop.yml ships a signed updater build on main, not on pull requ
   assert.match(yaml, /apps\/desktop--release_created/)
   assert.match(yaml, /apps\/desktop--tag_name/)
 
-  assert.match(yaml, /validate-release-secrets/)
-  assert.match(yaml, /TAURI_SIGNING_PRIVATE_KEY/)
-  assert.match(yaml, /TAURI_SIGNING_PRIVATE_KEY_PASSWORD/)
   assert.doesNotMatch(yaml, /continue-on-error:\s*true/)
 
-  assert.match(yaml, /publish-updater-metadata/)
-  assert.match(yaml, /generate-latest-json\.mjs/)
+  assert.doesNotMatch(yaml, /publish-updater-metadata/)
+  assert.doesNotMatch(yaml, /generate-latest-json\.mjs/)
   assert.match(yaml, /gh release upload/)
   assert.match(yaml, /node-version:\s*22\b/)
   assert.match(yaml, /cargo build --release -p media-server/)
@@ -58,16 +55,9 @@ test('release-desktop.yml ships a signed updater build on main, not on pull requ
   const tauriConf = JSON.parse(
     readFileSync(join(here, '..', '..', 'apps', 'desktop', 'src-tauri', 'tauri.conf.json'), 'utf8'),
   )
-  assert.equal(tauriConf.bundle.createUpdaterArtifacts, true)
+  assert.notEqual(tauriConf.bundle.createUpdaterArtifacts, true)
+  assert.equal(tauriConf.plugins?.updater, undefined)
 
-  const updater = jobBlock(yaml, 'publish-updater-metadata')
-  assert.match(updater, /generate-latest-json\.mjs/)
-  assert.match(updater, /gh release upload/)
-  assert.match(updater, /latest\.json/)
-  assert.doesNotMatch(updater, /updater\/latest\.json/)
-  assert.doesNotMatch(updater, /git push/)
-  assert.doesNotMatch(updater, /\[skip ci\]/)
-  assert.doesNotMatch(updater, /upload-to-blob/)
   assert.doesNotMatch(yaml, /BLOB_READ_WRITE_TOKEN/)
 
   assert.match(yaml, /build-android-tv-apk/)
@@ -80,6 +70,9 @@ test('release-desktop.yml ships a signed updater build on main, not on pull requ
   const windows = jobBlock(yaml, 'build-windows')
   assert.match(windows, /build-android-tv-apk/)
   assert.match(windows, /bundled-updates/)
+  assert.match(windows, /bundle\/msi\/\*\.msi/)
+  assert.match(windows, /bundle\/nsis\/\*\.exe/)
+  assert.doesNotMatch(windows, /\.exe\.sig/)
   assert.ok(
     (tauriConf.bundle.resources ?? []).some((entry) =>
       String(entry).includes('bundled-updates'),
@@ -93,6 +86,16 @@ test('release docs note disabled updater and a public releases repo if enabled l
   const doc = readFileSync(releaseDocPath, 'utf8')
   assert.match(doc, /tauri-plugin-updater/)
   assert.match(doc, /plix_tv-releases/)
+})
+
+test('release-desktop.yml can rebuild an existing desktop tag from workflow_dispatch', () => {
+  const yaml = readFileSync(workflowPath, 'utf8')
+  assert.match(yaml, /workflow_dispatch/)
+  assert.match(yaml, /inputs\.tag/)
+  assert.match(yaml, /inputs\.source_ref/)
+  const windows = jobBlock(yaml, 'build-windows')
+  assert.match(windows, /workflow_dispatch/)
+  assert.match(windows, /inputs\.tag/)
 })
 
 test('pull request ci does not bump versions or build a signed desktop release', () => {
