@@ -216,8 +216,8 @@ jobs:
         shell: pwsh
         run: |
           gh release upload ${{ github.event_name == 'workflow_dispatch' && inputs.tag || needs.release-please.outputs.tag_name }} `
-            apps/desktop/src-tauri/target/release/bundle/msi/*.msi `
-            apps/desktop/src-tauri/target/release/bundle/nsis/*.exe `
+            target/release/bundle/msi/*.msi `
+            target/release/bundle/nsis/*.exe `
             --clobber
 
   dispatch-component-releases:
