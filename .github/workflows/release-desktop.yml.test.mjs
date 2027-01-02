@@ -88,6 +88,17 @@ test('release docs note disabled updater and a public releases repo if enabled l
   assert.match(doc, /plix_tv-releases/)
 })
 
+test('release-desktop.yml uploads installers from the workspace target dir', () => {
+  const yaml = readFileSync(workflowPath, 'utf8')
+  const cargoConfig = readFileSync(join(here, '..', '..', '.cargo', 'config.toml'), 'utf8')
+  assert.match(cargoConfig, /target-dir\s*=\s*"target"/)
+
+  const windows = jobBlock(yaml, 'build-windows')
+  assert.match(windows, /target\/release\/bundle\/msi\/\*\.msi/)
+  assert.match(windows, /target\/release\/bundle\/nsis\/\*\.exe/)
+  assert.doesNotMatch(windows, /apps\/desktop\/src-tauri\/target\/release\/bundle/)
+})
+
 test('release-desktop.yml can rebuild an existing desktop tag from workflow_dispatch', () => {
   const yaml = readFileSync(workflowPath, 'utf8')
   assert.match(yaml, /workflow_dispatch/)
