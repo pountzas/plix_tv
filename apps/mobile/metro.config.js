@@ -4,16 +4,21 @@ const { resolve } = require('metro-resolver')
 
 const projectRoot = __dirname
 const watchProvidersRoot = path.resolve(projectRoot, '../../packages/watch-providers')
+const plixApiRoot = path.resolve(projectRoot, '../../packages/plix-api')
 
 const config = getDefaultConfig(projectRoot)
 
-config.watchFolders = [watchProvidersRoot]
+config.watchFolders = [watchProvidersRoot, plixApiRoot]
 
 const defaultResolveRequest = config.resolver.resolveRequest
 config.resolver.resolveRequest = (context, moduleName, platform) => {
   const origin = context.originModulePath ?? ''
+  const normalizedOrigin = origin.replace(/\\/g, '/')
+  const fromWorkspacePackage =
+    normalizedOrigin.includes('packages/watch-providers/') ||
+    normalizedOrigin.includes('packages/plix-api/')
   if (
-    origin.replace(/\\/g, '/').includes('packages/watch-providers/') &&
+    fromWorkspacePackage &&
     moduleName.startsWith('.') &&
     moduleName.endsWith('.js')
   ) {
