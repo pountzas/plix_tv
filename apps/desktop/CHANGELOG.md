@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.5.1](https://github.com/pountzas/plix_tv/compare/desktop-v0.5.0...desktop-v0.5.1) (2027-01-02)
+
+
+### Bug Fixes
+
+* **deps:** bump high-severity npm audit findings ([087c036](https://github.com/pountzas/plix_tv/commit/087c0364090f19de71c58d23997f121563ed4929))
+* **release:** ship desktop installers and mobile Metro bundles ([4f1331a](https://github.com/pountzas/plix_tv/commit/4f1331acf3de20e3719b9b0429013bed8026265f))
+* **release:** ship desktop installers and mobile Metro bundles ([0ba0721](https://github.com/pountzas/plix_tv/commit/0ba07218241683cf20d393ecd3e67cdf7c55aa90))
+
 ## [0.5.0](https://github.com/pountzas/plix_tv/compare/desktop-v0.4.0...desktop-v0.5.0) (2026-12-25)
 
 
