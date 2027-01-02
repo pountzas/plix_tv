@@ -11,6 +11,10 @@ on:
         description: mobile-v tag created by release-please
         required: true
         type: string
+      source_ref:
+        description: Optional branch or SHA to build; defaults to the release tag
+        required: false
+        type: string
 
 permissions:
   contents: write
@@ -133,7 +137,7 @@ jobs:
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ env.PLIX_RELEASE_TAG }}
+          ref: ${{ github.event_name == 'workflow_dispatch' && inputs.source_ref || env.PLIX_RELEASE_TAG }}
           fetch-depth: 0
 
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4

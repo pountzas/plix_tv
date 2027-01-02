@@ -4,7 +4,7 @@ This repository is **private** on the GitHub Free plan. Release automation is tu
 
 ## Desktop (Windows)
 
-Release Please tags `desktop-v*` on `main`. The `release-desktop` workflow builds signed Windows installers and attaches `latest.json` to the same GitHub Release.
+Release Please tags `desktop-v*` on `main`. The `release-desktop` workflow builds Windows installers and attaches them to the same GitHub Release. To rebuild an existing `desktop-v*` release after a fix lands on `main`, dispatch **Release desktop** with that tag and `source_ref=main`.
 
 ### Release Please bootstrap
 
@@ -27,7 +27,7 @@ node .github/scripts/bootstrap-release-please-tags.mjs --push
 
 ## Mobile (Android APK)
 
-Binary APKs are produced with `eas build --local` on the GitHub runner (Android SDK on Linux), not EAS cloud builds, to stay within the EAS Free tier. OTA JS updates use **EAS Update** on the Free plan when `decide-release` selects OTA mode. Each `mobile-v*` GitHub Release uploads `fingerprint.json` next to the APK; `decide-release` compares the current `@expo/fingerprint` hash to that file and chooses APK mode when they differ, even for commits that only touch JS.
+Binary APKs are produced with `eas build --local` on the GitHub runner (Android SDK on Linux), not EAS cloud builds, to stay within the EAS Free tier. To rebuild an existing `mobile-v*` release after a fix lands on `main`, dispatch **Release mobile** with that tag and `source_ref=main`. OTA JS updates use **EAS Update** on the Free plan when `decide-release` selects OTA mode. Each `mobile-v*` GitHub Release uploads `fingerprint.json` next to the APK; `decide-release` compares the current `@expo/fingerprint` hash to that file and chooses APK mode when they differ, even for commits that only touch JS.
 
 ### OTA (expo-updates)
 
